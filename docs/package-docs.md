@@ -119,7 +119,7 @@ source = "auto"   # auto | bundled | file:<模板路径>
 | `<ModuleAlias names="wiki_start_site,wks" />` | 模块级指令别名列表。`names` 接受逗号分隔的字符串或数组。单指令别名在 `CommandUsage` 上声明，不在此处重复 |
 | `<ModuleConfig table="module_my" />` | 配置表说明。`table` 为表名，组件据此渲染配置表与 `config/<表名>.toml` 路径 |
 | `<ModuleConfig table="module_my_secret" file="config/module_my.toml" />` | 模块仅包含密钥表时使用。`file` 覆盖配置文件路径，默认按 `config/<表名>.toml` 生成 |
-| `<ModuleConfig />` | 渲染「模块没有配置项」，仅用于确实没有配置表的模块 |
+| `<ModuleConfig />` | 渲染“模块没有配置项”，仅用于确实没有配置表的模块 |
 | `<ModuleData tables="module_a,module_b" />` | 模块数据表列表 |
 | `<ModuleData tables="module_a,module_b" :list="false" />` | 同上，正文随后用表格列出表结构时仅显示数量 |
 | `<PackageDependencies package="akari-bot-module-my" />` | 运行依赖列表。构建时读取包元数据的 `Requires-Dist`，跳过 `extra` 可选依赖，按包 key 与分发名索引 |
@@ -127,7 +127,7 @@ source = "auto"   # auto | bundled | file:<模板路径>
 | `<AdapterCapabilities adapter="satori" />` | 适配器能力表，省略 `adapter` 时渲染全部适配器的矩阵。数据来自包内 `features.py` |
 | `<CliCommandOptions command="module add" />` | CLI 子命令的用法行与选项表，数据由命令树在构建阶段自省获取。组件文字取自 `generated.labels` |
 | `<CommandUsage usage="wiki set <wikiurl>" :params="['wikiurl=站点地址，会解析为 API 地址']" permission="admin" :aliases="['wiki_start_site']" :options="[{flag: '-l', desc: '只列未完成项'}]" />` | 命令的权限、别名、用法与选项说明。`params` 逐项解释用法中的参数，渲染为支持悬浮提示的字段与参数清单，组件会自动根据括号类型判定参数是否必填（尖括号表示必填，方括号表示可选）。用法行的前缀取自实例核心配置的 `command_prefix` 首项，`prefix` 可覆盖。`type` 仅在正则、订阅等非前缀触发方式上声明。`platforms` / `excluded` 标注命令仅可用的平台与排除的平台，值可为平台键（如 `QQBot`、`QQ|Group`、`Web`）或直接填写展示文案，`excluded` 渲染为“Web 不可用” |
-| `<ChatExample :log="['用户：~wiki 词条', '机器人：查询结果…']" />` | 对话示例。`log` 每行以「用户：」或「机器人：」开头，无前缀的行续接上一条气泡，`〰〰〰` 一类分隔行渲染为分隔线 |
+| `<ChatExample :log="['用户：~wiki 词条', '机器人：查询结果…']" />` | 对话示例。`log` 每行以“用户：”或“机器人：”开头，无前缀的行续接上一条气泡，`〰〰〰` 一类分隔行渲染为分隔线 |
 | `<ChatExample :messages="[{ role: 'bot', text: '**成功**', markdown: true }]" />` | 需要明确指定角色时使用，优先于 `log`。`markdown` 为 `true` 时气泡内按 Markdown 渲染 |
 | `<ChatExample caption="群聊示例" bot-avatar="./avatar.png" :image-width="240" />` | 气泡上方的说明、机器人头像与示例内图片宽度。未设置头像时使用站点配置的头像 |
 | `<ChatExample :buttons="[{ label: '查看详情', reply: '用户：~wiki 词条' }]" />` | 消息下方的操作按钮，点击后将 `reply` 或 `messages` 追加至对话末尾。`oneShot` 为 `true` 时点击后禁用同组其余按钮 |
@@ -155,7 +155,7 @@ source = "auto"   # auto | bundled | file:<模板路径>
 
 生成器会将同一模块目录下的页面视为同级页面。使用 `akari-bot-docs-template` 时，侧边栏仅显示一个模块条目，条目名称使用模块名称。
 
-有概览页时默认打开使用方法，无概览页时默认打开第一页。`development.md` 的标签默认是「安装与开发」，可由实例 `docs.toml` 的 `[labels]` 覆盖，该页不单独出现在侧边栏。
+有概览页时默认打开使用方法，无概览页时默认打开第一页。`development.md` 的标签默认是“安装与开发”，可由实例 `docs.toml` 的 `[labels]` 覆盖，该页不单独出现在侧边栏。
 
 内置回退主题不提供标签栏，开发页仍作为普通页面直接列出。
 

@@ -42,9 +42,9 @@
 ### 目录发现与侧边栏结构
 
 - 各包通过 `docs/config/global/docs.global.toml`（或 `.json`）声明标题、简介、分类与品牌插槽，并可用 `docs/config/docs.toml`（或 `.json`）覆盖同名键。无 `docs/config/` 时回退至旧版 `docs/doc.toml`。
-- 模块文档按 `category` 在侧边栏分组，条目显示模块名。同一模块目录内页面显示为页内标签：`index.md` 为「使用方法」，`development.md` 为「安装与开发」（不单独占侧边栏），其余页面按 `order` 居中排列。内置 `bundled` 主题无标签栏，开发页作为普通页面列出。
+- 模块文档按 `category` 在侧边栏分组，条目显示模块名。同一模块目录内页面显示为页内标签：`index.md` 为“使用方法”，`development.md` 为“安装与开发”（不单独占侧边栏），其余页面按 `order` 居中排列。内置 `bundled` 主题无标签栏，开发页作为普通页面列出。
 - 声明 `overview = false` 的包不生成包级概览页，入口直达首页，侧边栏直接列出页面。front matter 含相同 `submenu` 的页面归入二级分组。
-- 侧边栏首位固定为「首页」。一级分组图标在 `docs.toml` 的 `[icons]` 配置，分类图标在 `[category_icons]` 配置，取值为主题注册的 M3E 图标名。
+- 侧边栏首位固定为“首页”。一级分组图标在 `docs.toml` 的 `[icons]` 配置，分类图标在 `[category_icons]` 配置，取值为主题注册的 M3E 图标名。
 
 ## 站点配置与部署
 

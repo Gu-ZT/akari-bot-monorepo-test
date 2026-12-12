@@ -65,7 +65,7 @@ MySQL 等外部数据库不支持自动复制迁移，需要先导出到独立�
 5. **安装模块**：按需安装旧部署中实际使用的模块。
 
 ```sh
-   akaribot module available            # 列出可安装的包及其「已安装／可安装」状态
+   akaribot module available            # 列出可安装的包及其“已安装／可安装”状态
    akaribot module add wiki
    akaribot module add dice
    akaribot module list                # 核对已装清单
