@@ -6,6 +6,8 @@ order: 11
 
 此模块用于切换当前场景的禁止发言状态。模块级权限为场景管理员。
 
+## 命令
+
 ### `mute`
 
 <CommandUsage usage="mute" permission="admin" />

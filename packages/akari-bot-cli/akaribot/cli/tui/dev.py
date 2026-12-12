@@ -250,6 +250,7 @@ class StaticDevSource:
     :param action_lines: 动作逐行回放的固定输出。
     :param action_result: 操作返回值。``hold`` 为 True 时等待 :attr:`gate`。
     :param hold: 设为 True 时 ``stream_action`` 等待 :attr:`gate`，用于验证运行状态。
+    :param workspace_result: ``set_workspace`` 的返回值。
     """
 
     def __init__(
@@ -259,14 +260,17 @@ class StaticDevSource:
         action_lines: Sequence[str] = (),
         action_result: ActionResult | None = None,
         hold: bool = False,
+        workspace_result: tuple[bool, str] | None = None,
     ) -> None:
         self._snapshot = snapshot or DevSnapshot()
         self._action_lines = tuple(action_lines)
         self._action_result = action_result or ActionResult(ok=True, message="stub action done")
         self._hold = hold
+        self._workspace_result = workspace_result or (True, "stub workspace saved")
         self.gate = asyncio.Event()
-        self.calls = {"load": 0, "action": 0, "cancel": 0}
+        self.calls = {"load": 0, "action": 0, "cancel": 0, "workspace": 0}
         self.actions: list[tuple[str, dict[str, Any]]] = []
+        self.workspace_calls: list[str] = []
         self.cancelled: list[str] = []
         self._on_line: Callable[[str], None] | None = None
 
@@ -315,6 +319,12 @@ class StaticDevSource:
         self.gate.set()
         return True
 
+    def set_workspace(self, path: str) -> tuple[bool, str]:
+        """见 :meth:`DevSource.set_workspace`。模拟对象记录路径并返回固定结果。"""
+        self.calls["workspace"] += 1
+        self.workspace_calls.append(path)
+        return self._workspace_result
+
 
 @runtime_checkable
 class DevSource(Protocol):
@@ -335,6 +345,13 @@ class DevSource(Protocol):
 
     def cancel_action(self, kind: str) -> bool:
         """请求终止正在执行的操作，返回是否已发送终止请求。"""
+
+    def set_workspace(self, path: str) -> tuple[bool, str]:
+        """写入工作区根目录并同步可编辑安装指针。
+
+        :param path: 工作区根目录，空字符串表示从实例目录向上检测。
+        :return: 是否成功，以及写入状态栏的文案。
+        """
 
 
 def normalize_packages(payload: Any, members: Mapping[str, str] | None = None) -> tuple[DevPackage, ...]:
@@ -521,6 +538,35 @@ class SubprocessDevSource:
         self._action_cancelled = True
         process.terminate()
         return True
+
+    def set_workspace(self, path: str) -> tuple[bool, str]:
+        """见 :meth:`DevSource.set_workspace`。通过 CLI 子命令写入实例设置。"""
+        args = ["workspace", "set"]
+        value = path.strip()
+        if value:
+            args.append(value)
+        args.append("--json")
+        argv = self.cli_argv(*args)
+        try:
+            completed = self._run(argv)
+        except DevSourceError as error:
+            return False, str(error)
+        if completed.returncode != 0:
+            return False, i18n.t(
+                "cli.tui.dev.src_exit_code",
+                cmd=" ".join(argv),
+                code=completed.returncode,
+                tail=self._tail(completed.stderr),
+            )
+        try:
+            payload = self._parse_json(completed.stdout, "workspace set --json")
+        except DevSourceError as error:
+            return False, str(error)
+        root = str(payload.get("root") or "") if isinstance(payload, Mapping) else ""
+        relinked = payload.get("relinked", 0) if isinstance(payload, Mapping) else 0
+        if isinstance(payload, Mapping) and payload.get("changed") is False and not relinked:
+            return True, i18n.t("cli.tui.dev.workspace_no_change", root=root)
+        return True, i18n.t("cli.tui.dev.workspace_saved", root=root, count=relinked)
 
     @staticmethod
     async def _pump(process: asyncio.subprocess.Process, on_line: Callable[[str], None], received: list[str]) -> int:
@@ -832,6 +878,7 @@ class DevPage(compat.Vertical):
         ("r", "refresh", i18n.t("cli.tui.dev.action_refresh")),
         ("t", "run_tests", i18n.t("cli.tui.dev.action_run_tests")),
         ("n", "new_package", i18n.t("cli.tui.dev.action_new_package")),
+        ("w", "set_workspace", i18n.t("cli.tui.dev.action_set_workspace")),
         ("o", "focus_output", i18n.t("cli.tui.dev.action_focus_output")),
         ("escape", "cancel_action", i18n.t("cli.tui.dev.action_cancel"), False),
     )
@@ -953,6 +1000,7 @@ class DevPage(compat.Vertical):
         yield compat.ButtonFlow(
             ("run-tests", compat.key_hint(i18n.t("cli.tui.dev.action_run_tests"), "t"), "primary"),
             ("new-package", compat.key_hint(i18n.t("cli.tui.dev.action_new_package"), "n")),
+            ("set-workspace", compat.key_hint(i18n.t("cli.tui.dev.action_set_workspace"), "w")),
             ("focus-output", compat.key_hint(i18n.t("cli.tui.dev.action_focus_output"), "o")),
             ("refresh", compat.key_hint(i18n.t("cli.tui.dev.action_refresh"), "r")),
             id="actions",
@@ -1152,6 +1200,47 @@ class DevPage(compat.Vertical):
             return
         self._start_action(ACTION_NEW, {**payload, "cwd": self._snapshot.workspace_root})
         self.focus_primary()
+
+    def open_workspace_form(self) -> None:
+        """打开工作区设置对话框。预填当前工作区根目录，留空表示自动检测。"""
+        if self._action_kind:
+            self._set_status(i18n.t("cli.tui.dev.status_action_busy", label=_action_label(self._action_kind)))
+            return
+        compat.ask_text(
+            self.app,
+            title=i18n.t("cli.tui.dev.workspace_title"),
+            confirm_label=i18n.t("cli.tui.dev.workspace_confirm"),
+            cancel_label=i18n.t("cli.tui.dev.workspace_cancel"),
+            hint=i18n.t("cli.tui.dev.workspace_hint"),
+            placeholder=i18n.t("cli.tui.dev.workspace_placeholder"),
+            initial=self._snapshot.workspace_root,
+            callback=self._on_workspace_path,
+        )
+
+    def _on_workspace_path(self, value: str | None) -> None:
+        if value is None:
+            self.focus_primary()
+            return
+        self.run_worker(self._apply_workspace(value.strip()), group="dev-action", exclusive=True)
+
+    async def _apply_workspace(self, path: str) -> None:
+        source = getattr(self.source, "set_workspace", None)
+        if not callable(source):
+            self._set_status(i18n.t("cli.tui.dev.status_action_unsupported"))
+            return
+        self._set_status(i18n.t("cli.tui.dev.status_workspace_running"))
+        try:
+            written, message = await asyncio.to_thread(source, path)
+        except Exception as error:  # noqa: BLE001 - 数据源异常不应中断界面。
+            self._set_status(i18n.t("cli.tui.dev.workspace_failed", detail=f"{type(error).__name__}: {error}"))
+            return
+        if not written:
+            self._set_status(i18n.t("cli.tui.dev.workspace_failed", detail=message))
+            return
+        # 工作区变化会影响包来源判定，重新读取清单后再报告写入结果。
+        self.invalidate_cache()
+        await self._load()
+        self._set_status(message)
 
     def cancel_running_action(self) -> None:
         """请求终止运行中的操作。处于空闲状态时不调用数据源。"""
@@ -1474,6 +1563,8 @@ class DevPage(compat.Vertical):
             self.run_tests()
         elif button_id == "new-package":
             self.open_new_form()
+        elif button_id == "set-workspace":
+            self.open_workspace_form()
         elif button_id == "focus-output":
             self.focus_output()
 
@@ -1496,6 +1587,10 @@ class DevPage(compat.Vertical):
     def action_new_package(self) -> None:
 
         self.open_new_form()
+
+    def action_set_workspace(self) -> None:
+
+        self.open_workspace_form()
 
     def action_focus_output(self) -> None:
 

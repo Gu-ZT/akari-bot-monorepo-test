@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="mod_dl, moddl" />
-
 ### `mod-dl`
 
-<CommandUsage usage="mod-dl <mod_name> [<version>]" :params="['mod_name=Mod 名称，作为搜索关键词', 'version=游戏版本号，如 1.20.1']" permission="public" />
+<CommandUsage usage="mod-dl <mod_name> [<version>]" :params="['mod_name=Mod 名称，作为搜索关键词', 'version=游戏版本号，如 1.20.1']" permission="public" :aliases="['mod_dl', 'moddl']" />
 
 - 按 Mod 名称搜索并提供下载链接。
 - `<version>` 符合 `x.y.z`、`x.y` 或 `xwxxa` 这类版本格式时，作为版本过滤条件。

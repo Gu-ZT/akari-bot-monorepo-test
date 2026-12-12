@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="namemc" />
-
 ### `mcplayer`
 
-<CommandUsage usage="mcplayer <username_or_uuid>" :params="['username_or_uuid=玩家名或 UUID']" permission="public" />
+<CommandUsage usage="mcplayer <username_or_uuid>" :params="['username_or_uuid=玩家名或 UUID']" permission="public" :aliases="['namemc']" />
 
 此命令用于按玩家名称或 UUID 查询玩家信息。参数按以下规则解析：
 

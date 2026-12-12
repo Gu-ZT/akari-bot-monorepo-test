@@ -6,6 +6,8 @@ order: 52
 
 此模块可以原文复述消息内容。模块级权限为超级用户。
 
+## 命令
+
 ### `echo`
 
 <CommandUsage :usage="['echo', 'echo [<display_msg>]']" :params="['display_msg=要原文复述的消息内容']" permission="superuser" />

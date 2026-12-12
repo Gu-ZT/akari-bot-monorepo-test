@@ -4,13 +4,17 @@ order: 50
 
 # about
 
-此模块输出机器人的简介、版本、制作人员、权限配置链接与运行状态。别名 `version`、`ping`、`status` 指向对应子命令。
+此模块输出机器人的简介、版本、制作人员、权限配置链接与运行状态。
+
+## 简介与版本
 
 ### `about`
 
 <CommandUsage usage="about" permission="public" />
 
-此命令输出机器人简介、仓库与反馈链接，以及制作人员入口。配图来自品牌资产，链接来自 `repo_url`、`issue_url`、`donate_url` 配置。如果平台支持按钮交互，上述入口展示为按钮。
+此命令输出机器人简介、仓库与反馈链接，以及制作人员入口。配图来自品牌资产，链接读取自 `repo_url`、`issue_url` 与 `donate_url`。
+
+若平台支持按钮交互，上述入口以按钮形式展示。
 
 <ChatExample
   :log="[
@@ -23,7 +27,7 @@ order: 50
 
 ### `about version`
 
-<CommandUsage usage="about version" permission="public" />
+<CommandUsage usage="about version" permission="public" :aliases="['version']" />
 
 此命令输出机器人版本。从源码运行时附带对应的提交链接，正式发布版本附带发行标签链接。版本号未知时返回提示。链接是否附带通过 `enable_commit_url` 配置控制。
 
@@ -50,6 +54,8 @@ order: 50
   ]"
 />
 
+## 权限与运行状态
+
 ### `about permissions`
 
 <CommandUsage usage="about permissions [<qq_group_id>]" :params="['qq_group_id=QQ 群号，用于生成权限链接']" permission="public" platforms="QQBot" />
@@ -65,7 +71,7 @@ order: 50
 
 ### `about ping`
 
-<CommandUsage usage="about ping" permission="public" />
+<CommandUsage usage="about ping" permission="public" :aliases="['ping']" />
 
 此命令返回 Pong 以及运行时长、CPU、内存与磁盘占用信息。
 
@@ -80,7 +86,7 @@ order: 50
 
 ### `about status`
 
-<CommandUsage usage="about status" permission="superuser" />
+<CommandUsage usage="about status" permission="superuser" :aliases="['status']" />
 
 此命令输出系统与运行时详情，包含进程占用与 WebRender 状态。
 

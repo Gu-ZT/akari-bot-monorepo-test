@@ -6,6 +6,8 @@ order: 56
 
 此模块用于重启全部子进程。模块级权限为超级用户。
 
+## 命令
+
 ### `restart`
 
 <CommandUsage usage="restart [--force]" permission="superuser" excluded="Web" :options="[{flag: '--force', desc: '跳过确认与等待强制重启'}]" />

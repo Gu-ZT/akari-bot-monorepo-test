@@ -6,6 +6,8 @@ order: 58
 
 此模块用于更新机器人及其依赖项。模块内命令均需要超级用户权限。
 
+## 命令
+
 ### `update`
 
 <CommandUsage usage="update [--force]" permission="superuser" :options="[{flag: '--force', desc: '强制重置与更新源代码'}]" />

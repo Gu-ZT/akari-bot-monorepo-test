@@ -430,11 +430,9 @@ hero:
 
 ## wiki-audit
 
-<ModuleAlias names="wiki_audit, wau" />
-
 ### `wiki-audit trust`
 
-<CommandUsage usage="wiki-audit trust <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" />
+<CommandUsage usage="wiki-audit trust <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit trust', 'wau trust']" />
 
 此命令从 Wiki 页面、站点或 API 地址中解析出 API 地址，并将其添加至全局 URL 允许列表。若地址无法解析，或已包含在阻止列表中，此命令将返回失败。
 
@@ -447,7 +445,7 @@ hero:
 
 ### `wiki-audit block`
 
-<CommandUsage usage="wiki-audit block <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" />
+<CommandUsage usage="wiki-audit block <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit block', 'wau block']" />
 
 此命令从 Wiki 页面、站点或 API 地址中解析出 API 地址，并将其添加至全局 URL 阻止列表。若地址无法解析，此命令将返回失败。
 
@@ -460,7 +458,7 @@ hero:
 
 ### `wiki-audit distrust`
 
-<CommandUsage usage="wiki-audit distrust <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" />
+<CommandUsage usage="wiki-audit distrust <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit distrust', 'wau distrust']" />
 
 此命令从全局 URL 用户允许列表中移除指定的 API 地址。若地址未包含在列表中，此命令将返回未找到提示。
 
@@ -473,7 +471,7 @@ hero:
 
 ### `wiki-audit unblock`
 
-<CommandUsage usage="wiki-audit unblock <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" />
+<CommandUsage usage="wiki-audit unblock <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit unblock', 'wau unblock']" />
 
 此命令从全局 URL 用户阻止列表中移除指定的 API 地址。若地址未包含在列表中，此命令将返回未找到提示。
 
@@ -486,7 +484,7 @@ hero:
 
 ### `wiki-audit query`
 
-<CommandUsage usage="wiki-audit query <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" />
+<CommandUsage usage="wiki-audit query <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit query', 'wau query']" />
 
 此命令解析 API 地址并查询匹配的全局允许列表规则，返回规则来源。若未命中规则，此命令将返回未授权结论。
 
@@ -500,23 +498,21 @@ hero:
 
 ## wiki-bot
 
-<ModuleAlias names="wiki_bot, wbot" />
-
 ### `wiki-bot login`
 
-<CommandUsage usage="wiki-bot login <apilink> <account> <password>" :params="['apilink=页面、站点或 API 地址', 'account=机器人账号用户名', 'password=账号密码']" permission="superuser" />
+<CommandUsage usage="wiki-bot login <apilink> <account> <password>" :params="['apilink=页面、站点或 API 地址', 'account=机器人账号用户名', 'password=账号密码']" permission="superuser" :aliases="['wiki_bot login', 'wbot login']" />
 
 此命令用于登录 Wiki 机器人账号并保存。若账号已存在，此命令提示先登出。若登录失败，此命令将返回失败原因。
 
 ### `wiki-bot logout`
 
-<CommandUsage usage="wiki-bot logout <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
+<CommandUsage usage="wiki-bot logout <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_bot logout', 'wbot logout']" />
 
 此命令用于删除已保存的 Wiki 机器人账号。
 
 ### `wiki-bot toggle`
 
-<CommandUsage usage="wiki-bot toggle" permission="superuser" />
+<CommandUsage usage="wiki-bot toggle" permission="superuser" :aliases="['wiki_bot toggle', 'wbot toggle']" />
 
 此命令用于切换当前场景是否使用机器人账号，返回启用或停用的结果。
 

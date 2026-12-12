@@ -6,6 +6,8 @@ order: 60
 
 此模块可以查看当前会话的能力标志。模块级权限为超级用户。
 
+## 命令
+
 ### `features`
 
 <CommandUsage usage="features" permission="superuser" />

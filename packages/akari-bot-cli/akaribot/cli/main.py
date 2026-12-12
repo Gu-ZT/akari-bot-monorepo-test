@@ -27,6 +27,7 @@ from akaribot.cli.commands import (
     test,
     tui,
     venv,
+    workspace,
 )
 
 DIST_NAME = "akari-bot-cli"
@@ -81,6 +82,7 @@ for sub in (
     instance,
     adapter,
     venv,
+    workspace,
     doctor,
     docs,
     new,

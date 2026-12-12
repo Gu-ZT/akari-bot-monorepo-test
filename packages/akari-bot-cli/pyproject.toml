@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-cli"
-version = "0.1.11"
+version = "0.1.12"
 readme = "README.md"
 description = "AkariBot 实例管理 CLI 与 TUI"
 license = "AGPL-3.0-only"

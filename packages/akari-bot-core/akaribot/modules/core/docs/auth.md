@@ -6,6 +6,8 @@ order: 13
 
 此模块允许超级用户将指定模块的超级用户权限授予其他用户。使用此模块的命令需要具备超级用户权限。授权仅对声明了 `required_superuser` 的模块生效。
 
+## 权限转授
+
 ### `auth add`
 
 <CommandUsage usage="auth add <user> <module>" :params="['user=带平台前缀的用户完整 ID', 'module=声明了仅超级用户授权使用的模块名']" permission="superuser" />

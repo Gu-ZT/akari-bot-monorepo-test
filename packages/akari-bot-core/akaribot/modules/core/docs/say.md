@@ -6,6 +6,8 @@ order: 51
 
 此模块用于把给定内容按消息链格式解析后发送，不引用原消息。模块级权限为超级用户。
 
+## 消息渲染
+
 ### `say`
 
 <CommandUsage usage="say <display_msg>" :params="['display_msg=要复述的消息内容']" permission="superuser" />

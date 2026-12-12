@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="x" />
-
 ### `tweet`
 
-<CommandUsage usage="tweet <tweet>" :params="['tweet=推文 ID，纯数字']" permission="public" />
+<CommandUsage usage="tweet <tweet>" :params="['tweet=推文 ID，纯数字']" permission="public" :aliases="['x']" />
 
 此命令按推文 ID 获取摘要图片，ID 为纯数字。推文不存在或被限制时返回未找到提示。正文、作者名称或用户名包含不合规内容时，发送彩蛋内容。
 

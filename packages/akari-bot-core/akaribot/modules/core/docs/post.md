@@ -6,6 +6,8 @@ order: 53
 
 此模块用于向指定场景推送主动消息，执行前需要确认。模块级权限为超级用户。
 
+## 主动推送
+
 ### `post`
 
 <CommandUsage usage="post <target> <post_msg>" :params="['target=目标场景 ID，必须带平台前缀', 'post_msg=推送内容，支持 KE 码']" permission="superuser" />

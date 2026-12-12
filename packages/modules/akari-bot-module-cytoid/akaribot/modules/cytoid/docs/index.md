@@ -12,11 +12,9 @@ hero:
 
 ## 命令
 
-<ModuleAlias names="ctd" />
-
 ### `cytoid profile`
 
-<CommandUsage usage="cytoid profile [<username>]" :params="['username=Cytoid 用户名']" permission="public" />
+<CommandUsage usage="cytoid profile [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd profile']" />
 
 此命令查询用户资料，返回头像图片，以及经验、等级、Rating 与评级分布。省略用户名时，机器人将查询发送者绑定的账号。
 
@@ -31,7 +29,7 @@ hero:
 
 ### `cytoid b30`
 
-<CommandUsage usage="cytoid b30 [<username>]" :params="['username=Cytoid 用户名']" permission="public" />
+<CommandUsage usage="cytoid b30 [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd b30']" />
 
 此命令生成 B30 成绩图。省略用户名时，机器人将查询发送者绑定的账号。若未绑定账号，命令提示需要先执行 `cytoid bind`。
 
@@ -44,7 +42,7 @@ hero:
 
 ### `cytoid r10`
 
-<CommandUsage usage="cytoid r10 [<username>]" :params="['username=Cytoid 用户名']" permission="public" />
+<CommandUsage usage="cytoid r10 [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd r10']" />
 
 此命令生成 R10 成绩图。参数与 `cytoid b30` 相同。若未绑定账号，命令同样提示需要先执行 `cytoid bind`。
 
@@ -57,7 +55,7 @@ hero:
 
 ### `cytoid bind`
 
-<CommandUsage usage="cytoid bind <username>" :params="['username=要绑定的 Cytoid 用户名']" permission="public" />
+<CommandUsage usage="cytoid bind <username>" :params="['username=要绑定的 Cytoid 用户名']" permission="public" :aliases="['ctd bind']" />
 
 此命令绑定 Cytoid 用户名。绑定按照发送者保存，同一用户在任何会话中均可以使用该绑定。用户名不存在时返回绑定失败提示。
 
@@ -70,7 +68,7 @@ hero:
 
 ### `cytoid unbind`
 
-<CommandUsage usage="cytoid unbind" permission="public" />
+<CommandUsage usage="cytoid unbind" permission="public" :aliases="['ctd unbind']" />
 
 此命令解除发送者的账号绑定。解绑完成后，查询类命令需要重新执行 `cytoid bind`。
 

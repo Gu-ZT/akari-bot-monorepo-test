@@ -4,7 +4,7 @@
 
 `akaribot.core` 是 AkariBot 的核心运行时框架，由 `akari-bot-core` 包提供。
 
-该包负责守护进程、消息解析、会话模型、配置、数据库、计划任务与跨进程通信，并内置 `akaribot.modules.core` 基础模块（参见[内置模块](../../modules/core/docs/module.md)）。
+该包负责守护进程、消息解析、会话模型、配置、数据库、计划任务与跨进程通信，并内置 `akaribot.modules.core` 基础模块（参见[内置模块](../../modules/core/docs/index.md)）。
 
 ## 从哪里开始阅读
 

@@ -4,9 +4,11 @@ order: 12
 
 # module
 
-此模块可以查看模块清单，也可以启用、停用、加载、重载与卸载模块。命令级权限按子命令区分。`list` 对所有人开放，`enable` 与 `disable` 要求具备场景管理员权限，`load`、`reload`、`unload` 要求超级用户。
+此模块用于查看模块清单，以及控制模块的场景启停与全局加载。
 
-别名 `enable`、`disable`、`load`、`reload`、`unload` 可以省略 `module` 直接使用，例如 `~enable`。
+权限按子命令区分：`list` 对所有人开放，`enable` 与 `disable` 要求场景管理员权限，`load`、`reload`、`unload` 要求超级用户权限。
+
+## 查看与场景启停
 
 ### `module list`
 
@@ -25,7 +27,7 @@ order: 12
 
 ### `module enable`
 
-<CommandUsage usage="module enable <module>..." :params="['module=要启用的模块名，可给出多个']" permission="admin" />
+<CommandUsage usage="module enable <module>..." :params="['module=要启用的模块名，可给出多个']" permission="admin" :aliases="['enable']" />
 
 此命令在当前场景中启用指定模块，一次可以指定多个模块名称。
 
@@ -40,7 +42,7 @@ order: 12
 
 ### `module enable all`
 
-<CommandUsage usage="module enable all" permission="admin" />
+<CommandUsage usage="module enable all" permission="admin" :aliases="['enable all']" />
 
 此命令启用全部可启用的模块。基础模块、隐藏模块、仅超级用户授权使用的模块，以及当前平台不支持或缺少机器人权限的模块会被跳过。
 
@@ -55,7 +57,7 @@ order: 12
 
 ### `module disable`
 
-<CommandUsage usage="module disable <module>..." :params="['module=要停用的模块名，可给出多个']" permission="admin" />
+<CommandUsage usage="module disable <module>..." :params="['module=要停用的模块名，可给出多个']" permission="admin" :aliases="['disable']" />
 
 此命令在当前场景中停用指定模块。基础模块不可停用。指定基础模块时，命令返回提示，不修改场景配置。
 
@@ -68,7 +70,7 @@ order: 12
 
 ### `module disable all`
 
-<CommandUsage usage="module disable all" permission="admin" />
+<CommandUsage usage="module disable all" permission="admin" :aliases="['disable all']" />
 
 此命令停用全部可停用的模块。基础模块、隐藏模块以及仅超级用户授权使用的模块会被跳过。
 
@@ -81,9 +83,11 @@ order: 12
   ]"
 />
 
+## 全局加载管理
+
 ### `module load`
 
-<CommandUsage usage="module load <module>..." :params="['module=要加载的模块名，可给出多个']" permission="superuser" />
+<CommandUsage usage="module load <module>..." :params="['module=要加载的模块名，可给出多个']" permission="superuser" :aliases="['load']" />
 
 此命令加载已卸载的模块，对所有场景生效。
 
@@ -96,7 +100,7 @@ order: 12
 
 ### `module reload`
 
-<CommandUsage usage="module reload <module>..." :params="['module=要重载的模块名，可给出多个']" permission="superuser" />
+<CommandUsage usage="module reload <module>..." :params="['module=要重载的模块名，可给出多个']" permission="superuser" :aliases="['reload']" />
 
 此命令重新加载指定模块。依赖该模块的其他模块会一并重载。重载范围超出给定模块时，命令在执行前列出范围并要求确认。
 
@@ -111,7 +115,7 @@ order: 12
 
 ### `module unload`
 
-<CommandUsage usage="module unload <module>..." :params="['module=要卸载的模块名，可给出多个']" permission="superuser" />
+<CommandUsage usage="module unload <module>..." :params="['module=要卸载的模块名，可给出多个']" permission="superuser" :aliases="['unload']" />
 
 此命令卸载已加载的模块，对所有场景生效。基础模块不可卸载。
 

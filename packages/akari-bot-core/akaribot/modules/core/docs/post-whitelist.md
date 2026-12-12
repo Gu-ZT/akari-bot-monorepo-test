@@ -4,13 +4,13 @@ order: 54
 
 # post-whitelist
 
-<ModuleAlias names="post_whitelist" />
-
 此模块用于切换目标群的主动推送优先级。模块级权限为超级用户。
+
+## 命令
 
 ### `post-whitelist`
 
-<CommandUsage usage="post-whitelist <group_id>" :params="['group_id=QQ 群 ID，必须带平台前缀']" permission="superuser" platforms="QQ" />
+<CommandUsage usage="post-whitelist <group_id>" :params="['group_id=QQ 群 ID，必须带平台前缀']" permission="superuser" platforms="QQ" :aliases="['post_whitelist']" />
 
 `group_id` 必须是以 `QQ|Group|` 开头的完整 ID。若目标群尚未包含场景记录，机器人需要先请求确认，确认通过后再执行创建。
 

@@ -6,6 +6,8 @@ order: 62
 
 此模块用于维护全局 URL 允许规则与阻止规则。模块内命令要求超级用户权限。规则存储在实例的 `data/url_audit/` 目录中，机器人发送消息前按这些规则检查消息中的 URL。
 
+## 允许列表（allowlist）
+
 ### `url-audit allowlist add`
 
 <CommandUsage usage="url-audit allowlist add <url>" :params="['url=要加入允许列表的 URL']" permission="superuser" />
@@ -85,6 +87,8 @@ order: 62
     '（图片表格：来源 / 类型 / 规则）',
   ]"
 />
+
+## 阻止列表（blocklist）
 
 ### `url-audit blocklist add`
 

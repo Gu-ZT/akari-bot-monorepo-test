@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="mojang_status, mcstatus, mjs, mjsb" />
-
 ### `mojang-status`
 
-<CommandUsage usage="mojang-status" permission="public" />
+<CommandUsage usage="mojang-status" permission="public" :aliases="['mojang_status', 'mcstatus', 'mjs', 'mjsb']" />
 
 此命令按固定顺序输出三项的在线情况：
 

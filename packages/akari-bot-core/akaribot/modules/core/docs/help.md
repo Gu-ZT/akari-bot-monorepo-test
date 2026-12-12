@@ -6,6 +6,8 @@ order: 43
 
 此模块输出模块清单与命令帮助。
 
+## 帮助查询
+
 ### `help`
 
 <CommandUsage :usage="['help [--legacy] [--img]', 'help <module> [--legacy] [--img]']" :params="['module=模块名或别名']" permission="public" :options="[{flag: '--legacy', desc: '强制使用文本模式'}, {flag: '--img', desc: '强制使用图片模式'}]" />

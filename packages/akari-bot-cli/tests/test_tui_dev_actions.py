@@ -41,6 +41,7 @@ PAGE_CONTROLS = (
     "run-tests",
     "test-path",
     "new-package",
+    "set-workspace",
     "focus-output",
     "action-output-title",
     "action-output",
@@ -754,6 +755,48 @@ async def _test_escape_on_idle_page_leaves_source_alone():
     return idle_calls == 0 and total_calls == 0 and form_open is False
 
 
+async def _test_workspace_dialog_syncs_root():
+    async def body(app, page, pilot, source):
+        await pilot.press("w")
+        await pilot.pause()
+        prefilled = app.screen.query_one("#prompt-input", compat.Input).value
+        _set_input(app.screen, "#prompt-input", "/tmp/akari-dev-next")
+        app.screen.query_one("#prompt-confirm", compat.Button).press()
+        waited = await _wait_until(lambda: source.calls["load"] >= 2)
+        await page.wait_for_idle()
+        await pilot.pause()
+        await pilot.press("q")
+        return prefilled, list(source.workspace_calls), source.calls["load"], page.status_text, waited
+
+    prefilled, calls, loads, status, waited = await _with_page(body)
+    return (
+        waited
+        and prefilled == WORKSPACE
+        and calls == ["/tmp/akari-dev-next"]
+        and loads >= 2
+        and status == "stub workspace saved"
+    )
+
+
+async def _test_workspace_failure_keeps_cache():
+    running = i18n.t("cli.tui.dev.status_workspace_running")
+
+    async def body(app, page, pilot, source):
+        await pilot.press("w")
+        await pilot.pause()
+        _set_input(app.screen, "#prompt-input", "/tmp/akari-dev-denied")
+        app.screen.query_one("#prompt-confirm", compat.Button).press()
+        await _wait_until(lambda: page.status_text != running)
+        await page.wait_for_idle()
+        await pilot.pause()
+        await pilot.press("q")
+        return page.status_text, list(source.workspace_calls), source.calls["load"]
+
+    source = _source(workspace_result=(False, "拒绝写入"))
+    status, calls, loads = await _with_page(body, source)
+    return calls == ["/tmp/akari-dev-denied"] and loads == 1 and "拒绝写入" in status
+
+
 @func_case
 async def test_tui_dev_actions(tester: Tester):
     """cli.tui.dev 运行测试与生成脚手架的操作测试"""
@@ -776,6 +819,8 @@ async def test_tui_dev_actions(tester: Tester):
     await tester.test(_test_production_source_builds_argv, "生产数据源的 argv 形态")
     await tester.test(_test_new_success_reloads_packages, "新建成功后刷新包清单")
     await tester.test(_test_new_failure_keeps_cache, "新建失败不刷新包清单")
+    await tester.test(_test_workspace_dialog_syncs_root, "工作区对话框写入工作区根目录并刷新清单")
+    await tester.test(_test_workspace_failure_keeps_cache, "工作区写入失败时不刷新清单并显示原因")
     await tester.test(_test_escape_cancels_running_action, "Esc 终止运行中的测试")
     await tester.test(_test_escape_on_idle_page_leaves_source_alone, "空闲时 Esc 不触碰数据源")
     return tester

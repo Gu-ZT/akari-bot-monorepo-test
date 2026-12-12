@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="nintendo_err, err" />
-
 ### `nintendo-err`
 
-<CommandUsage usage="nintendo-err <err_code>" :params="['err_code=报错码或结果码']" permission="public" />
+<CommandUsage usage="nintendo-err <err_code>" :params="['err_code=报错码或结果码']" permission="public" :aliases="['nintendo_err', 'err']" />
 
 此命令用于解析任天堂系列主机的错误代码或结果代码。`<err_code>` 接受 3DS 与 2DS 支持码、Wii U 支持码与结果码、Switch 错误码与 `2-BBBBB-CCCC` 应用错误码。
 

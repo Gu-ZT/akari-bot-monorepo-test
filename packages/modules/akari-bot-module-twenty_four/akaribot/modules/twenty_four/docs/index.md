@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="twenty_four, twentyfour, 24" />
-
 ### `twenty-four`
 
-<CommandUsage usage="twenty-four" permission="public" />
+<CommandUsage usage="twenty-four" permission="public" :aliases="['twenty_four', 'twentyfour', '24']" />
 
 此命令用于开始新游戏，机器人会随机生成四个取值范围为 1 到 13 的整数。当前会话存在运行中的对局时，命令会提示已有对局尚未结束。
 
@@ -23,7 +21,7 @@
 
 ### `twenty-four stop`
 
-<CommandUsage usage="twenty-four stop" permission="public" />
+<CommandUsage usage="twenty-four stop" permission="public" :aliases="['twenty_four stop', 'twentyfour stop', '24 stop']" />
 
 此命令用于结束当前对局。当前没有运行中的对局时，命令会返回停止失败的提示。
 
@@ -36,7 +34,7 @@
 
 ### `twenty-four solve`
 
-<CommandUsage usage="twenty-four solve <num1> <num2> <num3> <num4>" :params="['num1=第一个数，取值 1 到 13', 'num2=第二个数，取值 1 到 13', 'num3=第三个数，取值 1 到 13', 'num4=第四个数，取值 1 到 13']" permission="public" />
+<CommandUsage usage="twenty-four solve <num1> <num2> <num3> <num4>" :params="['num1=第一个数，取值 1 到 13', 'num2=第二个数，取值 1 到 13', 'num3=第三个数，取值 1 到 13', 'num4=第四个数，取值 1 到 13']" permission="public" :aliases="['twenty_four solve', 'twentyfour solve', '24 solve']" />
 
 此命令用于列出四个数字的全部解。四个数字的取值范围均必须为 1 到 13。当前会话存在运行中的对局时，命令拒绝执行。
 

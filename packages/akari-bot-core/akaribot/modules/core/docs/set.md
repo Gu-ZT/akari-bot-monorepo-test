@@ -6,6 +6,8 @@ order: 16
 
 此模块可以直接修改目标场景或用户的数据。模块级权限为超级用户。参数中的 ID 必须包含平台前缀。若目标场景不存在，机器人会先请求确认，确认通过后再执行创建。
 
+## 场景模块管理
+
 ### `set target module enable`
 
 <CommandUsage usage="set target module enable <target> <modules>..." :params="['target=带平台前缀的场景完整 ID', 'modules=要启用的模块名，可给出多个']" permission="superuser" />
@@ -46,6 +48,8 @@ order: 16
   ]"
 />
 
+## 场景数据管理
+
 ### `set target data get`
 
 <CommandUsage usage="set target data get <target> [<k>]" :params="['target=带平台前缀的场景完整 ID', 'k=场景数据键名，省略时列出全部']" permission="superuser" />
@@ -84,6 +88,8 @@ order: 16
     '机器人：成功。',
   ]"
 />
+
+## 用户数据管理
 
 ### `set sender data get`
 

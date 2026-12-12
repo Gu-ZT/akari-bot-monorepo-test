@@ -12,11 +12,9 @@ hero:
 
 ## 命令
 
-<ModuleAlias names="arc" />
-
 ### `arcaea download`
 
-<CommandUsage usage="arcaea download" permission="public" />
+<CommandUsage usage="arcaea download" permission="public" :aliases="['arc download']" />
 
 此命令用于查询游戏 APK 的最新版本编号与下载地址。查询失败时返回错误提示。
 
@@ -30,7 +28,7 @@ hero:
 
 ### `arcaea random`
 
-<CommandUsage usage="arcaea random" permission="public" />
+<CommandUsage usage="arcaea random" permission="public" :aliases="['arc random']" />
 
 此命令用于从官方曲目列表中随机抽取一首曲目，并附上曲绘。曲绘缺失时仅发送歌曲名称。
 
@@ -43,7 +41,7 @@ hero:
 
 ### `arcaea rank free`
 
-<CommandUsage usage="arcaea rank free" permission="public" />
+<CommandUsage usage="arcaea rank free" permission="public" :aliases="['arc rank free']" />
 
 此命令用于查看当前免费歌曲的游玩排行榜，输出名次、歌曲名称与状态。
 
@@ -58,7 +56,7 @@ hero:
 
 ### `arcaea rank paid`
 
-<CommandUsage usage="arcaea rank paid" permission="public" />
+<CommandUsage usage="arcaea rank paid" permission="public" :aliases="['arc rank paid']" />
 
 此命令用于查看当前付费歌曲的游玩排行榜，输出名次、歌曲名称与状态。
 
@@ -73,7 +71,7 @@ hero:
 
 ### `arcaea calc`
 
-<CommandUsage usage="arcaea calc <score> <rating>" :params="['score=游玩分数', 'rating=谱面定数']" permission="public" />
+<CommandUsage usage="arcaea calc <score> <rating>" :params="['score=游玩分数', 'rating=谱面定数']" permission="public" :aliases="['arc calc']" />
 
 此命令用于按分数与谱面定数计算单曲潜力值。
 

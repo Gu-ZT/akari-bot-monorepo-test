@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="exchange_rate, exchangerate, exchange, excr" />
-
 ### `exchange-rate`
 
-<CommandUsage usage="exchange-rate <base> <target>" :params="['base=金额与源货币代码，金额可省略', 'target=目标货币代码']" permission="public" />
+<CommandUsage usage="exchange-rate <base> <target>" :params="['base=金额与源货币代码，金额可省略', 'target=目标货币代码']" permission="public" :aliases="['exchange_rate', 'exchangerate', 'exchange', 'excr']" />
 
 此命令用于按照当日汇率换算货币金额。
 

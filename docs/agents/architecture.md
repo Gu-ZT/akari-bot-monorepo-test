@@ -32,7 +32,7 @@ packages/
 ## CLI 子命令
 
 `.venv/bin/akaribot <子命令> --help`，子命令为 init、run、test、module、config、adapter、db、
-instance、service、venv、logs、doctor、new、tui、migrate、docs。
+instance、service、venv、workspace、logs、doctor、new、tui、migrate、docs。
 
 `migrate legacy` 将旧版布局的部署迁移至新实例目录。`logs` 读取实例的日志文件，界面日志页复用同一套
 解析规则。

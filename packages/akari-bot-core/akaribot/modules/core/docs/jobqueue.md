@@ -6,6 +6,8 @@ order: 55
 
 此模块可以清空计划任务队列。模块级权限为超级用户。
 
+## 命令
+
 ### `jobqueue clear`
 
 <CommandUsage usage="jobqueue clear" permission="superuser" />

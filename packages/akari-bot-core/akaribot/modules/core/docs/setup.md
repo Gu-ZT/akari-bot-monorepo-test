@@ -4,15 +4,17 @@ order: 21
 
 # setup
 
-此模块用于查看与修改机器人的设置。别名 `toggle`、`prefix`、`locale`、`lang` 与 `alias` 各自指向一条子命令。
+此模块用于查看与修改机器人的设置。
 
 这些命令分别作用于**场景域**与**个人域**。场景域设置影响当前群聊或频道的所有成员，通常需要场景管理员权限。个人域设置仅影响你本人，所有用户均可自行调整。
 
 发送 `~setup list` 可以直接查看当前全部设置项与可修改入口。
 
+## 个人域设置
+
 ### `setup typing`
 
-<CommandUsage usage="setup typing" permission="public" />
+<CommandUsage usage="setup typing" permission="public" :aliases="['toggle typing']" />
 
 切换“正在输入”状态提示。此开关默认处于启用状态，设置保存在个人域。
 
@@ -25,7 +27,7 @@ order: 21
 
 ### `setup check`
 
-<CommandUsage usage="setup check" permission="public" />
+<CommandUsage usage="setup check" permission="public" :aliases="['toggle check']" />
 
 切换命令拼写检查。此开关默认处于启用状态，设置保存在个人域。
 
@@ -38,7 +40,7 @@ order: 21
 
 ### `setup markdown`
 
-<CommandUsage usage="setup markdown" permission="public" />
+<CommandUsage usage="setup markdown" permission="public" :aliases="['toggle markdown']" />
 
 切换 Markdown 渲染开关，设置保存在个人域。若平台不支持 Markdown，机器人会返回提示信息，原设置保持不变。
 
@@ -51,7 +53,7 @@ order: 21
 
 ### `setup dark`
 
-<CommandUsage usage="setup dark" permission="public" />
+<CommandUsage usage="setup dark" permission="public" :aliases="['toggle dark']" />
 
 切换深色模式开关，设置保存在个人域。
 
@@ -62,9 +64,11 @@ order: 21
   ]"
 />
 
+## 场景域设置
+
 ### `setup list`
 
-<CommandUsage :usage="['setup list', 'setup list target', 'setup list sender']" permission="public" />
+<CommandUsage :usage="['setup list', 'setup list target', 'setup list sender']" permission="public" :aliases="['toggle list']" />
 
 展示设置面板。若省略域参数，面板会同时列出场景域与个人域。场景域的修改入口仅向场景管理员显示，个人域向所有用户开放。
 
@@ -79,7 +83,7 @@ order: 21
 
 ### `setup prefix list`
 
-<CommandUsage usage="setup prefix list" permission="public" />
+<CommandUsage usage="setup prefix list" permission="public" :aliases="['prefix list', 'toggle prefix list']" />
 
 列出默认命令前缀与当前场景的自定义前缀。
 
@@ -93,7 +97,7 @@ order: 21
 
 ### `setup prefix add`
 
-<CommandUsage usage="setup prefix add <prefix>" :params="['prefix=要添加的命令前缀']" permission="admin" />
+<CommandUsage usage="setup prefix add <prefix>" :params="['prefix=要添加的命令前缀']" permission="admin" :aliases="['prefix add', 'toggle prefix add']" />
 
 为当前场景添加命令前缀。若前缀已经存在，机器人会返回重复提示信息。
 
@@ -106,7 +110,7 @@ order: 21
 
 ### `setup prefix remove`
 
-<CommandUsage usage="setup prefix remove <prefix>" :params="['prefix=要移除的命令前缀']" permission="admin" />
+<CommandUsage usage="setup prefix remove <prefix>" :params="['prefix=要移除的命令前缀']" permission="admin" :aliases="['prefix remove', 'toggle prefix remove']" />
 
 移除当前场景的命令前缀。若前缀不存在，机器人会返回未找到提示信息。
 
@@ -119,7 +123,7 @@ order: 21
 
 ### `setup prefix reset`
 
-<CommandUsage usage="setup prefix reset" permission="admin" />
+<CommandUsage usage="setup prefix reset" permission="admin" :aliases="['prefix reset', 'toggle prefix reset']" />
 
 清空当前场景的自定义命令前缀列表。
 
@@ -132,7 +136,7 @@ order: 21
 
 ### `setup locale`
 
-<CommandUsage :usage="['setup locale', 'setup locale [<lang>]']" :params="['lang=语言代码，如 zh_cn']" permission="public" />
+<CommandUsage :usage="['setup locale', 'setup locale [<lang>]']" :params="['lang=语言代码，如 zh_cn']" permission="public" :aliases="['locale', 'lang', 'toggle locale']" />
 
 若省略语言代码，则列出可用语言及其各自的翻译进度。若指定语言代码，命令会设置场景的语言，该操作需要场景管理员权限。若语言代码未包含在可用列表中，机器人会返回提示信息并列出可选值。
 
@@ -147,7 +151,7 @@ order: 21
 
 ### `setup locale reload`
 
-<CommandUsage usage="setup locale reload" permission="superuser" />
+<CommandUsage usage="setup locale reload" permission="superuser" :aliases="['locale reload', 'lang reload', 'toggle locale reload']" />
 
 重新加载语言文件。加载失败时返回提示，并列出出错的文件。
 
@@ -160,7 +164,7 @@ order: 21
 
 ### `setup alias list`
 
-<CommandUsage usage="setup alias list [--legacy]" permission="public" :options="[{flag: '--legacy', desc: '强制使用文本模式'}]" />
+<CommandUsage usage="setup alias list [--legacy]" permission="public" :options="[{flag: '--legacy', desc: '强制使用文本模式'}]" :aliases="['alias list', 'toggle alias list']" />
 
 列出场景自定义命令别名。结果默认渲染为图片表格，加 `--legacy` 时改用文本表格。
 
@@ -174,7 +178,7 @@ order: 21
 
 ### `setup alias add`
 
-<CommandUsage usage="setup alias add <alias> <command>" :params="['alias=自定义命令别名', 'command=替换文本，须以命令前缀开头']" permission="admin" />
+<CommandUsage usage="setup alias add <alias> <command>" :params="['alias=自定义命令别名', 'command=替换文本，必须以命令前缀开头']" permission="admin" :aliases="['alias add', 'toggle alias add']" />
 
 为当前场景添加命令别名。替换文本必须以命令前缀开头。
 
@@ -189,7 +193,7 @@ order: 21
 
 ### `setup alias remove`
 
-<CommandUsage usage="setup alias remove <alias>" :params="['alias=自定义命令别名']" permission="admin" />
+<CommandUsage usage="setup alias remove <alias>" :params="['alias=自定义命令别名']" permission="admin" :aliases="['alias remove', 'toggle alias remove']" />
 
 移除当前场景的自定义命令别名。
 
@@ -202,7 +206,7 @@ order: 21
 
 ### `setup alias reset`
 
-<CommandUsage usage="setup alias reset" permission="admin" />
+<CommandUsage usage="setup alias reset" permission="admin" :aliases="['alias reset', 'toggle alias reset']" />
 
 清空当前场景的自定义命令别名列表。
 
@@ -215,9 +219,11 @@ order: 21
 
 ### `setup timeoffset`
 
-<CommandUsage usage="setup timeoffset <offset>" :params="['offset=时区偏移，如 8、-5:30；reset 恢复默认值']" permission="admin" />
+<CommandUsage usage="setup timeoffset <offset>" :params="['offset=时区偏移，如 8、-5:30，reset 恢复默认值']" permission="admin" :aliases="['toggle timeoffset']" />
 
-设置场景的时区偏移，支持的格式为 `8`、`-5:30`。总偏移的取值范围为 -12 到 +14 小时。分钟数值达到 60 或偏移超出范围时，机器人会返回格式错误提示。写入时统一规范为 `+8`、`-5:30` 的形式。传入参数为 `reset` 时将清除场景偏移，恢复为未设置状态。
+设置场景的时区偏移，支持 `8`、`-5:30` 等格式，总偏移范围为 -12 到 +14 小时。分钟达到 60 或超出范围时返回格式错误。
+
+写入时统一规范为 `+8`、`-5:30` 形式，传入 `reset` 将清除场景偏移并恢复默认。
 
 <ChatExample
   :log="[
@@ -235,7 +241,7 @@ order: 21
 
 ### `setup timezone`
 
-<CommandUsage usage="setup timezone <offset>" :params="['offset=显示时区偏移，如 8、-5:30；reset 跟随场景时区']" permission="public" />
+<CommandUsage usage="setup timezone <offset>" :params="['offset=显示时区偏移，如 8、-5:30，reset 跟随场景时区']" permission="public" :aliases="['toggle timezone']" />
 
 设置个人显示时区偏移，该设置会覆盖场景时区，格式与 `setup timeoffset` 保持一致。传入参数为 `reset` 时将清除个人偏移，恢复为跟随场景时区。
 
@@ -255,7 +261,7 @@ order: 21
 
 ### `setup cooldown`
 
-<CommandUsage usage="setup cooldown <second>" :params="['second=命令冷却秒数']" permission="admin" />
+<CommandUsage usage="setup cooldown <second>" :params="['second=命令冷却秒数']" permission="admin" :aliases="['toggle cooldown']" />
 
 设置场景的命令冷却秒数。负数值均按 0 处理。
 
@@ -268,7 +274,7 @@ order: 21
 
 ### `setup invalid-module-prompt`
 
-<CommandUsage usage="setup invalid-module-prompt" permission="admin" />
+<CommandUsage usage="setup invalid-module-prompt" permission="admin" :aliases="['toggle invalid-module-prompt']" />
 
 切换未知模块提示信息的开关。
 
@@ -281,13 +287,13 @@ order: 21
 
 ### `setup sign`
 
-<CommandUsage usage="setup sign" permission="admin" />
+<CommandUsage usage="setup sign" permission="admin" :aliases="['toggle sign']" />
 
 此命令仅在 `enable_petal` 为 `true` 时注册，用于切换场景的签到开关。该开关默认处于启用状态，`petal` 模块的签到命令会读取此设置。
 
 ### `setup emote`
 
-<CommandUsage usage="setup emote" permission="admin" />
+<CommandUsage usage="setup emote" permission="admin" :aliases="['toggle emote']" />
 
 此命令仅在 `use_emote` 为 `true` 时注册，用于切换场景的表情开关。
 

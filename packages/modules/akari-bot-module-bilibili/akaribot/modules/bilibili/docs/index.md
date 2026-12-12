@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="bili" />
-
 ### `bilibili`
 
-<CommandUsage :usage="['bilibili <bid> [-i]', 'bilibili <bid>']" :params="['bid=视频 BV 号或 AV 号']" permission="public" :options="[{flag: '-i', desc: '获取详细信息。'}]" />
+<CommandUsage :usage="['bilibili <bid> [-i]', 'bilibili <bid>']" :params="['bid=视频 BV 号或 AV 号']" permission="public" :options="[{flag: '-i', desc: '获取详细信息。'}]" :aliases="['bili']" />
 
 此命令用于按 BV 号或 AV 号查询单个视频。
 

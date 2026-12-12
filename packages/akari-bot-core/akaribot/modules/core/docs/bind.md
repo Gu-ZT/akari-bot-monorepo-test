@@ -4,13 +4,15 @@ order: 40
 
 # bind
 
-此模块将不同平台上的同一用户、同一现实场景归入同一 union（用户组或场景组）。别名 `whoami`、`merge`、`merge token` 指向对应子命令。
+此模块将不同平台上的同一用户、同一现实场景归入同一 union（用户组或场景组）。
 
 日常使用通常对应三种场景：
 
 - **跨平台合并个人数据**：在私聊中执行 `~bind start` 生成绑定码，再到另一个平台的私聊中执行 `~bind token <绑定码>`。
 - **多机器人同群去重**：先合并场景组，再通过 `~bind channel set <编号>` 将同一现实群聊归入相同消息通道，使命令与推送仅执行一次。
 - **查看当前 ID 与身份**：执行 `~bind whoami` 查看完整用户 ID、场景 ID 与权限角色。
+
+## 查看身份与绑定
 
 ### `bind`
 
@@ -29,7 +31,7 @@ order: 40
 
 ### `bind whoami`
 
-<CommandUsage usage="bind whoami" permission="public" />
+<CommandUsage usage="bind whoami" permission="public" :aliases="['whoami']" />
 
 此命令显示发送者的平台 ID、union ID 与权限身份，同时列出当前场景的平台 ID 与 union ID。场景管理员、平台原生管理员与超级用户身份分别标注。
 
@@ -56,6 +58,8 @@ order: 40
     '`QQ|Group|123456789`',
   ]"
 />
+
+## 绑定与解绑
 
 ### `bind start`
 
@@ -130,6 +134,8 @@ order: 40
   ]"
 />
 
+## 消息通道与优先级
+
 ### `bind channel`
 
 <CommandUsage usage="bind channel" permission="admin" />
@@ -199,11 +205,15 @@ order: 40
   ]"
 />
 
+## 自动配对与内部握手
+
 ### `bind auto`
 
-<CommandUsage usage="bind auto" permission="admin" />
+<CommandUsage usage="bind auto" permission="admin" :aliases="['connect']" />
 
-仅当 `enable_bind_auto` 启用时才注册此命令。此命令与同一场景内的其他机器人实例自动配对。配对完成后，两个实例合并场景组、统一消息通道编号，并相互记录对方的账号，用于屏蔽对方发送的消息。
+仅当 `enable_bind_auto` 启用时才注册此命令，用于与同一场景内的其他机器人实例自动配对。
+
+配对完成后，两个实例合并场景组、统一消息通道编号，并相互记录对方账号以屏蔽互发消息。
 
 ### `bind channel probe`
 
@@ -217,4 +227,8 @@ order: 40
 
 这是内部命令，不需要手动执行。它通过 `bind auto` 自动发送，用于结束握手。双方确认处于同一场景后，机器人将两个场景合并至同一条消息通道。
 
-绑定码为 6 位大写字母与数字，有效期 300 秒，仅保存在 Server 进程的内存中，进程重启后立即失效。场景数据中的 `command_prefix` 与 `command_alias` 随场景 union 一起迁移，绑定后以合并结果为准。
+## 绑定码与数据规则
+
+绑定码为 6 位大写字母与数字，有效期 300 秒，仅保存在 Server 进程内存中，重启后立即失效。
+
+场景数据中的 `command_prefix` 与 `command_alias` 随场景 union 一起迁移，绑定后以合并结果为准。

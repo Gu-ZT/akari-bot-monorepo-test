@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="rd, roll" />
-
 ### `dice`
 
-<CommandUsage :usage="['dice', 'dice <dices> [<dc>]']" :params="['dices=骰子投掷表达式', 'dc=判定成功的目标值']" permission="public" />
+<CommandUsage :usage="['dice', 'dice <dices> [<dc>]']" :params="['dices=骰子投掷表达式', 'dc=判定成功的目标值']" permission="public" :aliases="['rd', 'roll']" />
 
 此命令用于投掷骰子。不带参数时投掷 1 枚会话默认骰子，因此需要先使用 `dice set` 设置面数。携带 `<dices>` 时按照表达式投掷，`<dc>` 为可选的判定值。表达式支持以下写法：
 
@@ -33,7 +31,7 @@
 
 ### `dice set`
 
-<CommandUsage usage="dice set <sides>" :params="['sides=会话默认骰子的面数']" permission="admin" />
+<CommandUsage usage="dice set <sides>" :params="['sides=会话默认骰子的面数']" permission="admin" :aliases="['rd set', 'roll set']" />
 
 此命令用于设置当前会话的默认骰子面数。面数大于 1 时保存为会话默认值，`0` 表示清除默认值，其余取值返回无效提示。该设置仅对当前会话生效。
 
@@ -46,7 +44,7 @@
 
 ### `dice rule`
 
-<CommandUsage usage="dice rule" permission="admin" />
+<CommandUsage usage="dice rule" permission="admin" :aliases="['rd rule', 'roll rule']" />
 
 此命令用于切换当前会话的 DC 判定方向。默认规则下，结果大于或等于 DC 即判定为成功。切换后，结果小于或等于 DC 即判定为成功。
 

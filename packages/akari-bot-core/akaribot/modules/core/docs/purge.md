@@ -6,6 +6,8 @@ order: 17
 
 此模块用于清理实例缓存，模块级权限为超级用户。
 
+## 命令
+
 ### `purge`
 
 <CommandUsage usage="purge" permission="superuser" />

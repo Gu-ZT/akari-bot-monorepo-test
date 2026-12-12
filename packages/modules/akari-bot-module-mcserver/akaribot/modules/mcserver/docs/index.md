@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="server" />
-
 ### `mcserver`
 
-<CommandUsage usage="mcserver <address:port> [-r] [-p]" :params="['address:port=服务器地址，可带端口']" permission="public" :options="[{flag: '-r', desc: '保留原始格式，返回内容不去除 § 颜色代码。'}, {flag: '-p', desc: '在 Java 版结果中附加在线玩家名单；基岩版查询不返回名单。'}]" />
+<CommandUsage usage="mcserver <address:port> [-r] [-p]" :params="['address:port=服务器地址，可带端口']" permission="public" :options="[{flag: '-r', desc: '保留原始格式，返回内容不去除 § 颜色代码。'}, {flag: '-p', desc: '在 Java 版结果中附加在线玩家名单；基岩版查询不返回名单。'}]" :aliases="['server']" />
 
 此命令用于查询指定服务器的 MOTD、在线人数、版本与游戏模式。`<address:port>` 为服务器地址，可以包含端口。省略端口时，Java 版使用 25565，基岩版使用 19132。
 

@@ -4,11 +4,13 @@ order: 42
 
 # petal
 
-花瓣属于跨平台积分。此模块仅在 `enable_petal` 为 `true` 时加载。别名 `petals`、`sign` 分别指向 `petal` 与 `petal sign`。
+花瓣属于跨平台积分。此模块仅在 `enable_petal` 为 `true` 时加载。
+
+## 签到与查询
 
 ### `petal`
 
-<CommandUsage :usage="['petal', 'petal [<user>]']" :params="['user=带平台前缀的用户完整 ID']" permission="public" />
+<CommandUsage :usage="['petal', 'petal [<user>]']" :params="['user=带平台前缀的用户完整 ID']" permission="public" :aliases="['petals']" />
 
 此命令用于查询花瓣数量。不指定用户时，查询发送者自身。指定用户时要求具备超级用户权限。目标用户尚未初始化时，先确认再创建。
 
@@ -21,7 +23,7 @@ order: 42
 
 ### `petal sign`
 
-<CommandUsage usage="petal sign" permission="public" />
+<CommandUsage usage="petal sign" permission="public" :aliases="['sign', 'petals sign']" />
 
 此命令用于每日签到，签到后获取花瓣。场景可以通过 `setup sign` 关闭签到。签到关闭时返回停用提示，当日已签到则返回已签到提示。
 
@@ -33,11 +35,15 @@ order: 42
   ]"
 />
 
+## 转账与管理
+
 ### `petal give`
 
-<CommandUsage usage="petal give <petal> <user>" :params="['petal=转账的花瓣数量', 'user=带平台前缀的用户完整 ID']" permission="public" />
+<CommandUsage usage="petal give <petal> <user>" :params="['petal=转账的花瓣数量', 'user=带平台前缀的用户完整 ID']" permission="public" :aliases="['petals give']" />
 
-此命令用于向同一实例内的用户转账花瓣，执行前要求确认。目标必须为带前缀的完整 ID，前缀与当前会话的 `client_name` 一致。目标不可为发送者自身。花瓣数量小于或等于 0 时返回提示。
+此命令用于向同一实例内的用户转账花瓣，执行前要求确认。目标必须为带前缀的完整 ID，且前缀与当前会话的 `client_name` 一致。
+
+目标不可为发送者自身，花瓣数量小于或等于 0 时返回提示。
 
 <ChatExample
   :log="[
@@ -50,7 +56,7 @@ order: 42
 
 ### `petal modify`
 
-<CommandUsage usage="petal modify <petal> [<user>]" :params="['petal=增减的花瓣数量，负数表示扣除', 'user=带平台前缀的用户完整 ID']" permission="superuser" />
+<CommandUsage usage="petal modify <petal> [<user>]" :params="['petal=增减的花瓣数量，负数表示扣除', 'user=带平台前缀的用户完整 ID']" permission="superuser" :aliases="['petals modify']" />
 
 此命令用于增减指定用户的花瓣，负数表示扣除。不指定用户时，修改发送者自身。目标用户尚未初始化时，先确认再创建。
 
@@ -63,7 +69,7 @@ order: 42
 
 ### `petal clear`
 
-<CommandUsage usage="petal clear [<user>]" :params="['user=带平台前缀的用户完整 ID']" permission="superuser" />
+<CommandUsage usage="petal clear [<user>]" :params="['user=带平台前缀的用户完整 ID']" permission="superuser" :aliases="['petals clear']" />
 
 此命令用于将花瓣清零。不指定用户时，处理发送者自身。
 
@@ -74,9 +80,11 @@ order: 42
   ]"
 />
 
+## 花瓣红包
+
 ### `petal bud send`
 
-<CommandUsage usage="petal bud send <petal> <count> <passcode>" :params="['petal=红包的花瓣总额', 'count=红包份数', 'passcode=领取口令']" permission="public" />
+<CommandUsage usage="petal bud send <petal> <count> <passcode>" :params="['petal=红包的花瓣总额', 'count=红包份数', 'passcode=领取口令']" permission="public" :aliases="['petals bud send']" />
 
 此命令用于发放花瓣红包，执行前要求确认。
 
@@ -97,7 +105,7 @@ order: 42
 
 ### `petal bud`
 
-<CommandUsage usage="petal bud <passcode>" :params="['passcode=领取口令']" permission="public" />
+<CommandUsage usage="petal bud <passcode>" :params="['passcode=领取口令']" permission="public" :aliases="['petals bud']" />
 
 此命令用于通过口令领取红包，返回领取结果与获取的花瓣数量。
 
@@ -111,7 +119,7 @@ order: 42
 
 ### `petal bud info`
 
-<CommandUsage usage="petal bud info <id>" :params="['id=红包 ID']" permission="public" />
+<CommandUsage usage="petal bud info <id>" :params="['id=红包 ID']" permission="public" :aliases="['petals bud info']" />
 
 此命令用于查看红包的发送者、口令、总额、份数与领取记录。
 
@@ -126,7 +134,7 @@ order: 42
 
 ### `petal bud release`
 
-<CommandUsage usage="petal bud release" permission="superuser" />
+<CommandUsage usage="petal bud release" permission="superuser" :aliases="['petals bud release']" />
 
 此命令用于强制释放所有过期花苞，返回释放数量。无可释放的花苞时返回提示。
 
@@ -137,6 +145,8 @@ order: 42
   ]"
 />
 
-配置项包括 `enable_get_petal`、`petal_gained_limit`、`petal_lost_limit`、`petal_sign_min`、`petal_sign_max`、`petal_sign_rate`、`petal_reset_crontab`。
+## 配置与结算
 
-定时任务按 `petal_reset_crontab` 结算花瓣，默认值为每月 1 日的 `0 0 1 * *`。转账与红包要求目标用户属于同一平台，避免跨平台非正常获取。
+相关配置项包括 `enable_get_petal`、`petal_gained_limit`、`petal_lost_limit`、`petal_sign_min`、`petal_sign_max`、`petal_sign_rate` 与 `petal_reset_crontab`。
+
+定时任务按 `petal_reset_crontab` 结算花瓣（默认每月 1 日 `0 0 1 * *`）。转账与红包要求目标用户属于同一平台，避免跨平台非正常获取。

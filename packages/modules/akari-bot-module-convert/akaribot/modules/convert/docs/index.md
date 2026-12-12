@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="conv, unit" />
-
 ### `convert`
 
-<CommandUsage usage="convert <from_val> <to_unit>" :params="['from_val=带单位的数值，如 100km', 'to_unit=目标单位，如 m']" permission="public" />
+<CommandUsage usage="convert <from_val> <to_unit>" :params="['from_val=带单位的数值，如 100km', 'to_unit=目标单位，如 m']" permission="public" :aliases="['conv', 'unit']" />
 
 此命令用于将包含单位的数值转换为目标单位。`<from_val>` 中数值与单位连写，`<to_unit>` 仅填写单位。例如 `convert 100km m`。
 

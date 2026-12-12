@@ -6,6 +6,8 @@ order: 57
 
 此模块用于抛出 `TestException`，验证错误上报流程。模块级权限为超级用户。
 
+## 命令
+
 ### `raise`
 
 <CommandUsage usage="raise [<args>]" :params="['args=异常信息，省略时用内置文案']" permission="superuser" />

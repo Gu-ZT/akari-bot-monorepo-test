@@ -19,23 +19,21 @@ hero:
 
 ## 命令
 
-<ModuleAlias names="pgr, phi" />
-
 ### `phigros bind`
 
-<CommandUsage usage="phigros bind <sessiontoken> [-i]" :params="['sessiontoken=云存档 SessionToken']" permission="public" :options="[{flag: '-i', desc: '表示国际服账号。'}]" />
+<CommandUsage usage="phigros bind <sessiontoken> [-i]" :params="['sessiontoken=云存档 SessionToken']" permission="public" :options="[{flag: '-i', desc: '表示国际服账号。'}]" :aliases="['pgr bind', 'phi bind']" />
 
 此命令使用云存档 SessionToken 绑定账号。SessionToken 格式无效时直接拒绝执行。在公开场景执行时，会先发送令牌泄露警告并撤回命令消息。
 
 ### `phigros login`
 
-<CommandUsage usage="phigros login" permission="public" />
+<CommandUsage usage="phigros login" permission="public" :aliases="['pgr login', 'phi login']" />
 
 此命令仅限私聊使用，通过 TapTap 扫码登录并绑定国服账号。执行时依次展示授权二维码或链接、轮询授权结果、获取 SessionToken 并完成绑定。二维码过期、授权取消与登录失败分别返回对应提示。
 
 ### `phigros unbind`
 
-<CommandUsage usage="phigros unbind" permission="public" />
+<CommandUsage usage="phigros unbind" permission="public" :aliases="['pgr unbind', 'phi unbind']" />
 
 此命令用于解除当前用户的绑定。
 
@@ -48,43 +46,43 @@ hero:
 
 ### `phigros refresh`
 
-<CommandUsage usage="phigros refresh" permission="public" />
+<CommandUsage usage="phigros refresh" permission="public" :aliases="['pgr refresh', 'phi refresh']" />
 
 刷新当前账号的 SessionToken，原有令牌立即失效。刷新后自动写回新令牌，不在消息中回显。使用前需要先绑定账号。
 
 ### `phigros b30`
 
-<CommandUsage usage="phigros b30" permission="public" />
+<CommandUsage usage="phigros b30" permission="public" :aliases="['pgr b30', 'phi b30']" />
 
 查询 B30 列表，以图片形式返回排名结果。使用前需要先绑定账号。
 
 ### `phigros info`
 
-<CommandUsage usage="phigros info" permission="public" />
+<CommandUsage usage="phigros info" permission="public" :aliases="['pgr info', 'phi info']" />
 
 查询账号概览。使用前需要先绑定账号。
 
 ### `phigros unlock`
 
-<CommandUsage usage="phigros unlock" permission="public" />
+<CommandUsage usage="phigros unlock" permission="public" :aliases="['pgr unlock', 'phi unlock']" />
 
 查询解锁进度。使用前需要先绑定账号。
 
 ### `phigros settings`
 
-<CommandUsage usage="phigros settings" permission="public" />
+<CommandUsage usage="phigros settings" permission="public" :aliases="['pgr settings', 'phi settings']" />
 
 查询游戏设置。使用前需要先绑定账号。
 
 ### `phigros score`
 
-<CommandUsage usage="phigros score <song_name>" :params="['song_name=曲名，匹配时忽略标点与大小写']" permission="public" />
+<CommandUsage usage="phigros score <song_name>" :params="['song_name=曲名，匹配时忽略标点与大小写']" permission="public" :aliases="['pgr score', 'phi score']" />
 
 查询指定歌曲各难度的成绩，曲绘存在时附带曲绘。使用前需要先绑定账号。
 
 ### `phigros song`
 
-<CommandUsage usage="phigros song <song_name>" :params="['song_name=曲名，匹配时忽略标点与大小写']" permission="public" />
+<CommandUsage usage="phigros song <song_name>" :params="['song_name=曲名，匹配时忽略标点与大小写']" permission="public" :aliases="['pgr song', 'phi song']" />
 
 查询歌曲资料与谱面信息，曲绘存在时附带曲绘图片。
 
@@ -101,7 +99,7 @@ hero:
 
 ### `phigros random`
 
-<CommandUsage usage="phigros random" permission="public" />
+<CommandUsage usage="phigros random" permission="public" :aliases="['pgr random', 'phi random']" />
 
 随机展示一首歌曲，曲绘存在时附带曲绘图片。
 
@@ -119,7 +117,7 @@ hero:
 
 ### `phigros update`
 
-<CommandUsage usage="phigros update [--no-illus]" permission="superuser" :options="[{flag: '--no-illus', desc: '跳过曲绘下载。'}]" />
+<CommandUsage usage="phigros update [--no-illus]" permission="superuser" :options="[{flag: '--no-illus', desc: '跳过曲绘下载。'}]" :aliases="['pgr update', 'phi update']" />
 
 更新曲目信息与曲绘。模块每小时自动检查一次资源，也可以通过此命令手动更新。
 

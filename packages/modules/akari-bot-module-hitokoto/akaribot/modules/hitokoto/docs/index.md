@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="htkt, yiyan" />
-
 ### `hitokoto`
 
-<CommandUsage usage="hitokoto [<msg_type>]" :params="['msg_type=句子类型代码 a 至 l']" permission="public" />
+<CommandUsage usage="hitokoto [<msg_type>]" :params="['msg_type=句子类型代码 a 至 l']" permission="public" :aliases="['htkt', 'yiyan']" />
 
 此命令用于获取单条句子。若未指定类型，将随机选择句子类型。类型代码取 `a` 至 `l` 之一，代码含义由一言服务定义。若代码超出取值范围，将返回无效类型提示。
 

@@ -4,11 +4,9 @@
 
 ## 命令
 
-<ModuleAlias names="colour" />
-
 ### `color`
 
-<CommandUsage usage="color [<color>]" :params="['color=颜色代码或颜色名称，省略则随机']" permission="public" />
+<CommandUsage usage="color [<color>]" :params="['color=颜色代码或颜色名称，省略则随机']" permission="public" :aliases="['colour']" />
 
 此命令用于解析颜色代码，返回色值、最接近的 CSS 与 Material Design 颜色名称以及色卡图片。若未提供参数，命令将随机选取一种颜色。若传入无法识别的颜色格式，则返回错误提示。
 
