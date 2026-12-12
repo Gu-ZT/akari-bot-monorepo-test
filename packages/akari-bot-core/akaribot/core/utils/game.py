@@ -35,12 +35,12 @@ class PlayState:
         return target_dict[self.game]
 
     def enable(self) -> None:
-        """开启游戏事件。"""
+        """启动游戏对局。"""
         playstate_dict = self._get_ps_dict()
         self._generation = object()
         playstate_dict["_status"] = True
         playstate_dict["_generation"] = self._generation
-        # 记录开启这一局的命令会话，停局时据此取消仍挂起的等待。
+        # 记录启动这一局的命令会话，停局时据此取消仍挂起的等待。
         playstate_dict["_session"] = self.msg
         playstate_dict.refresh()
         Logger.info(f"[{self.channel_key}]: Enabled {self.game} by {self.sender_union_id}.")
@@ -52,7 +52,7 @@ class PlayState:
         playstate_dict = _ps_dict[self.channel_key].get(self.game)
         if playstate_dict and playstate_dict.get("_status"):
             # 主流程可能仍停在 wait_*，此时先取消 waiter，避免停局后旧的等待继续取走消息，
-            # 或在同一通道提前完成下一局登记的等待。
+            # 或在同一通道提前完成下一局注册的等待。
             session = playstate_dict.get("_session")
             if session is not None:
                 SessionTaskManager.cancel_wait(session)
@@ -63,7 +63,7 @@ class PlayState:
 
     @contextmanager
     def running(self) -> Iterator["PlayState"]:
-        """在当前调用执行期间维护游戏状态，并且仅清理当前调用开启的对局。"""
+        """在当前调用执行期间维护游戏状态，并且仅清理当前调用启动的对局。"""
         self.enable()
         try:
             yield self

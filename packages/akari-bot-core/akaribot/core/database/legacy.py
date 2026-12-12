@@ -1,11 +1,11 @@
 """数据库升级的旧路径与版本号转换。
 
-v1→v6 的升级步骤已被生产验证，本模块原样保留这套逻辑，不把其中的步骤拆成 revision 重放：
-重放等于用新代码重新推导一遍历史结构，风险远高于直接沿用。新库与已记录版本的库走
-:mod:`core.database.migration` 的按包 revision，旧库则先由本模块升到 v6，再把结果记录到
+v1→v6 的升级步骤已通过生产环境验证，本模块原样保留这套逻辑，不将其中的步骤拆分为 revision 重放，
+因为重放等同于用新代码重新推导一遍历史结构，风险远高于直接沿用。新建数据库与已记录版本的数据库使用
+:mod:`core.database.migration` 的按包 revision，既有旧数据库则先由本模块升级至 v6，再将结果记录到
 ``schema_migrations``，之后不再进入本模块。
 
-模块表结构在此仍有记录，这是兼容实现的必要代价。旧库升级必须先于版本记录完成，而模块包可能
+模块表结构在此仍有记录，这是兼容实现的必要代价。既有旧数据库的升级必须先于版本记录完成，而模块包可能
 未安装。该兼容实现至少保留两个大版本周期，之后连同 :data:`LEGACY_MAP` 一并删除。
 """
 
@@ -69,7 +69,7 @@ UNION_RENAME_TABLES = {
 # v3 中，统计与审计表保留原始 ID，另增 union 列用于聚合。
 UNION_RECORD_TABLES = ["analytics_data", "unfriendly_actions"]
 
-# v4 中，Wiki API 独立名单并入全局 URL 规则文件，迁移成功后移除旧表。
+# v4 中，Wiki API 独立名单并入全局 URL 规则文件，迁移成功后移除原有数据表。
 WIKI_URL_RULE_TABLES = (
     ("module_wiki_allow_list", GlobalURLAllowlist),
     ("module_wiki_block_list", GlobalURLBlocklist),
@@ -147,8 +147,8 @@ async def update_database_to_v3(conn):
 
     :param conn: 数据库连接。
     """
-    # 核心表重命名操作。调用方已预先执行 generate_schemas()，按新模型创建的目标表当前为空表，
-    # 必须先移除再执行重命名，否则重命名操作将产生冲突。目标表若已包含数据，说明重命名已完成，直接跳过即可。
+    # 核心表重命名。调用方已预先建表，空目标表需先移除再重命名以免冲突。
+    # 目标表若已包含数据，说明重命名已完成，直接跳过即可。
     for old_table, new_table in UNION_RENAME_CORE_TABLES.items():
         if not await has_table(conn, old_table):
             continue
@@ -185,7 +185,7 @@ async def update_database_to_v3(conn):
         else:
             await conn.execute_query("ALTER TABLE `target_union_bind` ADD COLUMN `channel_id` INT NOT NULL DEFAULT 1;")
 
-    # 通道号必须在组内逐个顺延。若一律保留默认值 1，同一组下的全部场景会被判定为同一条消息通道，
+    # 通道编号必须在组内逐个顺延。若一律保留默认值 1，同一组下的全部场景会被判定为同一条消息通道，
     # 命令与推送将相互去重，导致场景不再有消息送达。
     for union_id in set(await TargetUnionBind.all().values_list("union_id", flat=True)):
         binds = await TargetUnionBind.filter(union_id=union_id).order_by("bound_at")
@@ -217,8 +217,9 @@ async def update_database_to_v3(conn):
                 f"UPDATE {quote_ident(table)} SET {quote_ident(column)} = {quote_ident(source)} WHERE {quote_ident(column)} IS NULL;"
             )
 
-    # 轮询与区间统计所需的索引，因为 job_queues 每 100 毫秒被轮询，analytics_data 要按区间反复聚合，
-    # 两者都随行数增长退化为全表扫描。开发阶段已升到 v3 的数据库需要将版本号退回 2 重新执行以补充创建索引。
+    # 轮询与区间统计所需的索引：
+    # job_queues 每 100ms 被轮询，analytics_data 需按区间聚合，均会随行数增长退化。
+    # 开发阶段已升至 v3 的库，需将版本号退回 2 重新执行以补建索引。
     for table, column, index_name in (
         ("job_queues", "target_client", "idx_job_queues_client_status"),
         ("analytics_data", "timestamp", "idx_analytics_data_timestamp"),
@@ -252,7 +253,7 @@ async def update_database_to_v3(conn):
 
 
 async def update_database_to_v4(conn):
-    """将数据库升级至 v4：将 Wiki API 名单迁入全局 URL 名单。
+    """将数据库升级至 v4，将 Wiki API 名单迁入全局 URL 名单。
 
     :param conn: 数据库连接。
     """
@@ -260,7 +261,7 @@ async def update_database_to_v4(conn):
 
 
 async def update_database_to_v5(conn):
-    """将数据库升级至 v5：丢弃旧任务队列表并按当前模型重新创建。
+    """将数据库升级至 v5，丢弃原有任务队列表并按当前模型重新创建。
 
     :param conn: 数据库连接。
     """
@@ -269,14 +270,14 @@ async def update_database_to_v5(conn):
 
 
 async def update_database_to_v6(conn):
-    """将数据库升级至 v6：为绑定表调整 OAuth 授权所需的列。
+    """将数据库升级至 v6，为绑定表调整 OAuth 授权所需的列。
 
-    水鱼的应用属公开客户端，换票接口不可用，仅能逐用户保存 refresh token。落雪侧改存授权令牌。
-    由 ``generate_schemas()`` 新建的表已有这些列，跳过即可。旧行没有 refresh token，在用户重新
+    水鱼的应用属公开客户端，令牌交换接口不可用，仅能逐用户保存 refresh token；落雪平台改为保存授权令牌。
+    由 ``generate_schemas()`` 新建的表已有这些列，跳过即可。历史记录没有 refresh token，在用户重新
     绑定前不可用。
 
-    同时删掉落雪的旧好友码列：该字段已退出模型，旧表上却是 NOT NULL 且无默认值，不删会让新绑定
-    直接写入失败。两段都先探测再执行，可重复运行。
+    同时删除落雪的原有好友码列。该字段已移出模型，但原有数据表仍带有 NOT NULL 且无默认值约束，不删除会导致新绑定
+    直接写入失败。两段变更均先探测再执行，可重复运行。
 
     :param conn: 数据库连接。
     """
@@ -301,7 +302,7 @@ async def drop_indexes_on_missing_columns(conn) -> None:
     """
     删除指向不存在列的索引。
 
-    ``generate_schemas(safe=True)`` 会为已存在的旧表补充创建按当前模型声明的索引，而旧表可能尚未修改
+    ``generate_schemas(safe=True)`` 会为已存在的数据表补充创建按当前模型声明的索引，而原有数据表可能尚未修改
     列名，于是出现指向不存在列的索引。SQLite 改动任何表结构时都会重新解析整个数据库结构，这类索引会
     让升级的第一条 ALTER 失败。删除的索引随后由 ``generate_schemas`` 依模型重建。
 
@@ -334,8 +335,7 @@ async def legacy_upgrade_to_v6(conn=None) -> int | None:
     """
     按旧版本号把既有库逐级升级到 v6，返回升级前的版本号。
 
-    调用方必须已完成数据库初始化。该函数不建立也不关闭连接，以便在 ``init_db()`` 的连接上直接
-    执行。每一步都先探测再执行，中途失败后重新执行不会重复施加变更。
+    调用方必须已完成数据库初始化。该函数直接复用 ``init_db()`` 的现有连接，保持连接生命周期由调用方管理。每一步先探测再执行，中断后重跑具备幂等性。
 
     :param conn: 数据库连接，省略时使用默认连接。
     :return: 升级前的版本号，无版本记录时为 ``None``。
@@ -441,7 +441,7 @@ async def legacy_upgrade_to_v6(conn=None) -> int | None:
 
 
 async def update_database():
-    """旧入口：自行建连并把既有库升级到 v6。
+    """既有兼容入口，自行建立连接并将已有数据库升级至 v6。
 
     仅为既有的 ``core.database.update.update_database`` 导入点保留。新流程不再走这里，
     升级由 :func:`core.database.migration.run_startup_migrations` 统一触发。

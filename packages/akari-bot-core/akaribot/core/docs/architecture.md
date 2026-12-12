@@ -1,14 +1,33 @@
 # 架构
 
-本文介绍 AkariBot 实例的内部结构。
+本文介绍 AkariBot 实例的进程模型、代码结构、消息收发链路与启停生命周期。
 
-## 介绍
+按角色选择阅读范围：
 
-AkariBot 采用模块化多包架构。core 提供运行时环境与基础公共设施，内置模块、外部模块及平台适配器均作为独立成员包维护。
+- **模块开发者**：重点阅读“核心角色”与“消息收发链路”，了解模块与 Server 的交互方式即可。
+- **适配器开发者与框架维护者**：建议通读全文，掌握进程启动顺序、退出码策略、计划任务与关闭流程。
 
-实例启动时，守护进程负责启动并监控子进程。各子进程分别承担配置初始化、平台连接、消息处理与计划任务调度。
+## 核心角色
+
+AkariBot 采用多进程与模块化多包架构。`core` 提供运行时与公共设施，内置模块、外部模块及平台适配器均作为独立成员包维护。
+
+运行一个实例时，各进程分工如下：
+
+| 进程 | 启动方式 | 职责 |
+| --- | --- | --- |
+| BotDaemon | `python -m akaribot.core.entrypoints.run` | 获取实例锁，运行 pre-init，启动并监控所有子进程 |
+| pre-init | 守护进程以 `spawn`（Windows、macOS）或 `forkserver` 启动 | 唯一可写入配置的进程，补充缺失配置项、创建数据表并执行迁移 |
+| 平台进程 | 每个适配器实例对应一个进程，进程名称为 `client_name` | 对接聊天平台 SDK，保存消息上下文与按钮状态 |
+| Server | 进程名称为 `server` | 解析命令与正则，执行模块逻辑，运行计划任务 |
+| jobqueue-hub | 进程名称为 `jobqueue-hub`（内置 WebSocket 后端可选） | 维护节点连接，路由跨进程调用并转发控制信号 |
+
+守护进程在启动子进程前会设置环境变量 `AKARI_CONFIG_READONLY=1`，使平台进程与 Server 处于只读配置模式。仅 pre-init 进程在写入前清除该标记。
+
+实例根目录下的 `.bot.lock` 用于防止同一实例重复启动。若锁文件已被占用，新进程将以退出码 `1` 退出。
 
 ## 代码结构
+
+仓库采用多包工作区布局，各成员包按职责划分如下：
 
 ```text
 packages/
@@ -16,109 +35,104 @@ packages/
   akari-bot-testing/    akaribot.testing
   akari-bot-cli/        akaribot.cli
   akari-bot-html2text/  内嵌的 html2text 副本
-  akari-bot-assets-*/   字体、表情和品牌资源，分别单独打包
-  modules/…             外部模块，导入名 akaribot.modules.<名>
-  adapters/…            平台适配器，导入名 akaribot.adapters.<名>
+  akari-bot-assets-*/   字体、表情与品牌资源，分别单独打包
+  modules/…             外部模块，导入名 akaribot.modules.<名称>
+  adapters/…            平台适配器，导入名 akaribot.adapters.<名称>
 ```
 
-补充说明：
+说明：
 
-- `akaribot`、`akaribot.modules`、`akaribot.adapters`、`akaribot.assets` 是 PEP 420 命名空间目录，不带 `__init__.py`。查找包时以 `pyproject.toml` 中声明的入口为准，仅在入口缺失时才扫描目录。
+- `akaribot`、`akaribot.modules`、`akaribot.adapters`、`akaribot.assets` 是 PEP 420 命名空间目录，不包含 `__init__.py`。
+- 包发现以 `pyproject.toml` 声明的入口点为准，仅在入口缺失时才扫描目录。
 - 执行 `akaribot <子命令>` 时，命令行工具（CLI）通过子进程调用 `python -m akaribot.core.entrypoints.{run,registry,config,db,peers,modules,rpc,data,docs}`。
-- 仓库根目录保留兼容导入入口。`bot.py`、`tester.py` 通过 `sys.modules` 把原有模块名称映射至新实现。`core/database/update.py` 仅负责将历史版本遗留的升级操作交给当前实现处理。
+- 仓库根目录保留 `bot.py`、`tester.py` 等兼容入口，通过 `sys.modules` 映射至当前实现。
 
-## 进程拓扑
+## 消息收发链路
 
-| 进程 | 启动方式 | 职责 |
-| --- | --- | --- |
-| BotDaemon | `python -m akaribot.core.entrypoints.run` | 检查同一实例是否已经启动，执行 pre-init，启动并监控子进程 |
-| pre-init | 守护进程以 `spawn`（Windows、macOS）或 `forkserver` 启动 | 补充缺失的配置项，创建数据表，执行数据库迁移 |
-| 平台进程 | 每个适配器实例对应一个进程，进程名称为 `client_name` | 维护平台 SDK 连接，保存消息上下文和按钮状态 |
-| Server | 进程名称为 `server` | 解析消息，执行模块，运行计划任务 |
-| jobqueue-hub | 进程名称为 `jobqueue-hub`，仅用于内置 WebSocket 后端 | 维护节点连接，选择接收任务的节点，传递控制信号 |
+消息分为入站和出站两条链路。平台进程负责对接聊天平台 SDK，Server 负责解析与执行模块，两者通过 JobQueue 通信。
 
-在启动任何子进程前，守护进程均会设置环境变量 `AKARI_CONFIG_READONLY=1`。此后所有子进程仅能读取配置。仅 pre-init 进程具备配置写入权限，并在执行写入前清除该标记。
+### 入站流程
 
-`<实例根目录>/.bot.lock` 用于防止同一实例重复启动。若尝试再次启动同一实例，新进程将以退出码 1 退出。
+1. 平台进程构造包含平台、场景、发送者、消息链和 `ctx_slot` 的 `SessionInfo`，调用 `Bot.process_message()`。
+2. `Bot.process_message()` 保存平台上下文并设置保活标记，通过 `ServerAPI.receive_message` 投递至 Server。处理结束后释放平台上下文。
+3. Server 的 `parser()` 刷新会话信息，并执行 `SESSION_READY`、`SESSION_BEFORE_WAIT` 等 Hook。若当前存在等待该消息的挂起任务，则优先交付等待方。
+4. 命令路径先解析别名，按最长前缀匹配选定模块并获取执行锁，再由命令模板解析参数。正则路径在 `REGEX_ROUTE` Hook 执行后遍历候选模块。
+5. 模块处理函数通过 `MessageSession` 读取 `session_info`、`parsed_msg` 与 `trigger_msg`。
 
-## 启动顺序
+### 出站流程
 
-1. 守护进程先选择语言，并生成初始 `config.toml`。该文件仅在首次运行时生成，仅包含 `default_locale` 和 `config_version`。
-2. pre-init 子进程加载配置模板，补充缺失项，调用 `init_db(generate_schemas=True)` 创建数据表并执行迁移。
-3. 守护进程读取适配器实例。它会先检查同一平台是否有重复的登录信息或端口配置，再逐个启动平台进程。
-4. 若 JobQueue 使用 `websocket` 后端且模式为 `embedded`，守护进程会先启动 Hub 并等待其进入就绪状态，最多等待 10 秒。
-5. 启动 Server 进程。随后守护进程每秒检查一次各子进程的运行状态。
+1. `MessageSession.send_message()` 整理消息链，执行敏感词检查、媒体压缩与合规过滤。
+2. 经过 `OUTGOING_BEFORE_SEND` Hook 后，通过 `PlatformAPI.send_message` 发送调用。
+3. Server 依据 `owner_peer_id` 将调用路由至接收原始消息的平台进程，由其 `ContextManager` 执行实际发送并返回消息 ID。
+4. 主动推送由 `Bot.post_message()` 发起，按场景组与消息通道筛选候选会话。每个通道优先由队首会话投递，失败时由平台进程返回备用会话列表，交由 Server 依次重试。
 
-## 退出码与重启
+## 进程与生命周期
+
+以下内容面向适配器开发者与框架维护者，说明实例启动、异常重启、计划任务与安全停机的内部顺序。
+
+### 启动顺序
+
+1. 守护进程确定语言并生成初始 `config.toml`（首次运行仅包含 `default_locale` 与 `config_version`）。
+2. pre-init 子进程加载配置模板并补全缺失项，调用 `init_db(generate_schemas=True)` 创建数据表并执行启动迁移。
+3. 守护进程检查同一平台的适配器实例是否存在重复登录信息或端口冲突，校验通过后逐个启动平台进程。
+4. 若 JobQueue 使用内置 `websocket` 后端（`embedded` 模式），先启动 Hub 并等待其就绪，最长等待 10 秒。
+5. 启动 Server 进程，此后守护进程每秒检查一次各子进程的存活状态。
+
+### 退出码与重启
 
 | 退出码 | 含义 | 守护进程操作 |
 | --- | --- | --- |
 | `0` | 正常退出 | Server 退出时整体退出，平台进程退出时不重启 |
 | `33` | 请求重启 | 清理导入缓存，重启全部子进程 |
 | `78` | 配置错误，无法恢复 | 移除该进程，不再重启 |
-| 其他 | 异常退出 | 平台进程会重启，同一实例在 60 秒内连续失败三次后不再重启 |
+| 其他 | 异常退出 | 平台进程自动重启，同一实例在 60 秒内连续失败三次后停止重启 |
 
-`~restart` 首先将发起重启的会话记录保存至 `data/private/<client>/.cache_restart_author`，随后调用 `core.server.terminate.restart()`。该函数负责释放全部运行时资源，并以退出码 33 终止进程（`os._exit(33)`）。
+执行 `~restart` 时，系统先将发起重启的会话写入 `data/private/<client>/.cache_restart_author`，再调用 `core.server.terminate.restart()` 释放资源并以退出码 `33` 退出。
 
-新启动的 Server 进程等待目标平台进程以新的 `peer_id` 注册为 `ready` 状态，最多等待 60 秒。注册完成后，新启动的 Server 进程发送重启完成提示。模块加载失败的详细信息记录在 `.cache_loader` 中。
+新启动的 Server 会等待目标平台进程以新 `peer_id` 注册为 `ready` 状态（最长 60 秒），随后发送重启完成提示。
 
-## Server 初始化
+模块加载失败的详情记录在 `.cache_loader` 中。
 
-`core.server.run.main()` 依次完成：
+### Server 初始化
+
+`core.server.run.main()` 按以下顺序初始化运行环境：
 
 ```text
 build_locale_snapshot(...)             构建语言快照
 connect_locale_snapshot("akari-bot")   启用语言快照
 init_async(send_prompt=False)          初始化数据库、模块、计划任务与密钥
-JobQueueServer.check_job_queue()       注册节点并开始领取任务
+JobQueueServer.check_job_queue()       注册节点并开始认领任务
 JobQueueServer.wait_ready()            等待本实例注册完成
 load_prompt(...)                       投递重启提示，失败不阻塞启动
 ```
 
-`init_async` 还会注册 `hourly-background` 核心任务。该任务每小时执行一次会话后台检查，清理过期的队列记录与临时缓存映射。
+说明：
 
-主循环每秒检查一次队列轮询任务的运行状态。轮询器异常退出将被判定为严重故障，Server 进程立即退出并交由守护进程处理。
+- `init_async()` 会注册每小时执行一次的 `hourly-background` 核心任务，用于清理过期队列记录与临时缓存。
+- 主循环每秒检查一次队列轮询任务。若轮询器异常退出，Server 进程将立即退出并交由守护进程处理。
 
-## 消息收发
+### 计划任务
 
-消息分为入站和出站两条链路。平台进程负责与平台 SDK 交互，Server 负责解析消息并执行模块。
+`SchedulerLifecycle` 统一管理模块任务（ID 为 `module:<模块>:<序号>`）与核心任务（ID 为 `core:<名称>`）：
 
-### 入站
+- `CronTrigger` 与 `DateTrigger` 按设定时间触发，`IntervalTrigger` 受 `schedule_interval_multiplier` 倍数缩放影响。
+- 每个任务同时仅允许运行单一实例（`max_instances=1`），错过触发时限后最多延迟 30 秒补执行。
+- 卸载、重载或关闭前，调度器进入维护时段，停止接收新任务，等待启动中的任务就绪并终止运行中的任务。维护期间新提交的任务在启动前直接拒绝。
 
-1. 平台进程构造 `SessionInfo`，其中包含平台、场景、发送者、消息链和 `ctx_slot`，随后调用 `Bot.process_message()`。
-2. `Bot.process_message()` 在后台保存上下文并设置保活标记，通过 `ServerAPI.receive_message` 将消息投递至 Server。处理流程结束后，平台 SDK 的上下文将被释放。
-3. Server 端的 `parser()` 刷新会话信息，依次执行 `SESSION_READY` 与 `SESSION_BEFORE_WAIT` 等 Hook，检查是否存在等待该消息的挂起任务，随后解析命令前缀。
-4. 命令路径首先解析别名，依据最长前缀匹配选定模块并获取执行锁，随后由模块的命令模板执行参数解析。正则匹配路径则在 `REGEX_ROUTE` Hook 执行后遍历候选模块。
-5. 模块函数通过 `MessageSession` 读取 `session_info`、`parsed_msg` 和 `trigger_msg`。
+### 关闭顺序
 
-### 出站
+Server 退出时，`cleanup_sessions()` 按固定顺序释放资源：
 
-1. `MessageSession.send_message()` 首先整理消息链，执行敏感词过滤、媒体压缩与合规检查。通过 `OUTGOING_BEFORE_SEND` Hook 处理后，调用 `PlatformAPI.send_message`。
-2. Server 依据 `owner_peer_id` 将调用分发至接收原始消息的平台进程。平台进程的 `ContextManager` 执行实际发送，并返回消息 ID。
-3. 主动推送由 `Bot.post_message` 发起。该流程依据场景组与消息通道筛选候选会话，各通道优先由队首会话执行投递，其余会话作为备用会话。发送失败时，平台进程将备用会话列表返回至 Server，由 Server 依次尝试后续会话。
+1. 停止接收新任务，并等待正在处理的队列任务完成。
+2. 取消消息处理器并关闭计划任务调度器。
+3. 停止后台初始化、关闭模块运行环境并执行已注册的清理回调。
+4. 停止队列轮询器，依次关闭队列、WebRender 与数据库连接。
 
-## 计划任务
+守护进程按“平台进程 → Server → Hub”的顺序终止子进程。Hub 最后退出，以确保关闭信号与结果正常传递。
 
-`SchedulerLifecycle` 统一管理模块任务和核心任务：
+## 相关文档
 
-- 模块任务 ID 为 `module:<模块>:<序号>`，核心任务 ID 为 `core:<名称>`。
-- `CronTrigger` 与 `DateTrigger` 直接生效，`IntervalTrigger` 依据 `schedule_interval_multiplier` 按倍数调整触发间隔。
-- 每个任务最多同时并发运行单一实例（`max_instances=1`），错过触发时限后最多允许延迟 30 秒执行。
-- 卸载、重载和关闭前会进入维护时段。在此期间调度器将停止接收新任务，等待正在启动的任务进入运行状态，随后终止正在运行的任务。
-- 维护期间提交但尚未开始执行的任务，将在启动前被直接拒绝。
-
-## 关闭顺序
-
-`cleanup_sessions()` 按以下顺序执行：
-
-1. 停止接收新任务。
-2. 等待正在处理的队列任务完成。
-3. 取消消息处理器。
-4. 关闭调度器。
-5. 停止后台初始化。
-6. 关闭模块运行环境。
-7. 运行预先安排的后台清理任务。
-
-最后停止轮询器，并关闭队列、WebRender 与数据库连接。
-
-守护进程按平台进程、Server、Hub 的顺序终止子进程。Hub 最后退出，以便传递关闭信号并返回结果。
+- 编写模块命令与交互流程参见[模块开发](module-development.md)与[消息 API](message-api.md)。
+- 接入平台并实现上下文管理参见[适配器开发](adapter-development.md)。
+- 了解跨进程 RPC 与信号机制参见 [JobQueue](queue.md)。
+- 了解配置与数据库初始化约束参见[配置](config.md)与[数据库](database.md)。

@@ -452,7 +452,7 @@ class TuiApp(compat.App[int]):
             focus_primary()
 
     def show_page(self, key: str) -> None:
-        """切换页面，同步侧栏选中项与焦点。
+        """切换页面，同步侧边栏选中项与焦点。
 
         :param key: 页面键，取自 :data:`PAGES`。
         """
@@ -484,9 +484,9 @@ class TuiApp(compat.App[int]):
             nav.index = index
 
     def set_nav_group(self, position: int, *, collapsed: bool | None = None) -> None:
-        """折叠或展开侧栏分组，并将高亮移至分组标题。
+        """折叠或展开侧边栏分组，并将高亮移至分组标题。
 
-        :param position: 分组标题或组内页面条目在侧栏中的下标。
+        :param position: 分组标题或组内页面条目在侧边栏中的下标。
         :param collapsed: 目标状态。``None`` 表示切换当前状态。
         """
         header = _group_position(position)
@@ -620,7 +620,7 @@ def run_tui(
     :param sources: 各页数据源映射，键为页面标识。
     :param initial_page: 初始页面标识。
     :param mouse: 是否启用鼠标追踪。
-    :param headless: 是否以无头模式运行，用于自检。
+    :param headless: 是否以无界面模式运行，用于自检。
     :param boot_note: 启动通知。空字符串表示不显示通知。
     :return: 运行统计。
     """

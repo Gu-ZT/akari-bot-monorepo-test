@@ -1,4 +1,4 @@
-"""消息正则解析临时关闭功能测试。"""
+"""消息正则解析临时停用功能测试。"""
 
 from unittest.mock import AsyncMock, patch
 

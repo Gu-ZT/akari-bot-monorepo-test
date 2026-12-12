@@ -285,7 +285,7 @@ def _markdown_image_list_table(images: list[tuple[str, int, int]]) -> str:
 
 
 def nodes_to_table(session_info: SessionInfo, nodes: MessageNodes) -> str:
-    """把消息节点摊平为一张 markdown 表。
+    """把消息节点展平为一张 markdown 表。
 
     :param session_info: 会话信息，用于把各节点的消息链转为可发送形态。
     :param nodes: 消息节点。
@@ -356,7 +356,7 @@ def _resolve_api_message_id(message_id: str) -> str | None:
     if api_id := message_id_cache.get(message_id):
         message_id_cache.move_to_end(message_id)
         return api_id
-    # REFIDX 仅用于应用层识别，映射丢失时不能误传给平台接口。
+    # REFIDX 仅用于应用层识别，映射丢失时不能误传递给平台接口。
     if message_id.startswith("REFIDX"):
         return None
     return message_id
@@ -551,7 +551,7 @@ class QQBotContextManager(ContextManager):
     @classmethod
     async def check_native_permission(cls, session_info: SessionInfo, user_id: str | None = None) -> bool:
         if user_id is not None:
-            # 平台仅在消息事件中给出成员身份，其他成员的管理身份仅能读取消息处理时写入的缓存。
+            # 平台仅在消息事件中提供成员身份，其他成员的管理身份仅能读取消息处理时写入的缓存。
             return get_cached_permission(f"{session_info.target_id}|{user_id}")
         ctx: BaseMessage | None = cls.context.get(session_info.session_id)
 
@@ -1215,7 +1215,7 @@ class QQBotContextManager(ContextManager):
                 target_id = f"{target_c2c_prefix}|{uid}"
                 target_from = target_c2c_prefix
 
-            # 显式指定基类，因为主动消息所用的子类会将发送放入冷却队列并返回 None，无法获取消息 ID。
+            # 明确指定基类，因为主动消息所用的子类会将发送放入冷却队列并返回 None，无法获取消息 ID。
             return await QQBotContextManager.send_message(
                 cls.derive_private_session(session_info, target_id, target_from),
                 message,
@@ -1664,7 +1664,7 @@ class QQBotFetchedContextManager(QQBotContextManager):
         _force_plain: bool = False,
     ) -> list[str]:
         # 调用方需要获取真实的消息 ID 以确认本次发送是否送达，入队内容为“任务 + future”，
-        # 待实际发送完成后再回传执行结果。
+        # 待实际发送完成后再返回执行结果。
         future = asyncio.get_running_loop().create_future()
         high_priority = session_info.target_union_info.target_data.get("in_post_whitelist", False)
         append_tsk = _tasks_high_priority if high_priority else _tasks

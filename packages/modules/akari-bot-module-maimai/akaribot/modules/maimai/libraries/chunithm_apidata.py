@@ -44,11 +44,13 @@ DF_CHUNITHM_QUERY_URL = "https://www.diving-fish.com/api/chunithmprober/query/pl
 DF_CHUNITHM_LATEST_VERSION_URL = "https://www.diving-fish.com/api/chunithmprober/latest_version"
 LXNS_CHUNITHM_BESTS_URL = f"{LXNS_API_BASE}/user/chunithm/player/bests"
 
-# 开发者端点按照好友码定位，支持查询任意玩家。好友码相同即为同一账号，因此查询自身与查询他人使用同一逻辑。
+# 开发者端点按好友码定位，支持查询任意玩家。
+# 好友码相同即为同一账号，因此查询自身与查询他人共用同一逻辑。
 LXNS_CHUNITHM_PLAYER_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/chunithm/player/{{friend_code}}"
 LXNS_CHUNITHM_BESTS_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/chunithm/player/{{friend_code}}/bests"
 
-# 水鱼查分器返回的成绩仅提供难度标级，而绘图按照难度序号选取颜色，因此根据标级补充序号。标级无法识别时记为 0。
+# 水鱼查分器返回的成绩仅含难度标级，而绘图按难度序号选色。
+# 此处根据标级补充序号，无法识别时记为 0。
 _DF_LEVEL_INDEX = {label.lower(): index for index, label in enumerate(diff_list)}
 
 # 新曲版本标识的缓存时长（秒）。
@@ -132,7 +134,7 @@ def _cache_file(msg: Bot.MessageSession, name: str):
 def map_df_chunithm_record(item: dict) -> dict:
     """把水鱼查询端点的成绩换算成绘图所读的形状。
 
-    :param item: 水鱼公开端点给出的成绩。
+    :param item: 水鱼公开端点返回的成绩。
     :return: 含 `mid`、`title`、`level`、`level_index`、`ds`、`score`、`ra` 与 `fc` 的成绩。
     """
     level_label = str(item.get("level_label") or "").strip().lower()
@@ -181,7 +183,7 @@ async def get_record_df_by_username(username: str) -> dict:
     )
     records = data.get("records") or {}
     return {
-        # 该端点将玩家名记录在 `username` 字段中，与 OAuth 端点的 `nickname` 存在差异。
+        # 该端点将玩家名称记录在 `username` 字段中，与 OAuth 端点的 `nickname` 存在差异。
         "nickname": data.get("nickname") or data.get("username", ""),
         "rating": data.get("rating", 0),
         "records": {
@@ -200,7 +202,7 @@ async def get_record_df(
     """取得中二的 B30 / N20。
 
     :param msg: 消息会话。
-    :param bind_info: 该用户的水鱼绑定记录。按用户名查询时无需给出。
+    :param bind_info: 该用户的水鱼绑定记录。按用户名查询时无需提供。
     :param username: 要查询的水鱼用户名。为空时查询绑定账号。
     :param use_cache: 是否读写本地缓存。
     :return: 含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。
@@ -314,7 +316,7 @@ async def get_record_lx(
     """取得中二的 B30 / N20。
 
     :param msg: 消息会话。
-    :param bind_info: 该用户的落雪绑定记录。按好友码查询时无需给出。
+    :param bind_info: 该用户的落雪绑定记录。按好友码查询时无需提供。
     :param friend_code: 要查询的好友码。为空时查询绑定账号。
     :param use_cache: 是否读写本地缓存。
     :return: 含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。

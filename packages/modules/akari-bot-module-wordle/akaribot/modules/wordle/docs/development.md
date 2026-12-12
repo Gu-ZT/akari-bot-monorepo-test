@@ -28,7 +28,7 @@ akaribot module add akari-bot-module-wordle
 
 <ModuleData />
 
-对局状态与冷却都保存在进程内。
+对局状态与冷却均保存在进程内。
 
 ## 依赖与外部服务
 

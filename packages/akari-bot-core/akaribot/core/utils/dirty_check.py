@@ -202,7 +202,7 @@ async def _check_aliyun(texts: list[str], confidence: float = 60) -> list[dict]:
                             if isinstance(cache.result, dict) and ALIYUN_SPLIT_CACHE_KEY in cache.result:
                                 query_list[q][pq] = parse_aliyun_split_data(pq, cache.result, confidence)
                             else:
-                                # 未分片的历史缓存保存的是整条文本的检测结果。
+                                # 未分片历史缓存保存整条文本的检测结果。
                                 query_list[q][pq] = parse_data(pq, cache.result, confidence)
                         else:
                             query_list[q][pq] = parse_aliyun_split_data(pq, cache.result, confidence)

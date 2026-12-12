@@ -679,7 +679,7 @@ async def _test_kook_preserves_ids_before_send_failure():
 
 @func_case
 async def test_platform_management(tester: Tester):
-    """平台管理操作必须作用于显式指定的成员。"""
+    """平台管理操作必须作用于明确指定的成员。"""
     await tester.test(_test_discord_management_uses_requested_user, "Discord 成员管理使用目标用户")
     await tester.test(_test_discord_dm_permission_does_not_require_guild, "Discord 私聊权限不访问服务器 API")
     await tester.test(_test_discord_send_failure_returns_empty, "Discord 发送异常返回空消息 ID")

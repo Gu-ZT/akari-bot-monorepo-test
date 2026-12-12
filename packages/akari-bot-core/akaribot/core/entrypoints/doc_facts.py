@@ -1,7 +1,7 @@
-"""包事实采集。
+"""包结构化数据采集。
 
-文档站点在构建期渲染配置字段与适配器能力。解析只读源码，不导入被扫描的包，以免触发配置读取与
-其它导入期副作用。
+文档站点在构建阶段渲染配置字段与适配器能力。解析仅读取源码，不导入被扫描的包，以免触发配置读取与
+其他导入阶段副作用。
 """
 
 from __future__ import annotations
@@ -180,7 +180,7 @@ def _read_comments(package_dir: Path, warnings: list[str]) -> dict[str, dict[str
         warnings.append(f"{package_dir.name}: locales/zh_cn.json 不是对象，配置说明留空。")
         return {}
     comments: dict[str, dict[str, str]] = {}
-    # locale 使用扁平点号键，表名与字段名由键路径切分，值不是字符串的条目视为未提供说明。
+    # locale 使用扁平点号键，表名与字段名称由键路径切分，值不是字符串的条目视为未提供说明。
     for key, value in payload.items():
         if not isinstance(key, str) or not key.startswith(_COMMENT_PREFIX) or not isinstance(value, str):
             continue

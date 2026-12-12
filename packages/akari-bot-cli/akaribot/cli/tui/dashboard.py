@@ -163,11 +163,11 @@ class DashboardSnapshot:
     :param instance_name: ``[instance] name``。
     :param instance_mode: ``installed`` 或 ``workspace``。
     :param locale: 实例默认语言。
-    :param core_version: core 版本号。无法获取时为空串。
+    :param core_version: core 版本号。无法获取时为空字符串。
     :param core_origin: core 版本的来源说明（``akaribot.toml`` 或 ``module list --json``）。
     :param running: 运行状态。``None`` 表示锁文件探测不可用。
-    :param running_detail: 运行状态的判据说明，含锁文件路径与降级原因。
-    :param update_hint: 更新提示。空串表示无更新提示。
+    :param running_detail: 运行状态的判断依据说明，包含锁文件路径与降级原因。
+    :param update_hint: 更新提示。空字符串表示无更新提示。
     :param update_source: 更新提示的来源说明。
     :param error: 读取过程中的非致命错误，供界面在末行展示。
     """
@@ -202,7 +202,7 @@ class DashboardSnapshot:
 class InstanceRow:
     """实例清单记录。
 
-    :param name: 注册名。未注册的当前实例用空串。
+    :param name: 注册名称。未注册的当前实例为空字符串。
     :param root: 实例根目录。
     :param locale: 实例默认语言。
     :param running: 是否在运行。探测失败时为 ``None``。
@@ -308,7 +308,7 @@ class SystemServiceControl:
 
 
 class StaticServiceControl:
-    """固定服务状态的替身，供自动化检查使用。
+    """固定服务状态的模拟对象，供自动化检查使用。
 
     :param status: ``service_status`` 的返回值。
     :param preview_result: ``preview_service`` 的返回值。默认为成功。
@@ -389,13 +389,13 @@ class InitRunner(Protocol):
         """创建实例并返回操作结果。
 
         :param root: 新实例根目录。
-        :param managed_venv: 是否创建托管 venv。为假时用当前环境。
+        :param managed_venv: 是否创建托管 venv。设为 False 时使用当前环境。
         :param locale: 实例默认语言。
         """
 
 
 class SubprocessInitRunner:
-    """默认实现：通过 ``akaribot init`` 子进程创建实例。
+    """默认实现，通过 ``akaribot init`` 子进程创建实例。
 
     :param timeout: 子进程超时秒数。包含 core 与适配器的安装时间。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
@@ -426,7 +426,7 @@ class SubprocessInitRunner:
 
 
 class StaticInitRunner:
-    """固定结果的替身执行器，供自动化检查使用。
+    """固定结果的模拟执行器，供自动化检查使用。
 
     :param result: ``create`` 的返回值。默认为成功。
     """
@@ -487,7 +487,7 @@ class RegistryInstanceListSource:
 
 
 class StaticInstanceListSource:
-    """固定清单的替身数据源，供自动化检查使用。
+    """固定清单的模拟数据源，供自动化检查使用。
 
     :param rows: 清单内容。
     """
@@ -509,9 +509,9 @@ class SetupSummary:
     :param pending_placeholders: 待填写的占位符数量。``None`` 表示未获取。
     :param doctor_errors: 最近一次诊断的错误级结论数。``None`` 表示未获取。
     :param doctor_warnings: 最近一次诊断的告警级结论数。``None`` 表示未获取。
-    :param adapters_reason: 适配器数量未获取的原因。获取成功时为空串。
-    :param placeholders_reason: 占位符数量的统计方式说明。core 返回完整统计时为空串。
-    :param doctor_reason: 诊断结论未获取的原因。获取成功时为空串。
+    :param adapters_reason: 适配器数量未获取的原因。获取成功时为空字符串。
+    :param placeholders_reason: 占位符数量的统计方式说明。core 返回完整统计时为空字符串。
+    :param doctor_reason: 诊断结论未获取的原因。获取成功时为空字符串。
     :param placeholders_estimated: 占位符数量是否来自配置文本标记的估算。
     """
 
@@ -546,7 +546,7 @@ class SetupSummarySource(Protocol):
 
 
 class StaticSetupSummarySource:
-    """固定摘要的替身数据源，供自动化检查使用。
+    """固定摘要的模拟数据源，供自动化检查使用。
 
     :param summary: ``summary`` 的返回值。默认提供完整的模拟摘要。
     :param error: 指定后每次读取均抛出该异常，用于验证读取失败时的处理。
@@ -571,7 +571,7 @@ class StaticSetupSummarySource:
 class LocalSetupSummarySource:
     """通过 CLI 获取诊断与占位符统计。占位符命令失败时按配置标记估算并注明原因。
 
-    :param root: 实例根。默认在读取数据时按界面当前实例解析。
+    :param root: 实例根目录。默认在读取数据时按界面当前实例解析。
     :param timeout: 子进程超时秒数。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
     """
@@ -714,12 +714,12 @@ class LocalSetupSummarySource:
 
 
 def resolve_instance_root(start: Path | None = None) -> Path | None:
-    """定位实例根，供概览、运行与日志三页的默认数据源共用。
+    """定位实例根目录，供概览、运行与日志三页的默认数据源共用。
 
     依次查询当前实例、起点及其父目录、注册表中的默认实例。
 
     :param start: 查找起点，默认为当前工作目录。
-    :return: 实例根。未找到时为 ``None``。
+    :return: 实例根目录。未找到时为 ``None``。
     """
     active = context.active_root()
     if active is not None:
@@ -740,7 +740,7 @@ def lock_held(lock_path: Path) -> bool | None:
 
     只读打开文件，不截断运行中进程持有的锁。``Instance.is_running()`` 不可用时作为备用实现。
 
-    :param lock_path: 锁文件路径，通常是 ``<实例根>/.bot.lock``。
+    :param lock_path: 锁文件路径，通常为 ``<实例根目录>/.bot.lock``。
     :return: ``True`` 运行中、``False`` 未运行、``None`` 平台或权限不支持探测。
     """
     if not lock_path.exists():
@@ -795,11 +795,11 @@ class DashboardSource(Protocol):
 
 
 class StaticDashboardSource:
-    """固定快照的替身数据源，不产生任何子进程与文件访问。
+    """固定快照的模拟数据源，不产生任何子进程与文件访问。
 
     :param snapshot: 初始快照。默认提供合成实例。
-    :param running: 初始运行状态。为 ``None`` 时沿用快照自身的取值，构造后可经
-        :meth:`set_running` 改成 ``True`` / ``False`` / ``None`` 以检查界面随之变化。
+    :param running: 初始运行状态。为 ``None`` 时沿用快照自身的取值，构造后可通过
+        :meth:`set_running` 修改为 ``True`` / ``False`` / ``None`` 以检查界面随之变化。
     """
 
     def __init__(
@@ -841,7 +841,7 @@ class StaticDashboardSource:
 class LocalDashboardSource:
     """通过文件系统与子进程读取实例信息。
 
-    :param root: 实例根。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
+    :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param start: 向上查找的起点，默认为当前工作目录。
     :param timeout: 子进程超时秒数，仅在需要补取版本时使用。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
@@ -1028,9 +1028,9 @@ class DashboardPage(compat.Vertical):
     :param service_control: 服务状态与预览接口，默认直接用 CLI 侧的 service 模块。
     :param setup: 首次使用摘要的数据源。默认取应用注入的 ``dashboard_setup``，没有时用
         :class:`LocalSetupSummarySource`。
-    :param init_runner: 新建实例的执行接口，默认经 ``akaribot init`` 子进程。
-    :param cli_runner: 写动作的执行接口，默认经 ``akaribot <子命令>`` 子进程。
-    :param cache_ttl: 快照缓存有效期（秒）。缓存内刷新只重绘，不取版本。
+    :param init_runner: 新建实例的执行接口，默认通过 ``akaribot init`` 子进程执行。
+    :param cli_runner: 写入操作的执行接口，默认通过 ``akaribot <子命令>`` 子进程执行。
+    :param cache_ttl: 快照缓存有效期（秒）。缓存有效期内刷新仅重绘界面，不重新获取版本。
     :param refresh_interval: 锁文件探测周期（秒）。自动化检查可调大以避免定时刷新干扰。
     """
 
@@ -1699,7 +1699,7 @@ class DashboardPage(compat.Vertical):
         self._set_status(i18n.t("cli.tui.dashboard.add_done", name=self._registered_name(root), root=root))
 
     def _registered_name(self, root: Path) -> str:
-        # 注册名由 CLI 生成。刷新后无法获取时使用目录名。
+        # 注册名称由 CLI 生成。刷新后无法获取时使用目录名。
         wanted = root.expanduser().resolve()
         for row in self._instance_rows:
             if row.root.expanduser().resolve() == wanted:
@@ -1894,10 +1894,10 @@ class DashboardPage(compat.Vertical):
         return True
 
     def refresh_running(self) -> bool | None:
-        """只探测运行状态并就地更新该行，返回探测结果。
+        """仅探测运行状态并就地更新该行，返回探测结果。
 
-        判据与 :meth:`DashboardSource.probe_running` 一致：读锁文件或询问实例对象，
-        不启动子进程、不重取版本。探测结果与缓存相同时不重绘。
+        判断依据与 :meth:`DashboardSource.probe_running` 一致，读取锁文件或查询实例对象，
+        不启动子进程且不重新获取版本。探测结果与缓存相同时不重绘。
         """
         try:
             value = self.source.probe_running()
@@ -2119,7 +2119,7 @@ class DashboardPage(compat.Vertical):
         return bool(self._instance_rows) or context.active_root() is not None
 
     def open_setup_page(self, page_key: str) -> None:
-        """切到首次使用行动区指向的页面。前提不满足时只在状态栏说明原因。
+        """切换到首次使用引导区指向的页面。前提不满足时仅在状态栏说明原因。
 
         :param page_key: 页面键，取自 :data:`SETUP_BUTTONS`。
         """

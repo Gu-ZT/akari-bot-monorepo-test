@@ -2,10 +2,10 @@
 
 覆盖阶段 1B：
 
-- 身份生成（T1B.1 / T1B.2）。默认实例的 client_name 逐字节不变，实例名带 ``-<实例 ID>``。
+- 身份生成（T1B.1 / T1B.2）。默认实例的 client_name 完全一致，实例名称带 ``-<实例 ID>``。
 - 配置的实例作用域（T1B.3）。实例表存在时接管读取、``enable`` 不回退、写入仅落到实例表。
 - 守护进程的实例发现与前置冲突检查（T1B.4）。孤立配置仅告警，端口与登录信息冲突中止启动。
-- 四元组平台判据（T1B.5）。``available_for="Telegram"`` 覆盖全部 Telegram 实例，
+- 四元组平台判断条件（T1B.5）。``available_for="Telegram"`` 覆盖全部 Telegram 实例，
   ``_return_cache`` 不把两个实例的结果混在一起。
 
 守护进程与配置表的用例一律使用临时配置目录，退出时完整还原 CFGManager 与 Info 的类属性。
@@ -137,7 +137,7 @@ def _test_default_instance_names_are_byte_identical():
                 return False
             if not expected.startswith(info.target_prefix_list[0].split("|")[0]):
                 return False
-        # 显式传入参数生成实例名，不得改动类属性。
+        # 明确传入参数生成实例名称，不得改动类属性。
         if Info.resolve_client_name("Telegram", "alt") != "Telegram-alt":
             return False
         if Info.resolve_client_name("QQBot", "alt") != "QQBot-alt":
@@ -163,7 +163,7 @@ def _test_platform_identity_derivation():
         # 前缀仅相差一个字符时，不误替换客户端段。
         if resolve_platform_identity("Telegram2|Group", "Telegram") != ("Telegram", "Telegram2|Group"):
             return False
-        # 显式指定的两段优先于推导结果。
+        # 明确指定的两段优先于推导结果。
         if resolve_platform_identity("Telegram-alt|Group", "Telegram-alt", "Telegram", "Telegram|Group") != (
             "Telegram",
             "Telegram|Group",

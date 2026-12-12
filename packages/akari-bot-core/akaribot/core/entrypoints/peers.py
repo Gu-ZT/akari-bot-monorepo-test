@@ -1,8 +1,8 @@
-"""JobQueue peer 快照入口。
+"""JobQueue 节点快照入口。
 
-供 CLI 与 TUI 以子进程调用：连接状态的权威来源是数据库表 ``job_queue_peers`` 的租约，
-``Alive`` 只是进程内缓存。取不到数据属于可降级状态（输出 ``available: false`` 与原因、
-以 0 退出），调用方据此显示“未知”。
+供 CLI 与 TUI 以子进程调用。连接状态的权威来源为数据库表 ``job_queue_peers`` 的租约，
+``Alive`` 仅为进程内缓存。无法获取数据时属于可降级状态（输出 ``available: false`` 与原因并
+以 0 退出），调用方据此展示为未知。
 """
 
 from __future__ import annotations

@@ -26,7 +26,7 @@ order: 61
 
 <CommandUsage usage="analytics days [<module>]" :params="['module=按模块名筛选，省略则不筛选']" permission="superuser" />
 
-此命令输出近 30 天的命令调用次数折线图，可按模块进行筛选。
+此命令输出近 30 天的命令调用次数折线图，可按模块筛选。
 
 <ChatExample
   :log="[
@@ -39,7 +39,7 @@ order: 61
 
 <CommandUsage usage="analytics year [<module>]" :params="['module=按模块名筛选，省略则不筛选']" permission="superuser" />
 
-此命令输出近 12 个月的命令调用次数折线图，可按模块进行筛选。
+此命令输出近 12 个月的命令调用次数折线图，可按模块筛选。
 
 <ChatExample
   :log="[
@@ -61,4 +61,4 @@ order: 61
   ]"
 />
 
-统计功能关闭时，机器人提示该功能已停用。缺少 `matplotlib` 时，机器人提示安装 `image` extra，不生成图表。统计数据通过 `telemetry` 写入，参见 [telemetry](telemetry.md)。
+统计功能停用时，机器人提示该功能已停用。缺少 `matplotlib` 时，机器人提示安装 `image` 可选依赖组（extra），不生成图表。统计数据通过 `telemetry` 写入，参见 [telemetry](telemetry.md)。

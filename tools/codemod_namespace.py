@@ -47,7 +47,7 @@ REVERSE_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("akaribot", "adapters"), ("bots",)),
 )
 
-# 单段历史根包名同时作为 JSON 键、数据库字段名与文件系统目录名，无法与模块路径区分，因此不纳入豁免清单。
+# 单段历史根包名同时用作 JSON 键、数据库字段与目录名，无法与模块路径区分，不纳入豁免清单。
 MIN_KNOWN_SEGMENTS = 2
 
 BARE_ROOTS = frozenset({"core", "modules", "bots"})

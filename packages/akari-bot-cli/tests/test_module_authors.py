@@ -1,8 +1,8 @@
-"""模块作者的声明处与读取路径。
+"""模块作者的声明位置与读取路径测试。
 
-作者写在各包 ``pyproject.toml`` 的 ``[project] authors``。运行时由发现层按包根目录读回。本文件
-固定：解析器认得出正确的 pyproject、不误取无关文件、wheel 场景退回分发元数据，以及
-``module()`` 不接受 ``developers``。
+作者信息写在各包 ``pyproject.toml`` 的 ``[project] authors`` 中，运行时由发现层按包根目录读取。该文件
+验证解析器能够识别正确的 pyproject、不误读无关文件、wheel 场景回退至分发元数据，以及
+``module()`` 不接受 ``developers`` 参数。
 """
 
 import inspect

@@ -1,6 +1,6 @@
-"""文档页：文档包浏览、构建、预览与部署。
+"""文档页，提供文档包浏览、构建、预览与部署功能。
 
-数据通过 :class:`DocsSource` 读取，写操作经 ``akaribot docs ...`` 子进程执行。
+数据通过 :class:`DocsSource` 读取，写入操作通过 ``akaribot docs ...`` 子进程执行。
 预览服务以子进程形式运行，离开页面、卸载或退出时终止。
 """
 
@@ -88,7 +88,7 @@ class DocsPageRow:
     """文档包中的一个页面。
 
     :param path: 相对包文档目录的路径。
-    :param title: 侧栏标题。
+    :param title: 侧边栏标题。
     :param order: 排序权重。
     :param description: 一句话说明。
     """
@@ -108,7 +108,7 @@ class DocsPageRow:
 class DocsPackageRow:
     """一个提供文档的包。
 
-    :param key: URL 与目录使用的唯一短名。
+    :param key: URL 与目录使用的唯一简称。
     :param group: 分组。
     :param dist: 分发名。
     :param version: 已装版本。
@@ -118,7 +118,7 @@ class DocsPackageRow:
     :param doc_path: 包内文档目录。
     :param editable: 是否为可编辑安装。
     :param order: 排序权重。
-    :param category: 侧栏分类，空串表示不分类。
+    :param category: 侧边栏分类，空字符串表示不分类。
     :param category_order: 分类排序权重。
     """
 
@@ -147,7 +147,7 @@ class DocsPackageRow:
         return " ".join(part for part in parts if part).casefold()
 
     def matches(self, query: str) -> bool:
-        """按空白分词的子串匹配，全部词命中才算匹配。
+        """按空白分词执行子串匹配，全部词均匹配时才判定为匹配。
 
         :param query: 搜索词。
         :return: 是否命中。
@@ -233,10 +233,10 @@ def _package_from(value: Any) -> DocsPackageRow:
 
 
 def normalize_view(payload: Any) -> DocsView:
-    """把 ``docs list --json`` 的输出归一化为视图。
+    """将 ``docs list --json`` 的输出规范化为视图。
 
     :param payload: ``json.loads`` 的结果。
-    :return: 归一化后的视图。
+    :return: 规范化后的视图。
     """
     info = _mapping(payload)
     toolchain = _mapping(info.get("toolchain"))
@@ -298,7 +298,7 @@ class DocsSource(Protocol):
 
 
 class StaticDocsSource:
-    """固定数据的替身数据源，供自动化检查与自检使用，不产生任何子进程。
+    """固定数据的模拟数据源，供自动化检查与自检使用，不产生任何子进程。
 
     :param view: ``load`` 直接返回的视图。
     :param build_result: 构建返回值。默认按包数量返回成功。
@@ -441,7 +441,7 @@ class StaticDocsSource:
 class SubprocessDocsSource:
     """通过 ``akaribot docs ...`` 子进程读取状态并执行操作。
 
-    :param root: 实例根。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
+    :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param query_timeout: 查询类调用的秒数上限。
     :param action_timeout: 构建与部署的秒数上限。
     :param serve_timeout: 等待预览服务就绪的秒数上限。
@@ -484,7 +484,7 @@ class SubprocessDocsSource:
 
     @property
     def root(self) -> Path:
-        """返回实例根目录，依次采用显式路径、当前实例或自动定位结果。"""
+        """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
         return context.resolve_root(self._root_override)
 
     @property
@@ -506,7 +506,7 @@ class SubprocessDocsSource:
         return normalize_view(payload)
 
     async def build(self, keys: Sequence[str], on_line: Callable[[str], None] | None = None) -> OperationResult:
-        """见 :meth:`DocsSource.build`。``--json`` 输出构建摘要，stderr 逐行回传日志。"""
+        """见 :meth:`DocsSource.build`。``--json`` 输出构建摘要，stderr 逐行返回日志。"""
         self.calls["build"] += 1
         argv = ["docs", "build", "--json"]
         for key in keys:
@@ -806,7 +806,7 @@ class SubprocessDocsSource:
         )
 
     async def sync_theme(self, on_line: Callable[[str], None] | None = None) -> OperationResult:
-        """见 :meth:`DocsSource.sync_theme`。git 输出逐行回传。"""
+        """见 :meth:`DocsSource.sync_theme`。git 输出逐行返回。"""
         self.calls["sync_theme"] += 1
         args = ("docs", "sync-theme", "--json")
         try:
@@ -829,7 +829,7 @@ class SubprocessDocsSource:
         return OperationResult(True, message, detail or _tail(_text(payload.get("log"))))
 
     async def install_dependencies(self, on_line: Callable[[str], None] | None = None) -> OperationResult:
-        """见 :meth:`DocsSource.install_dependencies`。npm 输出逐行回传。"""
+        """见 :meth:`DocsSource.install_dependencies`。npm 输出逐行返回。"""
         self.calls["install_deps"] += 1
         args = ("docs", "install-deps", "--json")
         try:

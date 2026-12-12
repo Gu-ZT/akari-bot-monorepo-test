@@ -1,4 +1,4 @@
-"""数据库页：浏览已注册的表和数据项，通过模态框确认写入操作。
+"""数据库页，提供已注册数据表与数据项的浏览功能，并通过模态框确认写入操作。
 
 数据读取与写入均通过 ``akaribot db`` 子命令执行。
 内容区不足 :data:`SIDE_BY_SIDE_MIN_WIDTH` 列时，表清单、数据项与编辑区分为两行显示。
@@ -53,7 +53,7 @@ STATUS_TAIL_LIMIT = 300
 class ColumnInfo:
     """一个列的类型信息。
 
-    :param name: 列名，取自模型的字段名。
+    :param name: 列名，取自模型的字段名称。
     :param type: 模型字段的类型名，如 ``CharField``。
     :param null: 是否允许空值。
     :param pk: 是否为主键列。
@@ -68,7 +68,7 @@ class ColumnInfo:
 
     @property
     def label(self) -> str:
-        """返回字段名标签，包含类型。"""
+        """返回字段名称标签，包含类型。"""
         if not self.type:
             return self.name
         return i18n.t("cli.tui.database.field_label", column=self.name, kind=self.type)
@@ -81,7 +81,7 @@ class TableInfo:
     :param name: 表标识，如 ``module_status``。
     :param model: 模型类名。
     :param rows: 表内数据项条数。
-    :param package: 声明该表的已安装包。无法获取时为空串。
+    :param package: 声明该表的已安装包。无法获取时为空字符串。
     :param columns: 列信息，顺序同模型声明。
     """
 
@@ -116,7 +116,7 @@ class RowQuery:
 
     :param filters: 筛选条件，形如 ``<列><运算符><值>``。多条之间是 AND。
     :param search: 全表搜索词，在所有文本列上执行包含匹配。
-    :param order_by: 排序列，可带 ``:asc`` / ``:desc``。空串表示用 core 的默认顺序。
+    :param order_by: 排序列，可带 ``:asc`` / ``:desc``。空字符串表示使用 core 的默认顺序。
     """
 
     filters: tuple[str, ...] = ()
@@ -205,7 +205,7 @@ class WritePlan:
 
     :param kind: ``set`` / ``insert`` / ``delete``。
     :param table: 表标识。
-    :param key: 主键值。新建时为空串。
+    :param key: 主键值。新建时为空字符串。
     :param changes: ``set`` 的 ``(列, 旧值, 新值)`` 序列。
     :param values: ``insert`` 的 ``(列, 值)`` 序列。
     """
@@ -302,7 +302,7 @@ def _text(value: Any) -> str:
 
 
 def normalize_columns(payload: Any) -> tuple[ColumnInfo, ...]:
-    """把 ``db tables --json`` 中的列数组归一化为列信息。
+    """将 ``db tables --json`` 中的列数组规范化为列信息。
 
     :param payload: ``columns`` 字段的内容。
     :return: 列信息元组，无法识别的条目跳过。
@@ -329,7 +329,7 @@ def normalize_columns(payload: Any) -> tuple[ColumnInfo, ...]:
 
 
 def normalize_tables(payload: Any) -> tuple[TableInfo, ...]:
-    """把 ``db tables --json`` 的输出归一化为表清单。
+    """将 ``db tables --json`` 的输出规范化为表清单。
 
     :param payload: ``json.loads`` 的结果，接受数组与 ``{"tables": [...]}`` 两种形态。
     :return: 按表名排序的表信息元组。
@@ -405,7 +405,7 @@ class DatabaseSource(Protocol):
 
 
 class StaticDatabaseSource:
-    """固定数据的替身数据源，供自动化检查与自检使用，不产生任何子进程。
+    """固定数据的模拟数据源，供自动化检查与自检使用，不产生任何子进程。
 
     :param tables: 表清单。
     :param pages: 表名到数据项的映射。未指定时返回空页。
@@ -476,9 +476,9 @@ class StaticDatabaseSource:
 
 
 class SubprocessDatabaseSource:
-    """默认数据源：一律通过 ``akaribot db`` 子进程，CLI 进程内不 import core。
+    """默认数据源，一律通过 ``akaribot db`` 子进程执行，CLI 进程内不导入 core。
 
-    :param root: 实例根。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
+    :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param timeout: 单个子进程的超时秒数。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
     """
@@ -618,7 +618,7 @@ def _static_text(widget: compat.Static) -> str:
 
 
 class EditorField(compat.Vertical):
-    """编辑区中的一列：字段名标签与非主键输入框。
+    """编辑区中的单个字段列，包含字段名称标签与非主键输入框。
 
     :param column: 列信息。
     """
@@ -1140,7 +1140,7 @@ class DatabasePage(compat.Vertical):
         """读取当前表的数据项并重绘列表。
 
         :param reset_offset: 为 ``True`` 时恢复为第一页。
-        :param count: 是否重算总条数。``None`` 表示按需决定：翻页时不重算，其余情况都重算。
+        :param count: 是否重新计算总条数。``None`` 表示按需确定，翻页时不重新计算，其余情况均重新计算。
         :return: 是否成功。
         """
         if self._selected is None:
@@ -1354,7 +1354,7 @@ class DatabasePage(compat.Vertical):
         )
 
     def on_filter_entered(self, text: str | None) -> None:
-        """输入框回调：含运算符的输入按筛选条件下发，只有一个词的输入按全表搜索下发。
+        """输入框回调，包含运算符的输入按筛选条件提交，单个词的输入按全表搜索提交。
 
         :param text: 用户输入的文本。取消时为 ``None``。
         """
@@ -1427,7 +1427,7 @@ class DatabasePage(compat.Vertical):
         )
 
     def on_order_entered(self, text: str | None) -> None:
-        """输入框回调：设定排序。空输入恢复为默认（主键倒序）。
+        """输入框回调，用于设定排序规则，空输入恢复为默认（主键降序排列）。
 
         :param text: 用户输入的排序方式。取消时为 ``None``。
         """

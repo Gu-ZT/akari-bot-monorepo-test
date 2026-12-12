@@ -1,7 +1,7 @@
 """使用一组占位值渲染 CLI 包内 templates/ 目录的全部模板，并校验产物语法。
 
 模板以 ``.j2`` 后缀存放，ruff 等工具默认不会读取，因此需要本脚本保证模板与接口约定
-同步：任何一处占位符名称修改、括号写错或语法错误都会在此暴露。
+同步，以便任何一处占位符名称修改、括号写错或语法错误都能在此暴露。
 
 用法：
     uv run python tools/render_templates.py
@@ -77,8 +77,8 @@ def template_names() -> list[str]:
 def describe_error(name: str, error: Exception) -> str:
     """把校验异常转成一行可读说明。
 
-    行号仅识别语法错误自带的 ``lineno``，不使用 ``getattr`` 的默认值。
-    ``AssertionError`` 等异常继承 ``str.msg``，会把整段说明当成行号打印出来。
+    行号仅识别语法错误包含的 ``lineno``，不使用 ``getattr`` 的默认值。
+    ``AssertionError`` 等异常继承 ``str.msg``，会把整段说明视为行号打印出来。
 
     :param name: 模板路径。
     :param error: 捕获到的异常。
@@ -105,7 +105,7 @@ class RenderError(Exception):
 
 
 def unresolved_placeholders(rendered: str) -> list[str]:
-    """列出产物中没有被替换掉的占位符。
+    """列出产物中尚未替换的占位符。
 
     语法校验不足以发现漏替换。一个拼错的占位符若出现在字符串里，产物仍是合法的 Python，
     会静默交付给模块作者。此处单独把它们找出来。
@@ -122,7 +122,7 @@ def validate_render(name: str, rendered: str, label: str, check) -> None:
     :param name: 模板路径，用于异常定位。
     :param rendered: 渲染并还原后的文本。
     :param label: 产物类型的展示名。
-    :param check: 校验函数，语法错误时抛异常。
+    :param check: 校验函数，语法错误时抛出异常。
     :raises RenderError: 产物残留占位符，或缺失末尾换行。
     """
     check(rendered)

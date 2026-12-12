@@ -305,7 +305,7 @@ async def _test_markdown_toggle_keeps_url_manager():
     # 关闭 markdown 仅应使呈现回退至跳板。若连 use_url_manager 一并关闭，未认证链接便
     # 完全不再被标记，等同于取消保护。
     try:
-        # 平台能力集在导入时即依配置定型，因此新建一份“markdown 与 URLManager 均已开启”的基准并模拟该开关，使检查仅考察覆盖逻辑本身，不受本地配置左右。
+        # 平台能力集在导入时即定型，此处新建基准并模拟该开关，仅测试覆盖逻辑，不受本地配置影响。
         session_info = _session(
             sender_union_info=SenderUnionInfo(union_id="USID|1", sender_data={"use_markdown": False})
         )

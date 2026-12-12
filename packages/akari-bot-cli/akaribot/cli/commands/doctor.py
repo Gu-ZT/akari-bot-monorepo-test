@@ -1,6 +1,6 @@
 """自检。
 
-``akaribot doctor`` 的多实例三查：端口冲突、登录信息重复、孤立配置。
+``akaribot doctor`` 的多实例三项检查，涵盖端口冲突、登录信息重复与孤立配置。
 
 该模块实现本地三查，core 的启动前检查另有一份（``entrypoints/run.py`` 的 ``check_instance_conflicts``）。
 端口冲突与登录信息重复比较全部已配置实例，相关实例未全部启用时降为警告。登录信息仅比较同平台、由
@@ -56,10 +56,10 @@ class Conflict:
     :param kind: ``port`` / ``credential`` / ``orphan`` / ``config``。
     :param level: ``error`` 会以非零码退出，``warning`` 只提示。
     :param message: 面向用户的一句话结论。
-    :param platform: 相关平台名。跨平台时为多个平台。
+    :param platform: 相关平台名称。跨平台时为多个平台。
     :param instances: 相关表名。
     :param detail: 结构化细节，供 ``--json`` 输出。
-    :param render_key: 报告展示用的文案键。空串表示直接用 ``message``（如 core 入口给的结论）。
+    :param render_key: 报告展示用的文案键。空字符串表示直接使用 ``message``（如 core 入口返回的结论）。
     :param render_params: 渲染 ``render_key`` 的插值参数。
     """
 
@@ -243,7 +243,7 @@ def fetch_core_conflicts(instance: InstanceLike) -> list[Conflict] | None:
     """调用 core 的 ``config conflicts`` 入口。
 
     :param instance: 目标实例。
-    :return: 结论列表。入口不可用、退出码非零或输出结构不符时返回 ``None``，由调用方回退到本地实现。
+    :return: 结论列表。入口不可用、退出码非零或输出结构不符时返回 ``None``，由调用方回退至本地实现。
     """
     try:
         call = spawn_core(instance, *CORE_CONFLICTS_ARGS)
@@ -286,7 +286,7 @@ def run_checks(
     json_output: bool = typer.Option(False, "--json", help=i18n.t("cli.doctor.option_json")),
     strict: bool = typer.Option(False, "--strict", help=i18n.t("cli.doctor.option_strict")),
 ) -> None:
-    """检查多实例部署的三类冲突：端口冲突、登录信息重复、孤立配置。
+    """检查多实例部署的三类冲突，包括端口冲突、登录信息重复与孤立配置。
 
     三查先请求 core 的 ``config conflicts`` 入口，入口不可用时改用该模块的本地实现，输出中标注实际
     使用的实现。存在 error 级结论时以非零码退出。

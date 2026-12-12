@@ -8,7 +8,7 @@
 
 <CommandUsage usage="ip <ip_address>" :params="['ip_address=IPv4 或 IPv6 地址']" permission="public" />
 
-此命令查询地址的归属地、网络属性与反向解析主机名。IPv6 地址使用 `::` 压缩写法也可以直接查询。若地址不合法，将返回无效提示。
+此命令查询地址的归属地、网络属性与反向解析主机名。IPv6 地址使用 `::` 压缩写法也可以直接查询。若地址无效，将返回提示信息。
 
 地址属性按照 `global`、`private`、`reserved`、`multicast`、`link_local`、`loopback`、`unspecified`、`site_local`、`ipv4_mapped`、`sixtofour`、`teredo` 等类别判定并展示。若无法归入任何类别，则显示为未知。`ipv4_mapped` 与 `sixtofour` 会额外展示内嵌的 IPv4 地址。
 

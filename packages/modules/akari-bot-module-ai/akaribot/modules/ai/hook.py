@@ -33,7 +33,7 @@ class AiHookResult:
 def resolve_llm(name: str | None, session_info) -> dict | None:
     """按调用方指定、场景默认、模块默认的顺序确定模型。
 
-    调用方显式指定模型时按该名称返回。场景默认模型已下线时改用模块默认模型。
+    调用方明确指定模型时按该名称返回。场景默认模型已下线时改用模块默认模型。
 
     :param name: 调用方指定的模型名称。
     :param session_info: 调用方所在会话。
@@ -58,7 +58,7 @@ async def ask_ai(ctx: Bot.ModuleHookContext) -> AiHookResult:
 
     - ``prompt``：用户输入，字符串或 ``MessageChain``。
     - ``instructions``：追加在系统提示之后的任务说明，用于约束本次输出。
-    - ``llm``：指定模型名称；未指定时依次取场景默认模型与模块默认模型。
+    - ``llm``：指定模型名称，未指定时依次取场景默认模型与模块默认模型。
     - ``use_tools``：是否允许工具调用，默认为关闭。
 
     :param ctx: 模块 hook 上下文。

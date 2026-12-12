@@ -110,9 +110,8 @@ async def _upgrade(package: str | None) -> dict:
 
 
 async def _purge(package: str) -> dict:
-    # 表已不存在时按幂等成功处理，因为本命令的预期目标是“上述数据表不再存在”，重新运行或手工删除后再次运行
-    # 均满足该预期，报告失败会导致卸载流程停滞在已经达成的目标上。缺失的表名如实返回，调用方
-    # 可明确区分哪些为本次删除项、哪些为原本即不存在的项。
+    # 表不存在时按幂等成功处理，避免卸载流程因目标已达成而中断。
+    # 如实返回缺失的表名，便于调用方区分本次删除项与执行前即不存在的项。
     from tortoise import Tortoise
 
     from akaribot.core.database import close_db, init_db

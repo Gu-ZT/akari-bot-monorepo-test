@@ -114,7 +114,9 @@ class S3StorageAPI:
             raise
 
     async def upload_persist(self, file_path: str | Path, object_key: str | None = None, expires: int = 3600) -> dict:
-        """上传文件到 persist 文件夹。自动计算文件 hash 并嵌入文件名，若已有同 hash 文件则跳过上传直接返回链接。
+        """上传文件到 persist 文件夹，并自动将文件 hash 嵌入文件名。
+
+        若已存在同 hash 文件，则跳过上传并直接返回链接。
 
         :param file_path: 本地文件路径。
         :param object_key: 远端对象名（不含前缀），默认使用文件名。
@@ -142,7 +144,9 @@ class S3StorageAPI:
         return await self._build_result(key, expires)
 
     async def upload_temp(self, file_path: str | Path, object_key: str | None = None, expires: int = 3600) -> dict:
-        """上传文件到 temp 文件夹，上传前检查并清理超出配额的文件。自动计算文件 hash 并嵌入文件名，若已有同 hash 文件则跳过上传直接返回链接。
+        """上传文件到 temp 文件夹，上传前会清理超出配额的文件。
+
+        自动将文件 hash 嵌入文件名。若已存在同 hash 文件，则跳过上传并直接返回链接。
 
         :param file_path: 本地文件路径。
         :param object_key: 远端对象名（不含前缀），默认使用文件名。

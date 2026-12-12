@@ -963,7 +963,7 @@ def _resolve_parsed_value(param_name: str, parsed_msg: dict):
 
 def _build_command_kwargs(command, msg: "Bot.MessageSession", bot) -> dict:
     # 标注为 ``Param`` 的参数按 ``Param.name`` 取值，因为 ``-i``、``<address:port>`` 这类模板元素
-    # 无法作为函数参数名。选项未提供时，非 ``bool`` 参数回退到默认值，``bool`` 参数传入 ``False``。
+    # 无法作为函数参数名。选项未提供时，非 ``bool`` 参数使用默认值，``bool`` 参数传入 ``False``。
     kwargs = {}
     func_params = _get_cached_signature(command.function).parameters
 

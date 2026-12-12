@@ -1,4 +1,12 @@
-在使用该模块前，请确保在实例目录下的 `data/module/ai/` 目录中创建 `llm_api_list.yaml` 配置文件，否则模块将无法正常运行。实例目录由环境变量 `AKARI_INSTANCE_DIR` 指定，未设置时使用进程的当前工作目录。若需要启用图片生成与编辑功能，请在同一目录下创建 `image_api.yaml` 文件。
+使用该模块前，请先在实例目录的 `data/module/ai/` 下创建 `llm_api_list.yaml`，否则模块无法正常运行。
+
+- 实例目录由环境变量 `AKARI_INSTANCE_DIR` 指定，未设置时使用进程当前工作目录。
+- 需要启用图片生成与编辑功能时，在同一目录下创建 `image_api.yaml`。
+
+最小可用配置通常只需两步：
+
+1. 在 `data/module/ai/llm_api_list.yaml` 中填写模型的 `api_key`、`api_url`、`model_name` 与 `endpoint`。
+2. 按服务商定价填写顶层 `price_in`、`price_out`、`price_cache_read`、`price_cache_write`（单位为花瓣 / 1M Token），需要按次、阶梯或时段计费时再改用 `billing` 结构。
 
 ---
 
@@ -100,7 +108,7 @@ llm_api_list:
 * `top_logprobs`：模型返回对数概率的候选 Token 数量，取值范围为 0 到 20。
 * `reasoning_effort`：模型的思考强度，若为 `none` 则不启用思维链。
 
-`temperature`、`top_p` 与 `top_logprobs` 可显式设置为 `null`，表示不向模型传递该参数，适用于不支持相应参数的模型。
+`temperature`、`top_p` 与 `top_logprobs` 可明确设置为 `null`，表示不向模型传递该参数，适用于不支持相应参数的模型。
 
 ```yaml
 llm_api_list:
@@ -280,7 +288,7 @@ time_rules:
 
 ### `time_range`
 
-`time_range` 表示适用的时间范围，使用 UTC 时间。
+`time_range` 表示适用的时间范围，按实例时区计算。
 
 例如：
 
@@ -288,7 +296,7 @@ time_rules:
 time_range: "00:00-08:30"
 ```
 
-表示在 UTC 时间 00:00 至 08:30 期间使用该价格。
+表示在实例时区 00:00 至 08:30 期间使用该价格。
 
 ### `week`
 
@@ -314,7 +322,7 @@ week: [1, 2, 3, 4, 5, 6, 7]
 
 `tiers` 与 `time_rules` **不能同时生效**。
 
-若同一个模型同时配置了 `tiers` 与 `time_rules`，则二者**均不生效**，系统不会按优先级择一处理，也不会叠加价格。
+若同一个模型同时配置了 `tiers` 与 `time_rules`，二者均会失效，系统会直接忽略这两项规则。
 
 因此，若需要使用阶梯计费，请勿同时配置 `time_rules`。若需要使用峰谷计费，请勿同时配置 `tiers`。
 
@@ -326,7 +334,8 @@ week: [1, 2, 3, 4, 5, 6, 7]
 
 ```yaml
 price_in: 50
-price_cache: 20
+price_cache_read: 20
+price_cache_write: 40
 price_out: 50
 ```
 
@@ -609,7 +618,7 @@ The following parameters are measured in **petals per 1M tokens**:
 * `price_cache_write`: Number of petals required per 1M input tokens written to cache.
 * `price_out`: Number of petals required per 1M output tokens.
 
-The legacy `price_cache` option is treated as `price_cache_read`. Cache write pricing is applied when the model API reports cache creation token usage.
+Only `price_cache_read` and `price_cache_write` are read for billing; `price_cache` is not a valid field. Cache write pricing is applied when the model API reports cache creation token usage.
 
 If omitted, the default value is `0`.
 
@@ -669,10 +678,11 @@ This means that the specified tiered pricing is activated when the context lengt
 The following parameters inside a tier:
 
 * `price_in`
-* `price_cache`
+* `price_cache_read`
+* `price_cache_write`
 * `price_out`
 
-override the corresponding input, cached input, and output token prices for that tier.
+override the corresponding input, cached input read, cached input write, and output token prices for that tier.
 
 If a price is omitted, the corresponding base price is used.
 
@@ -680,7 +690,7 @@ If a price is omitted, the corresponding base price is used.
 
 ## Time-Based Pricing
 
-The `time_rules` parameter can be used to define different token prices based on UTC time and weekdays.
+The `time_rules` parameter can be used to define different token prices based on instance timezone time and weekdays.
 
 ```yaml
 time_rules:
@@ -694,7 +704,7 @@ time_rules:
 
 ### `time_range`
 
-`time_range` specifies the applicable time range in UTC.
+`time_range` specifies the applicable time range in the instance timezone.
 
 For example:
 

@@ -151,7 +151,7 @@ def textual_version() -> str:
 
 
 def check_textual_version(pin: str = TEXTUAL_PIN) -> tuple[bool, str]:
-    """检查运行期 Textual 版本是否符合依赖约束。
+    """检查运行时 Textual 版本是否符合依赖约束。
 
     :param pin: 要求的版本。
     :return: 版本是否匹配及检查结果说明。
@@ -179,7 +179,7 @@ def truncate_cells(text: str, width: int, ellipsis: str = "…") -> str:
     """按终端列宽截断，保持宽字符完整。被截断时补省略号。
 
     :param text: 原始文本。
-    :param width: 可用的终端列数，小于等于 0 时返回空串。
+    :param width: 可用的终端列数，小于等于 0 时返回空字符串。
     :param ellipsis: 截断标记，默认省略号占 1 列。
     :return: 显示宽度不超过 ``width`` 的文本。
     """
@@ -199,7 +199,7 @@ def truncate_cells(text: str, width: int, ellipsis: str = "…") -> str:
 def pad_cells(text: str, width: int, align: str = "left") -> str:
     """按终端列宽补空格。
 
-    :param text: 原始文本，超宽时不截断，由调用方决定是否先经 :func:`truncate_cells`。
+    :param text: 原始文本，超宽时不截断，由调用方确定是否先通过 :func:`truncate_cells` 截断。
     :param width: 目标终端列数。
     :param align: ``left`` / ``right`` / ``center``。
     :return: 补齐到 ``width`` 列的文本。
@@ -265,7 +265,7 @@ def read_resource_text(package: str, resource: str) -> str | None:
 
 
 def resource_inventory(package: str) -> list[str]:
-    """列出包内可读资源名称，供自检报告冻结产物的资源可达性。"""
+    """列出包内可读资源名称，供自检报告打包产物的资源可达性。"""
     try:
         entries = importlib.resources.files(package).iterdir()
     except (ImportError, ModuleNotFoundError, OSError, TypeError):
@@ -346,7 +346,7 @@ def build_theme(name: str, palette: Mapping[str, str], *, dark: bool) -> Theme:
     """按调色板构造主题对象。
 
     :param name: 主题名。
-    :param palette: 颜色映射，键同 :class:`~textual.theme.Theme` 的字段名。
+    :param palette: 颜色映射，键同 :class:`~textual.theme.Theme` 的字段名称。
     :param dark: 是否为深色主题。
     :return: 主题对象。
     """
@@ -357,7 +357,7 @@ def install_akari_themes(app: App[Any], *, dark: bool = True) -> str:
     """注册品牌主题并激活其中一个。
 
     :param app: 应用实例。
-    :param dark: 为真时激活深色版，否则激活浅色版。
+    :param dark: 设为 True 时激活深色版，否则激活浅色版。
     :return: 激活的主题名。
     """
     app.register_theme(build_theme(AKARI_THEME_DARK, AKARI_DARK_PALETTE, dark=True))
@@ -431,7 +431,7 @@ CONFIRM_DEBOUNCE_SECONDS = 0.4
 class PendingConfirm:
     """确认请求的防抖记录。
 
-    同一目标在防抖窗口内仅接受一次请求。切页、刷新或选择变化时应清除记录。
+    同一目标在防抖窗口内仅接受一次请求。切换页面、刷新或选择变化时应清除记录。
     """
 
     # 允许测试调整防抖窗口，避免依赖固定的实际等待时间。
@@ -464,9 +464,9 @@ class PendingConfirm:
 def rebuild_rows(list_view: ListView, labels: Sequence[str], index: int | None) -> None:
     """重建列表条目并把高亮落到 ``index`` 行。
 
-    页面直接 ``clear()`` + ``extend()`` + 设 ``index`` 有一个时序陷阱：``clear()`` 的移除是异步的，
-    不 await 就挂新条目时 ``ListView._nodes`` 里仍是待删除的旧条目，``index`` 的赋值会把高亮打在旧行上。
-    移除完成后的新条目一个高亮都没有——切换选中项后那一行就不再亮起。这里把三步放进 worker 串起来，
+    页面直接连续调用 ``clear()``、``extend()`` 并设置 ``index`` 存在时序问题，因为 ``clear()`` 的移除是异步的，
+    未等待完成即挂载新条目时，``ListView._nodes`` 中仍是待删除的旧条目，``index`` 的赋值会落在旧行上，
+    移除完成后的新条目反而失去高亮。这里将三步放入 worker 顺序执行，
     并复用 :func:`highlight_row`。
 
     :param list_view: 目标列表。
@@ -485,11 +485,11 @@ async def _rebuild_rows(list_view: ListView, labels: Sequence[str], index: int |
 
 
 def highlight_row(list_view: ListView, index: int | None) -> None:
-    """把高亮落到指定行，供重建列表之后调用。
+    """将高亮恢复到指定行，供重建列表之后调用。
 
-    ``ListView`` 只在 ``index`` **变化**时更新高亮（``watch_index``）。页面重建列表（``clear()`` 之后
-    ``extend()``）时新条目都没有高亮，而重建后的下标常与重建前相同（刷新、重扫、内容变化），
-    于是选中行不再亮起。这里显式设置目标条目的 ``highlighted``，并同步 ``index``。下标越界按未选中处理。
+    ``ListView`` 仅在 ``index`` 变化时更新高亮（``watch_index``）。页面重建列表（``clear()`` 之后
+    ``extend()``）时新条目均无高亮，而重建后的下标常与重建前相同（刷新、重新扫描或内容变化），
+    因此选中行不会自动高亮。此处明确设置目标条目的 ``highlighted`` 并同步 ``index``，下标越界时按未选中处理。
 
     :param list_view: 目标列表。
     :param index: 要高亮的行下标。``None`` 表示不高亮任何行。
@@ -597,7 +597,7 @@ def push_screen(app: App[Any], screen: Screen[Any] | str, callback: Callable[[An
 
 
 class TextPromptScreen(Screen[str | None]):
-    """单行文本输入的模态框：回车或“确认”提交，“取消”或 Esc 返回 ``None``。
+    """单行文本输入的模态框，按 Enter 键或“确认”提交，“取消”或 Esc 返回 ``None``。
 
     :param title: 标题。
     :param hint: 操作后果说明。
@@ -721,11 +721,11 @@ def ask_text(
 
 
 class ChoiceScreen(Screen[str | None]):
-    """多选一的模态框：每个选项一个按钮，Esc 或“取消”返回 ``None``。
+    """多选一的模态框，每个选项对应一个按钮，Esc 或“取消”返回 ``None``。
 
     :param title: 标题。
     :param hint: 选项说明。
-    :param options: ``(取值, 按钮文字)`` 列表，按给出顺序排列。
+    :param options: ``(取值, 按钮文字)`` 列表，按传入顺序排列。
     :param cancel_label: 取消按钮文字。
     """
 
@@ -841,14 +841,14 @@ class _PickList(ListView):
 
 
 class PickTextScreen(Screen[tuple[str, str] | None]):
-    """列表选一项并输入一行文本的模态框：确认返回 ``(取值, 文本)``，Esc 或“取消”返回 ``None``。
+    """列表选一项并输入一行文本的模态框，确认返回 ``(取值, 文本)``，Esc 或“取消”返回 ``None``。
 
-    输入框获得焦点时 ``↑`` / ``↓`` 仍移动列表高亮，便于边输入边改选。``with_input`` 为假时只选不输，
-    文本恒为空串。
+    输入框获得焦点时 ``↑`` / ``↓`` 仍可移动列表高亮，便于边输入边切换选项。``with_input`` 为 ``False`` 时仅选择不输入，
+    文本恒为空字符串。
 
     :param title: 标题。
     :param hint: 操作说明。
-    :param options: ``(取值, 显示文字)`` 列表，按给出顺序排列。
+    :param options: ``(取值, 显示文字)`` 列表，按传入顺序排列。
     :param confirm_label: 确认按钮文字。
     :param cancel_label: 取消按钮文字。
     :param placeholder: 输入框占位符。
@@ -972,7 +972,7 @@ class PickTextScreen(Screen[tuple[str, str] | None]):
     def _fit(self) -> None:
         if not self.is_mounted:
             return
-        # 输入框占三行。错误提示在窄屏下可能折行，按实际内容计算高度。
+        # 输入框占三行。错误提示在窄屏幕终端下可能折行，按实际内容计算高度。
         error = self.query_one("#pick-error", Static)
         width = max(self.query_one("#pick-box").content_region.width, 1)
         error_rows = max(error.get_content_height(self.size, self.size, width), 1)
@@ -1246,7 +1246,7 @@ class ButtonFlow(Grid):
         self.relayout()
 
     def relayout(self, width: int | None = None) -> None:
-        """按 ``width`` 重算列数与列宽。
+        """按 ``width`` 重新计算列数与列宽。
 
         :param width: 可用列数。默认取当前控件宽度。
         """
@@ -1332,7 +1332,7 @@ class ButtonFlow(Grid):
 
 
 class HelpScreen(Screen[None]):
-    """快捷键帮助浮层：列出本页与全局快捷键，Esc / q / ? 关闭。
+    """快捷键帮助浮层，列出当前页面与全局快捷键，按 Esc / q / ? 关闭。
 
     :param title: 标题。
     :param hint: 说明文字。
@@ -1493,7 +1493,7 @@ def run_app(app: App[Any], *, mouse: bool = True, headless: bool = False) -> Any
 
 @asynccontextmanager
 async def app_test(app: App[Any], size: tuple[int, int] = (80, 24)) -> AsyncIterator[Pilot[Any]]:
-    """以无头模式运行应用，并提供交互测试控制器。
+    """以无界面模式运行应用，并提供交互测试控制器。
 
     :param app: 应用实例。
     :param size: 虚拟终端尺寸，单位为列和行。

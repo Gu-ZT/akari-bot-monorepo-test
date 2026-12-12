@@ -1,4 +1,4 @@
-"""``akaribot.cli.docs_engine.facts`` 的命令自省与失败降级测试。"""
+"""``akaribot.cli.docs_engine.facts`` 的命令自省与失败回退测试。"""
 
 from unittest.mock import patch
 

@@ -137,8 +137,8 @@ def build_clickable_modules(msg: Bot.MessageSession, groups: list[tuple[str, lis
     """把若干组模块名构造成可点击的消息链片段。
 
     :param msg: 消息会话。
-    :param groups: (标题多语言键， 模块名列表) 的序列，模块名为空的组会被跳过。
-    :return: 消息元素列表。所有组皆空时返回空片段，空态文案由调用方负责。
+    :param groups: ``(标题多语言键, 模块名列表)`` 的序列，模块名为空的组会被跳过。
+    :return: 消息元素列表。所有组均为空时返回空片段，空状态文案由调用方负责。
     """
     prefix = msg.session_info.prefixes[0]
     parts = []
@@ -167,7 +167,7 @@ def end_inline_run(chain: MessageChain) -> None:
     终止行内连排，使其后追加的元素能各自成行。
 
     可点击的模块列表以指令操作收尾，而适配器会将紧随指令操作之后的文本合并至同一行
-    （见 ``akaribot/adapters/qqbot/context.py`` 中 send_msg_markdown() 的 ``inline_pending``）。
+    （参见 ``akaribot/adapters/qqbot/context.py`` 中 send_msg_markdown() 的 ``inline_pending``）。
     该规则本是为“文字 + 标签 + 收尾文字”这类同出一句话的场合而设，跨消息元素时却会
     将调用方随后追加的提示语紧贴在最后一个模块名称之后。补充一个纯文本片段即可断开行内连排。
 
@@ -191,9 +191,10 @@ def build_module_table(
     """
     将若干组模块名称排列为 Markdown 表格。
 
-    各组同处于单个表格中，组与组之间以一行仅包含组名称的分隔行分开。首组的组名称即为表头。表格至多
-    :data:`~akaribot.core.utils.table.TABLE_MAX_ROWS` 行、至少 :data:`~akaribot.core.utils.table.TABLE_MIN_COLUMNS` 列，
-    模块数增多时通过增加列数分摊。末行不足处补充空单元格，因为 Markdown 要求各行的列数保持一致。
+    各组同处于单个表格中，组与组之间以一行仅包含组名称的分隔行分开。首组的组名称即为表头。
+    表格至多 :data:`~akaribot.core.utils.table.TABLE_MAX_ROWS` 行、
+    至少 :data:`~akaribot.core.utils.table.TABLE_MIN_COLUMNS` 列，模块数增多时通过增加列数分摊。
+    末行不足处补充空单元格，因为 Markdown 要求各行的列数保持一致。
 
     ``include_help_header`` 开启时，机器人名称、当前语言、版本与用户权限将成为整个表格的首行。
     此时表格至少使用四列，列数更多时在首行末尾补空单元格，所有行始终保持相同列数。
@@ -307,10 +308,10 @@ def build_module_table(
 
 
 def strip_command_arguments(command: str) -> str:
-    """去掉命令模板中的参数占位符，留下可以直接发出的命令主体。
+    """移除命令模板中的参数占位符，保留可直接发送的命令主体。
 
     :param command: 命令模板，如 ``~wiki <pagename> [-l <lang>]``。
-    :return: 去掉参数后的命令主体，如 ``~wiki ``。
+    :return: 移除参数后的命令主体，如 ``~wiki ``。
     """
     kept = []
     depth = 0
@@ -387,10 +388,10 @@ def build_command_table(msg: Bot.MessageSession, help_doc: dict, regex_rows: lis
 
 
 def get_help_link_buttons(msg: Bot.MessageSession, include_modules: bool = True) -> list[tuple[str, str]]:
-    """构造帮助菜单底部的三个入口按钮：模块列表、在线文档、关于我们。
+    """构造帮助菜单底部的三个入口按钮，包括模块列表、在线文档与关于机器人。
 
     :param msg: 消息会话。
-    :return: （标签， 命令）序列。会话不具备按钮能力时为空列表。
+    :return: ``(标签, 命令)`` 序列。会话不具备按钮能力时为空列表。
     """
     if not msg.session_info.support_button:
         return []

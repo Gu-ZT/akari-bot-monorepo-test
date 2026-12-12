@@ -126,7 +126,9 @@ uv lock
 
 ### 依赖冲突与联合求解
 
-本项目采用 uv workspace 结构，全部官方包共用根目录下的单一 `uv.lock`。生成锁文件时会对全部成员包执行一次**联合求解**，因此若各成员包声明的第三方依赖互相排斥，`uv lock` 就会立即失败，例如两个包对 `packaging` 的可接受版本区间没有交集：
+本项目采用 uv workspace 结构，全部官方包共用根目录的 `uv.lock`。生成锁文件时会对全部成员包执行**联合求解**。
+
+若各成员包声明的第三方依赖互不相容（例如对 `packaging` 的版本区间无交集），`uv lock` 会直接失败：
 
 ```sh
   × No solution found when resolving dependencies:
@@ -137,7 +139,7 @@ uv lock
       that your workspace's requirements are unsatisfiable.
 ```
 
-CI 在 PR 阶段执行 `uv sync --locked`（参见 [`.github/workflows/run-builtin-tester.yml`](/.github/workflows/run-builtin-tester.yml)），该命令会重新求解并在依赖无解或锁文件过期时失败。因此第三方依赖互斥会在 PR 阶段直接暴露，而不必等到用户安装时。
+CI 在 PR 阶段执行 `uv sync --locked`（参见 [`.github/workflows/run-builtin-tester.yml`](/.github/workflows/run-builtin-tester.yml)）。若依赖无解或锁文件过期，该命令会直接失败，从而在 PR 阶段暴露第三方依赖冲突。
 
 多仓库布局下不会执行此类联合求解，这是 monorepo 的固有机制保证。
 
@@ -145,7 +147,7 @@ CI 在 PR 阶段执行 `uv sync --locked`（参见 [`.github/workflows/run-built
 
 其一，仅覆盖 workspace 内成员包之间的**第三方**依赖互斥，不覆盖**内部**版本约束不一致。例如某个包声明 `akari-bot-core>=2.0,<3.0`，而 core 的当前版本不在该区间内，此时 `uv lock` 仍然通过，约束却会原样写入发布的 wheel。内部版本约束由 `uv run python tools/lint_versions.py` 检查。
 
-其二，各成员包分别使用独立 workspace，依赖关系不会联合求解，互斥只能靠干净环境安装验证发现。
+其二，各成员包分别使用独立 workspace，依赖关系不会联合求解，互斥仅能通过干净环境安装验证发现。
 
 `uv lock` 失败时应调整 `pyproject.toml` 中的约束，使冲突双方的区间重新相容并说明原因。不得以 `--no-verify` 绕过检查、手动编辑 `uv.lock` 或放宽约束来通过检查，此类处理仅会将冲突推迟至用户安装时暴露。
 
@@ -209,10 +211,10 @@ akaribot module add -e .          # 在生成的包目录内执行；脚手架 -
 | `provides_modules` | 本包 `module()` 注册的全部模块名 |
 | `owned_tables` | 本包拥有的数据库表，供 `akaribot module remove --purge-data` 使用 |
 
-清单里**不写版本号与依赖清单**，两者的来源是包元数据（distribution metadata）。生成后请核对几条硬性约定：
+清单中**不包含版本号与依赖清单**，两者的来源是包元数据（distribution metadata）。生成后请核对几条硬性约定：
 
 - 代码一律使用 `from akaribot.core.api import ...`，不要引用 `akaribot.core.builtins.*` 这类内部路径。
-- `locales/zh_cn.json` **仅提交 zh_cn**，其余语言交给 Weblate。键名前缀必须与模块名一致。
+- `locales/zh_cn.json` **仅提交 zh_cn**，其余语言交由 Weblate 处理。键名前缀必须与模块名称一致。
 - 对 core 的约束统一填写 `akari-bot-core>=0.1.0,<1.0`，全部官方包的这一版本约束必须**完全一致**，
   `python tools/lint_versions.py` 会检查。
 - 模块之间不要互相依赖，官方模块包之间**不得存在任何依赖**（`tools/lint_boundaries.py` 的 B10）。

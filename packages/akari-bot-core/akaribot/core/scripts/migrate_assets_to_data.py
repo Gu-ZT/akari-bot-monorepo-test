@@ -45,7 +45,7 @@ INSTANCE_MOVES = [
 
 
 def instance_root() -> Path:
-    """实例根目录，取值口径与 :class:`akaribot.core.paths.Paths` 一致。
+    """实例根目录，取值标准与 :class:`akaribot.core.paths.Paths` 一致。
 
     :return: ``AKARI_INSTANCE_DIR`` 指向的目录。未设置时为当前目录。
     """

@@ -133,7 +133,7 @@ async def _test_concurrent_completion_merges_once():
         # 若各自新建一个新组，后创建的分组不会包含任何指向它的场景记录。
         if await _orphan_unions() != before:
             return False
-        # 互认记录必须写入实际生效的场景组，写入未引用的孤儿组等同于未写入。
+        # 互认记录必须写入实际生效的场景组，写入未被引用的孤立场景组等同于未写入。
         return sorted(target_a.list_peer_bots(a) + target_a.list_peer_bots(b)) == ["RACE1|peer_bot", "RACE2|peer_bot"]
 
     except Exception:

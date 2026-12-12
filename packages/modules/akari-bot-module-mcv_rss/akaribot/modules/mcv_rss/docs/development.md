@@ -27,7 +27,7 @@ akaribot module add akari-bot-module-mcv_rss
 
 两个模块均不提供聊天命令，仅向启用了对应模块的会话推送。场景管理员负责启用模块。两个模块均声明了 `rss=True`，未声明平台限制。
 
-`mcv-rss` 若需要获取更新日志页面，需要在 core 配置中开启 `webrender.enable`。推送更新日志还要求目标会话启用 `minecraft-news` 模块。`mcbv-rss` 在出口 IP 所属国家为 `China`，或尚未探测到国家时，本轮不执行推送。
+`mcv-rss` 若需要获取更新日志页面，需要在 core 配置中启用 `webrender.enable`。推送更新日志还要求目标会话启用 `minecraft-news` 模块。`mcbv-rss` 在出口 IP 所属国家为 `China`，或尚未探测到国家时，本轮不执行推送。
 
 ## 首轮轮询
 
@@ -35,7 +35,7 @@ akaribot module add akari-bot-module-mcv_rss
 
 `mcv-rss` 首轮仅记录当前版本并缓存更新日志标题，不推送消息。
 
-`mcbv-rss` 首轮既不记录版本，也不推送消息。下一轮仍检测到未记录的版本时才会发送。
+`mcbv-rss` 首轮会跳过版本记录与消息推送，待下一轮仍检测到未记录的版本时再发送。
 
 ## 数据表
 

@@ -307,7 +307,7 @@ def _build_render_preview_callback(
             if rendered:
                 await tracker.add(await session.send_message(rendered, quote=False))
         except Exception:
-            # API 预检通过后仍可能遇到浏览器启动或 WAF 拦截失败。
+            # API 预先检查通过后仍可能遇到浏览器启动或 WAF 拦截失败。
             Logger.exception("Wiki WebRender preview failed: ")
 
     return _callback

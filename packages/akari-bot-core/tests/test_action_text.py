@@ -67,7 +67,7 @@ def _test_to_plain_with_show():
         plain = elem.to_plain(None)
         if not isinstance(plain, PlainElement):
             return False
-        # 无会话时回退到半角括号。
+        # 无会话时回退至半角括号。
         if plain.text != "沙盒 (~wiki 沙盒)":
             return False
         return True
@@ -381,7 +381,7 @@ def _test_kecode_roundtrip_quote_on_fallback():
         restored = match_kecode(code).values[0]
         if restored.quote_on_fallback is not True:
             return False
-        # 无会话时回退到半角引号。
+        # 无会话时回退至半角引号。
         if restored.to_plain(None).text != '"~bind token ABC"':
             return False
         # 默认值不写入 KE 码。

@@ -1,7 +1,7 @@
-"""本机实例注册表与 `akaribot instance` 子命令。
+"""本机实例注册表与 ``akaribot instance`` 子命令测试。
 
-注册表只记位置与策略（开机自启、崩溃重启、最后已知的期望状态），删记录不动实例目录。实例解析在任何
-实例之外时回落到注册表里的默认实例——那正是“这台机器上要管哪一个”的答案。
+注册表仅记录路径与策略（开机自启、崩溃重启、最后已知的期望状态），删除记录不影响实例目录。实例解析在任何
+实例目录之外时改用注册表中的默认实例。
 """
 
 import json
@@ -68,7 +68,7 @@ async def _test_add_list_remove():
 
 
 async def _test_duplicate_root_keeps_existing_entry():
-    # 同一个目录记录两次不应产生两条记录，也不应修改已有策略。
+    # 同一目录重复记录时保留既有条目与策略。
     with TemporaryDirectory(prefix="akari-reg-") as raw:
         base = Path(raw)
         target = _make_instance(base / "one")
@@ -96,7 +96,7 @@ async def _test_add_rejects_non_instance():
 
 
 async def _test_add_parent_lists_child_instances():
-    # 常出现误指定包含实例的上级目录的情况，抛出异常时应当给出可添加的子目录建议。
+    # 常出现误指定包含实例的上级目录的情况，抛出异常时应当提供可添加的子目录建议。
     with TemporaryDirectory(prefix="akari-reg-") as raw:
         base = Path(raw)
         project = base / "project"

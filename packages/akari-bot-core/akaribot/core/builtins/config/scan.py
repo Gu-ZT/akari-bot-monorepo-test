@@ -12,8 +12,8 @@ from akaribot.core.registry import PackageRegistry
 def iter_config_template_modules() -> list[str]:
     """列出全部配置模板的模块名。
 
-    清单由发现层给出（``PackageRegistry.config_template_paths()``），该处同样以文件是否
-    存在判断模板有无，不导入包。
+    清单由发现层提供（``PackageRegistry.config_template_paths()``），该处同样以文件是否
+    存在判断模板是否存在，不导入包。
 
     :return: 配置模板的模块名列表，核心配置排在最前。
     """

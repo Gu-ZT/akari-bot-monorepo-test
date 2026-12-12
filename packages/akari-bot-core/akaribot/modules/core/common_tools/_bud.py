@@ -17,7 +17,7 @@ _bud_mutation_lock = asyncio.Lock()
 
 
 def split_amount(total: int, count: int) -> list[int]:
-    """将 ``total`` 片花瓣随机拆成 ``count`` 份，每份至少 1 片、总和守恒。
+    """将 ``total`` 片花瓣随机拆分为 ``count`` 份，每份至少 1 片、总和守恒。
 
     :param total: 花瓣总数。
     :param count: 拆分份数。

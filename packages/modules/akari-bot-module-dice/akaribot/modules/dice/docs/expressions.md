@@ -117,4 +117,6 @@ K 选取最高的 n 枚，Q 选取最低的 n 枚，再计算所选骰子的点�
 
 例如 `dice 3D6 10` 在点数和为 12 时输出 `...=12/10  成功！`。
 
-当投掷次数与骰子项数的乘积达到 `dice_detail_count`（默认 5）时，仅显示每项结果，不展示投掷明细。输出长度、数据量与科学计数法阈值分别由 `dice_output_len`、`dice_output_count`、`dice_output_digit` 控制，完整配置参见[骰子配置](development.md#配置项)。
+当投掷次数与骰子项数的乘积达到 `dice_detail_count`（默认 5）时，结果仅显示每项汇总，不展示投掷明细。
+
+输出长度、数据量与科学计数法阈值由 `dice_output_len`、`dice_output_count` 与 `dice_output_digit` 控制，完整配置参见[骰子配置](development.md#配置项)。

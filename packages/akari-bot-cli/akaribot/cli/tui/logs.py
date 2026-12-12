@@ -68,7 +68,7 @@ class LogSource(Protocol):
 
 
 class StaticLogSource:
-    """模拟数据源：按“文件名 → 行列表”记录内容，``offset`` 即行号游标。
+    """模拟数据源，按“文件名 → 行列表”记录内容，``offset`` 即行号游标。
 
     :param files: 文件名到初始行列表的映射，文件名必须符合 ``<进程>[_debug]_<日期>.log``。
     :param mtimes: 文件名到最后修改时间的映射，默认按记录顺序递增，用于检查“取最新文件”。
@@ -146,10 +146,10 @@ class StaticLogSource:
 
 
 class FileLogSource:
-    """默认数据源：直接读实例 ``logs/`` 目录，不启动子进程。
+    """默认数据源，直接读取实例 ``logs/`` 目录，不启动子进程。
 
-    :param root: 实例根。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
-    :param logs_dir: 直接指定日志目录。给定后不再解析实例根。
+    :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
+    :param logs_dir: 直接指定日志目录。指定后不再解析实例根目录。
     """
 
     def __init__(self, *, root: Path | str | None = None, logs_dir: Path | str | None = None) -> None:
@@ -511,9 +511,9 @@ class LogsPage(compat.Vertical):
         self._set_status(self._status_line())
 
     def select_process(self, process: str | None) -> None:
-        """切换进程过滤，并重新枚举与对齐跟随目标。
+        """切换进程过滤，并重新枚举与同步跟随目标。
 
-        :param process: 进程名。``None`` 表示不过滤。
+        :param process: 进程名称。``None`` 表示不执行过滤。
         """
         self._selected = process
         self.refresh_files()

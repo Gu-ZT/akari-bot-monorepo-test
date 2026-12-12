@@ -38,7 +38,7 @@ features = Features(
     use_url_manager=CoreConfig.enable_urlmanager,
 )
 
-# 群主未开启“读取全部消息”权限时，机器人仅接收提及自身的消息。
+# 群主未启用“读取全部消息”权限时，机器人仅接收提及自身的消息。
 group_disable_read_all_message_features = evolve(
     features,
     support_rss=False,

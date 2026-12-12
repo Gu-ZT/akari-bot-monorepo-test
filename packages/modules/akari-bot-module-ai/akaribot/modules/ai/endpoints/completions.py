@@ -40,7 +40,7 @@ class OpenAICompletionsEndpoint:
             kwargs["top_p"] = top_p_value
         top_logprobs_value = base._resolve_top_logprobs(self.generation)
         if top_logprobs_value is not None:
-            # Chat Completions 需要同时开启 logprobs 才会返回对数概率。
+            # Chat Completions 需要同时启用 logprobs 才会返回对数概率。
             kwargs["logprobs"] = True
             kwargs["top_logprobs"] = top_logprobs_value
 

@@ -1,4 +1,4 @@
-"""轻量图片切分工具，避免平台适配器加载完整 WebRender 链路。"""
+"""轻量图片切分工具，避免平台适配器加载完整的 WebRender 模块。"""
 
 from PIL import Image as PILImage
 

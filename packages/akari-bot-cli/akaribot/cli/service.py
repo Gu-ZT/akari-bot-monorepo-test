@@ -1,10 +1,10 @@
-"""把本机 CLI 装成常驻服务，并由它守护实例。
+"""将本机 CLI 安装为常驻服务并守护实例。
 
-服务本体是 ``akaribot service supervise``：由系统服务管理器（macOS 的 launchd、Linux 的 systemd
-user unit）常驻拉起，每轮读实例注册表，按记录里的 ``desired`` 与 ``restart_on_crash`` 恢复、重启
-或跳过各个实例。注册表只存策略，运行期观测留在守护进程内存里。
+服务进程为 ``akaribot service supervise``，由系统服务管理器（macOS 的 launchd、Linux 的 systemd
+user unit）常驻启动，每轮读取实例注册表，按记录中的 ``desired`` 与 ``restart_on_crash`` 恢复、重启
+或跳过各个实例。注册表仅存储策略，运行时观测状态保留在守护进程内存中。
 
-单元文件的渲染是纯函数，系统命令通过可注入的 runner 与 which 发出：没有对应系统工具的机器上也能
+单元文件的渲染为纯函数，系统命令通过可注入的 runner 与 which 执行，在无对应系统工具的计算机上也能
 核对生成结果，测试不会真的调用 ``launchctl`` 或 ``systemctl``。
 """
 
@@ -62,9 +62,9 @@ class ServiceError(RuntimeError):
 
 
 def detect_backend(platform_name: str | None = None) -> str:
-    """按平台名判定系统服务管理器。
+    """按平台名称判定系统服务管理器。
 
-    :param platform_name: ``sys.platform`` 风格的平台名，默认用当前平台。
+    :param platform_name: ``sys.platform`` 风格的平台名称，默认使用当前平台。
     :return: ``launchd`` / ``systemd`` / ``unsupported``。
     """
     name = platform_name or sys.platform
@@ -126,11 +126,11 @@ def default_cli_argv() -> tuple[str, ...]:
 
 
 def service_env() -> dict[str, str]:
-    """服务进程需要显式带上的环境变量。
+    """服务进程需要明确携带的环境变量。
 
-    launchd 与 systemd 都不继承登录 shell 的环境：注册表位置若只存在于安装时的 shell 里，守护
-    进程会退回 ``~/.akaribot`` 去读另一份注册表，一个实例都恢复不了。安装时把注册表位置写进
-    单元，服务读到的注册表与 ``service status`` 读到的是同一份。
+    launchd 与 systemd 均不继承登录 shell 的环境。若注册表位置仅存在于安装时的 shell 中，守护
+    进程会回退至 ``~/.akaribot`` 读取其他注册表，导致无法恢复任何实例。安装时将注册表位置写入
+    单元文件，确保服务与 ``service status`` 读取同一份注册表。
     """
     return {HOME_ENV: str(registry_home())}
 
@@ -146,10 +146,10 @@ def render_unit(
     """渲染服务单元文件的内容。
 
     :param backend: :func:`detect_backend` 的返回值之一。
-    :param cli_argv: 调用本 CLI 的 argv 前缀，子命令由本函数追加。
-    :param workdir: 服务工作目录，``None`` 表示不在单元里声明。
-    :param log_dir: 控制台输出的落盘目录。
-    :param env: 服务进程的环境变量，``None`` 或空表示不在单元里声明。
+    :param cli_argv: 调用该 CLI 的 argv 前缀，子命令由该函数追加。
+    :param workdir: 服务工作目录，``None`` 表示不在单元文件中声明。
+    :param log_dir: 控制台输出的保存目录。
+    :param env: 服务进程的环境变量，``None`` 或空表示不在单元文件中声明。
     :return: 单元文件的完整文本。
     :raises ServiceError: 平台不受支持。
     """
@@ -227,7 +227,7 @@ def _systemd_quote(argument: str) -> str:
 
 
 def system_runner(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """默认的系统命令执行器：捕获输出，不因非零退出抛异常。
+    """默认的系统命令执行器，捕获输出且不因非零退出码抛出异常。
 
     :param argv: 命令行参数。
     :return: 已完成的子进程。
@@ -273,9 +273,9 @@ class ServiceBackend:
 
     :param kind: ``launchd`` / ``systemd`` / ``unsupported``。
     :param home: 家目录，单元文件与默认日志目录都相对它定位。
-    :param workdir: 服务的工作目录，默认用注册表目录，``None`` 表示不在单元里声明。
-    :param env: 服务进程的环境变量，默认带上当前注册表位置。
-    :param runner: 系统命令执行器，测试注入替身后不会真的调用系统工具。
+    :param workdir: 服务的工作目录，默认使用注册表目录，``None`` 表示不在单元文件中声明。
+    :param env: 服务进程的环境变量，默认携带当前注册表位置。
+    :param runner: 系统命令执行器，测试注入模拟对象后不会实际调用系统工具。
     :param which: 系统工具查找器。
     :param cli_argv: 调用本 CLI 的 argv 前缀。
     :param uid: launchd 域里的用户号。
@@ -318,7 +318,7 @@ class ServiceBackend:
     def install(self, *, dry_run: bool = False, force: bool = False) -> ServiceStatus:
         """写入单元文件并注册服务。
 
-        :param dry_run: 仅生成内容，不写入磁盘也不调用系统工具。
+        :param dry_run: 仅生成内容，跳过磁盘写入与系统工具调用。
         :param force: 单元文件已存在时覆盖它。
         :return: 安装后的状态，``enabled`` 为 ``None`` 表示系统工具不可用、尚未注册。
         :raises ServiceError: 平台不受支持，或单元文件已存在而未指定 ``force``。
@@ -343,8 +343,8 @@ class ServiceBackend:
     def uninstall(self, *, dry_run: bool = False) -> ServiceStatus:
         """注销服务并删除单元文件。
 
-        :param dry_run: 只报告将要做什么，不注销也不删除。
-        :return: 卸载后的状态，本来就没装时 ``installed`` 为假且不视为失败。
+        :param dry_run: 仅报告将要执行的操作，跳过注销与文件删除。
+        :return: 卸载后的状态，原本未安装时 ``installed`` 为 False 且不视为失败。
         :raises ServiceError: 平台不受支持。
         """
         self._require_supported()
@@ -452,10 +452,10 @@ def _tail(result: subprocess.CompletedProcess[str] | None) -> str:
 
 @dataclass(frozen=True)
 class SuperviseEvent:
-    """守护循环里的一处状态变化。
+    """守护循环中的一处状态变化。
 
-    :param kind: 事件类型，见 ``KIND_*``。
-    :param name: 实例注册名，注册表读取失败时为空串。
+    :param kind: 事件类型，参见 ``KIND_*``。
+    :param name: 实例注册名称，注册表读取失败时为空字符串。
     :param message: 面向用户的一句话说明。
     """
 
@@ -516,7 +516,7 @@ def default_spawn(controller: Instance) -> int:
     :return: 实例进程号。
     :raises ServiceError: 进程未在就绪时限内取到锁。
     """
-    # 就绪时限与控制台日志路径都以 run --detach 为准，因此直接复用它的实现，避免两处判断标准分叉。
+    # 就绪时限与控制台日志路径均以 run --detach 为准，因此直接复用其实现，避免两处判断标准不一致。
     from akaribot.cli.commands.run import READY_TIMEOUT_SECONDS, console_log_path
 
     log_path = console_log_path(controller.root)
@@ -546,8 +546,8 @@ class Supervisor:
     """按注册表里的策略守护本机实例。
 
     :param registry: 实例注册表。
-    :param open_instance: 由实例根构造控制器，测试可注入替身。
-    :param spawn: 拉起实例并返回进程号，测试可注入替身。
+    :param open_instance: 由实例根目录构造控制器，测试可注入模拟对象。
+    :param spawn: 启动实例并返回进程号，测试可注入模拟对象。
     :param clock: 单调时钟，退避判定与用例时间推进都用它。
     :param max_restarts: 单个实例允许的自动重启次数上限。
     :param backoff: 指数退避的基数秒数。
@@ -575,7 +575,7 @@ class Supervisor:
     def run_once(self) -> SuperviseRound:
         """执行一轮守护并返回本轮结论。
 
-        观测表只存在于进程内：注册表存策略，重启计数与“见过它在跑”都是本次服务运行期的判断依据。
+        观测表仅存在于进程内。注册表存储策略，重启计数与“检测到实例正在运行”均为本次服务运行阶段的判断依据。
         """
         now = self.clock()
         events: list[SuperviseEvent] = []
@@ -637,8 +637,8 @@ class Supervisor:
     def _handle_down(
         self, entry: Any, watch: _Watch, controller: Any, now: float, events: list[SuperviseEvent], tally: _Tally
     ) -> None:
-        # 本次服务启动后尚未观察到其运行状态，表明属于异常断电或退出后的恢复，仅为开启了开机自启的实例执行恢复，
-        # “上次处于运行状态”本身不构成自启条件。仅针对观察到实际运行过的实例按崩溃流程处理。
+        # 本次服务启动后尚未观察到其运行状态，属于异常退出后的恢复。
+        # 仅针对启用了开机自启且实际运行过的实例按崩溃流程恢复，“上次处于运行状态”不构成自启条件。
         if not watch.seen_running and not watch.recovery_done:
             watch.recovery_done = True
             if not entry.autostart:

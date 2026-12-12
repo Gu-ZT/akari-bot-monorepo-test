@@ -45,4 +45,7 @@ akaribot module add akari-bot-module-minecraft_news
 
 运行依赖 `akari-bot-core` 与 `orjson`，实际版本范围从包根目录的 `dependencies` 读取。外部服务为 `www.minecraft.net` 与 `minecraftfeedback.zendesk.com`。
 
-`www.minecraft.net` 提供新闻文章的 JSON 与封面图，`minecraftfeedback.zendesk.com` 提供两个帮助中心分区（beta 与 article，每次各读取 5 篇）。两个模块的定时任务均为每 600 秒执行一次。
+两个模块的定时任务均为每 600 秒执行一次，分别读取以下数据源：
+
+- `www.minecraft.net`：提供新闻文章的 JSON 与封面图。
+- `minecraftfeedback.zendesk.com`：提供 `beta` 与 `article` 两个帮助中心分区，每次各读取 5 篇。

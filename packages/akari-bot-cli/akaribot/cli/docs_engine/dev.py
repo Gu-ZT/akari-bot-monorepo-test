@@ -1,8 +1,8 @@
-"""文档开发模式：生成到暂存目录、差分同步到镜像目录，并在镜像上运行 VitePress dev。
+"""文档开发模式，生成至暂存目录后差分同步至镜像目录，并在镜像目录中运行 VitePress dev。
 
-生成器每次都会清空目标目录并重写全部文件，直接把生成结果写进 dev 服务器正在读取的镜像会让 Vite
-每一轮都重建整站。开发模式因此先生成到 ``cache/docs/.dev-staging``，再按文件内容把差异写进
-``cache/docs/dev``：只有真正变化的文件才会更新，VitePress 的模块热替换与页面滚动位置得以保留。
+生成器每次都会清空目标目录并重写全部文件，直接将生成结果写入 dev 服务器正在读取的镜像会导致 Vite
+每一轮都重建整站。开发模式因此先生成至 ``cache/docs/.dev-staging``，再按文件内容将差异写入
+``cache/docs/dev``，仅更新内容真正变化的文件，从而保留 VitePress 的模块热替换与页面滚动位置。
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ LOG_TAIL_LINES = 40
 STRUCTURE = "structure"
 CONTENT = "content"
 STRUCTURE_NAMES = frozenset({"docs.toml", "docs.json", "docs.global.toml", "docs.global.json", "doc.toml", "doc.json"})
-# VitePress dev 在镜像中写入依赖预构建与输出缓存，同步时既不同步也不清理。
+# VitePress dev 在镜像中写入依赖预构建与输出缓存，同步时跳过这些路径。
 SKIPPED_SYNC_PATHS = frozenset({"node_modules", ".vitepress/cache", ".vitepress/dist"})
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _LAST_SYNC_PATH = ".vitepress/config.mts"
@@ -117,9 +117,9 @@ def lock_active(lock: DevLock | None) -> bool:
 
 
 def sync_tree(source: Path, target: Path) -> SyncResult:
-    """按内容把 ``source`` 同步到 ``target``。
+    """按内容将 ``source`` 同步至 ``target``。
 
-    只写内容不同的文件，先写临时文件再原子替换。``target`` 中不在 ``source`` 里的文件会被删除，
+    仅写入内容不同的文件，先写入临时文件再原子替换。``target`` 中不在 ``source`` 里的文件会被删除，
     ``node_modules`` 目录保持不变。
     """
     started = time.monotonic()
@@ -151,7 +151,7 @@ def sync_tree(source: Path, target: Path) -> SyncResult:
 def classify(changes: Sequence[Change]) -> str:
     """把一批改动归类成一次同步的触发原因。
 
-    ``manifest`` 需要重装依赖，``config`` 需要重读站点配置，``theme`` 与 ``structure`` 需要重新生成，
+    ``manifest`` 需要重新安装依赖，``config`` 需要重新读取站点配置，``theme`` 与 ``structure`` 需要重新生成，
     其余都属于正文内容变化。
     """
     kinds = {change.kind for change in changes}
@@ -178,7 +178,7 @@ class DevSession:
     :param host: 绑定地址。
     :param port: 首选端口，``0`` 表示每轮都由系统分配。
     :param open_browser: 就绪后打开浏览器。
-    :param offline: 为真时禁止安装 Node 依赖。
+    :param offline: 设为 True 时禁止安装 Node 依赖。
     :param keys: 仅监听这些包，``None`` 表示全部。
     :param debounce: 改动后无变化多久开始同步。
     :param emit: 结构化事件回调。

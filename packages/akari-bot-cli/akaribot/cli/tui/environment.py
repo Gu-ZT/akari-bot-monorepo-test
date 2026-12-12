@@ -54,7 +54,7 @@ class EnvironmentPackage:
     :param akari: 是否属于 AkariBot 分发。
     :param groups: 该分发提供的入口点分组。
     :param requires: 分发元数据中的依赖声明。
-    :param url: 直引用的来源地址。
+    :param url: 直接引用的来源地址。
     :param installed: 是否已安装。``False`` 表示仅有清单记录。
     """
 
@@ -230,7 +230,7 @@ class PackageCall:
     """静态数据源记录的包安装或卸载操作。
 
     :param kind: ``add`` 或 ``remove``。
-    :param target: 需求串或分发名。
+    :param target: 依赖声明或分发名。
     :param save: 是否写实例清单。
     :param upgrade: 是否允许升级已安装版本。
     """
@@ -318,9 +318,9 @@ class StaticEnvironmentSource:
 class SubprocessEnvironmentSource:
     """通过 ``akaribot`` 子进程读取环境状态并执行操作。
 
-    :param root: 实例根，默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
+    :param root: 实例根目录，默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param query_timeout: 查询类调用的秒数上限。
-    :param action_timeout: 环境动作的秒数上限。
+    :param action_timeout: 环境操作的秒数上限。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
     """
 
@@ -341,7 +341,7 @@ class SubprocessEnvironmentSource:
 
     @property
     def root(self) -> Path:
-        """返回实例根目录，依次采用显式路径、当前实例或自动定位结果。"""
+        """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
         return context.resolve_root(self._root_override)
 
     def state(self) -> EnvironmentState:
@@ -799,7 +799,7 @@ class EnvironmentPage(compat.Vertical):
         self.request_action(kind)
 
     def request_action(self, kind: str) -> None:
-        """请求解释器动作。执行重建需要输入确认，预览只读取计划。
+        """请求解释器动作。执行重建需要输入确认，预览仅读取计划。
 
         :param kind: ``adopt`` / ``release`` / ``recreate``。
         """
@@ -944,8 +944,8 @@ class EnvironmentPage(compat.Vertical):
     def start_install(self, spec: str, mode: str | None) -> None:
         """按所选方式安装运行库。
 
-        :param spec: 需求串。
-        :param mode: ``save`` 同时写入清单，``once`` 仅安装到当前环境。``None`` 表示取消。
+        :param spec: 依赖声明。
+        :param mode: ``save`` 同时写入清单，``once`` 仅安装至当前环境。``None`` 表示取消。
         """
         if mode not in (*SAVE_MODES, "upgrade"):
             self._set_status(i18n.t("cli.tui.environment.install_cancelled"))

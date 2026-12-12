@@ -1,8 +1,8 @@
 """CLI 与 TUI 的本地化。
 
-CLI 不依赖 core，故直接用发布在 PyPI 的 ``akari-bot-i18n``。``zh_cn`` 是唯一手工编辑的真源，
-其余语言缺键时按回退链取值——与仓库既有约定一致：其余语言交给 Weblate，本仓库只维护 zh_cn。
-语言文件是包内资源，经 ``importlib.resources`` 定位，冻结或 wheel 安装后仍可读。
+CLI 不依赖 core，因此直接使用发布在 PyPI 的 ``akari-bot-i18n``。``zh_cn`` 为唯一手动维护的来源，
+其余语言缺失键时按回退链取值，并交由 Weblate 翻译，本仓库仅维护 zh_cn。
+语言文件作为包内资源，通过 ``importlib.resources`` 定位，打包或 wheel 安装后仍可读取。
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ def resolve_locale(explicit: str | None = None, instance_locale: str | None = No
     顺序为 ``--lang`` → ``AKARIBOT_LANG`` → 实例 ``akaribot.toml`` 的 locale → 系统 ``LC_ALL`` /
     ``LANG`` → 默认语言。
 
-    :param explicit: 命令行显式给出的语言。
+    :param explicit: 命令行明确指定的语言。
     :param instance_locale: 实例元数据里的语言。
     :return: 受支持的语言码。
     """
@@ -146,6 +146,6 @@ def t(key: str, **kwargs: Any) -> str:
 
     :param key: 文案键，形如 ``cli.module.add.help``。
     :param kwargs: 插值参数。
-    :return: 本地化后的文本。键不存在时按回退链取，仍取不到则返回键名。
+    :return: 本地化后的文本。键不存在时按回退链查找，仍无法获取则返回键名。
     """
     return locale().t(key, **kwargs)

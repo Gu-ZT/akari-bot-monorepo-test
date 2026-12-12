@@ -1,18 +1,18 @@
 # 文档内容的自动生成
 
-文档里有一类内容能被源码唯一确定，例如命令选项、配置字段、适配器能力。这类内容由构建期计算、组件渲染，手写副本会与代码不一致。本文说明判定标准、现有通道、组件用法与边界。
+文档中有一类内容能被源码唯一确定，例如命令选项、配置字段、适配器能力。这类内容由构建阶段计算并通过组件渲染，手写副本会与代码不一致。本文说明判定标准、现有通道、组件用法与边界。
 
 ## 判定标准
 
-按唯一来源的位置把文档内容分三类。
+按唯一来源的位置将文档内容分为三类。
 
 | 类别 | 特征 | 处理方式 |
 | --- | --- | --- |
-| 可计算 | 取值在源码或元数据内有唯一答案 | 构建期采集，组件渲染 |
-| 半自动 | 主体是清单，附少量人工说明 | 清单部分用组件，说明手写 |
+| 可计算 | 取值在源码或元数据内有唯一答案 | 构建阶段采集，组件渲染 |
+| 半自动 | 主体是清单，附少量人工说明 | 清单部分使用组件，说明手写 |
 | 手写 | 解释设计、流程、取舍与边界 | 保持手写 |
 
-判断时看只读源码能否得到唯一答案。能写出唯一答案的归入可计算，需要理解意图才能写出的归入手写。
+判断时检查仅读取源码能否得出唯一答案。能写出唯一答案的归入可计算，需要理解意图才能写出的归入手写。
 
 ## 现有通道
 
@@ -26,13 +26,13 @@ CLI 命令自省 ──────┘
 
 `themeConfig.akari.generated` 的结构：
 
-- `packages[key].facts.config`：配置表数组，每项含 `table`、`file`、`secret` 与 `fields`。
-- `packages[key].facts.features`：适配器能力，键为 `Features` 的字段名，值为布尔。
+- `packages[key].facts.config`：配置表数组，每项包含 `table`、`file`、`secret` 与 `fields`。
+- `packages[key].facts.features`：适配器能力，键为 `Features` 的字段名称，值为布尔值。
 - `packages[key].facts.features_dynamic`：取值来自运行时配置的能力键，仅在存在时出现，不参与矩阵渲染。
 - `cli[commandPath]`：命令的 `usage`、`summary`、`arguments` 与 `options`。
 - `labels`：组件内的文字，键以 `gen_` 开头。
 
-采集失败时跳过对应数据，并记入构建 warning，站点照常构建。组件在数据缺失时显示提示。
+采集失败时跳过对应数据，并记录至构建 warning，站点正常构建。组件在数据缺失时显示提示。
 
 ## 组件
 
@@ -41,38 +41,38 @@ CLI 命令自省 ──────┘
 | 命令用法与选项 | `<CliCommandOptions command="module add" />` | Typer 应用 |
 | 配置表与字段 | `<ModuleConfigFields table="module_ai" />` | `config.py` 与 locale 注释 |
 | 适配器能力矩阵 | `<AdapterCapabilities />` | `features.py` |
-| 包依赖 | `<PackageDependencies package="akaribot.core" />` | 分发元数据 |
+| 包依赖 | `<PackageDependencies package="akaribot.core" />` | 包元数据 |
 | 支持语言 | `<SupportedLanguages />` | core 语言清单 |
 | 公开接口清单 | `<ApiCatalog />` | `__all__` |
 
-配置表与字段来自 AST 解析，不导入包，因此构建不触发配置读取与网络访问。字段说明取 `locales/zh_cn.json` 的 `config.comments.<表>.<字段>`。注释缺失时该列为空，不在文档里补写。
+配置表与字段来自 AST 解析，不导入包，因此构建不触发配置读取与网络访问。字段说明取自 `locales/zh_cn.json` 的 `config.comments.<表>.<字段>`。注释缺失时该列为空，不在文档中补充。
 
-组件不写死任何显示文字。界面文案放在 `packages/akari-bot-cli/akaribot/cli/docs_engine/defaults.toml` 的 `[labels]`，键以 `gen_` 开头，构建期按当前语言抄进 `generated.labels`。组件用 `label("gen_missing_config", { table })` 取值，`{name}` 按参数替换。实例可在 `docs.toml` 的 `[labels]` 覆盖同名键，译文随语言视图各写一份。
+组件不固定写入任何显示文字。界面文案放在 `packages/akari-bot-cli/akaribot/cli/docs_engine/defaults.toml` 的 `[labels]`，键以 `gen_` 开头，构建阶段按当前语言复制至 `generated.labels`。组件使用 `label("gen_missing_config", { table })` 获取文案，`{name}` 按参数替换。实例可在 `docs.toml` 的 `[labels]` 中覆盖同名键，译文随语言视图分别编写。
 
-文案缺失时组件渲染空串，不用兜底文字掩盖构建问题。改文案只改 `defaults.toml`，两处组件实现共用同一份键。
+文案缺失时组件渲染空字符串，不使用备用文字掩盖构建问题。修改文案时仅修改 `defaults.toml`，两处组件实现共用同一份键。
 
-组件有两份实现，修改一处时同步另一处：外部模板在 `vendor/akari-bot-docs-template/docs/.vitepress/theme/components/content/`，内置回退主题在 `packages/akari-bot-cli/akaribot/cli/docs_engine/template/theme/components/`。前者读 `useAkariConfig()`，后者直接读 `useData().site.value.themeConfig.akari`。文字都经各自的 `generated.ts` 中的 `useGeneratedLabels()` 读取。
+组件包含两份实现，修改一处时必须同步另一处。外部模板位于 `vendor/akari-bot-docs-template/docs/.vitepress/theme/components/content/`，内置回退主题位于 `packages/akari-bot-cli/akaribot/cli/docs_engine/template/theme/components/`。前者读取 `useAkariConfig()`，后者直接读取 `useData().site.value.themeConfig.akari`。文字均通过各自的 `generated.ts` 中的 `useGeneratedLabels()` 读取。
 
-采集端在 `packages/akari-bot-core/akaribot/core/entrypoints/doc_facts.py` 与 `packages/akari-bot-cli/akaribot/cli/docs_engine/facts.py`，写入点在 `generator.py` 的 `_generated_facts` 与 `_attach_generated`。用例在 `packages/akari-bot-core/tests/test_doc_facts.py`、`packages/akari-bot-cli/tests/test_docs_facts.py` 与 `packages/akari-bot-cli/tests/test_docs_generator.py`。
+采集端位于 `packages/akari-bot-core/akaribot/core/entrypoints/doc_facts.py` 与 `packages/akari-bot-cli/akaribot/cli/docs_engine/facts.py`，写入点位于 `generator.py` 的 `_generated_facts` 与 `_attach_generated`。测试用例位于 `packages/akari-bot-core/tests/test_doc_facts.py`、`packages/akari-bot-cli/tests/test_docs_facts.py` 与 `packages/akari-bot-cli/tests/test_docs_generator.py`。
 
 ## 新增一类生成内容
 
-1. 确认内容的来源位置。能在包内文件里静态读出时，交给 core 采集。仅 CLI 进程持有该内容时，在 `docs_engine/facts.py` 中采集。
-2. 定义最小结构，字段名与源码一致，不做展示层加工。
-3. 采集端加用例，覆盖正常结构与解析失败。
-4. 组件缺数据时给出可执行的提示，例如运行 `akaribot docs build`。
-5. 在 `defaults.toml` 的 `[labels]` 加 `gen_` 开头的文案键，组件只用键取值。
-6. 删去文档里的手写副本。两处并存会分叉。
+1. 确认内容的来源位置。能在包内文件中静态读取时，交由 core 采集。仅 CLI 进程持有该内容时，在 `docs_engine/facts.py` 中采集。
+2. 定义最小结构，字段名称与源码一致，不加工展示层内容。
+3. 在采集端补充测试用例，覆盖正常结构与解析失败。
+4. 组件缺少数据时提供可执行的提示，例如运行 `akaribot docs build`。
+5. 在 `defaults.toml` 的 `[labels]` 中添加以 `gen_` 开头的文案键，组件仅通过键获取文案。
+6. 移除文档中的手写副本，避免两处并存导致内容不一致。
 
 ## 不适合自动生成
 
-- 解释取舍与边界的段落。源码仅能给出结果，无法说明原因。
+- 解释取舍与边界的段落。源码仅能体现结果，无法说明原因。
 - 上游副本与许可证正文。这些内容以原文件为准，改动会破坏同源性。
-- 版本号与包数量。正文仅指向 `pyproject.toml` 或清单页，不写具体值。
-- 运行中的配置值与占位符状态。实例配置随时变化，文档只描述格式。
+- 版本号与包数量。正文仅指向 `pyproject.toml` 或清单页，不填写具体值。
+- 运行中的配置值与占位符状态。实例配置随时变化，文档仅描述格式。
 
 ## 维护流程
 
-改源码后重新构建站点，组件随之更新。评审文档时仅审概念、流程与边界，无需逐项核对可计算内容。
+修改源码后重新构建站点，组件随之更新。评审文档时仅审查概念、流程与边界，无需逐项核对可计算内容。
 
-生成结果异常时先看构建 warning。warning 会附带包名与失败原因，例如源码语法错误或 locale 文件解析失败。
+生成结果异常时先查看构建 warning。warning 会附带包名与失败原因，例如源码语法错误或 locale 文件解析失败。

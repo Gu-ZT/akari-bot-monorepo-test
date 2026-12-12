@@ -85,7 +85,7 @@ async def issue_code(
     code_key: str = "core.message.bind.code",
     command: str = "bind token",
 ) -> None:
-    """生成绑定码并私信给发起方，随后在当前场景中给出提示。
+    """生成绑定码并私信发送给发起方，随后在当前场景中返回提示。
 
     :param store: 绑定码存储。
     :param union_id: 发起方所属的组 ID。
@@ -161,7 +161,7 @@ def write_merge_log(new_union: str, scope: str, snapshot: dict, directory: Path 
         **snapshot,
     }
 
-    # 时间置于文件名称开头，目录按名称排序即为时间顺序。同时包含微秒，同一秒内的两次合并不会产生文件名称冲突。
+    # 时间置于文件名称开头，目录按名称排序即按时间顺序排列。包含微秒可避免同一秒内两次合并的文件名冲突。
     # union ID 中的 "|" 需要替换为 "-"，因为 Windows 不接受该字符出现在文件名中。
     log_path = logs_dir / f"{timestamp.strftime('%Y%m%d-%H%M%S-%f')}_{new_union.replace('|', '-')}.json"
     # 先写入临时文件再原子替换，避免直接写入磁盘在中途被强制终止时残留不完整的日志，
@@ -211,7 +211,7 @@ def conflict_lines(conflicts: list[type]) -> list:
 
 
 async def plan_sender_merge(initiator: SenderUnionInfo, current: SenderUnionInfo) -> dict:
-    """收集一次账号组合并所需的信息：双方 ID、冲突模块与待确认的文案。
+    """收集单次账号组合并所需的信息，包括双方 ID、冲突模块与待确认的文案。
 
     :param initiator: 生成绑定码的一方。
     :param current: 输入绑定码的一方。

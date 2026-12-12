@@ -697,7 +697,7 @@ async def query_process(msg, level, goal, get_list=False):
 @mai.command("rank {{I18N:maimai.help.rank}}")
 async def _(msg: Bot.MessageSession):
     if pick_source(msg, GAME_MAIMAI) == SOURCE_LXNS:
-        # 落雪不提供全服分数排行，仅水鱼查分器支持该功能。
+        # 落雪不提供全服分数排行榜，仅水鱼查分器支持该功能。
         await msg.finish(
             I18NContext("maimai.message.rank.df_only", cmd=ActionText(f"{msg.session_info.prefixes[0]}maimai switch"))
         )

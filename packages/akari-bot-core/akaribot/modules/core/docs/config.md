@@ -42,7 +42,7 @@ order: 20
 
 删除配置项，使该项恢复为默认值。省略表名称时从主表删除。
 
-配置表名称格式为 `bot_<平台>` 与 `module_<模块>`。配置处于只读状态时，直接写入会被 `CFGManager` 拒绝。写入与删除分别调用 `edit_write()` 与 `edit_delete()`，这两个方法在内部进入 `_writable()` 的可写作用域。字段布局、只读限制与版本机制参见[配置](../../../core/docs/config.md)。
+配置表名称格式为 `bot_<平台>` 与 `module_<模块>`。配置处于只读状态时，直接写入会被 `CFGManager` 拒绝。写入与删除操作在内部通过 `edit_write()` 与 `edit_delete()` 临时解锁配置后再提交修改。字段布局、只读限制与版本机制参见[配置](../../../core/docs/config.md)。
 
 <ChatExample
   :log="[

@@ -1,11 +1,11 @@
-"""平台匹配的四元组判据。
+"""平台匹配的四元组判断条件。
 
-模块、命令、正则与 hook 的 ``available_for`` / ``exclude_from`` 按四段判据判分：
-``target_from``（场景前缀）、``client_name``（客户端身份，含实例后缀）、``platform_from``
-（平台级场景前缀）、``platform_name``（平台展示名）。
+模块、命令、正则与 hook 的 ``available_for`` 和 ``exclude_from`` 按四段条件匹配，
+依次为 ``target_from``（场景前缀）、``client_name``（客户端身份，含实例后缀）、``platform_from``
+（平台级场景前缀）与 ``platform_name``（平台展示名称）。
 
-默认实例下后两段分别等于前两段，判据等同于只看前两段。``target_from`` 为空表示平台未知，
-判为允许——目标未知时跳过平台判分，此语义必须保持。
+默认实例下后两段分别等于前两段，等同于仅检查前两段。``target_from`` 为空表示平台未知，
+此时判定为允许，目标未知时跳过平台检查的语义必须保持。
 """
 
 from typing import Iterable
@@ -31,8 +31,8 @@ def resolve_platform_identity(
     """补齐会话的平台两段。
 
     入站会话在平台进程内构造，此时 ``Info.platform_name`` 由 ``bot.py`` 的 ``go()`` 设置。
-    出站会话与跨进程反序列化的旧消息取不到它，退回 ``client_name`` / ``target_from``，
-    即只看前两段，不会因缺字段而误判。
+    出站会话与跨进程反序列化的旧消息无法获取该字段，回退至 ``client_name`` / ``target_from``，
+    即仅检查前两段，不会因缺少字段而误判。
 
     :param target_from: 场景前缀。
     :param client_name: 客户端身份。
@@ -59,9 +59,8 @@ def resolve_platform_identity(
 def platform_fields(session_info) -> tuple[str | None, str | None, str | None, str | None]:
     """按 ``(target_from, client_name, platform_from, platform_name)`` 取会话字段。
 
-    会话对象可能来自核心之外：测试替身只提供它真正用到的字段，跨进程反序列化的旧结构也
-    可能缺少平台两段。缺字段按 None 处理（平台未知），由 :func:`platform_scope` 与
-    :func:`scope_allows` 判为允许，与目标未知时跳过平台判分的行为一致。
+    部分会话对象（如测试模拟对象或精简反序列化结构）可能缺少平台字段。缺失字段按 ``None`` 处理，由
+    :func:`platform_scope` 与 :func:`scope_allows` 放行，与目标未知时跳过平台检查的行为一致。
 
     :param session_info: 会话信息对象。
     :return: 四段字段，缺失者为 None。
@@ -75,10 +74,10 @@ def platform_fields(session_info) -> tuple[str | None, str | None, str | None, s
 
 
 def scope_of(session_info) -> set[str]:
-    """从会话信息取出平台判据，缺字段时判据为空，即平台未知。
+    """从会话信息提取平台判断条件，缺少字段时集合为空，即平台未知。
 
     :param session_info: 会话信息对象。
-    :return: 判据集合。
+    :return: 判断条件集合。
     """
     return platform_scope(*platform_fields(session_info))
 
@@ -89,13 +88,13 @@ def platform_scope(
     platform_from: str | None = None,
     platform_name: str | None = None,
 ) -> set[str]:
-    """构造平台匹配的判据集合。
+    """构造平台匹配的判断条件集合。
 
     :param target_from: 场景前缀。
     :param client_name: 客户端身份，未提供时取 ``target_from`` 的首段。
     :param platform_from: 平台场景前缀。
-    :param platform_name: 平台展示名。
-    :return: 判据集合，已剔除空值。
+    :param platform_name: 平台展示名称。
+    :return: 判断条件集合，已剔除空值。
     """
     scope = {value for value in (target_from, client_name, platform_from, platform_name) if value}
     if not client_name and target_from:
@@ -104,12 +103,12 @@ def platform_scope(
 
 
 def scope_allows(scope: set[str], available_for: Iterable[str], exclude_from: Iterable[str]) -> bool:
-    """按判据集合判分一组 ``available_for`` / ``exclude_from`` 声明。
+    """按判断条件集合匹配一组 ``available_for`` / ``exclude_from`` 声明。
 
-    排除优先于包含：``exclude_from`` 命中即拒绝，随后才看 ``available_for`` 是否命中或为 ``*``。
-    判据为空表示平台未知，此时返回真，见模块 docstring。
+    排除优先于包含，``exclude_from`` 匹配即拒绝，随后再检查 ``available_for`` 是否匹配或为 ``*``。
+    判断条件为空表示平台未知，此时返回 ``True``，参见模块 docstring。
 
-    :param scope: 由 :func:`platform_scope` 构造的判据集合。
+    :param scope: 由 :func:`platform_scope` 构造的判断条件集合。
     :param available_for: 允许的平台声明。
     :param exclude_from: 排除的平台声明。
     :return: 是否允许。

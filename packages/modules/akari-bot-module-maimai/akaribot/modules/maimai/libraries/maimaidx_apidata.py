@@ -212,7 +212,7 @@ async def get_record(
 
     :param msg: 消息会话。
     :param payload: 水鱼查询载荷，含 `qq` 或 `username`。
-    :param friend_code: 落雪好友码。查询他人时由调用方给出。
+    :param friend_code: 落雪好友码。查询他人时由调用方提供。
     :param use_cache: 是否读写本地缓存。
     :return: 含 `nickname`、`rating` 与 `charts` 的成绩字典。
     """

@@ -69,7 +69,7 @@ akaribot config set telegram_token <令牌> --table bot_telegram_secret
 
 - 私聊的目标前缀是 `Telegram|Private`，群组是 `Telegram|Group`，超级群组是 `Telegram|Supergroup`，频道是 `Telegram|Channel`。
 - 私聊不需要 @机器人。其他聊天是否必须 @机器人由 core 的 `mention_required` 控制。
-- 匿名管理员的消息与以频道身份发言的消息均无用户来源，适配器直接予以忽略。
+- 匿名管理员的消息与以频道身份发言的消息均无用户来源，适配器直接忽略。
 
 ## 外部依赖
 

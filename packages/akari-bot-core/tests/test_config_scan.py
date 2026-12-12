@@ -129,7 +129,7 @@ def _test_fresh_process_generates_all_grouped_core_templates():
         with (tmp / "webrender.toml").open("rb") as webrender_file:
             webrender_values = tomllib.load(webrender_file)
         jobqueue_text = (tmp / "jobqueue.toml").read_text(encoding="utf-8")
-        # core 内置的语言文件按照包位置定位；由于当前用例随包发布，按测试文件上溯会在安装布局下失准。
+        # core 内置的语言文件按照包位置定位。由于当前用例随包发布，按测试文件上溯会在安装布局下失准。
         locale_path = Path(akaribot.core.__file__).resolve().parent / "locales" / "zh_cn.json"
         locale = json.loads(locale_path.read_text(encoding="utf-8"))
         comment_keys = JobQueueConfig.__config_fields__["jobqueue_backend"]["standalone_comment_keys"]

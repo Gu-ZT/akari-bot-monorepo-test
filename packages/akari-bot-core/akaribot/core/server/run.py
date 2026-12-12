@@ -44,8 +44,7 @@ async def main(process_stop_event=None):
         # 因此置于当前 Server 注册就绪并开始轮询之后。
         await load_prompt(locale_loaded_err)
         while not stop_event.is_set() and not (process_stop_event and process_stop_event.is_set()):
-            # 队列轮询是 Server 维持消息收发的核心机制。如果队列轮询因数据库或代码异常退出，而主循环仍在继续，
-            # 进程会表现为在线状态却无法继续收发消息，守护进程也无法感知异常并触发重启。
+            # 队列轮询是 Server 收发消息的核心机制。轮询异常退出时必须及时向上抛出，以便守护进程感知并重启。
             done, _ = await asyncio.wait({queue_task}, timeout=1)
             if queue_task in done:
                 if queue_task.cancelled():
@@ -76,8 +75,8 @@ def run_async(
 
     :param subprocess: 是否以子进程模式运行
     :param binary_mode: 是否启用二进制模式
-    :param process_stop_event: 守护进程用于请求优雅停止的事件
-    :param daemon_pid: 守护进程 PID，用于统计非 Peer 进程的内存占用
+    :param process_stop_event: 守护进程用于请求平滑停止的事件
+    :param daemon_pid: 守护进程 PID，用于统计非节点进程的内存占用
     :param hub_pid: 内置 JobQueue Hub 子进程 PID，同上
     """
     Info.subprocess = subprocess

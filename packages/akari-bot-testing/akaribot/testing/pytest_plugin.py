@@ -1,7 +1,7 @@
 """tests/unit 的 pytest 插件，负责收集 ``@func_case`` 入口、引导运行时并施加超时。
 
-根级 conftest.py 通过 ``pytest_plugins`` 注册本模块。用例在会话事件循环中执行，全程只有一个
-循环，与生产环境里数据库连接、HTTP 客户端和队列 peer 的绑定方式一致。``@func_case`` 入口内的
+根目录 conftest.py 通过 ``pytest_plugins`` 注册本模块。用例在会话事件循环中执行，全程仅有一个
+循环，与生产环境里数据库连接、HTTP 客户端和队列节点的绑定方式一致。``@func_case`` 入口内的
 :meth:`Tester.test` 失败即 pytest 用例失败。
 """
 

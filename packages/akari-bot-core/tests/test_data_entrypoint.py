@@ -1,8 +1,8 @@
 """``data`` 入口的单元测试。
 
-入口只按主键读写，表名与列名只认已注册模型声明过的标识：未知表、未知列、缺必填字段、改动主键列都
-必须在入口层被拒，用户错误一律退出码 2。另有一次在 sqlite 上的最小往返读写，覆盖新建、读取、
-改写、删除与重复删除，并核对读回的值是 JSON 安全的。
+入口仅按主键读写，表名与列名仅识别已注册模型声明过的标识，未知表、未知列、缺少必填字段与修改主键列均
+必须在入口层拒绝，输入参数错误一律以退出码 2 返回。另有一次在 sqlite 上的最小往返读写，覆盖新建、读取、
+修改、删除与重复删除，并核对读回的值可安全序列化为 JSON。
 """
 
 import asyncio
@@ -29,7 +29,8 @@ PROBE_KEY = "probe-entry"
 
 @contextmanager
 def _temp_instance():
-    # 数据库连接在 init_db() 调用时读取模块级变量，因此将两个连接均指向临时目录，确保用例绝不访问仓库实例的数据库。
+    # 数据库连接在 init_db() 时读取模块级变量，因此将两处连接均指向临时目录，
+    # 确保用例绝不访问仓库实例的数据库。
     with TemporaryDirectory(prefix="akari-data-") as raw:
         root = Path(raw)
         (root / "database").mkdir(parents=True, exist_ok=True)
@@ -147,7 +148,8 @@ async def _test_multi_column_set_is_one_update():
 
 
 async def _test_multi_column_set_rejects_before_writing():
-    # 多列中若存在非法取值则整行保持不变，仅当类型转换全部通过后才提交 UPDATE，避免残留处于部分修改状态的记录行。
+    # 多列中存在非法取值时整行保持不变，
+    # 仅当类型转换全部通过后才提交 UPDATE，避免残留部分修改的记录。
     with _temp_instance():
         await _create_schema()
         await _call(

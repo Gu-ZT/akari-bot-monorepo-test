@@ -11,7 +11,7 @@ _TOKEN_INVALID_STATUS = (401, 403)
 
 
 def check_session_token(session_token: str) -> bool:
-    """校验 sessionToken 格式，不合法时返回 False 而非抛出。
+    """校验 sessionToken 格式，无效时返回 False 而非抛出异常。
 
     :param session_token: 待校验的会话令牌。
     """

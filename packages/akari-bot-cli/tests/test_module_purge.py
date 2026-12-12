@@ -1,9 +1,9 @@
-"""``module remove --purge-data`` 的配置定位与清理顺序。
+"""``module remove --purge-data`` 的配置定位与清理顺序测试。
 
-``CFGManager.load()`` 只扫描 ``config/*.toml``（扁平路径），``provides_modules`` 推出的
-``config/modules/<名>.toml`` 路径下没有文件。清理须排在 uv uninstall 之前，否则清单已随分发消失，
-解析不出该删的表。此处固定：按 ``manifest.config_table`` 定位扁平文件、适配器实例表按前缀覆盖、
-任一步失败即返回 False。
+``CFGManager.load()`` 仅扫描 ``config/*.toml``（扁平路径），``provides_modules`` 推导出的
+``config/modules/<名>.toml`` 路径下不存在文件。清理必须排在 uv uninstall 之前，否则清单随分发包消失后
+无法解析待删除的数据表。该文件验证按 ``manifest.config_table`` 定位扁平文件、适配器实例表按前缀覆盖，
+以及任一步失败时返回 ``False``。
 """
 
 import contextlib

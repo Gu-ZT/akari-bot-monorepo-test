@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 policies = module("parser_policies", hidden=True, load=True, base=True)
 
-# 场景冷却属于策略状态。通过模块 runtime 管理，在同版本热重载时予以保留。
+# 场景冷却属于策略状态。通过模块 runtime 管理，在同版本热重载时保留。
 target_cooldown_counter = policies.state(
     "target_cooldown_counter",
     default_factory=ExpiringTempDict,

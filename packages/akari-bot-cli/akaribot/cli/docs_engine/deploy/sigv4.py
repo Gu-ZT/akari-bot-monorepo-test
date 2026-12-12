@@ -1,7 +1,7 @@
 """AWS Signature Version 4 的最小实现。
 
-只覆盖 S3 需要的请求签名：固定签名 ``host``、``x-amz-content-sha256``、``x-amz-date``
-与会话令牌。查询参数按编码后的键值排序，路径段只编码一次。
+仅覆盖 S3 需要的请求签名，固定签名 ``host``、``x-amz-content-sha256``、``x-amz-date``
+与会话令牌。查询参数按编码后的键值排序，路径段仅编码一次。
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ class Credentials:
 
     :param access_key: Access Key ID。
     :param secret_key: Secret Access Key。
-    :param session_token: 临时登录信息的会话令牌，长期登录信息为空串。
+    :param session_token: 临时登录信息的会话令牌，长期登录信息为空字符串。
     """
 
     access_key: str

@@ -222,7 +222,7 @@ class DiscordContextManager(ContextManager):
             user = await discord_bot.fetch_user(int(uid))
             # 私信频道必须先创建才会生成 ID，对方关闭私信时 create_dm 会抛出 Forbidden。
             dm_channel = user.dm_channel or await user.create_dm()
-            # 显式指定基类，因为 Slash 子类仅能回应交互，无法向任意频道发送消息。
+            # 明确指定基类，因为 Slash 子类仅能回应交互，无法向任意频道发送消息。
             return await DiscordContextManager.send_message(
                 cls.derive_private_session(
                     session_info, f"{target_dm_channel_prefix}|{dm_channel.id}", target_dm_channel_prefix

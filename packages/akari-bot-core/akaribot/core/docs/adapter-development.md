@@ -1,33 +1,45 @@
 # 适配器开发
 
-本文介绍适配器的包结构、能力声明与平台入口。
+本文介绍平台适配器的包结构、能力声明、`ContextManager` 实现、入口注册与多实例配置。阅读前建议先通过[架构](architecture.md)了解平台进程与 Server 之间的消息收发链路。
 
-适配器负责连接第三方平台与 core。它接收平台消息，转换为 core 的会话对象后提交 Server。core 发出的消息与平台操作由它转交平台 SDK 执行。
+适配器负责连接第三方聊天平台与 `core`。
 
-适配器在 `pyproject.toml` 的 `akaribot.adapters` 入口点中声明平台键与包路径的对应关系，目录名称采用平台键命名。
+入站时将平台 SDK 收到的消息转为 `SessionInfo` 提交给 Server，出站时将 Server 下发的消息与管理操作交由平台 SDK 执行。
 
-## 包结构
+开发新适配器按以下四步推进：
+
+1. 建立包结构与 `info.py`，声明平台标识、ID 前缀与 `akaribot.adapters` 入口点。
+2. 在 `features.py` 中声明平台能力，并按需返回机器人权限快照 `BotState`。
+3. 在 `context.py` 中继承 `ContextManager`，实现收发、撤回与管理操作。
+4. 在 `bot.py` 中注册上下文管理器、初始化客户端并将平台事件转交给 `Bot.process_message()`。
+
+## 包结构与平台身份
 
 ```text
 akari-bot-adapter-<平台>/
   pyproject.toml
   akaribot/adapters/<平台>/
-    info.py      平台名与 ID 前缀
-    features.py  能力声明
-    config.py    @on_bot_config 配置模板
-    context.py   ContextManager 实现
-    bot.py       平台入口与事件绑定
-    manifest.toml
+    info.py         平台名称与 ID 前缀
+    features.py     平台能力声明
+    config.py       @on_bot_config 配置模板
+    context.py      ContextManager 实现
+    bot.py          平台入口与事件绑定
+    manifest.toml   包清单与登录字段声明
 ```
+
+在 `pyproject.toml` 中通过入口点注册平台键（目录名与平台键保持一致）：
 
 ```toml
 [project.entry-points."akaribot.adapters"]
 telegram = "akaribot.adapters.telegram"
 ```
 
-`manifest.toml` 通过 `config_table = "bot_telegram"` 指向 `config.py` 中的配置表。`credential_fields = ["telegram_token"]` 列出登录字段。启动实例前，守护进程会读取这两项配置，并检查同一平台的多个实例是否使用了相同的账号或令牌。
+在 `manifest.toml` 中声明配置表与登录字段，供守护进程在启动前执行多实例冲突检查：
 
-## info.py
+- `config_table = "bot_telegram"`：指向 `config.py` 中声明的配置表。
+- `credential_fields = ["telegram_token"]`：列出用于查重的登录信息字段。
+
+在 `info.py` 中声明平台名称与会话 ID 前缀：
 
 ```python
 from akaribot.core.constants import Info
@@ -42,25 +54,15 @@ target_prefix = client_name
 target_prefix_list = [f"{client_name}|Private", f"{client_name}|Group"]
 ```
 
-`platform_name` 是平台展示名称，`client_name` 由它生成，多实例部署时附带实例后缀（如 `Telegram-alt`）。两个前缀列表传入 `client_init()`，用于校验会话 ID 并建立平台路由映射。
+说明：
 
-守护进程在导入适配器之前设置 `instance_id`。当 `bot_<平台>.toml` 中的 `enable` 为 `true` 时，守护进程启动该实例。
+- `platform_name` 为平台展示名称，`client_name` 在多实例部署时附带实例后缀（如 `Telegram-alt`）。
+- 两个前缀列表传入 `client_init()`，用于校验会话 ID 与建立平台路由映射。
+- 守护进程在导入适配器前设置 `instance_id`，当 `bot_<平台>.toml` 中 `enable = true` 时启动该实例。
 
-## 多实例
+## 声明平台能力
 
-同一适配器可以启动多个实例。实例 ID 匹配 `[a-z0-9_]{1,24}`，配置表名称为 `bot_<平台>-<实例ID>`，例如 `bot_telegram-alt`。
-
-当指定了实例 ID 时，`Info.resolve_client_name(platform_name)` 返回 `平台-实例ID`（例如 `Telegram-alt`）。`platform_name` 本身保持不变。
-
-实例配置表控制对应实例的启用状态，平台基础配置表保存该平台的默认配置项。
-
-启动实例前，守护进程会读取 `manifest.toml` 的 `credential_fields`，并检查同一平台其他实例的登录信息和监听端口。
-
-若同一平台已存在相同的登录信息或监听端口，守护进程将输出冲突提示并拒绝启动该实例。
-
-## 能力声明
-
-在 `features.py` 中创建 `Features` 实例，`ContextManager` 通过类属性引用该实例：
+在 `features.py` 中创建 `Features` 实例，并在 `ContextManager` 中作为类属性引用：
 
 ```python
 from akaribot.core.api.adapters import Features
@@ -75,18 +77,41 @@ features = Features(support_image=True, support_delete=True, support_private_msg
 | 管理 | `support_delete`、`support_manage`、`support_permission_group` |
 | 消息范围与开关 | `read_all_messages`、`support_rss`、`support_private_msg`、`support_handle_message_nodes`、`require_enable_modules`、`require_check_dirty_words`、`use_url_md_format`、`use_url_manager`、`use_running_mention` |
 
-各适配器当前声明的能力如下，新增适配器后可对照同平台的实现：
+各适配器当前声明的能力如下，新增适配器时可对照参考：
 
 <AdapterCapabilities />
 
-- `client_init()` 注册节点时，将上述能力标志写入 `capabilities`。
-- `Module.unsupported_reason()` 依据 `read_all_messages` 和 `support_rss` 标志，判断正则、事件与 RSS 模块在当前会话中是否可用。
-- `check_bot_state()` 返回 `BotState`。
-- `can_*` 字段记录机器人是否具备执行对应操作的能力，`permissions` 保存平台返回的原生权限。
-- 检查结果写入 `SessionInfo`。
-- `Module.unsupported_bot_permissions()` 读取该检查结果，验证模块所需的权限。若机器人缺少模块所需权限，该模块将不会启用。
+说明：
 
-## 平台入口
+- `client_init()` 注册节点时会将能力标志写入 `capabilities`。`Module.unsupported_reason()` 依据 `read_all_messages` 与 `support_rss` 判断正则、事件与 RSS 模块是否可用。
+- `check_bot_state()` 返回 `BotState`，其中 `can_*` 字段记录机器人能力，`permissions` 保存平台原生权限。`Module.unsupported_bot_permissions()` 读取该结果校验模块启用条件。
+
+## 实现 `ContextManager`
+
+`ContextManager` 通过类属性维护 `session_id` 到平台上下文的映射，并提供三组生命周期方法：
+
+- `add_context()` / `del_context()`：登记与移除上下文。
+- `activate_context()` / `deactivate_context()`：标记入站消息处理区间，区间内不释放上下文。
+- `hold_context()` / `release_context()`：跨消息保持上下文，支持多层嵌套。
+
+适配器必须实现以下抽象方法：
+
+| 方法 | 用途 |
+| --- | --- |
+| `check_native_permission()`、`check_bot_state()` | 查询平台原生管理员与机器人权限快照 |
+| `send_message()`、`send_private_msg()` | 发送频道消息与私聊消息 |
+| `delete_message()`、`restrict_member()`、`unrestrict_member()`、`kick_member()` | 撤回消息、禁言、解除禁言与移除成员 |
+| `ban_member()`、`unban_member()`、`grant_permission_group()`、`revoke_permission_group()` | 封禁、解封与权限组管理 |
+| `add_reaction()`、`remove_reaction()`、`error_signal()`、`start_typing()`、`end_typing()` | 表情回应、错误提示与输入状态 |
+
+说明：
+
+- `derive_private_session()` 为基类具体方法，按 `target_id` 与 `target_from` 生成私聊会话副本，供 `send_private_msg()` 直接调用。
+- 跨进程方法由 `PlatformAPI` 包装，Server 根据 `SessionInfo` 路由至目标平台进程。平台专属扩展接口同样通过 `PlatformAPI` 声明并绑定。
+
+## 绑定平台入口
+
+在 `bot.py` 中注册客户端与上下文管理器，并将平台 SDK 的入站消息与事件转发给 `Bot`：
 
 ```python
 from akaribot.core.api import Bot
@@ -105,35 +130,33 @@ async def on_shutdown():
     await client_cleanup()
 ```
 
-- `Bot.register_bot()` 设置 `PrivateData` 目录与 `Info.client_name`。`register_context_manager()` 返回 `ctx_slot`，构造 `SessionInfo` 时必须将 `ctx_slot` 一并传入。指定 `fetch_session=True` 的管理器用于主动获取会话。
-- 接收到消息时构造 `SessionInfo`（包含场景、发送者、`message_id`、`reply_id`、`messages`、`ctx_slot`、`bot_id`），随后调用 `Bot.process_message(session, ctx)`。平台事件通过 `EventInfo.assign(...)` 与 `Bot.process_event()` 投递。
-- `client_init()` 初始化数据库连接（可选 `load_module_db=True`）、连接语言快照并注册节点。`client_cleanup()` 取消轮询、释放上下文并关闭连接。
+说明：
 
-## ContextManager
+- `Bot.register_bot()` 初始化 `PrivateData` 目录与 `Info.client_name`。
+- `register_context_manager()` 返回 `ctx_slot`，构造 `SessionInfo` 时必须传入该值。带 `fetch_session=True` 的管理器用于主动获取会话。
+- 收到消息时构造 `SessionInfo`（含场景、发送者、`message_id`、`reply_id`、`messages`、`ctx_slot`、`bot_id`），调用 `Bot.process_message(session, ctx)`。平台事件通过 `EventInfo.assign(...)` 与 `Bot.process_event()` 投递。
+- `client_init()` 初始化数据库（可选 `load_module_db=True`）、连接语言快照并注册节点。
+- `client_cleanup()` 取消轮询、释放上下文并关闭连接。
 
-`ContextManager` 以类属性保存 `session_id` 到平台上下文的映射：
+## 进阶：多实例、配置与本地化
 
-- `add_context()` 与 `del_context()` 用于添加和移除上下文。
-- `activate_context()` 与 `deactivate_context()` 标记入站消息的处理区间，在该区间内不释放上下文。
-- `hold_context()` 与 `release_context()` 用于跨消息保持上下文，支持多层嵌套。
+### 多实例部署
 
-必须实现的抽象方法：
+同一适配器支持并行启动多个实例。实例 ID 必须匹配 `[a-z0-9_]{1,24}`，对应配置表名为 `bot_<平台>-<实例ID>`（例如 `bot_telegram-alt`）。
 
-| 方法 | 用途 |
-| --- | --- |
-| `check_native_permission()`、`check_bot_state()` | 平台原生管理员与机器人权限快照 |
-| `send_message()`、`send_private_msg()` | 发送频道消息与私聊消息 |
-| `delete_message()`、`restrict_member()`、`unrestrict_member()`、`kick_member()` | 删除、禁言、解除与移除 |
-| `ban_member()`、`unban_member()`、`grant_permission_group()`、`revoke_permission_group()` | 封禁与权限组 |
-| `add_reaction()`、`remove_reaction()`、`error_signal()`、`start_typing()`、`end_typing()` | 表情、错误提示与输入状态 |
+- 指定实例 ID 时，`Info.resolve_client_name(platform_name)` 返回 `平台-实例ID`，`platform_name` 保持不变。
+- 实例配置表控制该实例的启用状态与差异配置，缺失项自动回退至平台基础配置表。
+- 启动前守护进程按 `manifest.toml` 中的 `credential_fields` 检查同平台其他实例的登录信息与监听端口，发现冲突时拒绝启动。
 
-`derive_private_session()` 是基类的具体方法，依据 `target_id` 与 `target_from` 生成私聊会话副本，`send_private_msg()` 的实现可以直接调用它。
+### 配置与本地化
 
-需要跨进程调用的方法由 `PlatformAPI` 包装为对应接口。Server 执行跨进程调用时依据 `SessionInfo` 选择上下文管理器。平台扩展接口由 `PlatformAPI` 声明，并由具体适配器绑定实现。
+- 适配器配置通过 `@on_bot_config("<平台>")` 声明，公开表名为 `bot_<平台>`，密钥表名为 `bot_<平台>_secret`。
+- 配置注释键为 `config.comments.bot_<平台>.<字段名>`（密钥表附带 `_secret` 后缀）。
+- 面向用户的文案仅在适配器包的 `locales/zh_cn.json` 中维护。
 
-## 配置与本地化
+## 相关文档
 
-- 适配器配置通过 `@on_bot_config("<平台>")` 声明，表名称为 `bot_<平台>`。
-- 密钥写入 `[bot_<平台>_secret]`。
-- 字段配置注释键名称为 `config.comments.bot_<平台>.<字段名>`。密钥表的配置注释需附带 `_secret` 后缀。
-- 面向用户的文案仅在适配器包的 `locales/zh_cn.json` 中创建，具体参见[配置](config.md)与[本地化](i18n.md)。
+- 了解跨进程 RPC 与信号机制参见 [JobQueue](queue.md)。
+- 了解配置分层与只读约束参见[配置](config.md)。
+- 了解本地化文案与插值规则参见[本地化](i18n.md)。
+- 查阅适配器专用导出接口参见[公开 API](public-api.md#适配器接口)。

@@ -1,12 +1,18 @@
 """按包注册的数据库迁移。
 
-每个包在 ``migrations/`` 下声明 revision。Runner 固定先执行 core 的全部待应用 revision，再按
-包名依次执行各模块包——core 的改名与回填必须先完成，模块包的列改名随后进行，这条跨包顺序无法用
-``DEPENDS_ON`` 表达，因此固定在执行顺序里。
+每个包在 ``migrations/`` 下声明 revision。执行顺序固定如下：
 
-硬规则是幂等：MySQL 的 DDL 自动提交，无法把“执行 DDL”与“写 schema_migrations”放进同一事务，
-中途失败重新运行时非幂等的迁移会重复施加变更。每条 revision 的每一步都要先探测再执行。SQLite 支持
-事务性 DDL，Runner 在此额外把单条 revision 连同版本记录包进一个事务。
+- 先执行 core 的全部待应用 revision。
+- 再按包名依次执行各模块包。
+
+core 的表重命名与数据回填必须先完成，模块包的列重命名随后执行。
+这类跨包顺序无法用 ``DEPENDS_ON`` 表达，因此固定在执行顺序中。
+
+每条迁移都必须满足幂等性：
+
+- MySQL 的 DDL 会自动提交，无法将 DDL 与写入 ``schema_migrations`` 纳入同一事务。
+  中途失败后重新运行时，非幂等迁移会重复施加变更，因此每一步均需先探测再执行。
+- SQLite 支持事务性 DDL，Runner 会将单条 revision 连同版本记录包裹在同一事务中。
 """
 
 from __future__ import annotations
@@ -178,7 +184,7 @@ class MigrationContext:
         判断指定列上是否已有索引，该列为任一索引的首列即视为存在。
 
         按列而非按索引名判断，因为新建的数据库由 ``generate_schemas`` 依模型声明创建索引，索引名由 ORM
-        生成，与迁移里显式指定的名称不同。按名称判断会为已有索引的数据库重复创建一份。
+        生成，与迁移中明确指定的名称不同。按名称判断会为已有索引的数据库重复创建一份。
 
         :param table: 表名。
         :param column: 列名。
@@ -247,8 +253,8 @@ class MigrationContext:
         """
         修改表名。
 
-        :param old: 旧表名。
-        :param new: 新表名。
+        :param old: 原表名称。
+        :param new: 目标表名称。
         """
         await self.execute(f"ALTER TABLE {self.quote(old)} RENAME TO {self.quote(new)};")
 
@@ -306,12 +312,12 @@ def load_migration(package: str, path: Path) -> MigrationModule:
     """
     加载一个迁移文件。
 
-    按文件路径加载而非按包名导入，因为包名与目录布局在拆包前后不同，路径是唯一稳定的标识。
+    按文件路径加载而非按包名导入，确保加载不依赖具体目录布局。
 
     :param package: 所属包名。
     :param path: 迁移文件路径。
     :return: 迁移对象。
-    :raises MigrationError: 文件缺少可调用入口或元数据不合法。
+    :raises MigrationError: 文件缺少可调用入口或元数据无效。
     """
     key = (package, str(path))
     cached = _LOADED.get(key)
@@ -374,7 +380,7 @@ def order_migrations(package: str, modules: list[MigrationModule]) -> list[Migra
             raise MigrationError(f"Circular dependency on revision {revision!r} in package {package!r}.")
         module = by_revision.get(revision)
         if module is None:
-            # 跨包依赖无法显式声明，执行器固定优先执行 core 的迁移。
+            # 跨包依赖无法明确声明，执行器固定优先执行 core 的迁移。
             raise MigrationError(
                 f"Revision {revision!r} in package {package!r} depends on an unknown revision; "
                 "cross-package dependencies are not supported."
@@ -397,7 +403,7 @@ class MigrationRunner:
         """
         发现 core 与各模块包的迁移。
 
-        模块包不存在时其迁移目录不存在，对应的 revision 不会被发现，其数据表也不会被读取或修改。
+        未安装的模块包无对应迁移目录，发现过程会跳过其 revision 与数据表。
 
         :return: 包名到有序迁移列表的映射。
         """
@@ -442,8 +448,8 @@ class MigrationRunner:
     @classmethod
     def _warn_checksum_drift(cls, discovered: dict[str, list[MigrationModule]], applied: dict) -> None:
         # 提示已应用的迁移文件被改写。
-        # 仅发出警告而不阻断执行，因为开发阶段改动迁移文件属于常态，阻断会带来不必要的干扰；生产环境的静默改动
-        # 仍会记录一条告警。
+        # 开发阶段改动迁移文件属于常态，此处仅告警不阻断，
+        # 生产环境发生静默改动时同样会保留这条告警记录。
         for package, modules in discovered.items():
             for module in modules:
                 recorded = applied.get((package, module.revision))
@@ -492,7 +498,7 @@ class MigrationRunner:
         回退该包已应用的 revision。
 
         :param package: 包名。
-        :param to: 回退到该 revision 为止（保留它），省略时全部回退。
+        :param to: 回滚至该 revision 为止（保留该条记录），省略时全部回滚。
         :return: 已回退的 ``(包名, revision)`` 列表。
         :raises MigrationError: revision 未声明 ``downgrade``，或 ``to`` 不存在。
         """

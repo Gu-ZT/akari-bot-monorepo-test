@@ -1,9 +1,11 @@
 """实例进程的定位与终止。
 
-运行中的实例在 ``<实例根>/.bot.lock`` 上持锁，锁文件里写有进程号与启动时间。控制器据此找到
-进程：先向主进程发温和信号，让它按自身顺序收拢适配器与 Server。主进程退出后再清掉它自建的
-进程组里可能残留的子进程。由终端前台启动的实例与控制器同组，此时只按进程号发信号，不对整组
-发信号——那会连控制器自己一起终止。
+运行中的实例持有 ``<实例根目录>/.bot.lock`` 锁文件，记录进程号与启动时间。
+
+控制器据此定位进程并按以下步骤停止：
+- 先向主进程发送温和终止信号，使其按自身顺序停止适配器与 Server。
+- 主进程退出后，再清理其自建进程组中可能残留的子进程。
+- 若由终端前台启动，实例与控制器同属一个进程组，此时仅按进程号发送信号，避免误伤控制器自身。
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ class LockRecord:
 
     :param pid: 进程号。
     :param started_at: 启动时间，ISO 8601 字符串。
-    :param argv: 启动参数，供展示与排障。
+    :param argv: 启动参数，供展示与排查问题。
     """
 
     pid: int
@@ -111,8 +113,8 @@ class StopOutcome:
 
     :param ok: 实例是否已停下。
     :param message: 面向用户的一句话结论。
-    :param detail: 补充说明，失败时用于排障。
-    :param forced: 是否动用了强杀信号。
+    :param detail: 补充说明，失败时用于排查故障。
+    :param forced: 是否使用了强制终止信号。
     """
 
     ok: bool
@@ -317,12 +319,12 @@ def stop_process(
     reap_grace: float = DEFAULT_REAP_GRACE,
     control: ProcessControl | None = None,
 ) -> StopOutcome:
-    """停止实例进程：先温和终止主进程，再清收它自建的进程组。
+    """停止实例进程，先温和终止主进程，再清理其自建的进程组。
 
     :param pid: 主进程号，取自锁文件记录。
-    :param running: 返回实例是否仍在运行的探测函数（通常是锁是否仍被持有）。
+    :param running: 返回实例是否仍在运行的探测函数（通常检查锁是否仍被持有）。
     :param timeout: 等待主进程退出的秒数。
-    :param reap_grace: 主进程退出后清收子进程的宽限秒数。
+    :param reap_grace: 主进程退出后清理子进程的宽限秒数。
     :param control: 进程控制原语，默认用系统实现。
     :return: 停止结果。
     """

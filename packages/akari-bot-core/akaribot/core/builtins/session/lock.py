@@ -25,7 +25,7 @@ class ExecutionState:
         # 执行锁仍需要按照最初发起命令的用户计算。
         self.lock_subject: MessageSession | None = None
         # 输入提示按会话消息 ID 展示，恢复时必须沿用最初发起提示的会话。
-        # wait_* 获取的回复会话无法使用自身的 ID 重新开启。
+        # wait_* 获取的回复会话无法使用自身的 ID 重新启动输入提示。
         self.typing_owner: MessageSession | None = None
 
 

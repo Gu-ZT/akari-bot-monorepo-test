@@ -23,11 +23,11 @@ CONFIG_READONLY = bool(os.environ.get(CONFIG_READONLY_ENV))
 
 
 def normalize_table(table_name: str | None, secret: bool) -> tuple[str | None, bool]:
-    """将表名归一化为配置文件名与是否为密钥表的组合。
+    """将表名规范化为配置文件名与是否为密钥表的组合。
 
     :param table_name: 调用方传入的表名。
     :param secret: 调用方传入的密钥标志。
-    :return: 归一化后的表名与密钥标志。
+    :return: 规范化后的表名与密钥标志。
     """
     if not table_name:
         return table_name, secret
@@ -118,7 +118,7 @@ class ConfigManager:
     def bot_enable(cls, name: str) -> bool | None:
         """读取平台配置中的 enable 开关。
 
-        :param name: 平台名，与 ``bots/`` 下的目录名一致。
+        :param name: 平台名称，与 ``bots/`` 下的目录名一致。
         :return: 开关取值，对应的配置文件或 enable 键不存在时为 None。
         """
         document = cls._store.values.get(f"bot_{name}")
@@ -239,7 +239,7 @@ class ConfigManager:
         :param table_name: 配置项表名。
         :param _global: 内部变量，是否在所有表中查找配置项。（默认为 False）
         :param _generate: 内部变量，生成配置文件时使用。（默认为 False）
-        :param _fallback: 内部变量，实例表不存在时是否回退到基础表。实例发现读取 ``enable`` 时使用 False，避免回退导致某个实例看到另一个实例的开关。
+        :param _fallback: 内部参数，控制实例表缺失时是否回退至基础表。实例发现读取 ``enable`` 时传入 False，避免串用其他实例的开关。
         :param standalone_comment_keys: 生成字段前独立注释块所使用的 i18n 键。
 
         :return: 配置文件中对应配置项的值。
@@ -492,7 +492,7 @@ class ConfigManager:
         secret: bool = False,
         table_name: str | None = None,
     ):
-        """授权写入，供交互式编辑命令与启动期的密钥自举使用。
+        """授权写入，供交互式编辑命令与启动阶段的密钥初始化使用。
 
         :param q: 配置项键名。
         :param value: 修改值。

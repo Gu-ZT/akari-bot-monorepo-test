@@ -1,46 +1,50 @@
 # 开发流程
 
-本文介绍开发环境搭建、日常质量检查、测试执行命令及代码提交约定。包结构、API 与测试框架的详细说明分别参见[模块开发](module-development.md)、[公共 API](public-api.md)及[测试框架运行入口](../../../../akari-bot-testing/akaribot/testing/docs/index.md)。
+本文介绍 AkariBot 仓库的环境搭建、日常测试与质量检查、代码风格以及提交规范。阅读前建议先通过[核心运行时](index.md)了解整体包划分。
 
 ## 环境准备
 
-仓库采用 uv workspace 结构，仓库根目录的 `pyproject.toml` 仅声明工作区中的包与工具配置，未包含 `[project]` 表。
+仓库采用 uv workspace 结构。根目录的 `pyproject.toml` 仅声明工作区成员包与工具配置，不包含 `[project]` 表。
+
+首次配置开发环境时，在仓库根目录执行：
 
 ```sh
 export UV_CACHE_DIR="$PWD/.uvcache"
 uv sync --all-extras --dev
 ```
 
-工具缓存与虚拟环境 `.venv` 均置于工作区内部。新增依赖项时必须按成员包维度添加：
+说明：
 
-```sh
-uv add --package akari-bot-core <包名>
-```
+- 依赖缓存与虚拟环境 `.venv` 均保留在工作区目录内。
+- 新增依赖必须通过 `--package` 指定具体成员包，例如 `uv add --package akari-bot-core <包名>`。
+- 依赖版本以 `uv.lock` 为准。CI 使用 `--locked --all-extras --dev` 安装，若锁文件与依赖声明不一致，安装将直接失败。
 
-`uv add` 默认将依赖写入 `[project]` 表，而仓库根目录的 `pyproject.toml` 仅声明工作区且未包含该表。因此新增依赖时，必须通过 `--package` 参数指定具体目标包。
+## 运行测试与质量检查
 
-依赖版本以 `uv.lock` 为准。`pre-commit` 的 `uv-export` 从该文件导出依赖清单，输出结果不包含哈希值。
-
-CI 环境使用 `--locked --all-extras --dev` 执行安装。若 `uv.lock` 与声明的依赖不一致，安装流程将直接失败。
-
-## 日常命令
+开发过程中常用的测试与检查命令如下：
 
 | 用途 | 命令 |
 | --- | --- |
 | 全量测试 | `CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing` |
-| 单个文件 | `.venv/bin/python tests/run_one.py packages/akari-bot-core/tests/test_registry.py` |
-| 静态检查 | `.venv/bin/ruff check .` 与 `.venv/bin/ruff format --check .` |
-| 注释与排版 | `.venv/bin/python tools/lint_comments.py` |
-| 分层与依赖 | `.venv/bin/python tools/lint_boundaries.py` |
-| 内部版本要求 | `.venv/bin/python tools/lint_versions.py` |
+| 单个测试文件 | `.venv/bin/python tests/run_one.py packages/akari-bot-core/tests/test_registry.py` |
+| 静态与格式检查 | `.venv/bin/ruff check .` 与 `.venv/bin/ruff format --check .` |
+| 注释与排版检查 | `.venv/bin/python tools/lint_comments.py` |
+| 分层与依赖检查 | `.venv/bin/python tools/lint_boundaries.py` |
+| 内部版本检查 | `.venv/bin/python tools/lint_versions.py` |
 
-全量测试运行完成后，失败用例清单必须与 `tools/test_baseline.txt` 中的基准用例按名称一一对应。测试执行完毕后，调用 `tools/check_test_baseline.py --junit junit.xml --baseline tools/test_baseline.txt` 验证两者的一致性。
+### 测试基准核对
 
-只读测试使用另一份清单 `tools/test_baseline_readonly.txt`。该清单由 `tools/check_test_baseline.py` 的 `--update` 参数重新生成。
+全量测试完成后，失败用例清单必须与 `tools/test_baseline.txt` 按名称一一对应。可使用以下命令校验：
 
-## 提交前检查
+```sh
+.venv/bin/python tools/check_test_baseline.py --junit junit.xml --baseline tools/test_baseline.txt
+```
 
-提交前需要执行下列检查，每一项均覆盖整个仓库：
+只读测试使用 `tools/test_baseline_readonly.txt`，需要更新基准时通过 `--update` 参数重新生成。
+
+### 提交前检查与钩子
+
+推送代码前必须对整个仓库运行以下五项检查：
 
 - `ruff check .`
 - `ruff format --check .`
@@ -48,30 +52,38 @@ CI 环境使用 `--locked --all-extras --dev` 执行安装。若 `uv.lock` 与�
 - `tools/lint_boundaries.py`
 - `tools/lint_versions.py`
 
-`pre-commit install` 安装的钩子与上述检查项不同，`comment-lint` 与 `boundary-lint` 带有 `--diff HEAD` 参数，仅检查改动行，避免仓库中已有的存量违规阻止提交。推送前仍需要执行全部检查。其余钩子为 `uv-export`、`ruff-check --fix` 与 `ruff-format`。
+通过 `pre-commit install` 安装的本地钩子包含 `uv-export`、`ruff-check --fix`、`ruff-format`，以及带 `--diff HEAD` 参数的 `comment-lint` 和 `boundary-lint`。
 
-## 代码风格
+本地钩子仅校验本次改动行，推送前仍需要执行完整全仓检查。
 
-Ruff 行宽 120、双引号、目标版本 `py312`，忽略 `E402`、`F405`、`F403`、`E741`、`E721`。导入按标准库、第三方、项目内部分组。
+## 代码与文档风格
 
-模块与适配器仅从 `akaribot.core.api` 获取公开接口。核心内部出现循环依赖时，改用 `akaribot.core.exports` 注册，需要时按名称取回。
+- **格式化配置**：Ruff 行宽 120、双引号、目标版本 `py312`，忽略 `E402`、`F405`、`F403`、`E741`、`E721`。导入按标准库、第三方库、项目内部分组。
+- **分层导入**：模块与适配器仅从 `akaribot.core.api` 或 `akaribot.core.api.adapters` 导入公开接口。核心内部遇到循环依赖时，通过 `akaribot.core.exports` 注册并按名称获取。
+- **注释规范**：注释用于解释设计意图与边界约束，单条长度通常不超过三行。逻辑清晰的代码无需额外注释，非公开 API 不添加 docstring。
+- **文案与语言**：注释、文档与配置说明一律使用书面中文，中英文之间保留空格，标点采用全角符号。面向用户的文案称呼读者为“你”，机器人自称为“机器人”。
+- **以当前状态为准**：文档、注释与配置说明仅描述当前行为与约束，不记录历史演进。因迁移历史数据保留的兼容逻辑需写明适用范围。
 
-注释旨在阐释代码背后的设计意图与边界约束，单条长度通常不超过三行。逻辑清晰且含义明确的代码无需添加注释，非公开 API 严禁添加 docstring。
+## 分支与提交规范
 
-注释、文档及配置说明一律采用严谨的书面中文。中文与西文字符之间必须保留空格，标点统一采用全角符号。面向用户的交互文案称呼对方为“你”，机器人自称为“机器人”。
+- 新功能分支以 `dev/` 为前缀，修复分支以 `fix/` 为前缀，分支名使用英文。
+- 提交信息使用英文书面语，正文附带实际运行的测试结果、失败用例对比或检查输出。
+- 移动文件必须使用 `git mv`。当根目录保留同名兼容入口导致 git 无法识别重命名时，拆分为“仅移动文件”与“修改内容”两次提交。
+- 修改成员包源码时，必须递增该包 `pyproject.toml` 中的 `version`。若无需升级版本，请在提交信息最后一段声明 `Skip-Version: true`（豁免全部包）或 `Skip-Version: <包名称>[, <包名称>]`（仅豁免指定包）。CI 在拉取请求（PR）阶段通过 `tools/check_versions.py` 校验该规则。
 
-文档、注释与配置说明仅描述当前状态。阐释设计取舍时直接陈述当前逻辑与约束，历史演进交由 git 记录。为迁移历史数据保留的兼容逻辑需注明适用范围。
+## 文档构建工具链
 
-## 分支与提交
+各成员包在导入包根目录下维护 `docs/` 目录，通过 `docs/config/global/docs.global.toml` 声明标题、简介与排序权重。
 
-- 新功能分支使用 `dev/` 前缀，修复分支使用 `fix/` 前缀，分支名称使用英文。
-- 未获得明确授权不可执行 `git commit`、`git add`、`git push`、`git reset` 或 `git checkout -- <文件>`。授权仅对当次请求有效。
-- 提交信息使用英文书面语，正文写明实际运行输出、失败用例的对比与检查结果等证据。
-- 移动文件必须使用 `git mv` 以保留历史追溯记录。当根目录保留同名兼容文件时，git 无法自动判定为重命名，必须拆分为“先纯移动文件、后修改内容”两次独立提交。
-- 当成员包内存在源码修改时，必须递增该包 `pyproject.toml` 中的 `version`。若无需升级版本，必须在提交信息的最后一段单独声明 `Skip-Version: true`（豁免全部成员包），或填写 `Skip-Version: <包名称>[, <包名称>]`（列出特定豁免包）。版本检查脚本 `tools/check_versions.py` 负责验证该约束，由 CI 在拉取请求（PR）阶段以目标分支为基准执行检查。
+入口路径注册在 `pyproject.toml` 的 `[project.entry-points."akaribot.docs"]` 节下。
 
-## 文档
+常用文档管理命令为 `akaribot docs list|build|sync-theme|install-deps|serve|dev|deploy|status|clean`。
 
-每个成员包的导入包根目录下均包含 `docs/` 目录，通过 `docs/config/global/docs.global.toml` 声明文档标题、简介及排序权重。在 `pyproject.toml` 的 `[project.entry-points."akaribot.docs"]` 中声明文档导入路径，文档构建引擎据此收录该包的文档页面。
+站点配置位于实例根目录 `docs.toml`，构建产物输出至 `cache/docs/`。
 
-文档站点管理命令涵盖 `akaribot docs list|build|sync-theme|install-deps|serve|dev|deploy|status|clean`。站点配置定义于实例根目录的 `docs.toml`，构建产物输出至 `cache/docs/` 目录。包文档所需的元数据字段及目录结构规范参见 `docs/package-docs.md`。
+## 相关文档
+
+- 编写功能模块参见[模块开发](module-development.md)。
+- 查阅核心公开接口参见[公开 API](public-api.md)。
+- 了解测试框架运行方式参见[测试框架运行入口](../../../../akari-bot-testing/akaribot/testing/docs/index.md)。
+- 了解包文档元数据字段规范参见仓库根目录 `docs/package-docs.md`。

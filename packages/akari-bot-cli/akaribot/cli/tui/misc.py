@@ -64,7 +64,7 @@ class StaticMiscSource:
 class SubprocessMiscSource:
     """通过 ``akaribot migrate legacy`` 执行项目迁移。
 
-    :param root: 实例根。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
+    :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param timeout: 迁移子进程的超时秒数。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
     """
@@ -84,7 +84,7 @@ class SubprocessMiscSource:
 
     @property
     def root(self) -> Path:
-        """返回实例根目录，依次采用显式路径、当前实例与自动定位结果。"""
+        """返回实例根目录，依次采用指定路径、当前实例与自动定位结果。"""
         return context.resolve_root(self._root_override)
 
     def migrate_legacy(self, project: str, *, dry_run: bool = False, flags: Sequence[str] = ()) -> OperationResult:

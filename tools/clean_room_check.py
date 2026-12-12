@@ -10,7 +10,7 @@ workspace 在开发阶段的覆盖会丢弃内部版本约束（`[tool.uv.source
     python tools/clean_room_check.py --combo core       # 仅运行最小组合
     python tools/clean_room_check.py --combo cli        # 仅运行 CLI 组合（P1-1 / P1-9 回归）
     python tools/clean_room_check.py --keep-dist        # 复用已有 dist/
-    python tools/clean_room_check.py --offline          # 只用 UV_CACHE_DIR 里的缓存，无外网时用
+    python tools/clean_room_check.py --offline          # 仅使用 UV_CACHE_DIR 中的缓存，适用于无外网环境
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ CORE = "akari-bot-core"
 CLI = "akari-bot-cli"
 
 # CLI 组合名仅安装 CLI wheel，安装后逐条运行基本检查命令。该规则对应 P1-1（wheel 干净安装后不得缺少依赖）
-# 与 P1-9（--version 可用）。tui --self-check 覆盖包内资源与样式表，冻结产物在此处出现异常的概率最高。
+# 与 P1-9（--version 可用）。tui --self-check 覆盖包内资源与样式表，用 Nuitka 打包后的产物在此处出现异常的概率最高。
 CLI_COMBO = "cli"
 CLI_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("--version",),
@@ -146,10 +146,8 @@ def workspace_members() -> tuple[list[str], list[str]]:
 def stage_fresh_wheels(tmp: Path, source: Path | None = None) -> Path:
     """把本次构建的 wheel 复制到临时目录，作为安装时的 find-links 源。
 
-    uv 对 ``--find-links`` 的本地 wheel 按来源路径缓存：同一路径上重建的同名同版本 wheel 会命中
-    旧缓存，干净环境检查因此可能安装到上一次的产物（实际运行时曾把修好的 instance.py 安装为旧内容，检查结果
-    既可能虚假通过也可能虚假失败）。每次运行时更换为全新目录即可绕开缓存。索引不封闭，依赖仍通过 UV_CACHE_DIR 获取，
-    因此离线可用。
+    uv 对 ``--find-links`` 的本地 wheel 按来源路径缓存，复制到全新临时目录可绕开缓存并确保安装本次构建产物。
+    依赖仍通过 ``UV_CACHE_DIR`` 获取，离线环境同样可用。
 
     :param tmp: 本次组合的临时目录。
     :param source: wheel 来源目录。默认为本仓库的 ``dist/``，TestPyPI 演练传下载目录。
@@ -241,10 +239,10 @@ def download_release_files(index_url: str, manifest_path: Path, output: Path) ->
 
 
 def verify_local_index(index_url: str) -> bool:
-    """逐跳确认静态索引可用：根页列出项目、项目页给出产物、产物可下载。
+    """逐级确认静态索引可用，依次检查根页列出项目、项目页提供产物以及产物可下载。
 
-    安装阶段的 404 仅表现为“Failed to fetch”，看不出是索引根、项目页还是文件缺失。这一步检查把
-    失败点连同地址写进日志。
+    安装阶段的 404 仅表现为“Failed to fetch”，看不出是索引根、项目页还是文件缺失。这一步检查将
+    失败点连同地址写入日志。
 
     :param index_url: 索引根地址。
     :return: 三跳均可达时为 True。

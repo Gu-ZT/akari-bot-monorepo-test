@@ -1,8 +1,8 @@
-"""实例生命周期：后台启动、状态读取与跨进程停止。
+"""实例生命周期测试，覆盖后台启动、状态读取与跨进程停止。
 
-固定三条链路：``run --detach`` 启动的进程脱离当前会话并写下进程记录。``run --status`` 从锁与
-记录推出状态。``run --stop`` 按记录终止进程——**包括不是本次启动、甚至不是本控制器启动的实例**。
-运行页的启动、停止、重启与“只启动指定适配器”都先弹一次模态确认框，选“执行”才调用数据源。
+验证三条路径，包括 ``run --detach`` 启动的进程脱离当前会话并写入进程记录、``run --status`` 从锁文件与
+记录推导状态，以及 ``run --stop`` 按记录终止进程（包括非当前控制器启动的实例）。
+运行页的启动、停止、重启与仅启动指定适配器操作均先弹出模态确认框，确认后才调用数据源。
 """
 
 import asyncio
@@ -360,7 +360,8 @@ async def _with_run_page(body, source=None, size=(110, 32)):
 
 
 def _test_pending_confirm_gate():
-    # 验证防抖检查逻辑本身，同一操作在防抖时间窗口内仅放行一次，窗口外或切换操作时立即放行，重置后立即可用。
+    # 验证防抖检查逻辑本身。同一操作在窗口内仅放行一次，
+    # 窗口外或切换操作时立即放行，重置后立即可用。
     from akaribot.cli.tui import _compat as compat
 
     gate = compat.PendingConfirm()
@@ -407,7 +408,8 @@ async def _test_run_page_renders_cli_state():
 
 
 async def _test_four_paths_confirm_through_modal():
-    # 四条路径均遵循“一次触发弹出模态框、选择执行后才真正操作”，模态框展示期间数据源未被调用，取消时不调用。
+    # 四条路径均遵循“先弹出模态框，选择执行后才真正操作”。
+    # 仅在模态框确认执行后调用数据源，展示与取消阶段均跳过。
     from akaribot.cli.tui import _compat as compat
 
     async def body(app, page, pilot, source):
@@ -574,7 +576,8 @@ async def _test_poll_keeps_confirmation():
 
 
 async def _test_adapter_start_collects_platform():
-    # “更多”菜单的启动指定适配器先弹出输入框接收平台名，提交后再弹出确认框。选择“执行”才把平台交给数据源。
+    # “更多”菜单的启动指定适配器先弹出输入框接收平台名，
+    # 提交后再弹出确认框，选择“执行”才将平台交给数据源。
     from akaribot.cli.tui import _compat as compat
     from akaribot.cli.tui.run import StaticRunSource
 
@@ -600,7 +603,7 @@ async def _test_adapter_start_collects_platform():
 
 
 async def _test_foreground_only_prints_command():
-    # `--foreground` 会占用终端，界面仅给出命令与说明，绝不代为执行。
+    # `--foreground` 会占用终端，界面仅显示命令与说明，不代为执行。
     from akaribot.cli.tui import _compat as compat
     from akaribot.cli.tui.run import StaticRunSource
 

@@ -1,7 +1,7 @@
-"""VitePress 站点源文件生成。
+"""VitePress 站点源码生成。
 
-生成器只读取目录、配置与各包文档目录，产物全部放在 ``<实例根>/cache/docs/src`` 下。重建前先清空
-该目录，且只接受位于 ``<实例根>/cache/docs`` 内的目标路径。
+生成器仅读取目录、配置与各包文档目录，生成产物全部位于 ``<实例根目录>/cache/docs/src`` 下。重建前先清空
+该目录，且仅接受位于 ``<实例根目录>/cache/docs`` 内的目标路径。
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from .theme import ThemeSpec, bundled_theme
 IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif"})
 ATTACHMENT_SUFFIXES = frozenset({".txt", ".pdf"})
 ALLOWED_SUFFIXES = frozenset({".md"}) | IMAGE_SUFFIXES | ATTACHMENT_SUFFIXES
-# 文档中的 ``{{I18N:key}}`` 为机器人模板语法。Vue 会将双花括号视为插值，行内代码需要显式设置 v-pre。
+# 文档中的 ``{{I18N:key}}`` 为机器人模板语法。Vue 会将双花括号视为插值，行内代码需要明确设置 v-pre。
 V_PRE_RULE = """const render = md.renderer.rules.code_inline
 if (!render) return
 md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
@@ -51,7 +51,7 @@ HOME_DIR = Path(__file__).resolve().parent / "home"
 HOME_CONFIG = HOME_DIR / "home.json"
 FOOTER_DIR = Path(__file__).resolve().parent / "footer"
 SNIPPETS_DIR = Path(__file__).resolve().parent / "snippets"
-# 生成组件的文案键统一用该前缀标记，构建期从 ``[labels]`` 抄入主题配置。
+# 生成组件的文案键统一使用该前缀标记，在构建阶段从 ``[labels]`` 复制至主题配置。
 GENERATED_LABEL_PREFIX = "gen_"
 
 
@@ -69,9 +69,9 @@ def generate(
     :param src_dir: 目标源目录，必须位于实例的 ``cache/docs`` 下。
     :param config: 实例文档配置。
     :param theme: 主题。默认使用 CLI 内置主题。
-    :param link_packages: 用于跨包链接重写的全部包。默认只用 ``catalog``。子集构建时传入完整目录，
-        使指向未选包的源码相对链接仍能折算成站点地址。
-    :raises DocsError: 目标路径越界、包 key 非法或源文件经符号链接逃逸。
+    :param link_packages: 用于跨包链接重写的全部包，默认仅使用 ``catalog``。子集构建时传入完整目录，
+        使指向未选包的源码相对链接仍能折算为站点地址。
+    :raises DocsError: 目标路径越界、包 key 无效或源文件通过符号链接逃逸。
     """
     spec = theme or bundled_theme()
     source = _checked_source_dir(src_dir, config)
@@ -1329,7 +1329,7 @@ def _write_vitepress_config(
     if not isinstance(search, Mapping):
         search = {"provider": "local"}
     default_view = views[0]
-    # 事实在构建期仅采集一次，默认语言与其余语言复用同一份数据；文案按语言各自取。
+    # 结构化数据在构建阶段仅采集一次，默认语言与其余语言复用同一份数据，文案按语言各自读取。
     generated = _generated_facts(default_view.packages)
     theme_config = _locale_theme(default_view, config, theme_key, brand, color, dict(search), source)
     _attach_generated(theme_config, _generated_payload(generated, default_view.locale.labels), theme_key)

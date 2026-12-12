@@ -133,7 +133,7 @@ def markdown_to_plain_text(text: str) -> str:
             lines.append(line)
             continue
 
-        # Markdown 表格的分隔行没有可读内容，纯文本降级时直接丢弃。
+        # Markdown 表格的分隔行没有可读内容，转换为纯文本时直接丢弃。
         if re.fullmatch(r"\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*", line):
             continue
 
@@ -179,7 +179,7 @@ def markdown_to_plain_text(text: str) -> str:
 
 @define
 class MarkdownElement(PlainElement):
-    """Markdown 文本元素。不支持 Markdown 时可降级为普通文本。"""
+    """Markdown 文本元素。不支持 Markdown 时可转换为普通文本。"""
 
     def to_plain(self) -> PlainElement:
         """移除 Markdown 标记并保留可读内容。"""
@@ -829,8 +829,8 @@ class ActionTextElement(BaseElement):
         :param text: 点击后插入输入框的文本
         :param show: 消息内展示的文本（默认为 None，由平台取 text）
         :param reference: 插入输入框时是否携带引用回复（默认为 False）
-        :param show_on_fallback: 降级为纯文本时是否包含 show（默认为 True）
-        :param quote_on_fallback: 降级为纯文本时是否为文案加上引号（默认为 False）
+        :param show_on_fallback: 回退为纯文本时是否包含 show（默认为 True）
+        :param quote_on_fallback: 回退为纯文本时是否为文案加上引号（默认为 False）
         :return: ActionTextElement 实例
         """
         return deepcopy(
@@ -858,10 +858,10 @@ class ActionTextElement(BaseElement):
         )
 
     def to_plain(self, session_info: SessionInfo | None = None) -> PlainElement:
-        """降级为纯文本元素，用于不支持指令操作的平台。
+        """转换为纯文本元素，用于不支持指令操作的平台。
 
         :param session_info: 会话信息，用于多语言翻译与括号样式
-        :return: 降级后的纯文本元素
+        :return: 转换后的纯文本元素
         """
         resolved = self.resolve(session_info)
         text = resolved.text.text

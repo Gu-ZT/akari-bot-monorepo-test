@@ -20,7 +20,7 @@
   逐包升级 `version` 或添加提交尾注。
 - 内部依赖约束必须与各包 `pyproject.toml` 中的声明完全一致。官方模块包之间不得互相依赖。
 - 包内模块级 `__version__` 常量必须与 `pyproject.toml` 的 `version` 一致（`tools/lint_versions.py` 的 V5）。
-  冻结产物不带 `.dist-info`，版本查询会回退至这个常量。
+  用 Nuitka 打包后的产物不包含 `.dist-info`，版本查询会回退至该常量。
 
 ## 移动与重命名
 
@@ -30,7 +30,7 @@
 ## 提交前检查
 
 提交前依次执行 `ruff check .`、`ruff format --check .`、`tools/lint_comments.py`、
-`tools/lint_boundaries.py`、`tools/lint_versions.py`，每一项均覆盖整个仓库，命令见 `AGENTS.md` 的
+`tools/lint_boundaries.py`、`tools/lint_versions.py`，每一项均覆盖整个仓库，命令参见 `AGENTS.md` 的
 “六、提交前验证”。
 
 全量测试的失败清单必须与 `tools/test_baseline.txt` 按名称一一对应。

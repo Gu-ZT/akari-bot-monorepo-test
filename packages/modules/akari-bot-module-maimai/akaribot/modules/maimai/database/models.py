@@ -59,7 +59,7 @@ class DivingProberBindInfo(DBModel):
 
         :param union_id: 用户联合 ID。
         :param refresh_token: 新签发的 refresh token。
-        :param subject: 水鱼用户 ID，仅在响应中带上时更新。
+        :param subject: 水鱼用户 ID，仅在响应中包含时更新。
         """
         defaults = {"refresh_token": refresh_token}
         if subject is not None:

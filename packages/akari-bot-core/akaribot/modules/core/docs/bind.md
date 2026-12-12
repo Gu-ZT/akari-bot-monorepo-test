@@ -6,6 +6,12 @@ order: 40
 
 此模块将不同平台上的同一用户、同一现实场景归入同一 union（用户组或场景组）。别名 `whoami`、`merge`、`merge token` 指向对应子命令。
 
+日常使用通常对应三种场景：
+
+- **跨平台合并个人数据**：在私聊中执行 `~bind start` 生成绑定码，再到另一个平台的私聊中执行 `~bind token <绑定码>`。
+- **多机器人同群去重**：先合并场景组，再通过 `~bind channel set <编号>` 将同一现实群聊归入相同消息通道，使命令与推送仅执行一次。
+- **查看当前 ID 与身份**：执行 `~bind whoami` 查看完整用户 ID、场景 ID 与权限角色。
+
 ### `bind`
 
 <CommandUsage usage="bind" permission="public" />
@@ -197,7 +203,7 @@ order: 40
 
 <CommandUsage usage="bind auto" permission="admin" />
 
-仅当 `enable_bind_auto` 开启时才注册此命令。此命令与同一场景内的其他机器人实例自动配对。配对完成后，两个实例合并场景组、统一消息通道编号，并相互记录对方的账号，用于屏蔽对方发送的消息。
+仅当 `enable_bind_auto` 启用时才注册此命令。此命令与同一场景内的其他机器人实例自动配对。配对完成后，两个实例合并场景组、统一消息通道编号，并相互记录对方的账号，用于屏蔽对方发送的消息。
 
 ### `bind channel probe`
 

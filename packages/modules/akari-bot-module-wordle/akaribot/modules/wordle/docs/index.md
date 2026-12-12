@@ -8,7 +8,7 @@
 
 <CommandUsage usage="wordle [--hard] [--trial]" permission="public" :options="[{flag: '--hard', desc: '使用困难模式。'}, {flag: '--trial', desc: '使用挑战模式。'}]" />
 
-此命令用于开始新游戏，一局最多可以尝试 6 次。`--hard` 与 `--trial` 分别开启困难模式与挑战模式，两者可以同时使用。
+此命令用于开始新游戏，一局最多可以尝试 6 次。`--hard` 与 `--trial` 分别启用困难模式与挑战模式，两者可以同时使用。
 
 <ChatExample
   caption="答案 cigar，三次猜中。图片为实际渲染结果。"

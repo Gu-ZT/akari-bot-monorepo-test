@@ -1,8 +1,8 @@
 """CLI 根命令的入口行为测试。
 
-锁定三件事：``--version`` 只把 metadata 里的版本号写到 stdout 并以 0 退出。裸调用打印帮助而不是
-``Missing command.`` 错误。冻结产物取不到分发 metadata 时版本查询仍不抛异常。用例只经
-:class:`typer.testing.CliRunner` 调用根应用，不起子进程，也不碰任何实例目录。
+验证三项行为，包括 ``--version`` 仅将 metadata 中的版本号输出至 stdout 并以 0 退出、无参数调用打印帮助而非
+``Missing command.`` 错误，以及打包产物无法获取分发 metadata 时版本查询仍不抛出异常。用例仅通过
+:class:`typer.testing.CliRunner` 调用根应用，全程在进程内完成，无子进程与实例目录访问。
 """
 
 import inspect
@@ -177,7 +177,7 @@ async def _test_bare_invocation_guides_init_without_instance():
 
 
 async def _test_bare_invocation_aborts_when_init_declined():
-    # 拒绝初始化时不进入界面，也不调用 init。
+    # 拒绝初始化时直接退出，跳过 init 与界面启动。
     calls: list[str] = []
     try:
         with (
@@ -193,9 +193,8 @@ async def _test_bare_invocation_aborts_when_init_declined():
 
 
 async def _test_init_is_callable_with_defaults():
-    # ``_ensure_instance`` 仅传入路径与语言，因此 init 的其余参数必须均具备有效默认值。参数一旦变更为必填项
-    # （或默认值变为 typer 的 OptionInfo），无参数调用入口会在运行时失败，而 ``akaribot init`` 子命令
-    # 仍可正常执行，本测试专门验证这一差异。
+    # ``_ensure_instance`` 仅传入路径与语言，因此 init 其余参数必须均有有效默认值。
+    # 若参数改为必填或默认值变为 OptionInfo，无参数调用会失败而 ``akaribot init`` 仍可运行，本测试验证此差异。
     try:
         signature = inspect.signature(init_command)
         required = [

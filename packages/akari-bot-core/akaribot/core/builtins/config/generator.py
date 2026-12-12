@@ -43,7 +43,7 @@ def write_missing_key(
     :param q: 配置项键名，必须已转小写。
     :param value: 写入值。
     :param secret: 是否写入密钥表。
-    :param table_name: 配置项表名，必须已归一化。
+    :param table_name: 配置项表名，必须已规范化。
     :param standalone_comment_keys: 生成字段前独立注释块所使用的 i18n 键。
     """
     if table_name and table_name != "config":
@@ -178,7 +178,7 @@ def ensure_fields(cls: type) -> None:
         return
     if cls in _ensured:
         return
-    # 模板类在导入阶段即补充缺失键，导入方未必已完成初始化（如单独导入某包的 config 模块）。
+    # 模板类在导入阶段即补充缺失键，导入方未必已完成初始化（如单独导入某个包的 config 模块）。
     from akaribot.core.builtins.config.bootstrap import bootstrap_config
 
     bootstrap_config()

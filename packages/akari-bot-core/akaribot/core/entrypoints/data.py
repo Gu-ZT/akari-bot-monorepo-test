@@ -1,7 +1,7 @@
 """实例数据浏览与按主键写入入口。
 
 供 CLI 的 ``db`` 子命令与 TUI 的数据库页以子进程调用。读 ``AKARI_INSTANCE_DIR`` 确定实例。
-表与列仅认 Tortoise 已注册模型声明过的标识，不接受原始 SQL，也不接受调用方给出的任意表名。
+表与列仅接受 Tortoise 已注册模型声明的标识，拒绝原始 SQL 或任意表名。
 """
 
 from __future__ import annotations
@@ -233,7 +233,7 @@ def _row_payload(fields: Mapping[str, Any], row: Mapping[str, Any]) -> dict[str,
 
 
 async def _write(coro: Any, table: str) -> Any:
-    # 唯一约束、外键约束这类拒绝由数据库给出，属调用方传入了错误的值，按用户错误上报。
+    # 唯一约束、外键约束这类拒绝由数据库返回，属调用方传入了错误的值，按用户错误上报。
     from tortoise.exceptions import IntegrityError
 
     try:
@@ -294,14 +294,14 @@ async def _rows(
     if search.strip():
         conditions.append(_search_query(fields, table, search))
     query = model.filter(*conditions)
-    # 大表执行 COUNT 为全表扫描，因此分页时可仅获取当前页数据。不统计总数时 total 返回 null，由调用方沿用上次的值。
+    # 大表执行 COUNT 会触发全表扫描，分页时可跳过总数统计；此时 total 返回 null，由调用方沿用上次值。
     total = await query.count() if count else None
     rows = await query.order_by(*terms).limit(limit).offset(offset).values(*fields)
     return {
         "table": table,
         "total": total,
         "rows": [_row_payload(fields, row) for row in rows],
-        # 回显分页与筛选状态，方便调用方据此显示“第几页 / 共几条 / 当前条件”，无需自行记录。
+        # 回显分页与筛选状态，便于调用方据此显示“第几页 / 共几条 / 当前条件”，无需自行记录。
         "limit": limit,
         "offset": offset,
         "order_by": order_by or f"-{_pk_name(model)}",
@@ -330,7 +330,7 @@ async def _set(table_name: str, *, key: str, assignments: Sequence[str]) -> dict
     converted_key = _coerce(_column_or_fail(fields, table, pk_name), key, table=table, column=pk_name)
     from tortoise.transactions import in_transaction
 
-    # 连接名必须显式指定。实例同时挂载 default 与 local 两个数据库，省略连接名将被 Tortoise 拒绝。
+    # 连接名称必须明确指定。实例同时挂载 default 与 local 两个数据库，省略连接名称将被 Tortoise 拒绝。
     async with in_transaction("default"):
         updated = await _write(model.filter(**{pk_name: converted_key}).update(**values), table)
     if not updated:
@@ -466,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
     """入口。
 
     :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
-    :return: 进程退出码，0 成功、1 运行期失败、2 用户错误。
+    :return: 进程退出码，0 表示成功，1 表示运行时失败，2 表示输入参数错误。
     """
     parser = _build_parser()
     args = parser.parse_args(argv)

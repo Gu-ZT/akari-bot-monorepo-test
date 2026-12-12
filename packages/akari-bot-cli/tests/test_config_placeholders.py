@@ -1,7 +1,7 @@
-"""``akaribot config placeholders``：表名清单来自实例，计数与失败明细原样来自 core。
+"""``akaribot config placeholders`` 测试，验证表名清单来自实例，计数与失败明细原样来自 core。
 
-CLI 不 import core，统计一律经 ``python -m akaribot.core.entrypoints.config placeholders``。用例
-注入替身实例，检查下发的表名、``--json`` 的结构透出与失败路径。
+CLI 不导入 core，统计一律通过 ``python -m akaribot.core.entrypoints.config placeholders`` 执行。用例
+注入模拟实例，检查传递的表名、``--json`` 的结构输出与失败路径。
 """
 
 import io

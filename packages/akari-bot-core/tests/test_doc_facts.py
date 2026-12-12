@@ -1,6 +1,6 @@
 """``doc_facts`` 采集的单元测试。
 
-每个用例只在 ``tmp_path`` 下构造最小包目录，不导入被扫描的包，也不依赖仓库内实际安装的包。
+每个用例仅在 ``tmp_path`` 下构造最小包目录，以纯文件系统扫描方式运行，与仓库已安装包完全隔离。
 """
 
 import json
@@ -120,7 +120,7 @@ def test_collect_config_tables(tmp_path: Path):
 
 
 def test_collect_config_fallback_and_required(tmp_path: Path):
-    """core.entrypoints.doc_facts 表名兜底、必填字段与无用例文件测试。"""
+    """core.entrypoints.doc_facts 表名回退、必填字段与无用例文件测试。"""
     package_dir = tmp_path / "demo"
     _write(
         package_dir,

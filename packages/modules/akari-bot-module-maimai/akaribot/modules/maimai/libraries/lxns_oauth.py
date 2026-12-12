@@ -52,7 +52,7 @@ class LxnsTokenRevoked(LxnsOAuthError):
 
 
 def build_authorize_url() -> str:
-    """拼出授权链接。
+    """拼接授权链接。
 
     :return: 授权链接。
     """
@@ -274,7 +274,7 @@ async def fetch_player_field(bind_info: LxnsProberBindInfo, field: str, url: str
     """取得该账号在落雪个人资料里的某个字段。
 
     :param bind_info: 该用户的绑定记录。
-    :param field: 字段名，如 `name`、`friend_code`。
+    :param field: 字段名称，如 `name`、`friend_code`。
     :param url: 舞萌或中二的玩家信息端点。
     :return: 字段值的字符串形式。获取失败或字段缺失时返回空字符串。
     """
@@ -297,7 +297,7 @@ async def bind_account(msg, code: str | None = None, cmd=None) -> None:
     """以授权码流程完成一次落雪账号绑定。
 
     :param msg: 消息会话。
-    :param code: 用户发来的授权码，或含授权码的回调地址。为空时仅给出授权链接。
+    :param code: 用户提交的授权码，或含授权码的回调地址。为空时仅返回授权链接。
     :param cmd: 发回授权码所用的命令（`ActionText`），用于提示用户。
     """
     if not LXNS_OAUTH_ENABLED:

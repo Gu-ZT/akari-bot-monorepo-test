@@ -1,8 +1,8 @@
-"""CLI 侧包变更通知：结果解析与卸载顺序。
+"""CLI 包变更通知的结果解析与卸载顺序测试。
 
-``Instance.notify_package_change`` 只解析 core 入口回传的 JSON，不导入 core。本文件把子进程
-结果替换成固定的 ``CompletedProcess``，在不启动真实实例的前提下检查“未运行 / 投递失败 / 远端
-拒绝 / 超时”的分支、卸载阻塞判定，以及 ``module remove`` 在热拆卸未确认时不得执行 uv uninstall。
+``Instance.notify_package_change`` 仅解析 core 入口返回的 JSON，不导入 core。该文件将子进程
+结果替换为固定的 ``CompletedProcess``，在不启动真实实例的前提下检查未运行、投递失败、远端
+拒绝与超时的分支、卸载阻塞判定，以及 ``module remove`` 在热卸载未确认时不得执行 uv uninstall。
 """
 
 import contextlib
@@ -82,7 +82,7 @@ async def _test_rejected_surfaces_reason_and_blocks():
             },
             returncode=4,
         )
-    # 仅检查 returncode 既无法提供“远端拒绝”的状态，也会丢失 core 给出的具体原因。
+    # 仅检查 returncode 既无法提供“远端拒绝”的状态，也会丢失 core 返回的具体原因。
     return (
         result.attempted
         and not result.delivered

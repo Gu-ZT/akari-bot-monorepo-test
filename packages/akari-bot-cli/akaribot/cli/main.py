@@ -1,4 +1,4 @@
-"""CLI 入口：注册全部子命令。
+"""CLI 入口，负责注册全部子命令。
 
 命令实现分散在 :mod:`akaribot.cli.commands` 下，各自导出一个 Typer 子应用。该模块仅负责装配，
 不承载业务逻辑。实例操作一律通过 :class:`akaribot.cli.instance.Instance`，CLI 进程内不导入 core。
@@ -38,10 +38,10 @@ NO_COMMAND_EXIT_CODE = 2
 def version_string() -> str:
     """返回 CLI 版本号。
 
-    版本号以分发 metadata 为真源，``pyproject.toml`` 只需维护一处。Nuitka onefile 冻结后
-    ``.dist-info`` 可能未随产物保留，查询会抛 PackageNotFoundError，此时回退到包内常量，
-    再取不到则返回 ``unknown``——版本查询是只读旁路，不应成为 CLI 的失败点，故冻结环境下
-    metadata 的其它失败形态（文件缺失、路径扫描异常）同样按回退处理。包内常量与
+    版本号以分发 metadata 为唯一来源，``pyproject.toml`` 仅需维护一处。用 Nuitka onefile 打包后
+    ``.dist-info`` 可能未随产物保留，查询会抛出 PackageNotFoundError，此时回退至包内常量，
+    仍无法获取时返回 ``unknown``。版本查询不应导致 CLI 失败，因此打包环境下
+    metadata 的其他失败情况（文件缺失、路径扫描异常）同样按回退处理。包内常量与
     ``pyproject.toml`` 的一致性由 ``tools/lint_versions.py`` 的 V5 校验。
 
     :return: 版本号字符串。
@@ -125,7 +125,7 @@ def _ensure_instance(lang: str | None) -> Path | None:
     # init 独立完成，避免重复提问。返回实例根目录路径，用户放弃或初始化未成功时返回 ``None``。
     from akaribot.cli.instance import resolve_instance_root
 
-    # 在实例之外时按注册表中的默认实例进入，若本机已记录默认实例则直接沿用，无需每次询问是否执行初始化。
+    # 在实例之外时按注册表中的默认实例进入；若已记录默认实例则直接沿用，无需每次询问初始化。
     found = resolve_instance_root()
     if found is not None:
         return found

@@ -131,7 +131,7 @@ async def _test_petal_quota_shared_across_platforms():
     try:
         with patch.object(petal_module, "CoreConfig", config):
             await gain("PETALA|1", 5)
-            # 花瓣余额关联于 union，日额度若仍然按平台账号记账，绑定多个平台即可重复领取多倍额度。
+            # 花瓣余额关联于 union，日额度若仍然按平台账号统计，绑定多个平台即可重复领取多倍额度。
             reached_limit = "limit" in str(await gain("PETALB|2", 5))
         return reached_limit and (await SenderUnionInfo.resolve_union("PETALA|1")).petal == 5
 

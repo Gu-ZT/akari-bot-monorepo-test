@@ -1,6 +1,6 @@
 """文档主题清单与解析。
 
-文档引擎只读取主题清单、复制主题目录并生成 VitePress 配置，不导入主题代码。主题可以是 CLI 内置的
+文档引擎仅读取主题清单、复制主题目录并生成 VitePress 配置，不导入主题代码。主题可以是 CLI 内置的
 最小主题，也可以是与项目解耦的外部模板。两者都通过根目录的 ``docs-theme.json`` 描述依赖、入口与
 VitePress 版本。
 """
@@ -72,9 +72,9 @@ class ThemeSpec:
 def resolve_theme(config: DocsConfig, *, environ: Mapping[str, str] | None = None) -> ThemeSpec:
     """按配置、环境变量与实例目录解析主题。
 
-    解析顺序：``AKARIBOT_DOCS_THEME`` > ``docs.toml`` 的 ``[theme].source``。``auto`` 在实例根查找
+    解析顺序为 ``AKARIBOT_DOCS_THEME`` > ``docs.toml`` 的 ``[theme].source``。``auto`` 在实例根目录查找
     ``akari-bot-docs-template``、``vendor/akari-bot-docs-template`` 与 ``docs-theme``。从仓库源码
-    运行时还会查找仓库内的 ``vendor/akari-bot-docs-template`` submodule。都找不到时使用内置主题。
+    运行时还会查找仓库内的 ``vendor/akari-bot-docs-template`` submodule。均未找到时使用内置主题。
 
     :param config: 实例文档配置。
     :param environ: 环境变量，默认读取进程环境。

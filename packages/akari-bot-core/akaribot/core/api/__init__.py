@@ -1,11 +1,11 @@
-"""模块作者的公共 API 门面。
+"""面向模块作者的公开 API 模块。
 
-模块包仅依赖本模块。core 内部模块在拆包与后续重构中可以自由移动，模块侧的 import 保持不变。
-平台适配器另有 :mod:`core.api.adapters` 收录只有适配器会用的设施。
+模块包仅依赖该模块。core 内部模块在重构中可以自由移动，模块端的导入路径保持不变。
+平台适配器另有 :mod:`core.api.adapters` 收录仅适配器使用的工具。
 
-具体导入集中在 :mod:`core.api.base`，本模块仅做转发。导入期不依赖实例配置：``core.api.base``
-的导入块在配置缺失时会整体中断，未绑定的名字由本模块的 ``__getattr__`` 在首次访问时重试，因此
-CLI 与发现层可以在配置就绪之前安全地 import 本模块并读取 ``__api_version__``。
+具体导入集中在 :mod:`core.api.base`，该模块仅做转发。导入阶段不依赖实例配置，``core.api.base``
+的导入块在配置缺失时会整体中断，未绑定的名称由该模块的 ``__getattr__`` 在首次访问时重试，因此
+CLI 与发现层可以在配置就绪之前安全导入该模块并读取 ``__api_version__``。
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ except ConfigFileNotFound:
 
 def __getattr__(name: str) -> Any:
     """
-    转发到实现模块，使配置缺失时未绑定的名称在首次访问时重试。
+    代理至实现模块，使配置缺失时未绑定的名称在首次访问时重试。
 
         :param name: 公开接口名。
         :return: 名称对应的对象。

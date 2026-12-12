@@ -20,7 +20,7 @@ SOURCE_DEFAULT = {
 # 未配置落雪 OAuth 应用时，无法从落雪数据源获取数据。
 _LXNS_AVAILABLE = bool(MaimaiConfig.lxns_client_id)
 
-# 中二的历史键名曾将 chunithm 写入为 chunithum，旧配置值必须继续保持可读。写回时使用正确拼写。
+# 兼容读取 ``chunithum_record_source`` 拼写变体，写回时统一使用 ``chunithm_record_source``。
 SOURCE_KEYS = {
     GAME_MAIMAI: ("maimaidx_record_source",),
     GAME_CHUNITHM: ("chunithm_record_source", "chunithum_record_source"),
@@ -28,9 +28,9 @@ SOURCE_KEYS = {
 
 
 def default_source(game: str) -> str:
-    """给出该游戏的默认数据源。
+    """返回该游戏的默认数据源。
 
-    :param game: 游戏标识，取值见 `GAME_*`。
+    :param game: 游戏标识，取值参见 `GAME_*`。
     :return: `SOURCE_DIVING_FISH` 或 `SOURCE_LXNS`。
     """
     if game == GAME_CHUNITHM and not _LXNS_AVAILABLE:
@@ -42,7 +42,7 @@ def pick_source(msg: Bot.MessageSession, game: str) -> str:
     """读取用户为该游戏选定的数据源，未选定或值非法时取默认值。
 
     :param msg: 消息会话。
-    :param game: 游戏标识，取值见 `GAME_*`。
+    :param game: 游戏标识，取值参见 `GAME_*`。
     :return: `SOURCE_DIVING_FISH` 或 `SOURCE_LXNS`。
     """
     sender_data = msg.session_info.sender_union_info.sender_data or {}
@@ -58,7 +58,7 @@ async def set_source(msg: Bot.MessageSession, game: str, source: str) -> bool:
 
 
 def toggle_source(current: str) -> str:
-    """给出与当前数据源相对的另一者。
+    """返回与当前数据源相对的另一数据源。
 
     :param current: 当前数据源。
     :return: 另一个数据源。

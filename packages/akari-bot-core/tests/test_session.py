@@ -1877,7 +1877,7 @@ async def _test_parser_runs_command_during_fallthrough_wait():
     try:
         await parser(incoming)
         task_info = SessionTaskManager.get()["TEST|Console|0"]["TEST|0"][owner]
-        # 命令照常执行，且没有完成或取走该并行等待。
+        # 命令继续正常执行，且没有完成或取走该并行等待。
         return called == [True] and task_info["active"] and "result" not in task_info and not flag.is_set()
     finally:
         ModulesManager.modules.pop("awne_probe", None)

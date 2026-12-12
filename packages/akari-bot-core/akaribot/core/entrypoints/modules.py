@@ -3,7 +3,7 @@
 供 CLI 与 TUI 以子进程调用。``list`` 读 ``module_status``。``load`` / ``unload`` 通过 JobQueue RPC
 交给运行中的 Server 执行 ``ModulesManager.load_module()`` / ``unload_module()``。这两个函数要在
 队列与调度器的维护窗口内改本进程的模块索引，独立进程里索引为空，直接调用仅会返回 False。
-stdout 只放结果，提示与日志走 stderr。退出码 0 成功、1 运行期失败、2 用户错误。
+stdout 仅输出结果，提示与日志输出至 stderr。退出码 0 表示成功，1 表示运行时失败，2 表示输入参数错误。
 """
 
 from __future__ import annotations
@@ -60,10 +60,10 @@ def _declared() -> dict[str, str]:
 def collect() -> tuple[list[dict], str]:
     """汇总各注册模块的全局加载状态。
 
-    模块名取“发现层声明”与“状态表已有记录”的并集：前者覆盖已装模块包，后者覆盖内置
-    模块。``loaded`` 仅在状态表有记录时才是布尔值，无记录用 ``null`` 表示尚未初始化。
+    模块名称取发现层声明与状态表已有记录的并集，前者覆盖已安装模块包，后者覆盖内置
+    模块。``loaded`` 仅在状态表有记录时为布尔值，无记录时用 ``null`` 表示尚未初始化。
 
-    :return: 二元组：按名字排序的 ``{name, loaded, installed_dist}`` 列表，以及需要提示给操作者的说明。
+    :return: 由按名称排序的 ``{name, loaded, installed_dist}`` 列表与操作提示说明组成的二元组。
     """
     declared = _declared()
     status = asyncio.run(_status())
@@ -86,7 +86,7 @@ async def _connect_database_if_needed() -> bool:
 
 
 async def _notify_server(module: str, action: str) -> bool:
-    # 本进程仅执行一次 RPC 调用，注册为临时节点以便接收结果，不修改任何模块索引，也不写入状态表。
+    # 本进程注册为临时节点执行单次 RPC 调用，保持模块索引与状态表只读。
     from akaribot.core.queue.backend import create_jobqueue_backend
     from akaribot.core.queue.base import JobQueueBase
     from akaribot.core.queue.contracts import ServerAPI

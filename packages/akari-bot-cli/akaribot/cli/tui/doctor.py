@@ -144,7 +144,7 @@ class DoctorConflict:
     :param kind: ``port`` / ``credential`` / ``orphan`` / ``config``。
     :param level: ``error`` 或 ``warning``。
     :param message: 面向用户的诊断结论。
-    :param platform: 相关平台名。跨平台时为空串。
+    :param platform: 相关平台名称。跨平台时为空字符串。
     :param instances: 相关表名。
     :param detail: CLI 返回的结构化详情。
     """
@@ -193,8 +193,8 @@ class DoctorChecks:
     """``doctor --json`` 的 ``checks`` 段。
 
     :param instances: 扫描到的适配器实例数。
-    :param installed_adapters: 已安装适配器的平台名。
-    :param unconfigured_adapters: 已安装但未配置实例的平台名。
+    :param installed_adapters: 已安装适配器的平台名称。
+    :param unconfigured_adapters: 已安装但未配置实例的平台名称。
     :param orphan_check: 孤立配置检查的执行状态，``ran`` 或 ``skipped``。
     :param credential_scope: CLI 返回的登录信息比较字段范围。
     """
@@ -262,7 +262,7 @@ def normalize_snapshot(payload: Any) -> DoctorSnapshot:
     """将 ``doctor --json`` 输出转换为诊断快照。
 
     :param payload: ``json.loads`` 的结果。
-    :return: 诊断快照。缺字段按默认值处理。
+    :return: 诊断快照。缺失字段按默认值处理。
     :raises DoctorSourceError: 负载不是 JSON 对象。
     """
     if not isinstance(payload, Mapping):
@@ -379,7 +379,7 @@ class SubprocessDoctorSource:
 
     @property
     def root(self) -> Path:
-        """返回实例根目录，依次采用显式路径、当前实例或自动定位结果。"""
+        """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
         return context.resolve_root(self._root_override)
 
     def load_snapshot(self, *, strict: bool = False) -> DoctorSnapshot:

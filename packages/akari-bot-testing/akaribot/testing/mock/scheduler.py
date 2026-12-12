@@ -113,7 +113,7 @@ class strict_http:
 
 
 def reset_startup_mute(module_path: str) -> bool:
-    """关闭模块的首轮静默开关。
+    """停用模块的首轮静默开关。
 
     :param module_path: 模块的导入路径，如 ``akaribot.modules.mcv_rss``。
     :return: 是否确实存在并重置了该开关。
@@ -141,7 +141,7 @@ async def force_run_schedule(
     stored_keys: tuple[str, ...] = (),
     timeout: float = 30,
 ) -> list[dict]:
-    """无视内部闸门，立即触发指定模块的全部定时任务。
+    """忽略内部限制条件，立即触发指定模块的全部定时任务。
 
     :param module_name: 注册的模块名，用于取出其定时任务。
     :param module_path: 模块导入路径，提供时会重置其 startup_mute。

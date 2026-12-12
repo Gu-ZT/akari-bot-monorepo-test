@@ -27,7 +27,7 @@ async def get_first_record():
 
 
 def _pyplot():
-    # matplotlib 是 core 体积最大的可选依赖（extra ``image``），默认安装不引入，绘图命令据此执行降级处理。
+    # matplotlib 是 core 体积最大的可选依赖（extra ``image``），默认安装不引入，缺少该依赖时绘图命令跳过绘图并提示安装。
     try:
         import matplotlib.pyplot as plt
     except ImportError:

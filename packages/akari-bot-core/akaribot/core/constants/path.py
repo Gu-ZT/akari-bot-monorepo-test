@@ -4,9 +4,9 @@
 本模块保留模块级常量名，是为了让既有的 ``from core.constants.path import ...`` 无需改动。
 新增代码应直接使用 :class:`core.paths.Paths`。
 
-取值在**导入期**完成，因此 ``AKARI_INSTANCE_DIR``、``AKARI_CONFIG_PATH``、
-``AKARI_UNION_MERGE_LOGS_PATH`` 必须在任何 ``core.*`` 导入之前设置，否则取值会固化为默认值，且不会有任何提示。
-引导代码只能以字面量重复这些名称，``tester.py`` / ``tests/run_one.py`` / ``conftest.py`` 即如此。
+取值在导入阶段完成，因此 ``AKARI_INSTANCE_DIR``、``AKARI_CONFIG_PATH`` 与
+``AKARI_UNION_MERGE_LOGS_PATH`` 必须在任何 ``core.*`` 导入之前设置，否则取值会固定为默认值且无提示。
+引导代码仅能以字面量重复这些名称，``tester.py``、``tests/run_one.py`` 与 ``conftest.py`` 均如此。
 """
 
 import os
@@ -106,11 +106,11 @@ class PrivateData:
 def module_data_path(module_dir: str | Path) -> Path:
     """取模块的可写数据目录，不创建它。
 
-    已弃用：模块包的可写数据一律通过 :meth:`core.registry.PackageRegistry.package_data` 获取实例的
-    ``data`` 目录。包内 ``data`` 在只读部署与 wheel 安装下均不可写。该函数仅为兼容既有调用保留。
+    已弃用。模块包的可写数据一律通过 :meth:`core.registry.PackageRegistry.package_data` 获取实例的
+    ``data`` 目录。包内 ``data`` 在只读部署与 wheel 安装下均不可写，该函数仅为兼容既有调用保留。
 
-    不在此处建目录。调用方常在导入期取路径，而导入期建目录会让只读安装（``chmod a-w`` 或
-    wheel）下的 ``import`` 本身抛 ``PermissionError``。目录由写入方在使用时创建。
+    此处不创建目录。调用方常在导入阶段获取路径，若在导入阶段创建目录会导致只读安装（``chmod a-w`` 或
+    wheel）下的导入过程抛出 ``PermissionError``。目录由写入方在使用时创建。
 
     :param module_dir: 模块根目录，例如 ``Path(__file__).parent``。
     :return: 数据目录路径，可能尚不存在。

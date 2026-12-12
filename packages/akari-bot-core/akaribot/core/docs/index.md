@@ -1,21 +1,85 @@
 # 核心运行时
 
-本页说明核心运行时的架构定位、依赖关系与进程拓扑。
+本文介绍 AkariBot 核心运行时的阅读路径、文档结构与整体定位。
 
-`akaribot.core` 为 AkariBot 的核心运行时框架，负责提供公共 API 与底层基础设施，由 `akari-bot-core` 包提供。该包同时包含内置功能模块 `akaribot.modules.core`，相关说明参见[内置模块](../../modules/core/docs/module.md)。
+`akaribot.core` 是 AkariBot 的核心运行时框架，由 `akari-bot-core` 包提供。
 
-## 定位
+该包负责守护进程、消息解析、会话模型、配置、数据库、计划任务与跨进程通信，并内置 `akaribot.modules.core` 基础模块（参见[内置模块](../../modules/core/docs/module.md)）。
 
-`akaribot.core` 提供守护进程入口、Server 进程、消息解析和会话模型，同时定义平台进程与 Server 共用的接口。包发现、配置、数据库、计划任务、JobQueue 和本地化数据均由该核心包管理。
+## 从哪里开始阅读
 
-外部功能模块与平台适配器均通过标准公共 API 接入 core。模块导入 `akaribot.core.api`，适配器额外导入 `akaribot.core.api.adapters`。内置核心模块同样严格遵循该分层调用规范。
+首次阅读核心文档时，请按当前目标选择对应的阅读顺序。
 
-- `akaribot`、`akaribot.modules`、`akaribot.adapters` 属于 [PEP 420](https://peps.python.org/pep-0420/) 命名空间目录，不包含 `__init__.py`。
-- `akaribot.core` 是常规包。
-- `CORE_API_VERSION` 定义公共 API 的版本号，运行时通过 `__api_version__` 导出该版本号。
-- 模块包在 `manifest.toml` 的 `requires_core_api` 中声明支持的版本范围。
+### 开发功能模块
 
-## 依赖关系
+1. 先按[模块开发](module-development.md)前半部分完成最小模块 `greet` 的生成、安装与运行。
+2. 查阅[消息 API](message-api.md)了解回复消息、多轮等待交互与消息元素构造。
+3. 按需补充[权限](permissions.md)、[配置](config.md)、[数据库](database.md)与[本地化](i18n.md)。
+
+### 接入新聊天平台
+
+1. 先阅读[适配器开发](adapter-development.md)，了解适配器包结构、能力声明与 `ContextManager` 实现。
+2. 结合[架构](architecture.md)理解平台进程、Server 进程与消息收发链路。
+3. 需要自定义跨进程接口或控制信号时，查阅 [JobQueue](queue.md) 与[公开 API](public-api.md)。
+
+### 参与仓库开发或排查故障
+
+1. 先阅读[开发流程](development-workflow.md)完成环境搭建，并了解测试与提交前检查命令。
+2. 遇到启动、权限或模块无响应问题时，优先查阅[常见问题](faq.md)。
+3. 排查多进程、存储或渲染问题时，再深入阅读[架构](architecture.md)、[配置](config.md)、[数据库](database.md)、[JobQueue](queue.md) 与 [WebRender](webrender.md)。
+
+## 文档地图
+
+核心文档按“入门开发 → 常用能力 → 底层机制 → 参考排错”分为四组。
+
+### 开发入门
+
+| 页面 | 适合谁读 | 内容概要 |
+| --- | --- | --- |
+| [模块开发](module-development.md) | 模块开发者 | 从零创建第一个模块，以及命令、交互、正则、定时任务与 Hook 用法 |
+| [适配器开发](adapter-development.md) | 适配器开发者 | 适配器包结构、平台能力声明、入口注册与 `ContextManager` 实现 |
+| [开发流程](development-workflow.md) | 仓库贡献者 | 环境搭建、测试与静态检查、代码风格、分支提交与文档工具链 |
+
+### 常用开发能力
+
+| 页面 | 适合谁读 | 内容概要 |
+| --- | --- | --- |
+| [消息 API](message-api.md) | 模块开发者 | `MessageSession` 发送、等待交互、消息链与消息元素参考 |
+| [权限](permissions.md) | 模块开发者、管理员 | 四层角色模型、模块与命令级权限、机器人权限与单模块授权 |
+| [配置](config.md) | 模块与适配器开发者 | 配置模板声明、两层合并规则、文件布局与只读约束 |
+| [数据库](database.md) | 模块开发者 | `DBModel` 定义、跨平台 Union 实体、双连接与迁移脚本 |
+| [本地化](i18n.md) | 模块与适配器开发者 | `I18NContext` 用法、语言文件维护与插值规则 |
+| [占位符](placeholders.md) | 模块开发者 | KE 码、I18N 标记与 AT 码的语法、解析顺序与转义规则 |
+
+### 底层架构与设施
+
+| 页面 | 适合谁读 | 内容概要 |
+| --- | --- | --- |
+| [架构](architecture.md) | 适配器开发者、维护者 | 代码结构、多进程拓扑、消息收发链路与启停生命周期 |
+| [JobQueue](queue.md) | 适配器开发者、维护者 | 跨进程通信后端、节点路由、RPC 与信号机制 |
+| [WebRender](webrender.md) | 部署者、模块开发者 | 本地与远程网页渲染配置、降级规则与调用接口 |
+
+### 接口参考与排错
+
+| 页面 | 适合谁读 | 内容概要 |
+| --- | --- | --- |
+| [公开 API](public-api.md) | 模块与适配器开发者 | `akaribot.core.api` 与 `akaribot.core.api.adapters` 分类速查 |
+| [完整 API 导出清单](api-reference.md) | 所有开发者 | 由源码自动生成的完整导出签名与参数索引 |
+| [常见问题](faq.md) | 部署者、开发者 | 模块无响应、权限不足、自建实例、更新与贡献排错 |
+
+## 核心定位与依赖
+
+功能模块与平台适配器均通过稳定公开接口接入核心运行时。
+
+模块导入 `akaribot.core.api`，适配器额外导入 `akaribot.core.api.adapters`，内置模块同样遵循该分层约束。
+
+关键约定如下：
+
+- `akaribot`、`akaribot.modules`、`akaribot.adapters` 为 [PEP 420](https://peps.python.org/pep-0420/) 命名空间目录，不包含 `__init__.py`，`akaribot.core` 为常规包。
+- `CORE_API_VERSION` 定义公开 API 版本号，运行时通过 `__api_version__` 导出。各成员包在 `manifest.toml` 的 `requires_core_api` 中声明兼容区间。
+- 实例根目录由环境变量 `AKARI_INSTANCE_DIR` 指定，未设置时使用进程当前目录。配置目录可通过 `AKARI_CONFIG_PATH` 单独覆盖。
+
+核心运行时依赖与可选依赖组（extra）如下：
 
 | 依赖 | 用途 |
 | --- | --- |
@@ -26,8 +90,6 @@
 | `fastapi`、`uvicorn` | 内置 WebSocket Hub 与 HTTP 服务 |
 | `httpx`、`httpx-ws` | 出站请求与 WebSocket 客户端 |
 
-可选依赖以 extra 提供：
-
 | extra | 内容 |
 | --- | --- |
 | `s3` | `boto3`，对象存储 |
@@ -35,33 +97,4 @@
 | `image`、`chart` | `matplotlib`，统计图表 |
 | `full` | 上述三项以及品牌与表情资源包 |
 
-## 进程模型概览
-
-| 进程 | 职责 |
-| --- | --- |
-| BotDaemon | 获取防止实例重复启动的锁文件，执行 pre-init，启动并监控子进程 |
-| pre-init | 唯一可写入配置的进程，补充缺失的配置项、创建数据表、执行迁移 |
-| 平台进程 | 对应每个适配器实例，持有平台 SDK 与上下文 |
-| Server | 解析消息、执行模块、运行计划任务 |
-| jobqueue-hub | WebSocket 后端的内置 Hub，可选 |
-
-实例根目录由 `AKARI_INSTANCE_DIR` 指定，未设置时使用进程的当前目录。配置目录可以通过 `AKARI_CONFIG_PATH` 单独指定。详情参见[架构](architecture.md)。
-
-## 文档导航
-
-| 页面 | 内容 |
-| --- | --- |
-| [架构](architecture.md) | 代码结构、进程拓扑、启动与重启、消息收发链路、计划任务 |
-| [开发流程](development-workflow.md) | 环境、日常命令、检查项、代码风格、分支与提交、文档工具链 |
-| [JobQueue](queue.md) | 后端选择、节点注册、RPC 与信号、超时与关闭 |
-| [配置](config.md) | 配置模板、表布局、字段注释、只读约束 |
-| [数据库](database.md) | 双连接、模型、union 数据、迁移 |
-| [WebRender](webrender.md) | 渲染服务配置、运行模式、启动与降级 |
-| [模块开发](module-development.md) | 模块、命令、权限、配置、hook、i18n |
-| [消息 API](message-api.md) | `MessageSession`、等待接口、消息链与消息元素 |
-| [权限](permissions.md) | 角色、模块与命令级权限、模块授权、机器人权限 |
-| [适配器开发](adapter-development.md) | 适配器入口、特性声明、上下文管理器 |
-| [公共 API](public-api.md) | 模块与适配器可依赖的公开 API 与版本要求 |
-| [本地化](i18n.md) | `I18NContext`、语言文件与占位符规则 |
-| [占位符](placeholders.md) | KE 码、I18N 标记、AT 码的语法与转义 |
-| [常见问题](faq.md) | 帮助、模块启用、权限、更新、贡献与许可 |
+多进程职责与运行细节参见[架构](architecture.md)。

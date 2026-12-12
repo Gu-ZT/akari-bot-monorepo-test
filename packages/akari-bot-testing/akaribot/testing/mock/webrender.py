@@ -32,7 +32,7 @@ def save_webrender_fixture(url: str, text: str) -> Path:
     """保存一份 WebRender 语料。
 
     :param url: 请求的 URL。
-    :param text: 渲染得到的源码。
+    :param text: 渲染生成的源码。
     :return: 保存的文件路径。
     """
     FIXTURE_DIR.mkdir(parents=True, exist_ok=True)

@@ -9,11 +9,18 @@ akaribot --version
 
 ``--lang zh_cn|en_us`` 仅影响本次调用的界面文案，不改变实例默认语言。若置于子命令之后，会被视为未知选项。
 
-需要实例的命令接受 `--instance` / `-I` 参数。定位顺序依次为显式路径、`AKARI_INSTANCE_DIR` 与向上逐级查找 `akaribot.toml`。未找到实例时命令输出错误提示，并引导先执行初始化或明确指定实例根目录。
+需要实例的命令接受 `--instance` / `-I` 参数。定位顺序依次为明确指定的路径、`AKARI_INSTANCE_DIR` 与向上逐级查找 `akaribot.toml`。未找到实例时命令输出错误提示，并引导先执行初始化或明确指定实例根目录。
 
 ``--json`` 供脚本读取结果，多数命令输出单行 JSON。`docs dev`、`docs serve` 这类长期运行的命令输出事件行。stdout 仅输出结果或事件，进度与警告一律输出至 stderr。
 
-会删除内容的写入操作支持传入 `--yes` / `-y` 用于跳过交互确认。仅输出操作计划的命令使用 `--dry-run`，不会写入文件，亦不调用安装器。
+会删除内容的写入操作支持传入 `--yes` / `-y` 用于跳过交互确认。传入 `--dry-run` 时仅输出操作计划，跳过文件写入与安装器调用。
+
+日常运维最常使用的子命令集中在四类操作：
+
+- **初始化与启停**：`init` 创建实例，`run` 启停与查看状态，`logs` 追踪日志。
+- **扩展与配置**：`module` 安装与加载模块，`adapter` 管理平台实例，`config` 读写配置表。
+- **排障与检查**：`doctor` 排查端口与登录信息冲突，`db` 浏览与修改数据表。
+- **文档与开发**：`docs` 构建或预览文档站点，`new` 生成模块或适配器脚手架。
 
 ## init
 
@@ -48,7 +55,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 - `status [--json]`：查看是否安装、是否已注册。
 - `supervise [--once] [--interval 5] [--max-restarts 5] [--backoff 2]`：守护循环本身，由服务单元调用。默认每 5 秒检查一次，单个实例最多连续重启 5 次，重启间隔从 2 秒起逐次翻倍。`--once` 仅运行一轮。
 
-服务恢复实例时同时检查注册表中的自启策略和上次运行状态。仅开启崩溃重启、未开启自启的实例不会在开机时被自动启动。
+服务恢复实例时同时检查注册表中的自启策略和上次运行状态。仅启用崩溃重启、未启用自启的实例不会在开机时被自动启动。
 
 ## test
 
@@ -57,7 +64,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 - `path`：测试文件或目录，省略时运行全部默认根目录。
 - `--ci`：非交互模式，跳过需要人工复核的用例，同时设置 `CI=1`。CI 环境中不会停在 `input()` 等待输入。
 - `--coverage`：收集覆盖率。`--case`：仅运行名称包含该子串的用例，可多次指定。
-- 测试框架不在实例默认依赖中，需要先安装 `akari-bot-testing`。缺少该包时命令会给出明确安装提示。
+- 测试框架不在实例默认依赖中，需要先安装 `akari-bot-testing`。缺少该包时命令会返回明确的安装提示。
 
 测试由 `akaribot.testing` 运行，加载实例环境中的模块。配置来自临时目录，数据库使用内存 SQLite。根目录的 `tester.py` 是同一运行器的兼容入口。运行单个文件时传入包内路径，例如 `packages/akari-bot-core/tests/test_registry.py`。
 
@@ -72,13 +79,13 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 - 场景启用控制特定群聊或频道能否使用，需要在机器人会话中执行 `~module enable`。
 
 - `list [--kind <分组>] [--json]`：列出已安装的模块与适配器。
-- `available [--kind <分组>] [--search <词>] [--refresh] [--offline] [--json]`：列出可安装的模块与适配器，并标出已装项。
+- `available [--kind <分组>] [--search <词>] [--refresh] [--offline] [--json]`：列出可安装的模块与适配器，并标出已安装项。
 - `add [包名] [--dist <发行名>] [--version <版本>] [-e <路径>] [--git <URL>] [--ref <引用>] [--subdir <子目录>] [--extra <组>] [--kind <分组>] [--force] [--offline] [--dry-run]`：安装模块或适配器，过程中依次完成解析、检查、安装、补充配置与迁移。
 - `remove <名> [--cascade] [--force] [--purge-data] [--yes]`：卸载。默认保留配置与数据，`--cascade` 或 `--force` 越过反向依赖检查，`--purge-data` 一并清理配置与数据，`--yes` 跳过确认。
-- `update [名…] [--all] [--force] [--yes] [--non-interactive] [--defer-runtime] [--dry-run] [--json]`：更新已安装的包。名称与 `--all` 至少给出一个，两者都未给出时命令失败。
+- `update [名…] [--all] [--force] [--yes] [--non-interactive] [--defer-runtime] [--dry-run] [--json]`：更新已安装的包。名称与 `--all` 至少指定一个，两者均未指定时命令失败。
 - `status [--json]`：列出各模块的全局加载状态。
-- `load <名> [--json]`：开启全局加载。仅当实例正在运行时可用。
-- `unload <名> [--json]`：关闭全局加载，代码与配置保留。同样仅当实例正在运行时可用。
+- `load <名> [--json]`：启用全局加载。仅当实例正在运行时可用。
+- `unload <名> [--json]`：停用全局加载，代码与配置保留。同样仅当实例正在运行时可用。
 
 `--json` 的 `update` 仅在 stdout 输出单行结果，进度与警告输出至 stderr。字段包括 `updated`、`failed`、`skipped`、`reload_pending` 与 `restart_required`。
 
@@ -93,7 +100,9 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 ## db
 
 - `tables [--json]`：列出数据表。
-- `rows <表> [--limit 20] [--offset 0] [-f <条件>] [-q <搜索>][--order-by <列[:asc|desc]>] [--no-count]`：分页读取。每页最多 200 条。筛选可以重复，多个条件之间是 AND 关系。`-q` 在所有文本列中按包含方式匹配，不区分大小写。
+- `rows <表> [--limit 20] [--offset 0] [-f <条件>] [-q <搜索>] [--order-by <列[:asc|desc]>] [--no-count]`：分页读取，每页最多 200 条。
+  - 筛选可以重复，多个条件之间是 AND 关系。
+  - `-q` 在所有文本列中按包含方式匹配，不区分大小写。
 - `-f` 的条件形如 `<列><运算符><值>`，支持 `=`、`!=`、`>`、`>=`、`<`、`<=`、`~`（包含）、`!~`（不包含）、`^`（前缀）、`$`（后缀）。`null` 表示空值。
 - `--no-count` 不统计总条数，翻页时避免全表扫描。输出里不带总数。
 - `set <表> --key <主键> --set <列>=<值>…`：在一次 UPDATE 中写入多列。
@@ -111,10 +120,12 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 ## adapter
 
 - `list [--json]`：按平台分组列出适配器实例。JSON 中的 `installed_platforms` 亦会列出 core 清单中全部已安装的平台，包含尚未配置实例的平台。
-- `instance add <平台> [实例 ID]`：生成 `config/bot_<平台>[-<实例 ID>].toml`，`enable` 明确设为 `false`，填写完平台要求的账号信息后再开启。
+- `instance add <平台> [实例 ID]`：生成 `config/bot_<平台>[-<实例 ID>].toml`，`enable` 明确设为 `false`，填写完平台要求的账号信息后再启用。
 - `instance remove <平台> [实例 ID] [--dry-run]`：仅删除配置文件，保留场景与用户数据。
 
-实例 ID 仅可使用小写字母、数字和下划线，长度为 1–24 个字符。省略表示默认实例。它是 `target_id` 前缀的一部分，一旦使用不可更改。命令不提供重命名功能，因为修改名称需要迁移多张表和消息前缀。
+实例 ID 仅可使用小写字母、数字和下划线，长度为 1–24 个字符，省略表示默认实例。
+
+它是 `target_id` 前缀的一部分，一旦使用不可更改。命令不提供重命名功能，因为修改名称需要迁移多张表和消息前缀。
 
 ## venv
 
@@ -133,14 +144,14 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 ## new
 
-- `module|adapter <名> [--dest <目录>] [--no-add]`：生成包模板结构并创建 git 仓库。默认直接安装至当前实例并开启全局加载与开机自启。仅需生成文件时传入 `--no-add`。
+- `module|adapter <名> [--dest <目录>] [--no-add]`：生成包模板结构并创建 git 仓库。默认直接安装至当前实例并启用全局加载与开机自启。仅需生成文件时传入 `--no-add`。
 
 ## docs
 
 收集实例中已安装包的 `docs/`，生成并构建 VitePress 站点。站点配置保存在实例根目录的 `docs.toml` 中。Node.js 与 VitePress 版本由主题清单声明。
 
 - `list [--query <词>] [--kind <分组>] [--json]`：列出参与构建的包、分类、页面与目录警告。
-- `build [--package <key>…] [--all] [--force] [--offline] [--json]`：生成站点并调用 VitePress。不加 `--json` 时，命令实时打印各阶段进度与子进程输出。加 `--json` 时，stdout 仅保留结果行，日志写入 stderr。`--package` 可重复或逗号分隔。
+- `build [--package <key>…] [--all] [--force] [--offline] [--json]`：生成站点并调用 VitePress。不加 `--json` 时，命令实时打印各阶段进度与子进程输出。指定 `--json` 时，stdout 仅保留结果行，日志写入 stderr。`--package` 可多次指定或以逗号分隔。
 - `sync-theme [--repo <路径>] [--json]`：将主题模板 submodule 同步至远端最新提交。仅更新工作区，不暂存父仓库 gitlink。
 - `install-deps [--json]`：安装主题所需的 Node 依赖，不生成站点。
 - `serve [--host 127.0.0.1] [--port 4173] [--open] [--no-build] [--json]`：构建并启动本机静态预览，直到 Ctrl+C。`--json` 先输出 ready 事件行。
@@ -169,7 +180,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 akaribot migrate legacy <旧项目> -I <新实例目录> --dry-run
 ```
 
-旧项目必须包含 `bot.py`、`core/`、`modules/` 与 `config/config.toml`。迁移仅读取旧目录，不修改原有内容，可重复执行。报告写入新实例根目录的 `migration-report.md`。选项：`--workspace-root` / `--dev`、`--skip-install`、`--no-venv`、`--dry-run`、`--force`、`--offline`、`-v`。
+旧项目必须包含 `bot.py`、`core/`、`modules/` 与 `config/config.toml`。迁移仅读取旧目录，不修改原有内容，可重复执行。报告写入新实例根目录的 `migration-report.md`，支持 `--workspace-root` / `--dev`、`--skip-install`、`--no-venv`、`--dry-run`、`--force`、`--offline` 与 `-v` 选项。
 
 ## 常见操作组合
 

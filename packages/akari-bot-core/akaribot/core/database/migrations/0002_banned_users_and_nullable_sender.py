@@ -1,7 +1,8 @@
 """核心表的 v2 变更。
 
-``target_info`` 增设 ``banned_users``：把封禁状态从 ``target_data.ban`` 拆为独立列，使其可
-单独建索引，并能区分“未封禁”与“字段缺失”，封禁判定无须解析整份场景数据。``analytics_data.sender_id`` 同时改为可空，以容纳无发送者的记录。
+为 ``target_info`` 增设独立索引列 ``banned_users``，拆分原 ``target_data.ban`` 字段，以区分“未封禁”与“字段缺失”，判定时无需解析整份场景数据。
+
+``analytics_data.sender_id`` 同步改为可空，以容纳无发送者的记录。
 """
 
 from __future__ import annotations

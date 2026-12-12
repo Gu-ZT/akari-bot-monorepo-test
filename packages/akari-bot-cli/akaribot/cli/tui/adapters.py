@@ -65,8 +65,8 @@ def _status_column_width() -> int:
 class AdapterRecord:
     """一个适配器实例。
 
-    :param platform: 平台名（entry point 名），如 ``telegram``。
-    :param instance_id: 实例 ID。默认实例为空串。
+    :param platform: 平台名称（entry point 名称），如 ``telegram``。
+    :param instance_id: 实例 ID。默认实例为空字符串。
     :param client_name: 路由用的 ``client_name``，如 ``Telegram-alt``。
     :param table: 配置表名，如 ``bot_telegram-alt``。
     :param config_file: 配置文件路径文本。
@@ -75,8 +75,8 @@ class AdapterRecord:
     :param listen: 监听地址的展示文本。
     :param installed: 对应平台的适配器包是否已安装。
     :param legacy_layout: 配置是否采用扁平布局。
-    :param client_name_inferred: ``client_name`` 是否为按平台名推断的结果。
-    :param issues: ``adapter list`` 给出的备注。
+    :param client_name_inferred: ``client_name`` 是否为按平台名称推断的结果。
+    :param issues: ``adapter list`` 返回的备注。
     :param developers: 适配器作者，取自包的 ``pyproject.toml``。仅可安装清单提供。
     """
 
@@ -146,7 +146,7 @@ class PeerStatus:
     """一个 ``client_name`` 的连接状态，取自 peer 记录。
 
     :param client_name: 该记录声明的 ``client_name``。
-    :param state: peer 的原始状态，如 ``ready``。无记录时为空串。
+    :param state: peer 的原始状态，如 ``ready``。无记录时为空字符串。
     :param alive: 是否在线。无法判定时为 ``None``。
     :param error: peer 元数据中的最近错误。
     :param detail: 无法判定或状态异常时的说明。
@@ -170,7 +170,7 @@ class PeerStatus:
 class AdapterSnapshot:
     """适配器实例清单快照。
 
-    :param instances: 实例记录，按平台名与实例 ID 排序。
+    :param instances: 实例记录，按平台名称与实例 ID 排序。
     :param instance_root: 实例根目录文本。
     :param registry_available: 已安装适配器清单是否可用。
     :param registry_note: 清单不可用或形状异常时的说明。
@@ -188,7 +188,7 @@ class AdapterSnapshot:
     installed_platforms: tuple[str, ...] = ()
 
     def grouped(self) -> tuple[tuple[str, tuple[AdapterRecord, ...]], ...]:
-        """按平台名分组，组内保持实例顺序，组间按平台名升序。"""
+        """按平台名称分组，组内保持实例顺序，组间按平台名称升序。"""
         groups: dict[str, list[AdapterRecord]] = {}
         for record in self.instances:
             groups.setdefault(record.platform, []).append(record)
@@ -451,7 +451,7 @@ def normalize_snapshot(payload: Any) -> AdapterSnapshot:
     """将适配器清单输出转换为 :class:`AdapterSnapshot`。
 
     :param payload: ``json.loads`` 的结果。支持对象与数组。
-    :return: 按平台名与实例 ID 排序的实例快照。
+    :return: 按平台名称与实例 ID 排序的实例快照。
     """
     records: list[AdapterRecord] = []
     for entry in _rows(payload, "instances", "items", "adapters", "data"):
@@ -649,7 +649,7 @@ class SubprocessAdapterSource:
 
     @property
     def root(self) -> Path:
-        """返回实例根目录，依次采用显式路径、当前实例或自动定位结果。"""
+        """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
         return context.resolve_root(self._root_override)
 
     def list_instances(self) -> AdapterSnapshot:

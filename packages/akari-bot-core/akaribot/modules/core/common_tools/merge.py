@@ -48,9 +48,9 @@ def _take_merge_code(code: str) -> tuple[str, dict] | None:
 
 
 async def _unify_channel(initiator_target_id: str, current_target_id: str) -> int:
-    # 两个场景并入同一条通道，使命令执行与消息推送仅转交其中一方承担。如果两个机器人回到共作状态，
-    # 不同通道会导致两个机器人各自通过通道认领的快速路径，同一条命令被响应两次，统一通道能够为此类回退场景提供保障。
-    # 通道编号使用发起方的现有编号。两个场景所属的完整通道均保留等价关系，避免拆分第三个入口。
+    # 两个场景并入同一通道，使命令执行与消息推送仅由一方承担。
+    # 若两个机器人恢复共作，不同通道会导致同一命令被各自快速路径响应两次。
+    # 通道编号沿用发起方现有编号，并保留双方完整等价关系。
     channel_id = await TargetUnionInfo.unify_channels(initiator_target_id, current_target_id)
     if channel_id is not None:
         return channel_id
@@ -252,6 +252,7 @@ async def _(msg: Bot.MessageSession, code: str):
     available_for=RETIRED_SOURCES,
 )
 async def _(msg: Bot.MessageSession):
-    # 仅负责排队，不向场景发送内容，公告通过延时任务在数分钟后推送。如果挂载在命令拦截上，退役后用户
-    # 一旦停止发送命令，该场景便永远收不到公告。单次触发使每个场景仅执行一次，避免对每条消息都查询数据库。
+    # 仅负责排队，公告由延时任务在数分钟后推送。
+    # 若挂载在命令拦截上，用户停止发命令后将无法收到公告。
+    # 启用单次触发，避免每条消息都查询数据库。
     await enqueue_notice(msg.session_info)

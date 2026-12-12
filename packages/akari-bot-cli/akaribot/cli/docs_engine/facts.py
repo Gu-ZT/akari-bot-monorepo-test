@@ -1,4 +1,4 @@
-"""构建期读取 Typer 命令树，供文档站点渲染命令用法与选项。"""
+"""构建阶段读取 Typer 命令树，供文档站点渲染命令用法与选项。"""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ MAX_PATH_DEPTH = 2
 def collect_cli_commands() -> dict[str, dict[str, Any]]:
     """返回以命令路径为键的用法、摘要、参数与选项清单。
 
-    采集在构建期执行，导入或遍历失败时返回空映射，站点其余内容照常生成。
+    采集在构建阶段执行，导入或遍历失败时返回空映射，站点其余内容正常生成。
     """
     try:
         import typer.main
@@ -91,7 +91,7 @@ def _metavar(param: Any) -> str:
         return declared
     if getattr(param, "is_flag", False):
         return ""
-    # click 8.2 起 make_metavar 必须传入上下文，这里改用类型名兜底，避免文档里显示占位符为空。
+    # click 8.2 起 make_metavar 必须传入上下文，此处回退使用类型名称，避免文档中占位符显示为空。
     kind = getattr(getattr(param, "type", None), "name", "")
     return str(kind).upper() if kind else ""
 
@@ -112,7 +112,7 @@ def _summary(command: Any) -> str:
 
 
 def _usage(command: Any, path: str) -> str:
-    # 命令自带所属 click 的上下文类型，可避免依赖未在包内声明的 click。
+    # 命令内置所属 click 的上下文类型，可避免依赖未在包内声明的 click。
     context_class = getattr(command, "context_class", None)
     if context_class is not None:
         try:

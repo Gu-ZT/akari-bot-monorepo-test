@@ -1,4 +1,4 @@
-"""模块页：模块浏览、搜索、安装、卸载与装载管理。
+"""模块页，提供模块浏览、搜索、安装、卸载与加载管理功能。
 
 数据通过 :class:`ModuleSource` 读取，渲染与搜索使用页面缓存。
 安装或卸载成功后重新加载列表。
@@ -68,21 +68,21 @@ _STREAM_TAIL_LINES = 40
 
 @dataclass(frozen=True)
 class ModuleRecord:
-    """一条模块记录，字段名按 CLI JSON 契约归一化后的结果。
+    """单条模块记录，字段名称按 CLI JSON 格式约定规范化生成。
 
-    :param name: 模块名，即注册名。
-    :param dist: 发行包名，安装与卸载以它为目标。
-    :param version: 版本号，未知时为空串。
+    :param name: 模块名称，即注册名称。
+    :param dist: 分发包名称，安装与卸载以该名称为目标。
+    :param version: 版本号，未知时为空字符串。
     :param summary: 简介。
     :param state: ``installed`` / ``available`` / ``unknown``。
     :param requires_core_api: 声明的核心 API 版本约束。
     :param dependents: 依赖该模块的包名。
     :param origin: 记录来源说明，供详情面板展示。
-    :param kind: ``module`` / ``adapter`` / ``core`` / ``testing``，未知时为空串。
+    :param kind: ``module`` / ``adapter`` / ``core`` / ``testing``，未知时为空字符串。
     :param developers: 模块作者，取自包的 ``pyproject.toml``。
     :param provides_modules: 该包注册的模块名。
     :param owned_tables: 该包拥有的数据表。
-    :param config_table: 该包在 ``config/`` 下的扁平配置表名。无配置时为空串。
+    :param config_table: 该包在 ``config/`` 下的扁平配置表名。无配置时为空字符串。
     """
 
     name: str
@@ -112,7 +112,7 @@ class ModuleRecord:
 
     @property
     def kind_label(self) -> str:
-        """返回该类型的本地化标签，未知时给出“未声明”。"""
+        """返回该类型的本地化标签，未知时返回“未声明”。"""
         key = _KIND_KEYS.get(self.kind)
         return i18n.t(key) if key else i18n.t("cli.tui.common.undeclared")
 
@@ -130,7 +130,7 @@ class ModuleRecord:
         return " ".join(part for part in parts if part).casefold()
 
     def matches(self, query: str) -> bool:
-        """按空白分词的子串匹配，全部词命中才算匹配。
+        """按空白分词执行子串匹配，全部词均匹配时才判定为匹配。
 
         :param query: 搜索词。中文按子串处理，无需分词。
         :return: 是否命中。
@@ -161,7 +161,7 @@ class ModuleSourceError(RuntimeError):
 
 
 class StaticModuleSource:
-    """固定数据的替身数据源，供自动化检查与自检使用，不产生任何子进程。
+    """固定数据的模拟数据源，供自动化检查与自检使用，不产生任何子进程。
 
     :param records: ``list_modules`` 直接返回的记录序列。
     :param available: ``list_available`` 直接返回的记录序列。
@@ -401,9 +401,9 @@ def _record_from_mapping(dist: str, info: Any) -> ModuleRecord:
 
 
 def normalize_records(payload: Any) -> list[ModuleRecord]:
-    """把对端 JSON 归一化为记录列表并排序。
+    """将对端 JSON 规范化为记录列表并排序。
 
-    接受三种形态：记录数组、以发行包名为键的映射、``{"modules": [...]}`` 之类的包装对象。
+    支持三种输入形态，包括记录数组、以分发包名称为键的映射以及 ``{"modules": [...]}`` 这类包装对象。
     记录默认视为已安装，与列表命令的输出范围一致。
 
     :param payload: ``json.loads`` 的结果。
@@ -435,7 +435,7 @@ class SubprocessModuleSource:
     :param root: 实例根目录，默认当前工作目录。
     :param timeout: 单个子进程的超时秒数。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
-    :param instance_factory: ``Instance`` 的构造回调，供测试注入替身。
+    :param instance_factory: ``Instance`` 的构造回调，供测试注入模拟对象。
     """
 
     def __init__(
@@ -1348,7 +1348,7 @@ class ModulesPage(compat.Vertical):
         self._start_operation("install", targets)
 
     def on_install_spec_entered(self, spec: str | None) -> None:
-        """输入框回调：按输入内容给出可用的安装方式。
+        """输入框回调，按输入内容提供可用的安装方式。
 
         :param spec: 用户输入的模块名、仓库地址或目录。取消时为 ``None``。
         """
@@ -1388,7 +1388,7 @@ class ModulesPage(compat.Vertical):
         return path if path.is_dir() else None
 
     def start_install(self, spec: str, mode: str | None) -> None:
-        """按选定的方式安装输入的名字、地址或目录。
+        """按选定的方式安装输入的名称、地址或目录。
 
         :param spec: 输入框中的内容。
         :param mode: ``registry`` / ``git`` / ``editable``。``None`` 表示取消。
@@ -1434,7 +1434,7 @@ class ModulesPage(compat.Vertical):
     def start_update(self, targets: Sequence[ModuleRecord], mode: str | None) -> None:
         """按选定范围更新。
 
-        :param targets: 选区（没有选区时为当前项）中的已安装包。为空表示只能全量更新。
+        :param targets: 选区（无选区时为当前项）中的已安装包。为空表示仅能全量更新。
         :param mode: ``selected`` / ``all``。``None`` 表示取消。
         """
         # 关闭确认框后清除防抖记录，允许重新发起新的操作。
@@ -1455,7 +1455,7 @@ class ModulesPage(compat.Vertical):
         )
 
     def request_uninstall(self) -> None:
-        """发起卸载：弹出确认框选择数据与依赖的处置方式。
+        """发起卸载，弹出确认框选择数据与依赖的处置方式。
 
         大批量操作要求输入目标数量。清理配置与数据表另需输入确认文字。
         """
@@ -1492,7 +1492,7 @@ class ModulesPage(compat.Vertical):
         return i18n.t("cli.tui.modules.uninstall_confirm_many", count=len(targets), names=names)
 
     def on_uninstall_count_entered(self, targets: Sequence[ModuleRecord], value: str | None) -> None:
-        """数量输入回调：输入与目标数量一致才继续。
+        """数量输入回调，输入数值与目标数量一致时才继续执行。
 
         :param targets: 待卸载的目标。
         :param value: 用户输入的数量。取消时为 ``None``。

@@ -192,7 +192,7 @@ def parse_template(argv: list[str], depth: int = 0) -> list[Template]:
     :param argv: 包含模板字符串的列表
     :param depth: 递归深度，用于防止无限递归（最大深度由 MAX_NEST_DEPTH 定义）
     :return: 解析后的 Template 对象列表
-    :raises InvalidTemplatePattern: 如果模板格式不合法
+    :raises InvalidTemplatePattern: 如果模板格式无效
     """
     # 防止因嵌套过深产生无限递归。
     if depth > MAX_NEST_DEPTH:

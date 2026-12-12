@@ -113,7 +113,7 @@ def _deduplicate_message(handler):
 def _message_application_ids(message) -> tuple[str | None, str | None]:
     application_id = None
     reply_id = None
-    # QQ 官方 SDK 中该字段名为 message_scene。
+    # QQ 官方 SDK 中该字段名称为 message_scene。
     message_context = getattr(message, "message_scene", None)
     if isinstance(message_context, Mapping):
         ext = message_context.get("ext") or []

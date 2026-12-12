@@ -11,10 +11,9 @@ from akaribot.core.paths import INSTANCE_DIR_ENV, Paths
 from akaribot.testing import Tester, func_case
 
 
-# 仓库根目录从 core 包的位置向上推算（判断依据见 _repository_root），
-# 既不依赖测试文件所处位置，也不读取 Paths.tests。后者正是该用例要检查的取值。
+# 仓库根目录从 core 包的位置向上推算，避免读取本用例待测的 Paths.tests。
 def _repository_root() -> Path:
-    # 不按目录层数推算，也不使用 Paths.tests。后者为该用例检查的目标取值。
+    # 沿 core 包父目录查找仓库标记文件，避免依赖目录层数或 Paths.tests。
     for candidate in Path(akaribot.core.__file__).resolve().parents:
         if (candidate / "packages").is_dir() and (candidate / "pyproject.toml").is_file():
             return candidate

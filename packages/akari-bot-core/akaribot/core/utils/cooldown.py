@@ -43,8 +43,8 @@ class CoolDown:
         return sender_dict[self.key]
 
     def _find_cd_dict(self) -> ExpiringTempDict | None:
-        # 与 :meth:`_get_cd_dict` 逻辑不同，此处不创建缺失的层级，因此能区分“从未使用过”与“冷却已结束”。
-        # 容器在过期后通过代理方法获取值会先执行清理再刷新时间戳，等同于延长冷却时间，因此直接读取底层字典。
+        # 与 :meth:`_get_cd_dict` 不同，此处不创建缺失层级，以区分“从未使用”与“冷却已结束”。
+        # 代理方法在过期后会先清理再刷新时间戳（等同延长冷却），因此直接读取底层字典。
         target_dict = _cd_dict.data.get(self.channel_key)
         if not isinstance(target_dict, ExpiringTempDict):
             return None

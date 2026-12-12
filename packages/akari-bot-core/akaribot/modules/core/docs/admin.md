@@ -10,7 +10,7 @@ order: 10
 
 <CommandUsage usage="admin add <user>" :params="['user=带平台前缀的用户完整 ID']" permission="admin" />
 
-此命令将用户加入当前场景的机器人管理员名单。`<user>` 需要为带有平台前缀的完整 ID（例如 `QQ|123456`），缺少前缀时，机器人会提示先使用 `bind whoami` 进行查询。平台原生管理员与已在名单中的用户不需要执行此命令。
+此命令将用户加入当前场景的机器人管理员名单。`<user>` 需要为带有平台前缀的完整 ID（例如 `QQ|123456`），缺少前缀时，机器人会提示先使用 `bind whoami` 查询。平台原生管理员与已在名单中的用户不需要执行此命令。
 
 <ChatExample
   :log="[

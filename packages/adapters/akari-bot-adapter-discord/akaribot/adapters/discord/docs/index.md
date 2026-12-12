@@ -44,7 +44,7 @@ akaribot config set discord_token <令牌> --table bot_discord_secret
 ## 必填信息
 
 - `discord_token`：在 Discord Developer Portal 的 Bot 页面获取。
-- 在开发者门户的 Bot 页面开启 Message Content Intent 与 Server Members Intent。未开启时，机器人无法收到消息正文与成员事件。
+- 在开发者门户的 Bot 页面启用 Message Content Intent 与 Server Members Intent。未启用时，机器人无法收到消息正文与成员事件。
 - 机器人需要读取频道、发送消息、管理消息以及添加表情回应的权限。
 
 ## 平台能力

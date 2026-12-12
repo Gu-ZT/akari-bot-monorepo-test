@@ -24,7 +24,7 @@ from ..database.models import LxnsProberBindInfo
 LXNS_MAIMAI_BESTS_URL = f"{LXNS_API_BASE}/user/maimai/player/bests"
 LXNS_MAIMAI_SCORES_URL = f"{LXNS_API_BASE}/user/maimai/player/scores"
 
-# 开发者端点按照好友码定位，支持查询任意玩家。好友码相同即为同一账号，因此查询自身与查询他人使用同一逻辑。
+# 开发者端点按好友码定位，支持查询任意玩家。好友码相同即同一账号，查询自身与查询他人共用同一逻辑。
 LXNS_MAIMAI_PLAYER_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/maimai/player/{{friend_code}}"
 LXNS_MAIMAI_BESTS_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/maimai/player/{{friend_code}}/bests"
 
@@ -141,7 +141,7 @@ def top_rated(records: list[dict], count: int) -> list[dict]:
 
 
 def plate_versions(version: str) -> list[str]:
-    """给出版本标识对应的查分器版本名，用于名牌板筛选。
+    """返回版本标识对应的查分器版本名称，用于名牌板筛选。
 
     :param version: 名牌板的版本标识，如 `舞`、`真`。
     :return: 版本名列表。无法识别时为空列表。
@@ -290,7 +290,7 @@ def _raw_scores(data: dict | None, key: str) -> list[dict]:
 
 
 async def map_bests(bests: dict | None) -> dict:
-    """把落雪按旧曲、现曲给出的 Best 换算成水鱼形状的 B35 与 B15。
+    """把落雪按旧曲与现曲返回的 Best 换算为水鱼格式的 B35 与 B15。
 
     :param bests: 含 `standard` 与 `dx` 两组成绩的落雪响应。
     :return: 含 `sd`（B35）与 `dx`（B15）两份成绩列表的字典。
@@ -418,7 +418,7 @@ async def get_plate_lx(msg: Bot.MessageSession, payload: dict, version: str, use
 
     :param msg: 消息会话。
     :param payload: 承载版本列表的载荷，由调用方按名牌板填入。
-    :param version: 名牌板的版本标识。载荷未给出版本名时据此推断。
+    :param version: 名牌板的版本标识。载荷未提供版本名称时据此推断。
     :param use_cache: 是否读写本地缓存。
     :return: 含 `verlist` 的成绩字典。
     """

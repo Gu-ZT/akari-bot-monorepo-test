@@ -409,7 +409,7 @@ class ModulesManager:
                 async with ModuleRuntimeManager.use(module_name):
                     return await function(event_info)
 
-            # 逐处理器（handler）隔离，单个订阅失败不影响其他订阅，也不向调用方泄漏业务异常。
+            # 逐处理器隔离异常，单个订阅失败时捕获并继续执行其余订阅。
             results = []
             for module_name, function in handler_functions:
                 try:
@@ -466,7 +466,7 @@ class ModulesManager:
     def return_py_module(cls, module):
         """取模块所属的包导入路径。
 
-        :param module: 模块注册名。
+        :param module: 模块注册名称。
         :return: 包导入路径。该模块未注册或所属包未知时为 ``None``。
         """
         origin = cls.modules_origin.get(module)
@@ -694,7 +694,7 @@ class ModulesManager:
         platform_name: str | None = None,
         use_cache: bool = True,
     ) -> dict[str, Module]:
-        """按当前会话的平台判据筛选可用模块。
+        """按当前会话的平台判断条件筛选可用模块。
 
         :param target_from: 场景前缀，如 ``Telegram|Group``。
         :param client_name: 客户端身份，如 ``Telegram`` / ``Telegram-alt``。
@@ -1165,13 +1165,13 @@ class ModulesManager:
 
     @classmethod
     async def install_package(cls, entry: PackageEntry) -> bool:
-        """把已安装但尚未接入的模块包热加载进当前进程。
+        """将已安装但尚未接入的模块包热加载到当前进程。
 
-        与 reload_module 的区别：reload_module 替换已注册模块的代码（importlib.reload 加代际切换，
-        因此需要回滚快照）。该方法仅做首次接入，没有可回滚的旧代际，但必须替换数据库
-        context 才能纳入新包的模型。两者共用维护窗口与索引刷新，回滚路径完全不同，因此不合并。
+        与 reload_module 不同，reload_module 替换已注册模块的代码（通过 importlib.reload 切换版本，
+        因此需要回滚快照）。该方法仅处理首次接入，无旧版本可供回滚，但必须替换数据库
+        context 以纳入新包的模型。两者共用维护窗口与索引刷新，但回滚路径完全不同，因此不合并。
 
-        :param entry: 发现层给出的模块包条目。
+        :param entry: 发现层提供的模块包条目。
         :return: 是否接入成功。包已注册、正在重载或被发现层拒绝时返回 ``False``。
         :raises Exception: 导入及其后续步骤的异常在完成回滚后继续向上抛出。
         """
@@ -1284,14 +1284,14 @@ class ModulesManager:
 
     @classmethod
     async def remove_package(cls, entry: PackageEntry) -> bool:
-        """把一个模块包从运行中的进程里拆下来，供 CLI 随后真正卸载分发。
+        """将模块包从运行中的进程中卸载，供 CLI 随后正式卸载分发包。
 
-        与 reload_module 的区别：reload_module 替换已注册模块的代码并可回滚到旧代际。该方法处理
-        整包退出，先停用全部注册名，再从索引移除、重挂不含该包模型的数据库 context，最后清掉
-        sys.modules。两者共用维护窗口与索引刷新，回滚路径完全不同，因此不合并。
+        与 reload_module 不同，reload_module 替换已注册模块的代码并支持回滚至旧版本。该方法处理
+        整包退出，先停用全部注册名称，再从索引移除、重新挂载不含该包模型的数据库 context，最后清理
+        sys.modules。两者共用维护窗口与索引刷新，但回滚路径完全不同，因此不合并。
 
-        :param entry: 发现层给出的模块包条目。
-        :return: 数据库 context 是否重挂成功。拆除本身按单向操作走完，失败只如实回报。
+        :param entry: 发现层提供的模块包条目。
+        :return: 数据库 context 是否重新挂载成功。卸载流程按单向操作执行完成，失败时直接返回状态。
         """
         from akaribot.core.queue.server import JobQueueServer
 

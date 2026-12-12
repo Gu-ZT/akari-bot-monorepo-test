@@ -89,7 +89,7 @@ class Bot:
         async def _process_msg():
             # 添加上下文到管理器（存储 session_id 和对应的上下文对象）
             ctx_manager.add_context(session_info, ctx)
-            # 处理期间设置存活标记，Server 端的 hold / send 因此不会与删除竞速。
+            # 处理期间设置存活状态标记，Server 端的 hold 与 send 因此不会与删除竞速。
             ctx_manager.activate_context(session_info)
             try:
                 await ServerAPI.receive_message(session_info)
@@ -255,7 +255,7 @@ class Bot:
         """按消息通道合并一批会话，取出各通道实际承担发送的那一个。
 
         :param session_list: 待发送的会话列表。
-        :return: 各通道的队首会话，全员掉线的通道不在其中。
+        :return: 各通道的队首会话，全员离线的通道不在其中。
         """
         heads = []
         for hops in await cls.group_sessions_by_channel(session_list):
@@ -468,7 +468,7 @@ class Bot:
 
         :param session_info: 会话信息
         :param message: 消息内容
-        :param user_id: 目标用户 ID（带平台前缀），留空则发给该会话的用户
+        :param user_id: 目标用户 ID（带平台前缀），留空则发送给该会话的用户
         :return: 消息 ID 列表，为空表示发送失败
         :raises TypeError: 如果 session_info 不是 SessionInfo 类型
         """

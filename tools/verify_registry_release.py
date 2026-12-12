@@ -1,6 +1,6 @@
 """发布后核对 registry.json 中本次发布的包版本。
 
-publish 与 registry 是两个 job：包已上 PyPI、索引却仍是旧版本的部分成功状态最难排查。
+publish 与 registry 是两个独立 job，包已上传 PyPI 而索引仍为旧版本的部分成功状态最难排查。
 此时发布方看到成功，用户却无法安装。索引生成之后、推送至 gh-pages 之前，必须确认本次发布的包在
 索引中的 ``latest`` 为刚发布的版本。若不一致，应使 job 失败，避免推送指向旧版本的索引。
 
@@ -10,7 +10,7 @@ publish 与 registry 是两个 job：包已上 PyPI、索引却仍是旧版本�
     python tools/verify_registry_release.py --registry registry.json \\
         --dist akari-bot-module-wiki --version 0.2.0
 
-退出码：0 一致。2 表示索引中未找到该包，或 latest 与本次版本不符。
+退出码为 0 表示一致，2 表示索引中未找到该包，或 latest 与本次版本不符。
 """
 
 from __future__ import annotations

@@ -1,42 +1,17 @@
 # JobQueue
 
-本文说明 JobQueue 的传输后端、节点路由机制、RPC、信号通信与停机流程。
+本文介绍 JobQueue 的常用通信接口、传输后端选型以及节点状态与停机机制。阅读前建议先通过[架构](architecture.md)了解平台进程与 Server 的多进程关系。
 
-`JobQueue` 为平台进程与 Server 之间的跨进程通信层，提供节点注册表与消息传输服务。业务代码通过 `PlatformAPI`、`ServerAPI` 与信号声明调用其功能。
+不同角色对本页的关注点如下：
 
-## 后端
+- **模块开发者**：通常无需直接调用 JobQueue，通过 `MessageSession` 收发消息时框架会自动完成跨进程通信。
+- **适配器与框架开发者**：重点阅读“常用通信接口”与“后端选型与配置”，了解 `PlatformAPI`、`ServerAPI` 与 `@signal` 的调用约定。
 
-配置位于 `config/jobqueue.toml`，`[jobqueue].jobqueue_backend` 可选 `database` 或 `websocket`。两种后端互斥。同一逻辑集群的进程必须使用相同的值，切换后端需要重启进程。
+## 常用通信接口
 
-| 比较项 | `database` | `websocket` |
-| --- | --- | --- |
-| 传输 | 轮询 `job_queues` 数据表 | Hub 内实时路由 |
-| 离线任务 | 保留待认领记录 | 不保留，目标离线即不可用 |
-| 额外组件 | 无 | Hub 进程或外部 Hub |
-| 适用场景 | 支持并发写入的共享数据库 | 默认选项，SQLite 与高频 RPC |
+### RPC 调用
 
-`jobqueue_websocket_mode` 区分 `embedded` 与 `external`。内置模式从 `jobqueue_websocket_url` 解析监听地址，仅接受回环地址上的 `ws` 连接。连接外部 Hub 必须使用 `wss`，并配置共享令牌。
-
-`jobqueue_node_id` 是节点标签，为空时 pre-init 会生成 UUID 并写回配置。
-
-`jobqueue_websocket_token` 为空时，启动前会生成令牌并写回配置。
-
-## 节点身份与定位
-
-每个进程有两个身份：
-
-- `peer_id`：进程启动时生成，用于将请求直接定向发送至该进程。
-- `service`：按名称固定的服务组标识（如 `Server`、`QQ`）。同组成员竞争认领普通 RPC 请求，且每个请求仅由单个节点接收。
-
-进程生命周期状态依次为 `starting`、`ready`、`maintenance`、`draining` 与 `stopped`。`check_job_queue()` 注册实例并将状态切换为 `ready`。
-
-节点每 15 秒更新一次注册信息，每 10 秒与注册表核对一次。若超过 45 秒未更新，节点将被判定为离线。关闭流程中，节点先广播 `draining` 状态。处理完毕正在执行的任务后，节点广播 `stopped`。
-
-`core.alive.Alive` 为进程内的同步路由缓存，仅复用已由注册表确认的记录。若需要将同一业务键固定路由至同一实例，可以使用 `ServiceRoute` 声明 service、角色与路由键。运行时按 Rendezvous Hash 算法从 `ready` 实例中选取目标节点。
-
-## RPC
-
-共享接口约定声明在 `akaribot/core/queue/contracts.py`：
+共享 RPC 接口约定声明在 `akaribot/core/queue/contracts.py`：
 
 ```python
 from akaribot.core.queue.contracts import PlatformAPI, ServerAPI
@@ -46,17 +21,18 @@ modules = await ServerAPI.get_modules_list()
 task_id = await PlatformAPI.post_message.submit(session_info, message, module_name)
 ```
 
-- 直接使用 `await` 将等待远程执行结果，调用 `.submit()` 则仅等待后端接收任务。
-- `ContextManager` 上的平台方法由 `context_method()` 自动绑定，参数签名继承自方法本身。
-- 默认超时：普通调用 120 秒，信号 30 秒，消息处理与发送最长 7200 秒。每个请求有独立的截止时间。
-- 失败时抛出 `RpcError` 的子类：`RpcUnavailableError`（目标不可达）、`RpcTimeoutError`、`RpcCancelledError`、`RpcMethodNotFoundError`、`RpcProtocolError`，远程异常在客户端重新抛出。
-- RPC 请求至少被投递一次，且可能发生重复投递。发送消息、禁言等具有外部副作用的调用在超时后，由调用方自行判断是否重试。
+说明：
 
-`PlatformAPI.post_message` 在目标通道发送失败时，将 `SessionInfo.next_hops` 返回给 Server，由 Server 继续尝试下一跳。整条通道均不可用时，该方法返回空列表。
+- 直接 `await` 会等待远程执行结果，调用 `.submit()` 仅等待后端接收任务。
+- `ContextManager` 上的平台方法由 `context_method()` 自动绑定，参数签名与原方法一致。
+- 默认超时：常规调用 120 秒，信号 30 秒，消息处理与发送最长 7200 秒，每个请求独立计时。
+- 失败时抛出 `RpcError` 子类（`RpcUnavailableError`、`RpcTimeoutError`、`RpcCancelledError`、`RpcMethodNotFoundError`、`RpcProtocolError`），远程异常会在调用端重新抛出。
+- RPC 保证至少投递一次，可能发生重复投递。发送消息、禁言等带副作用的调用在超时后，由调用方决定是否重试。
+- `PlatformAPI.post_message` 在目标通道失败时会将 `SessionInfo.next_hops` 返回给 Server 依次尝试下一跳。整条通道均不可用时返回空列表。
 
-## 信号
+### 广播信号
 
-信号按发送时刻的在线实例逐条发送，各目标独立确认：
+信号按发送时刻的在线实例逐条投递，各接收端独立确认：
 
 ```python
 from akaribot.core.queue.peer import PeerSelector
@@ -75,19 +51,62 @@ receipt = await invalidate_cache.emit(PeerSelector.role("server"), version=8)
 report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8)
 ```
 
-`.emit()` 仅负责发送信号，`.gather()` 逐个实例等待确认。信号处理函数必须具备幂等性，同一信号接收多次时的结果与接收一次相同。携带版本号的数据以持久化状态为准。
+说明：
 
-## 数据表
+- `.emit()` 仅发送信号，`.gather()` 等待各在线实例确认。
+- 信号处理函数必须具备幂等性，重复接收时保持结果一致。带版本号的数据以持久化状态为准。
 
-| 表 | 内容 |
+## 后端选型与配置
+
+配置文件为 `config/jobqueue.toml`，通过 `[jobqueue].jobqueue_backend` 选择 `websocket` 或 `database`。
+
+同一集群内所有进程必须使用相同后端，切换后需要重启进程。
+
+| 比较项 | `websocket`（默认） | `database` |
+| --- | --- | --- |
+| 传输方式 | Hub 内实时路由 | 轮询 `job_queues` 数据表 |
+| 离线任务 | 不保留，目标离线即不可用 | 保留待认领记录 |
+| 额外组件 | 内置或外部 Hub | 无 |
+| 适用场景 | SQLite 与高频 RPC | 支持并发写入的共享数据库 |
+
+配置要点：
+
+- `jobqueue_websocket_mode` 支持 `embedded`（内置）与 `external`（外部）。内置模式从 `jobqueue_websocket_url` 解析监听地址，仅接受回环地址的 `ws` 连接。外部 Hub 必须使用 `wss` 并配置共享令牌。
+- `jobqueue_node_id` 与 `jobqueue_websocket_token` 留空时，pre-init 启动前会自动生成并写回配置。
+
+## 底层机制
+
+### 节点身份与路由
+
+每个进程同时拥有两个身份标识：
+
+- `peer_id`：启动时生成，用于将请求定向发送至指定进程。
+- `service`：固定服务组名（如 `Server`、`QQ`），同组节点竞争认领常规 RPC 请求，单次请求仅由一个节点处理。
+
+节点生命周期状态依次为 `starting` → `ready` → `maintenance` → `draining` → `stopped`：
+
+- `check_job_queue()` 注册实例并切换至 `ready`。节点每 15 秒刷新注册信息、每 10 秒核对注册表，超过 45 秒未刷新判定为离线。
+- `core.alive.Alive` 为进程内路由缓存，仅复用注册表确认的记录。需将同一业务键固定路由至同一实例时，可通过 `ServiceRoute` 按 Rendezvous Hash 从 `ready` 实例中选取目标。
+
+### 数据表
+
+| 表名 | 用途 |
 | --- | --- |
 | `job_queues` | 任务记录（目标、来源、动作、参数、状态、认领者与结果） |
-| `job_queue_peers` | 节点注册表（角色、service、状态、能力、元数据与注册有效期） |
+| `job_queue_peers` | 节点注册表（角色、service、状态、能力、元数据与有效期） |
 
-`database` 后端以 `pending` 为条件执行原子认领任务，每轮候选上限为 100 条。已结束的任务记录在调用方读取后删除，遗漏的记录由每小时运行一次的后台任务清理。`websocket` 后端不持久化保存任务记录与结束状态。
+`database` 后端以 `pending` 条件原子认领任务（每轮上限 100 条），终态记录在调用方读取后删除，遗漏记录由每小时后台任务清理。
 
-## 关闭与维护
+`websocket` 后端不持久化任务记录。
 
-进入维护窗口后，节点停止认领新任务，并等待已开始的处理流程执行完毕。数据库热重载在维护窗口内执行，期间排他占用数据库连接。
+### 维护窗口与停机
 
-关闭流程中，结果接收器保持运行。会话与后台任务清理完毕后，结果接收器停止运行。轮询器异常退出时，实例撤销注册并释放本地等待方。
+- 进入维护窗口后，节点停止认领新任务并等待已开始的任务完成，数据库热重载即在该窗口内执行。
+- 停机时节点先广播 `draining`，等待正在执行的任务处理完毕后广播 `stopped`，并在会话与后台任务全部清理完毕后停止结果接收器。
+- 轮询器异常退出时，节点会撤销注册并释放本地等待方。
+
+## 相关文档
+
+- 了解 JobQueue 在整体启动与关闭流程中的位置参见[架构](architecture.md)。
+- 了解适配器如何绑定 `PlatformAPI` 方法参见[适配器开发](adapter-development.md)。
+- 了解维护窗口与数据库热重载配合参见[数据库](database.md#迁移与热重载)。

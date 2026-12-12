@@ -1,12 +1,12 @@
-"""模块面公共 API 的实现模块。
+"""模块公开 API 的实现模块。
 
-门面把“模块可以依赖什么”与实现位置解耦。模块包仅导入 ``akaribot.core.api``，core 内部
-模块的移动与改名不影响模块。全部具体 import 集中在本模块，``akaribot/core/api/__init__.py`` 仅做转发。
+公开接口模块将“模块可以依赖什么”与实现位置解耦。模块包仅导入 ``akaribot.core.api``，core 内部
+模块的移动与重命名不影响模块。全部具体导入集中在该模块，``akaribot/core/api/__init__.py`` 仅做转发。
 
-导入分两层。不依赖配置系统的名字在模块层直接导入。其余名字记录在 ``LAZY_MODULES`` 中，由
-``__getattr__`` 在首次访问时导入。原因是 ``akaribot.core.config`` 会在导入期校验配置文件是否存在并执行版本
-迁移，而门面必须能在配置就绪之前导入。CLI 读取 API 版本、发现层收集 locale 目录都发生在配置
-加载之前。``__all__`` 是门面承诺的完整清单，与 ``LAZY_MODULES`` 收录的名字一致。
+导入分为两层。不依赖配置系统的名称在模块层直接导入，其余名称记录在 ``LAZY_MODULES`` 中，由
+``__getattr__`` 在首次访问时导入。因为 ``akaribot.core.config`` 会在导入阶段校验配置文件是否存在并执行版本
+迁移，而公开接口模块必须能在配置就绪之前导入。CLI 读取 API 版本、发现层收集 locale 目录均发生在配置
+加载之前。``__all__`` 是公开接口承诺的完整清单，与 ``LAZY_MODULES`` 收录的名称一致。
 """
 
 from __future__ import annotations

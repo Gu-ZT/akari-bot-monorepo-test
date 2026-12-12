@@ -4,8 +4,8 @@
 ``iter_config_revisions()``、``stamp_config_versions()`` 也无其他用例执行。它若与 registry、
 扁平配置布局或原子写入路径脱节，应在该处即时报出，不必等首个使用方接入后才暴露。
 
-按既有裁决**不接启动链**（首个声明 ``config_migrations`` 的包出现时再接），只固化行为：
-合成包 → revision 升级 → 版本递增 → 重载后可见 → 二次执行 no-op。
+当前配置迁移暂未接入启动流程（首个声明 ``config_migrations`` 的包出现时再接入），该文件仅验证行为，
+依次为合成包、revision 升级、版本递增、重载后可见与二次执行无操作。
 """
 
 import tempfile

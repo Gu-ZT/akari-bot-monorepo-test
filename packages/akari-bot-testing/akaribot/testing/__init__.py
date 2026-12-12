@@ -1,11 +1,11 @@
-"""测试框架的公开面。
+"""测试框架的公开接口。
 
 该模块刻意不静态导入任何 core 模块。测试配置与合并日志目录的隔离发生在
-:mod:`akaribot.testing.runner` 的导入期，而 ``python -m akaribot.testing`` 会先执行本模块。
+:mod:`akaribot.testing.runner` 的导入阶段，而 ``python -m akaribot.testing`` 会先执行本模块。
 若这里直接导入 ``.tester``（它依赖 ``core.logger``），core 会抢在隔离环境变量就位之前被导入，
-``core.constants.path`` 便把合并日志等路径固化到仓库目录。因此公开名一律在首次访问时解析。
+``core.constants.path`` 便会把合并日志等路径固定到仓库目录。因此公开名称一律在首次访问时解析。
 
-该模块自身的辅助名一律以下划线开头。公开名由子模块并入，命名冲突会静默遮住框架的公开 API
+该模块自身的辅助名称一律以下划线开头。公开名称由子模块并入，命名冲突会静默遮住框架的公开 API
 （例如 ``typing.Any`` 遮住 ``expectations.Any`` 匹配器）。
 """
 

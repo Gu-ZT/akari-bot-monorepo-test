@@ -1,7 +1,7 @@
-"""``cli.docs.deploy.vercel``：Vercel 部署 provider。
+"""``cli.docs.deploy.vercel`` 的 Vercel 部署 provider 测试。
 
-用例注入子进程执行器，确认命令在实例 ``.docs/vercel`` 下执行、令牌只经环境变量传递，
-并覆盖项目链接、失败脱敏与 Windows 命令包装。全程不执行 vercel。
+用例注入子进程执行器，确认命令在实例 ``.docs/vercel`` 下执行、令牌仅通过环境变量传递，
+并覆盖项目链接、失败脱敏与 Windows 命令包装。全程不执行真实 vercel 命令。
 """
 
 import os

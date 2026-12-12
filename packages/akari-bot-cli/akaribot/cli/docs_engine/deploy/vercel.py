@@ -1,7 +1,7 @@
 """Vercel 部署 provider。
 
-命令固定在实例的 ``.docs/vercel`` 目录执行，使 ``vercel link`` 记住的项目配置放在实例内。
-令牌与项目标识只经环境变量传入，不出现在命令行、日志或异常消息里。
+命令固定在实例的 ``.docs/vercel`` 目录执行，使 ``vercel link`` 记录的项目配置保存在实例目录中。
+令牌与项目标识仅通过环境变量传入，不出现在命令行、日志或异常消息中。
 """
 
 from __future__ import annotations

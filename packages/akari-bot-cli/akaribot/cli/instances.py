@@ -1,10 +1,10 @@
-"""本机实例注册表：记住这台机器上有哪些 AkariBot 环境。
+"""本机实例注册表，用于记录当前计算机上的所有 AkariBot 环境。
 
-CLI 与界面都能管理多个实例，故“有哪些实例”必须放在一处：默认在 ``~/.akaribot/instances.toml``
-（``AKARIBOT_HOME`` 可改），每条记录含实例根、语言、加入时间，以及服务相关的策略——是否随服务启动、
-崩溃后是否重启、最后已知的期望状态（用于“恢复到上次停电前的状态”）。
+CLI 与界面均支持管理多个实例，因此实例清单统一保存在 ``~/.akaribot/instances.toml``
+（可通过 ``AKARIBOT_HOME`` 修改）。每条记录包含实例根目录、语言、加入时间，以及服务相关策略（是否随服务启动、
+崩溃后是否重启、最后已知的期望状态，用于恢复至异常中断前的状态）。
 
-注册表只记位置与策略，不碰实例本身：删掉一条记录不会动实例目录。
+注册表仅记录路径与策略，不修改实例本身，删除一条记录不会影响实例目录。
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def registry_path() -> Path:
 
 
 def suggested_name(root: Path) -> str:
-    """按目录名推一个合法实例名。
+    """依据目录名推断一个合法的实例名称。
 
     :param root: 实例根目录。
     :return: 小写、只含字母数字与连字符的名称，推不出时返回 ``instance``。
@@ -64,7 +64,9 @@ def suggested_name(root: Path) -> str:
 def child_instances(root: Path, *, limit: int | None = 4) -> tuple[Path, ...]:
     """列出目录下第一层的实例目录。
 
-    添加实例时，指定的路径常常是“装着实例的项目目录”，而不是实例本身。错误提示里列出这些候选，比仅指出缺文件更有用。
+    添加实例时，用户常传入包含实例的上级目录，而非实例本身。
+
+    在错误提示中列出这些候选目录，比仅提示缺少文件更有帮助。
 
     :param root: 要检查的目录。
     :param limit: 最多列出几个候选，``None`` 表示不限。
@@ -106,11 +108,11 @@ def register_existing(root: Path) -> InstanceEntry | None:
 class InstanceEntry:
     """注册表里的一条实例记录。
 
-    :param name: 注册名，命令行与界面都用它引用实例。
+    :param name: 注册名称，命令行与界面均用其引用实例。
     :param root: 实例根目录绝对路径。
-    :param locale: 实例默认语言，空串表示未记录。
+    :param locale: 实例默认语言，空字符串表示未记录。
     :param added_at: 加入时间，ISO 8601 字符串。
-    :param autostart: 是否随服务启动而拉起（开机自启）。
+    :param autostart: 是否随服务启动而自动启动（开机自启）。
     :param restart_on_crash: 崩溃后是否自动重启。
     :param desired: 最后已知的期望状态：``running`` 或 ``stopped``。
     """
@@ -219,9 +221,9 @@ class InstanceRegistry:
         """添加一个实例。同一目录已有记录时原样返回既有记录。
 
         :param root: 实例根目录，必须含 ``akaribot.toml``。
-        :param name: 注册名。默认为按目录名推一个不冲突的名字。
+        :param name: 注册名称。默认依据目录名推断一个不冲突的名称。
         :param locale: 实例默认语言。
-        :param autostart: 是否随服务启动而拉起。
+        :param autostart: 是否随服务启动而自动启动。
         :param restart_on_crash: 崩溃后是否自动重启。
         :raises RegistryError: 目录不是实例，或名称已被别的目录占用。
         """
@@ -251,10 +253,10 @@ class InstanceRegistry:
         return entry
 
     def remove(self, name: str) -> bool:
-        """删除一条记录。目录本身不动。
+        """删除一条记录，目录本身保持不变。
 
-        :param name: 注册名。
-        :return: 是否确实删掉了一条。
+        :param name: 注册名称。
+        :return: 是否成功删除记录。
         """
         entries = {entry.name: entry for entry in self.load()}
         if name not in entries:
@@ -267,7 +269,7 @@ class InstanceRegistry:
     def update(self, name: str, **fields: object) -> InstanceEntry:
         """改写一条记录的字段。
 
-        :param name: 注册名。
+        :param name: 注册名称。
         :param fields: 要改写的字段，取值同 :class:`InstanceEntry`。
         :raises RegistryError: 实例没有记录。
         """
@@ -283,7 +285,7 @@ class InstanceRegistry:
     def set_default(self, name: str) -> None:
         """设置默认实例。
 
-        :param name: 注册名。
+        :param name: 注册名称。
         :raises RegistryError: 实例没有记录。
         """
         entries = {entry.name: entry for entry in self.load()}

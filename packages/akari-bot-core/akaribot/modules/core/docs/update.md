@@ -11,7 +11,7 @@ order: 58
 <CommandUsage usage="update [--force]" permission="superuser" :options="[{flag: '--force', desc: '强制重置与更新源代码'}]" />
 
 - 更新通过 `akaribot module update --all --non-interactive --defer-runtime --json` 执行。
-- 更新在 CLI 子进程中执行。机器人与 Server 进程仅读取配置，不直接写入磁盘，亦不迁移数据库。
+- 更新在 CLI 子进程中执行。机器人与 Server 进程仅以只读方式读取配置，跳过磁盘写入与数据库迁移。
 - 二进制封装模式下，命令会拒绝执行，并提示手动下载新版本完成替换。
 - 执行报告列出成功、失败与跳过的包。
 - 若存在尚未热加载的包，机器人会提示执行 `restart`。若全部包均已热加载，报告则说明已全部完成热加载。

@@ -4,7 +4,7 @@
 修改。公开接口 :mod:`akaribot.core.api` 已经承诺了其中绝大多数符号，其余符号尚未迁移到公开接口。
 
 判定以**逐个符号的对象同一性核对**为准。``akaribot.core.api.<名>`` 必须与
-``akaribot.core.<深路径>.<名>`` 为同一对象，才允许改写。名字相同但对象不同（例如两处各定义一个
+``akaribot.core.<深路径>.<名>`` 为同一对象，才允许改写。名称相同但对象不同（例如两处各定义一个
 同名类）时保持原样，避免静默替换语义。尚未收录于公开接口的符号也保持原样，其去留属于公开 API 决策，
 不由本工具处理。
 
@@ -12,7 +12,7 @@
     python tools/codemod_core_api.py            # 仅报告，不改文件
     python tools/codemod_core_api.py --write    # 写入磁盘
 
-退出码：0 正常，2 表示有文件无法解析。
+退出码为 0 表示正常，2 表示有文件无法解析。
 """
 
 from __future__ import annotations
@@ -59,10 +59,10 @@ class FilePlan:
 
 
 def facade_names(module: str = FACADE) -> dict[str, object]:
-    """获取某个公开接口承诺的名字与其对象。
+    """获取指定公开接口导出的名称与其对象。
 
     :param module: 公开接口模块名。
-    :return: 名字到对象的映射。
+    :return: 名称到对象的映射。
     """
     facade = importlib.import_module(module)
     return {name: getattr(facade, name) for name in getattr(facade, "__all__", ()) if not name.startswith("_")}
@@ -84,7 +84,7 @@ def is_same_object(module: str, symbol: str, facade: dict[str, object]) -> bool:
 
     :param module: 深路径模块名。
     :param symbol: 符号名。
-    :param facade: 公开接口名字到对象的映射。
+    :param facade: 公开接口名称到对象的映射。
     :return: 同一对象时为 ``True``。
     """
     if symbol not in facade:
@@ -127,7 +127,7 @@ def plan_file(path: Path, facades: dict[str, dict[str, object]]) -> FilePlan:
     """计算一个文件的改写方案。
 
     :param path: 源码文件。
-    :param facades: 公开接口模块名到“名字 → 对象”的映射。
+    :param facades: 公开接口模块名到“名称 → 对象”的映射。
     :return: 改写计划。无需改写时 ``text`` 为 ``None``。
     :raises SyntaxError: 文件无法解析。
     """

@@ -216,10 +216,10 @@ class WikiLogTargetSetInfoL(Model):
 
 
 async def rename_old_tables():
-    """重命名旧数据库表，为新表让位。
+    """重命名旧数据表，以便创建新数据表。
 
-    为所有旧版本的表添加"_old"前缀，以便在创建新表时不产生冲突。
-    这一步是必要的，必须同时保留旧数据并创建新架构。
+    为所有旧版本的数据表添加 "_old" 前缀，避免创建新数据表时发生冲突。
+    该步骤用于同时保留历史数据并初始化新的数据结构。
 
     表重命名映射：
     - SenderUnionInfo -> _old_SenderInfo
@@ -229,7 +229,7 @@ async def rename_old_tables():
     - Analytics -> _old_Analytics
     - 以及各模块的表
 
-    错误处理：如果某些表不存在，异常会被捕获并忽略。
+    如果某些表不存在，异常会被捕获并忽略。
     """
     Logger.warning("Renaming old tables...")
     await Tortoise.init(db_url=get_db_link(), modules={"models": ["akaribot.core.scripts.convert_database"]})

@@ -3,17 +3,16 @@
 Textual 的截图沿用 Rich 的 SVG 导出，而 Rich 按字符数计算 ``textLength``。中文等宽字符占
 两个单元格，宽度却按一个字符计算，导出后会被横向压扁并与相邻字符重叠。本工具在导出后按
 单元格重新排版文字。每段文字拆分为单个字素簇，居中放入所属单元格，并补上中文字体回退。
-同一份导出在浏览器中显示为正常的终端画面。本工具一并移除模板中指向 CDN 的字体声明，
-断网时既不必等待下载，也不会因为无法获取字体而改变排版。
+同一份导出在浏览器中显示为正常的终端画面。本工具同时移除模板中的 CDN 字体声明，确保离线环境快速渲染且排版稳定。
 
-页面数据默认来自 TUI 自带的自检快照，同一份代码重复截取所得的内容相同。指定 ``--live``
+页面数据默认来自 TUI 内置的自检快照，同一份代码重复截取所得的内容相同。指定 ``--live``
 时读取当前实例的真实数据，内容随实例状态变化。
 
 位图由重排后的 SVG 渲染。优先使用 resvg、rsvg-convert 或 cairosvg，三者均不可用时回退至
 Chromium 系浏览器的无界面模式。可用环境变量 ``CHROME_PATH`` 指定浏览器路径。
 
 用法：
-    uv run python tools/tui_screenshot.py                          # 截取概览页，同时给出 SVG 与 PNG
+    uv run python tools/tui_screenshot.py                          # 截取概览页，同时输出 SVG 与 PNG
     uv run python tools/tui_screenshot.py --page modules -o tui-modules.png
     uv run python tools/tui_screenshot.py --all -o docs/public/tui --format png --theme light
 """
@@ -255,7 +254,7 @@ async def capture(
         )
     else:
         # 命令行入口在启动界面前记录了当前实例，直接构造应用实例时补上这一步，
-        # 否则标题栏没有实例名，与正常启动的界面不一致。
+        # 否则标题栏缺少实例名称，与正常启动的界面不一致。
         from akaribot.cli.instance import default_instance_root
 
         context.set_active_root(default_instance_root())
@@ -282,7 +281,7 @@ async def capture(
 
 
 def _svg_size(svg: str) -> tuple[int, int]:
-    # 位图按画布尺寸设置视口，既不会裁掉边缘，也不会多出留白。
+    # 位图按画布尺寸设置视口，使渲染区域与画布完全贴合。
     match = _VIEW_BOX_PATTERN.search(svg)
     if match is None:
         raise SystemExit("SVG 缺少 viewBox，无法渲染位图")

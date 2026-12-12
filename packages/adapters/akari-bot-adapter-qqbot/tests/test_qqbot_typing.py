@@ -91,7 +91,7 @@ class _Recorder:
 
     def __enter__(self):
         cm = QQBotContextManager
-        # 读取类字典中的原始描述符，避免恢复时将 classmethod 降级为普通属性。
+        # 读取类字典中的原始描述符，避免恢复时将 classmethod 误还原为普通属性。
         self._orig_send = cm.__dict__.get("send_message")
         self._orig_prepare = cm.__dict__.get("_prepare_message")
         self._orig_send_prepared = cm.__dict__.get("_send_prepared_message")

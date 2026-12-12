@@ -1,10 +1,10 @@
 """配置入口的占位符统计（``entrypoints/config.py`` 的 ``placeholders`` 子命令）。
 
-概览页与 ``akaribot config placeholders`` 共用这一份判定：计数按 core 的 ``PLACEHOLDER_PATTERN``
-逐表给出，注释与字符串里的同形文本不计入，损坏或读不到的表进 ``failed``。用例在隔离子进程中运行
+概览页与 ``akaribot config placeholders`` 共用同一份判定逻辑，按 core 的 ``PLACEHOLDER_PATTERN``
+逐表统计，注释与字符串中的同形文本不计入，损坏或无法读取的表归入 ``failed``。用例在隔离子进程中运行
 真实入口，检查计数边界与失败归集。
 
-另覆盖 ``schema`` 对适配器 ``enable`` 的注释取键。未覆盖：``schema`` / ``set`` 的其余行为，那些由配置文件
+另覆盖 ``schema`` 对适配器 ``enable`` 的注释取键。``schema`` 与 ``set`` 的其余行为由配置文件
 与 CLI 侧用例覆盖。
 """
 
@@ -87,7 +87,7 @@ async def _test_comment_and_string_are_not_counted():
 
 
 async def _test_suffixed_marker_variants_are_counted():
-    # 占位标记格式按照 core 的正则表达式判定，无后缀标记与带后缀、带类型说明的写法均计入统计，同一表内逐项累计。
+    # 占位标记按 core 正则判定，无后缀、带后缀及带类型说明的写法均计入统计，并在同一表内逐项累计。
     with _instance() as root:
         (root / "config" / "config.toml").write_text(SUFFIX_CONFIG, encoding="utf-8")
         code, payload = _run(root)

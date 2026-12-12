@@ -1,6 +1,6 @@
-"""``akaribot docs deploy``：provider 解析、确认流程、结果契约与部署记录。
+"""``akaribot docs deploy`` 的 provider 解析、确认流程、结果格式约定与部署记录测试。
 
-provider 与构建全部替身化。用例不读取真实登录信息，也不连接 Vercel 或 S3。
+provider 与构建全部使用模拟对象，跳过真实登录信息读取及 Vercel/S3 网络请求。
 """
 
 import json

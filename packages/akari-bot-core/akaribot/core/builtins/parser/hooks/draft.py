@@ -216,7 +216,7 @@ class SessionDraft:
         # 避免其余字段已写回而 locale 静默降级造成的部分提交。
         new_locale = None
         if "locale_lang" in self._dirty:
-            # 通过生成接口以保留术语作用域。新建 Locale 会让本会话之后的渲染回退到基础术语。
+            # 通过生成接口以保留术语作用域。新建 Locale 会使本会话之后的渲染回退至基础术语。
             new_locale = target.locale.with_locale(prepared["locale_lang"])
         if "tmp" in self._dirty:
             if not hasattr(target, "tmp") or target.tmp is None:

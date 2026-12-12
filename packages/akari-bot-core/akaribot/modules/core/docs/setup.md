@@ -6,14 +6,15 @@ order: 21
 
 此模块用于查看与修改机器人的设置。别名 `toggle`、`prefix`、`locale`、`lang` 与 `alias` 各自指向一条子命令。
 
-这些命令分别作用于场景域与个人域。
-`setup list` 展示全部设置项。
+这些命令分别作用于**场景域**与**个人域**。场景域设置影响当前群聊或频道的所有成员，通常需要场景管理员权限。个人域设置仅影响你本人，所有用户均可自行调整。
+
+发送 `~setup list` 可以直接查看当前全部设置项与可修改入口。
 
 ### `setup typing`
 
 <CommandUsage usage="setup typing" permission="public" />
 
-切换“正在输入”状态提示。此开关默认处于开启状态，设置保存在个人域。
+切换“正在输入”状态提示。此开关默认处于启用状态，设置保存在个人域。
 
 <ChatExample
   :log="[
@@ -26,7 +27,7 @@ order: 21
 
 <CommandUsage usage="setup check" permission="public" />
 
-切换命令拼写检查。此开关默认处于开启状态，设置保存在个人域。
+切换命令拼写检查。此开关默认处于启用状态，设置保存在个人域。
 
 <ChatExample
   :log="[
@@ -282,7 +283,7 @@ order: 21
 
 <CommandUsage usage="setup sign" permission="admin" />
 
-此命令仅在 `enable_petal` 为 `true` 时注册，用于切换场景的签到开关。该开关默认处于开启状态，`petal` 模块的签到命令会读取此设置。
+此命令仅在 `enable_petal` 为 `true` 时注册，用于切换场景的签到开关。该开关默认处于启用状态，`petal` 模块的签到命令会读取此设置。
 
 ### `setup emote`
 

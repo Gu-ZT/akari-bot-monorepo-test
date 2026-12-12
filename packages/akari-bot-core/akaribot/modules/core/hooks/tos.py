@@ -115,7 +115,7 @@ async def tos_report(sender: str, target: str, reason: str, banned: bool = False
         action = str(I18NContext("tos.message.action.warning", disable_joke=True))
     warn_template.append(I18NContext("tos.message.action", action=action, disable_joke=True))
 
-    # 上报场景按场景组配置，展开后同一现实场景的多个平台入口仅应由其中一个入口接收回传消息。
+    # 上报场景按场景组配置，展开后同一现实场景的多个平台入口仅应由其中一个入口接收上报消息。
     await send_report(
         warn_template,
         subject=str(I18NContext("smtp.report.subject.tos", sender=sender)),

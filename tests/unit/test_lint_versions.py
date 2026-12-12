@@ -1,6 +1,6 @@
 """tools/lint_versions.py 的 V5 测试。
 
-冻结产物没有 .dist-info，CLI 的 ``--version`` 会回退至包内常量。常量一旦与
+用 Nuitka 打包后的产物没有 .dist-info，CLI 的 ``--version`` 会回退至包内常量。常量一旦与
 ``[project].version`` 脱节，二进制自报的版本就与实际发布版本不符，因此该用例校验两者是否一致。
 """
 

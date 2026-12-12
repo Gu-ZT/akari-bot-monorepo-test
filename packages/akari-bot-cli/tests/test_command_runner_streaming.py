@@ -1,8 +1,8 @@
-"""``CommandRunner`` 的实时转发。
+"""``CommandRunner`` 的实时转发测试。
 
-安装与卸载可能运行数分钟。沿用 ``capture_output`` 时这段时间界面上没有任何变化，操作者无法
-区分“正在装”与“卡住了”。uv 即使输出被重定向也会打印 ``Resolved … / Installed …`` 这类进度行，
-转发即可见。本文件固定三件事：逐行转发、失败时仍给出摘要、转发走 stderr 以免污染 ``--json`` 的 stdout。
+安装与卸载可能运行数分钟。沿用 ``capture_output`` 时界面在执行期间无任何变化，操作者无法
+区分正在安装与卡住。uv 即使输出被重定向也会打印 ``Resolved … / Installed …`` 这类进度行，
+转发后即可看到进度。该文件验证三项行为，包括逐行转发、失败时仍提供摘要以及通过 stderr 转发以免污染 ``--json`` 的 stdout。
 """
 
 import io

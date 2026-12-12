@@ -449,7 +449,7 @@ class MessageSession:
         """用于向指定用户单独发送私聊消息。
 
         :param message_chain: 消息链，若传入 str 则自动创建一条带有 PlainElement 的消息链
-        :param user_id: 目标用户 ID（带平台前缀），留空则发给触发本会话的用户
+        :param user_id: 目标用户 ID（带平台前缀），留空则发送给触发本会话的用户
         :param disable_secret_check: 是否禁用消息安全检查（默认为 False）
         :return: 消息 ID 列表，为空表示发送失败（如平台不支持私信、对方未与机器人建立私聊等）
         """

@@ -1,6 +1,6 @@
-"""CLI 文档引擎：目录、生成、构建、预览。
+"""CLI 文档引擎，负责目录采集、站点生成、构建与预览。
 
-对外契约集中在 :mod:`akaribot.cli.docs_engine.model`。命令层只经由本包入口调用，不直接操作 VitePress。
+对外接口约定集中在 :mod:`akaribot.cli.docs_engine.model`。命令层仅通过本包入口调用，不直接操作 VitePress。
 """
 
 from .builder import build, fingerprint_catalog

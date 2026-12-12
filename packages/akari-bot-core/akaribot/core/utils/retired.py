@@ -31,12 +31,12 @@ _notice_tasks: set[asyncio.Task] = globals().get("_notice_tasks", set())
 # 锁仅覆盖判断与占位操作，实际的延时投递不在临界区内。
 _notice_enqueue_lock = asyncio.Lock()
 
-# 内存状态是唯一来源，判断与写入均以内存为准，写入数据库时全量覆盖。
-# 如果逐次读取数据库、追加后再写回，两个场景并发触发时先写入的记录会被覆盖，对应场景将重复收到公告。
+# 内存状态为唯一来源，写入数据库时全量覆盖。
+# 若逐次读取、追加后再写回，并发触发时会覆盖先写入的记录，导致重复发送公告。
 _notified: dict[str, str] | None = None
 _notified_lock = asyncio.Lock()
-# 公告投递任务可能并发完成。每次持久化都从共享内存字典生成一份快照，如果两次 save
-# 调用的写入顺序发生交错，较早生成的旧快照可能最后写入数据库，导致后完成的场景在重启后重复收到公告。
+# 公告投递可能并发完成，每次持久化都从内存字典生成快照。
+# 若两次 save 写入交错，旧快照可能后写入，导致重启后重复发送公告。
 _notified_write_lock = asyncio.Lock()
 _MISSING_NOTIFIED = object()
 
@@ -164,9 +164,9 @@ def should_yield_channel(target_id: str, channels: dict[str, int], channel_id: i
     """判断一个退役场景是否应当把消息让给同通道内的其他场景处理。
 
     :param target_id: 当前场景 ID。
-    :param channels: 同组内“场景 ID → 通道号”的映射。
-    :param channel_id: 当前场景的通道号。
-    :return: 是否应当让位。
+    :param channels: 同组内“场景 ID → 消息通道编号”的映射。
+    :param channel_id: 当前场景的消息通道编号。
+    :return: 是否应当避让。
     """
     if not is_retired_target(target_id):
         return False

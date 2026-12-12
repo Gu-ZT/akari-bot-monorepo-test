@@ -1,12 +1,12 @@
 """机器人守护进程入口。
 
-``python -m akaribot.core.entrypoints.run`` 与 ``python bot.py`` 等价：配置 BotDaemon
-日志、取实例级锁、以 ``pre_init`` 子进程完成配置与数据库准备，再按配置启动各适配器进程与 Server
-进程。仓库根目录的 ``bot.py`` 是仅转发到本模块的兼容实现。
+``python -m akaribot.core.entrypoints.run`` 与 ``python bot.py`` 等价，用于配置 BotDaemon
+日志、获取实例级锁、以 ``pre_init`` 子进程完成配置与数据库准备，再按配置启动各适配器进程与 Server
+进程。仓库根目录的 ``bot.py`` 是仅转发至该模块的兼容实现。
 
-实例根取决于 ``AKARI_INSTANCE_DIR``，未设置时取进程 cwd（:class:`akaribot.core.paths.Paths`
-的定义）。锁文件、i18n 缓存与 ``.env`` 因此都随实例走，进程可从任意目录启动。CLI 以子进程方式
-调用本模块，见 ``akaribot.cli.instance.Instance.run_core``。
+实例根目录取决于 ``AKARI_INSTANCE_DIR``，未设置时使用进程 cwd（:class:`akaribot.core.paths.Paths`
+的定义）。锁文件、i18n 缓存与 ``.env`` 因此均跟随实例目录，进程可从任意目录启动。CLI 以子进程方式
+调用该模块，参见 ``akaribot.cli.instance.Instance.run_core``。
 """
 
 from akaribot.core.environment import check_python_version  # skipcq
@@ -201,8 +201,8 @@ def warn_if_database_jobqueue_uses_sqlite(jobqueue_backend: object, database_typ
 class AdapterInstance:
     """一个待启动的适配器实例。
 
-    :param platform: 适配器名（entry point 名），如 ``telegram``。
-    :param instance_id: 实例 ID，空串表示默认实例。
+    :param platform: 适配器名称（entry point 名称），如 ``telegram``。
+    :param instance_id: 实例 ID，空字符串表示默认实例。
     :param client_name: 客户端名称，如 ``Telegram`` / ``Telegram-alt``。
     :param table: 该实例的配置表名，如 ``bot_telegram-alt``。
     :param replicas: 同一身份的副本数，供“同一身份多副本”使用。当前恒为 1。
@@ -218,12 +218,12 @@ class AdapterInstance:
 def adapter_platform_name(platform: str) -> str:
     """读取适配器声明的平台展示名。
 
-    ``akaribot/adapters/<platform>/info.py`` 的 ``platform_name`` 是唯一来源，不能从目录名推：``onebot``
-    的平台名是 ``QQ``。早于本功能发布的适配器没有该变量，回退到它当时使用的 ``client_name``
+    ``akaribot/adapters/<platform>/info.py`` 的 ``platform_name`` 是唯一来源，无法从目录名推断，
+    例如 ``onebot`` 的平台名称是 ``QQ``。早于本功能发布的适配器未声明该变量，沿用 ``client_name``
     （默认实例下两者相同）。多实例能力则要求适配器同步升级。
 
-    :param platform: 适配器名。
-    :return: 平台展示名，无法确定时为空串，调用方应跳过该实例。
+    :param platform: 适配器名称。
+    :return: 平台展示名，无法确定时为空字符串，调用方应跳过该实例。
     """
     try:
         info = importlib.import_module(f"akaribot.adapters.{platform}.info")
@@ -246,10 +246,10 @@ def adapter_platform_name(platform: str) -> str:
 def discover_adapter_instances() -> list[AdapterInstance]:
     """枚举全部已启用的适配器实例。
 
-    以配置中的 ``bot_*`` 表为索引：表名去前缀后按第一个 ``-`` 拆成 ``(适配器， 实例 ID)``，与已
-    安装的适配器核对，再读该表自己的 ``enable``。孤立配置与非法实例 ID 只告警跳过，不中止启动。
+    以配置中的 ``bot_*`` 表为索引，表名去除前缀后按第一个 ``-`` 拆分为 ``(适配器, 实例 ID)``，与已
+    安装的适配器核对，再读取该表自身的 ``enable``。孤立配置与无效实例 ID 仅告警并跳过，不中止启动。
 
-    ``enable`` 不回退到基表，否则“新建一个实例文件”等同于“立即上线一个机器人”。
+    ``enable`` 不回退至基础配置表，避免新建实例配置文件后立即启动机器人。
 
     :return: 已启用的实例，按 ``(适配器， 实例 ID)`` 排序。
     """
@@ -376,10 +376,10 @@ def _read_credential(instance: AdapterInstance, field: str) -> object:
 
 
 def check_instance_conflicts(instances: list[AdapterInstance]) -> None:
-    """spawn 之前拦截多实例误配。
+    """在 spawn 子进程之前拦截多实例错误配置。
 
-    端口冲突与同平台登录信息重复的症状都是“两个进程抢同一份资源”：前者抢套接字，后者抢账号。
-    这类故障从日志几乎诊断不出来，因此一律以 ``sys.exit(1)`` 中止启动，并指明是哪两个实例。
+    端口冲突与同平台登录信息重复均表现为两个进程争用同一份资源，前者争用套接字，后者争用账号。
+    这类故障从日志中难以诊断，因此一律以 ``sys.exit(1)`` 中止启动，并指明冲突的两个实例。
 
     :param instances: 已启用的实例。
     """
@@ -557,7 +557,7 @@ def bootstrap_readonly_child() -> None:
     """在子进程中以只读模式加载配置。
 
     forkserver 进程在 pre_init 启动后才创建，环境变量中的只读标记可能在新进程创建时已被清除。
-    这里在导入任何配置模板之前显式设置，避免子进程改写配置文件。
+    这里在导入任何配置模板之前明确设置，避免子进程改写配置文件。
     """
     os.environ[CONFIG_READONLY_ENV] = "1"
     from akaribot.core.builtins.config import CFGManager
@@ -857,11 +857,11 @@ def _raise_keyboard_interrupt(signum, frame):
 
 
 def main():
-    """进程入口：配置守护日志、取实例级锁，然后进入重启循环。
+    """进程入口，配置守护日志、获取实例级锁并进入重启循环。
 
-    锁文件为 ``<实例根>/.bot.lock``（``AKARI_INSTANCE_DIR`` 未设置时即进程 cwd），与
+    锁文件为 ``<实例根目录>/.bot.lock``（``AKARI_INSTANCE_DIR`` 未设置时即进程 cwd），与
     ``akaribot.cli.instance`` 的运行探测同源。同实例已有进程持锁时以退出码 1 中止。锁在进程
-    存活期间一直持有，句柄存入模块级 ``_lock_file``。文件里另写有进程号与启动时间，CLI 的
+    存活期间持续持有，句柄存入模块级 ``_lock_file``。文件中同时记录进程号与启动时间，CLI 的
     ``run --stop`` 据此终止由任意入口启动的实例。
     """
     global _lock_file

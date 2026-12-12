@@ -14,7 +14,10 @@ if TYPE_CHECKING:
 
 
 class SessionTaskManager:
-    """管理等待任务与消息回调。任务以稳定的物理 ID 索引，命中时再按当前 Union 拓扑展开。回调使用独立注册 token，并在发送完成后绑定物理消息 ID。"""
+    """管理等待任务与消息回调。
+
+    任务以稳定的物理 ID 索引，命中时按当前 Union 拓扑展开。回调使用独立注册 token，并在发送完成后绑定物理消息 ID。
+    """
 
     # 索引仅使用记录时不可变的物理场景或账号 ID，因为 union ID 与 channel_id 会在等待期间因合并、
     # 解绑或重新分配通道而变化，拿快照作永久索引会让原物理用户失去 waiter，甚至被旧组成员接管。
@@ -344,8 +347,7 @@ class SessionTaskManager:
             Logger.exception("Failed to hold the context of a wait-task result.")
             return False
 
-        # hold_context 会跨进程出让执行权。在此期间等待命令可能已超时或被取消，
-        # 此时不能将结果发布给失效任务，亦不能残留新获取的 context hold 计数。
+        # hold_context 跨进程让出执行权期间，等待命令可能已失效，需丢弃结果并释放已持有的 context hold 计数。
         if not task_info["active"]:
             try:
                 await session.release()
@@ -361,7 +363,7 @@ class SessionTaskManager:
 
     @classmethod
     def cancel_wait(cls, session: "MessageSession") -> int:
-        """取消该会话登记的全部等待任务，使 ``wait_*`` 立即以取消结束。
+        """取消该会话记录的全部等待任务，使 ``wait_*`` 立即以取消结束。
 
         与超时清理不同，这里直接移除任务条目。等待中的协程恢复后无法获取结果，
         会抛出 ``WaitCancelException``，由调用方正常收尾。

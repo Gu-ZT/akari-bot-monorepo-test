@@ -35,7 +35,7 @@ LXNS_TABLE = "module_maimai_lxns_prober_bind_info"
 
 
 class _isolated_db:
-    # 样本数据库与测试进程内置数据库不可共用连接，由于版本升级会修改表结构，连接必须指向独立的文件副本。
+    # 样本数据库与测试进程内置数据库不可共用连接，升级会修改表结构，必须使用独立文件副本。
     def __init__(self, path: Path) -> None:
         self.path = path
         self.context = TortoiseContext()

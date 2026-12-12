@@ -96,7 +96,7 @@ def message_field(message: Any, key: str, default: Any = None) -> Any:
     """读取 Milky 消息字段，同时兼容原始字典与 SDK 模型。
 
     :param message: Milky 消息字典或 SDK 模型。
-    :param key: 字段名。
+    :param key: 字段名称。
     :param default: 字段缺失时的返回值。
     :return: 字段值。
     """

@@ -519,7 +519,7 @@ def _test_directory_scan_fallback():
 
 
 def _test_stale_editable_metadata_is_supplemented():
-    # 可编辑安装模式的元数据若缺失源码中的 akaribot.docs 声明，则按源码补充并发出告警；常规安装不按源码补充。
+    # 可编辑安装模式的元数据若缺失源码中的 akaribot.docs 声明，则按源码补充并发出告警。常规安装不按源码补充。
     with TemporaryDirectory(prefix="akari-docs-") as raw:
         root = Path(raw)
         core_spec = _make_package(root / "src", "akaribot.core", {"docs/index.md": "# Core\n"})

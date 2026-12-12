@@ -1,4 +1,4 @@
-"""发送链路敏感信息拦截的元素覆盖与各出站路径测试。"""
+"""出站发送流程敏感信息拦截的元素覆盖与各路径测试。"""
 
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -220,7 +220,7 @@ def _test_secret_update_registers_batch():
 
 @func_case
 async def test_secret_filter(tester: Tester):
-    """发送链路敏感信息拦截测试"""
+    """出站发送流程敏感信息拦截测试"""
     await tester.test(_test_is_safe_covers_rendered_elements, "is_safe 覆盖全部会渲染文本的元素")
     await tester.test(_test_send_message_replaces_leaking_chains, "send_message 拦截敏感信息并保留显式放行")
     await tester.test(_test_post_message_replaces_leaking_chains, "post_message 拦截敏感信息")

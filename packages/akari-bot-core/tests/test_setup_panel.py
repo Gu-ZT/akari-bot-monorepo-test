@@ -28,7 +28,7 @@ def _make_msg(
     support_button: bool = False,
     support_markdown_toggle: bool = False,
 ) -> MessageSession:
-    # 直接构造 SessionInfo 而不是通过 assign()，以免用例之间共用 union 数据。tz_offset 必须显式指定，因为
+    # 直接构造 SessionInfo 而不是通过 assign()，以免用例之间共用 union 数据。tz_offset 必须明确指定，因为
     # 该字段的解析发生在 assign() 中，直接构造时使用默认值 None。
     session_info = SessionInfo(
         target_id="TEST|Group|setup_panel",
@@ -144,7 +144,7 @@ def _test_rows_carry_no_prefix() -> bool:
 
 
 def _test_every_row_gets_an_inline_entry() -> bool:
-    # 入口若仅展示在底部键盘，需要用户自行对应按钮与上方的设置行。包含大量开关的个人设置区也会被整体识别为纯状态文本。
+    # 若入口仅在底部键盘展示，用户需自行对照上方设置行。含大量开关的个人设置区也会被整体识别为纯状态文本。
     for support_button in (True, False):
         msg = _make_msg(support_button=support_button)
         for builder, name in ((build_target_rows, "target"), (build_sender_rows, "sender")):

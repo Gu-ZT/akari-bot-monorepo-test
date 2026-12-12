@@ -8,18 +8,18 @@
     core/registry.py     CORE_API_VERSION，registry 顶层 core.api_version 的取值来源
 
 成员清单与包名的判定标准与 tools/lint_versions.py 一致。根目录 pyproject.toml 的 [tool.uv.workspace].members glob
-展开，不硬编码包名。工具仅读取文件、不导入 akaribot，未配置的实例与未安装 akaribot 的 CI 环境都能运行。
+展开，不固定写入包名。工具仅读取文件、不导入 akaribot，未配置的实例与未安装 akaribot 的 CI 环境都能运行。
 
 generated_at 默认取 HEAD 提交时间（SOURCE_DATE_EPOCH 与 --generated-at 可覆盖），因此输入未变时两次
 运行的输出完全一致，registry.json 的 diff 仅反映包元数据的真实变更。
 
 用法：
-    uv run python tools/build_registry.py                     # 写仓库根的 registry.json
+    uv run python tools/build_registry.py                     # 写入仓库根目录的 registry.json
     uv run python tools/build_registry.py --json              # 打印到 stdout
     uv run python tools/build_registry.py --dist-dir dist --dist-base-url https://host/wheels
     uv run python tools/build_registry.py --verify-against-installed --python .venv/bin/python
 
-退出码：0 正常，2 表示输入不满足生成前提，或自检与交叉核对发现不一致。
+退出码为 0 表示正常，2 表示输入不满足生成前提，或自检与交叉核对发现不一致。
 """
 
 from __future__ import annotations
@@ -144,12 +144,12 @@ def workspace_pyprojects() -> list[Path]:
 
 
 def entry_points(project: dict[str, Any], group: str, path: str) -> dict[str, str]:
-    """取某个 entry point 分组的名字到导入路径映射。
+    """获取指定 entry point 分组的名称到导入路径映射。
 
     :param project: 解析后的 ``[project]`` 表。
-    :param group: 分组名，如 ``akaribot.modules``。
-    :param path: 出错信息里用于定位的 pyproject 路径。
-    :return: 名字到导入路径的映射。分组不存在时为空字典。
+    :param group: 分组名称，如 ``akaribot.modules``。
+    :param path: 出错信息中用于定位的 pyproject 路径。
+    :return: 名称到导入路径的映射。分组不存在时为空字典。
     """
     groups = project.get("entry-points", {})
     found = groups.get(group)
@@ -163,8 +163,8 @@ def entry_points(project: dict[str, Any], group: str, path: str) -> dict[str, st
 def package_root(pyproject: Path, import_path: str) -> Path:
     """由 entry point 的导入路径定位包目录。
 
-    源码根优先取分发根本身，其次取分发根下的 ``src``——按固定层级拼接会在另一种布局下
-    无提示地失效或直接报告“目录不存在”。
+    源码根目录优先取分发包根目录本身，其次取分发包根目录下的 ``src``，避免按固定层级拼接
+    在另一种布局下无提示地失效或直接报告“目录不存在”。
 
     :param pyproject: 该分发的 pyproject.toml。
     :param import_path: entry point 的导入路径。
@@ -180,7 +180,7 @@ def package_root(pyproject: Path, import_path: str) -> Path:
 
 
 def read_manifest(package_path: str, root: Path) -> dict[str, Any]:
-    """读包内 manifest.toml。缺文件时按运行阶段的行为使用全部默认值。
+    """读取包内 manifest.toml。缺少文件时按运行阶段的行为使用全部默认值。
 
     schema 不认识时直接失败，因为运行阶段会退回默认值，生成阶段必须报告，否则清单字段会被静默忽略。
     """
@@ -247,10 +247,10 @@ def provides(package: Package) -> list[str]:
 
 
 def locale_summaries(package: Package) -> dict[str, str]:
-    """读包内 locales 的逐语言简介。
+    """读取包内 locales 的逐语言简介。
 
-    键取 entry point 名而非分发名：``module()`` 的 desc= 指向 ``<名字>.help.desc``，
-    无该键的模块退回 ``<名字>.help``（模块级帮助首行）。
+    键使用 entry point 名称而非分发名，因为 ``module()`` 的 desc= 指向 ``<名称>.help.desc``，
+    无该键的模块退回 ``<名称>.help``（模块级帮助首行）。
     """
     directory = package.root / str(package.manifest.get("locales") or DEFAULT_LOCALES_DIR)
     if not directory.is_dir():
@@ -283,8 +283,8 @@ def order_summaries(summaries: dict[str, str]) -> dict[str, str]:
 def entry_summary(package: Package) -> dict[str, str]:
     """按 manifest 简介、locales 描述键、pyproject description 的顺序合成一句话简介。
 
-    pyproject 的 description 只有一种语言，进默认 locale。其余语言的缺项留空不补，
-    以免把中文塞进 en_us 之类的键。
+    pyproject 的 description 只有一种语言，写入默认 locale。其余语言的缺项留空不补，
+    以免把中文写入 en_us 这类键。
     """
     declared = package.manifest.get("summary")
     if isinstance(declared, dict) and declared:
@@ -300,11 +300,7 @@ def entry_summary(package: Package) -> dict[str, str]:
 
 
 def legacy_module_map(package: Package) -> list[str]:
-    """旧模块名映射：把提供的模块名的连字符换成下划线，未改名的模块得到同名映射。
-
-    旧名按模块目录名书写（``weekly_rss``），现行模块名部分带连字符（``weekly-rss``）。
-    T7.1 的迁移需要旧名到新包的完整映射，因此同名项也保留。
-    """
+    """生成下划线形式的模块名映射，将连字符替换为下划线并保留同名项。"""
     return [name.replace("-", "_") for name in provides(package)]
 
 
@@ -325,7 +321,7 @@ def wheel_artifact(package: Package, dist_dir: Path, base_url: str | None) -> tu
 
     :param package: 目标包。
     :param dist_dir: wheel 所在目录。
-    :param base_url: 托管地址前缀。未给出时用 wheel 的 ``file://`` 绝对路径。
+    :param base_url: 托管地址前缀。未提供时使用 wheel 的 ``file://`` 绝对路径。
     :return: 二元组——下载地址与 sha256 十六进制摘要。
     """
     escaped = WHEEL_NAME_ESCAPE_PATTERN.sub("_", package.dist)
@@ -427,9 +423,9 @@ def build_registry(
 
 
 def source_module_names(package: Package) -> set[str]:
-    """AST 扫描包源码里 ``module()`` 注册的名字，支持位置参数与 ``module_name=`` 两种写法。
+    """通过 AST 扫描包源码中 ``module()`` 注册的名称，支持位置参数与 ``module_name=`` 两种写法。
 
-    名字写成非常量表达式时无法扫描到，此时会报成“清单声明但源码未注册”，必须改为字面量。
+    名称写成非常量表达式时无法扫描到，此时会提示“清单声明但源码未注册”，必须改为字面量。
     """
     found: set[str] = set()
     for path in sorted(package.root.rglob("*.py")):
@@ -486,7 +482,7 @@ def self_check(registry: dict[str, Any]) -> list[str]:
                 problems.append(f"{label} 的 {provides_field} 为空")
             if not entry.get("summary"):
                 problems.append(f"{label} 没有一句话简介")
-            # name 取自 entry point 名称，与注册名允许不一致（threedsdb 包注册的名称为 3dsdb）。
+            # name 取自 entry point 名称，与注册名称允许不一致（threedsdb 包注册的名称为 3dsdb）。
             if not entry.get("name"):
                 problems.append(f"{label} 的 name 为空")
             if len(set(provided)) != len(provided):
@@ -548,7 +544,7 @@ def dumps(registry: dict[str, Any]) -> str:
 
 
 def write_output(path: Path, text: str) -> None:
-    """原子写入文件，避免 CI 流程异常退出时残留不完整的 registry.json。"""
+    """以原子操作写入文件，避免 CI 流程异常退出时残留不完整的 registry.json。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False)
     try:

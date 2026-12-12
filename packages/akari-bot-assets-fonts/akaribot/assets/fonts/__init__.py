@@ -1,6 +1,6 @@
-"""fonts 资源包：``assets/fonts/`` 的包内落点，只暴露 :func:`fonts_dir` 定位函数。
+"""fonts 资源包，作为 ``assets/fonts/`` 的包内入口，仅暴露 :func:`fonts_dir` 定位函数。
 
-``akaribot/assets/`` 是 PEP 420 命名空间目录，不得放 ``__init__.py``：emotes 等资源分发共用此前缀。
+``akaribot/assets/`` 是 PEP 420 命名空间目录，不得放置 ``__init__.py``，因为 emotes 等资源包共用此前缀。
 """
 
 from __future__ import annotations

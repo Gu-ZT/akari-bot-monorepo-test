@@ -1,8 +1,8 @@
 # Parser 入口 Hook API
 
-模块通过 `@module.hook(point=...)` 订阅 parser 阶段。带名称的能力（`.hook("name")`）也由同一套订阅执行机制负责。
+Hook 允许模块在消息解析与出站发送的固定阶段介入处理，适用于权限拦截、别名改写、异常处理与统计观察。模块既可以通过 `@module.hook(point=...)` 订阅解析器阶段，也可以通过 `@module.hook("name")` 注册带名称的能力供其他模块触发。
 
-## 带名称的 Module Hook
+## 快速开始
 
 带名称的 hook 通过 `Bot.Hook.trigger("module.name", session_info=..., args=...)` 调用。
 它与 parser hook 共享模块启用状态、平台过滤、runtime generation、超时及取消收尾流程：
@@ -95,7 +95,7 @@ async def _(ctx: "Bot.ParserHookContext"):
 
 结果观察中的 `chain` 为改写后经过过滤、平台转换与安全检查的实际发送内容，`message_ids` 来自平台返回值。
 
-构建快照或运行观察者失败仅记录日志，不影响已发送消息的返回结果，亦不遮蔽原始发送异常。外部取消与进程退出仍然向外传播。
+构建快照或运行观察者失败仅记录日志，保留已发送消息的返回结果与原始发送异常。外部取消与进程退出仍然向外传播。
 
 `send_direct_message()` 的 `submit` 成功仅表示队列接受投递，因此不发布 `OUTGOING_SENT`。投递本身失败时发布 `OUTGOING_FAILED`。
 

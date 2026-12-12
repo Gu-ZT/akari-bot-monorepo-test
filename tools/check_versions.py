@@ -1,15 +1,15 @@
 """版本检查。包内有源码改动但 [project].version 未变时，检查判定为失败。
 
 按 `git diff --name-only <base>..<head>` 取改动清单，改动位于哪个包目录内就算哪个包有改动。
-再比对两端 [project].version：有源码改动而版本一字未改即违规，退出码 1
+再比对两端 [project].version，若有源码改动而版本未变则判定违规并返回退出码 1
 （规格参见 generated_docs/monorepo_refactor_tasks.md 的 T6.2）。
 
 包内 tests/ 与缓存目录不进入 wheel，其改动不要求升版本。--strict 把包内任何文件都视为改动。
 包内的 pyproject.toml 改动同样按改动处理。依赖与入口点会原样写入 wheel 元数据。
 
-例外：`base..head` 区间内的提交信息里写了独立的 `Skip-Version` trailer 时按声明范围豁免——
+例外情况为 `base..head` 区间内的提交信息包含独立的 `Skip-Version` trailer，此时按声明范围豁免。
 `Skip-Version: true` 豁免全部成员，`Skip-Version: <分发名>[, <分发名>]` 仅豁免列出的成员。
-正文里顺带提到该 token 不算，必须是行首即 token 的独立整行。基准未给出或无法解析为提交时不比对，
+正文里附带提到该 token 不视为声明，必须是行首即 token 的独立整行。基准未提供或无法解析为提交时不比对，
 仅提示并返回 0，工具自身无法运行时返回 2。
 
 成员清单与包名的判定标准与 tools/lint_versions.py 一致。成员由根目录 pyproject.toml 的
@@ -18,7 +18,7 @@
 用法：
     uv run python tools/check_versions.py --base <sha>            # PR base / push before
     uv run python tools/check_versions.py --base <sha> --strict   # tests/ 改动也要求升版本
-    uv run python tools/check_versions.py                         # 无基准：仅提示，退出码 0
+    uv run python tools/check_versions.py                         # 无基准时仅提示，退出码为 0
 """
 
 from __future__ import annotations
@@ -171,7 +171,7 @@ def changed_files(base: str, head: str) -> list[str]:
 def skip_commits(base: str, head: str, trailer: str) -> list[tuple[str, str, tuple[str, ...]]]:
     """返回区间内声明了跳过 trailer 的提交。
 
-    仅识别**独立整行**的 trailer（``Token: 值`` 或 ``Token #值``，行首即 token）。正文里顺带提到
+    仅识别独立整行的 trailer（``Token: 值`` 或 ``Token #值``，行首即 token）。正文里附带提到
     的字符串不算声明，否则解释功能的一句话就能关闭整段区间的检查。取值含义参见
     :func:`parse_exemption`。
 
@@ -279,7 +279,7 @@ def compare_versions(base_version: str | None, head_version: str | None) -> int 
 
 
 def inspect_member(member: Member, files: list[str], base: str, strict: bool) -> Finding | None:
-    """对一个在区间内有改动的成员给出结论。
+    """对一个在区间内有改动的成员返回检查结论。
 
     :param member: 成员。
     :param files: 区间内该成员目录下的改动路径。

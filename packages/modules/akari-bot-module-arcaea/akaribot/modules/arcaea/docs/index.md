@@ -8,7 +8,7 @@ hero:
 
 # arcaea
 
-此模块可以查询 Arcaea 的最新版本与下载地址、官方游玩排行，随机抽取一首曲目，并按分数与谱面定数计算单曲潜力值。
+此模块可以查询 Arcaea 的最新版本与下载地址、官方游玩排行榜，随机抽取一首曲目，并按分数与谱面定数计算单曲潜力值。
 
 ## 命令
 
@@ -45,7 +45,7 @@ hero:
 
 <CommandUsage usage="arcaea rank free" permission="public" />
 
-此命令用于查看当前免费歌曲的游玩排行，输出名次、歌曲名称与状态。
+此命令用于查看当前免费歌曲的游玩排行榜，输出名次、歌曲名称与状态。
 
 <ChatExample
   :log="[
@@ -60,7 +60,7 @@ hero:
 
 <CommandUsage usage="arcaea rank paid" permission="public" />
 
-此命令用于查看当前付费歌曲的游玩排行，输出名次、歌曲名称与状态。
+此命令用于查看当前付费歌曲的游玩排行榜，输出名次、歌曲名称与状态。
 
 <ChatExample
   :log="[

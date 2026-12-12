@@ -23,8 +23,8 @@ __all__ = [
 def collect_locale_paths() -> list[str]:
     """收集全部 locale 目录。
 
-    由发现层给出，而非在导入期 glob 目录：安装为 wheel 之后不再存在
-    ``./modules/*/locales`` 这样的路径，导入期 glob 会得到空列表，全部文案退化为键名。
+    由发现层提供，而非在导入阶段 glob 目录。安装为 wheel 之后不再存在
+    ``./modules/*/locales`` 这类路径，导入阶段 glob 会得到空列表，导致全部文案退化为键名。
 
     :return: locale 目录路径列表，核心的目录排在最前。
     """

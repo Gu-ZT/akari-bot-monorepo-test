@@ -146,7 +146,7 @@ class SettingRow:
 
     各字段均为已翻译的字符串。模块运行于服务端进程，会话语言在此已经确定，就地翻译
     可使渲染阶段仅关注排版。配置取值如果作为消息元素保留，还会在充当 :class:`I18NContext` 的
-    参数时被强制转换为字符串字面量（见 ``akaribot/core/builtins/message/chain.py`` 的参数翻译一段）。
+    参数时被强制转换为字符串字面量（参见 ``akaribot/core/builtins/message/chain.py`` 的参数翻译部分）。
 
     :param label: 设置名称。
     :param value: 当前取值。
@@ -303,7 +303,7 @@ def build_sender_rows(msg: Bot.MessageSession) -> list[SettingRow]:
 
 def _ends_with_inline_entry(elements: list) -> bool:
     # 判断元素列表是否以行内入口结尾。
-    # 适配器会将紧随行内入口之后的文本并入同一行，因此其后的元素需要自带换行。
+    # 适配器会将紧随行内入口之后的文本并入同一行，因此其后的元素需要包含前导换行。
     return bool(elements) and isinstance(elements[-1], ActionTextElement)
 
 
@@ -323,7 +323,7 @@ def render_rows(
     模块方不需要额外分支处理。
 
     换行符的处理方式随平台而分。指令操作在支持它的平台上会作为独立元素留给适配器，而适配器会将
-    紧随其后的文本一并合并至上一行（见 ``akaribot/adapters/qqbot/context.py`` 的 ``inline_pending``），
+    紧随其后的文本一并合并至上一行（参见 ``akaribot/adapters/qqbot/context.py`` 的 ``inline_pending``），
     换行如果转交适配器按元素处理，整个面板会合并为一行，因此此路径下需要将换行符写入文本自身。
     降级平台上指令操作已在消息链阶段并入前一个文本元素，各行本就是独立元素，再次写入换行符反而
     会产生多余的空行。标题同样以纯文本构建而非 :class:`I18NContext`，目的是在其前方补充换行符。
@@ -332,7 +332,7 @@ def render_rows(
     :param title_key: 分组标题的多语言键。
     :param rows: 设置行列表。
     :param can_edit: 当前用户是否可以修改这一组设置。
-    :param after_inline: 本组之前是否紧跟着一个行内入口，为 True 时标题需要自带换行。
+    :param after_inline: 本组之前是否紧跟着一个行内入口，为 True 时标题需要包含前导换行。
     :return: 消息元素列表。
     """
     session_info = msg.session_info
@@ -347,7 +347,7 @@ def render_rows(
 
     for row in rows:
         text = locale.t("core.message.setup.list.row", name=row.label, value=row.value)
-        # 首行紧随标题，标题不是行内入口，不会被并入。其后各行才需要自带换行。
+        # 首行紧随标题，标题不是行内入口，不会被并入。其后各行才需要包含前导换行。
         lead = "\n" if manual_newline and _ends_with_inline_entry(elements) else ""
         # 保留行尾空格，因为指令操作无论以元素形态并入还是降级为纯文本，都不会自行补充定界符。
         # disable_joke 也不可省略，降级后的命令原文会并入当前元素，被替换后就无法直接复制了。

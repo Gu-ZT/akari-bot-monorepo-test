@@ -1,12 +1,12 @@
-"""适配器作者的公共 API 面。
+"""适配器作者的公开接口。
 
-收录只有平台适配器会用、且不属于模块面的设施。模块包导入本模块，通常意味着它做了本应交给
-适配器的事。模块面 API 见 :mod:`core.api`，两者共享的名称（``Bot``、``SessionInfo``、消息元素等）
-仅在 :mod:`core.api` 导出，适配器同时依赖两个门面。
+收录仅平台适配器使用、且不属于模块公开接口的工具。模块包导入该模块通常意味着其承担了本应由
+适配器处理的职责。模块公开接口参见 :mod:`core.api`，两者共享的名称（``Bot``、``SessionInfo``、消息元素等）
+仅在 :mod:`core.api` 导出，适配器同时依赖两个公开接口模块。
 
-与 :mod:`core.api` 相同，导入期不依赖实例配置，未绑定的名字由 ``__getattr__`` 在首次访问时重试。
-``core.utils.s3`` 依赖可选的 boto3，因此导入块额外容忍 ``ImportError``：单个可选依赖缺失不应使整个
-适配器面不可用，真实错误在访问对应名字时抛出。
+与 :mod:`core.api` 相同，导入阶段不依赖实例配置，未绑定的名称由 ``__getattr__`` 在首次访问时重试。
+``core.utils.s3`` 依赖可选的 boto3，因此导入块额外容忍 ``ImportError``，避免单个可选依赖缺失导致整个
+适配器接口不可用，真实错误在访问对应名称时抛出。
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ try:
     )
 
     # 对象存储依赖可选的 boto3，放在导入块末尾，缺失时仅影响这两个名称。
-    # S3Storage 是 core 配置构造好的单例，S3StorageAPI 供适配器自建客户端（构造时缺少依赖会给出安装指引）。
+    # S3Storage 是 core 配置构造好的单例，S3StorageAPI 供适配器自建客户端（构造时缺少依赖会提供安装指引）。
     from akaribot.core.utils.s3 import S3Storage, S3StorageAPI
 except (ConfigFileNotFound, ImportError):
     # 配置或可选依赖缺失时保留未导入的名称，由 __getattr__ 在首次访问时重试。

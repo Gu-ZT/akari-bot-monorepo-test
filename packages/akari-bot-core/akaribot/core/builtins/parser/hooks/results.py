@@ -36,7 +36,7 @@ class StopScope(StrEnum):
 
 @define
 class Stop(HookResult):
-    """业务拒绝：停止当前候选组件或整条消息。
+    """业务拒绝结果，用于停止当前候选组件或整条消息。
 
     :param message: 可选的用户可见提示，由 parser 统一发送。
     :param scope: ``candidate`` 停止当前命令/正则候选，``message`` 停止整条消息处理。
@@ -53,7 +53,7 @@ class Stop(HookResult):
 
 @define
 class RecoveryProposal(HookResult):
-    """恢复建议：由核心恢复协调器处理，模块不能直接调用 parser 私有函数。
+    """恢复建议结果，由核心恢复协调器处理，模块不得直接调用 parser 私有函数。
 
     :param trigger_msg: 建议重写后的触发文本（不含前缀时由核心补前缀）。
     :param command_first_word: 建议的模块名。

@@ -205,7 +205,7 @@ class ContextManager(ABC):
         :param session_info: 会话信息
         :param user_id: 目标用户 ID（带平台前缀，如 ``QQ|10000``）
         :param message: 消息内容
-        :return: 消息 ID 列表，为空表示发送失败（如对方未添加机器人为好友、未开启私信等）
+        :return: 消息 ID 列表，为空表示发送失败（如对方未添加机器人为好友、未允许接收私聊等）
         """
         raise NotImplementedError
 

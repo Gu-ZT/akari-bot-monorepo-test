@@ -1,7 +1,7 @@
-"""文档站点部署 provider 的公共接口。
+"""文档站点部署 provider 的公开接口。
 
-部署分两步：先给出目标摘要供命令层确认，再按站点目录同步。失败一律抛
-:class:`DocsDeployError`，由命令层把键与参数渲染成文案。登录信息只从环境变量读取，
+部署分为两步，先提供目标摘要供命令层确认，再按站点目录同步。失败一律抛出
+:class:`DocsDeployError`，由命令层将键与参数渲染为提示文本。登录信息仅从环境变量读取，
 不进入命令行、日志或异常消息。
 """
 
@@ -43,7 +43,7 @@ class DeployResult:
 
     :param ok: 是否成功。
     :param provider: provider 名称。
-    :param url: 站点地址，未知时为空串。
+    :param url: 站点地址，未知时为空字符串。
     :param detail: 目标说明，供部署历史记录。
     :param uploaded: 上传的对象数。试运行时为计划上传数。
     :param deleted: 删除的对象数。试运行时为计划删除数。
@@ -78,7 +78,7 @@ class DeployProvider(Protocol):
         delete: bool = False,
         reporter: Reporter | None = None,
     ) -> DeployResult:
-        """把站点目录同步到远端。
+        """将站点目录同步至远端。
 
         :param site_dir: 已构建的站点目录。
         :param dry_run: 只统计计划动作，不写入远端。

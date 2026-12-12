@@ -1,11 +1,11 @@
-"""模块安装与全局装载。
+"""模块安装与全局加载。
 
-安装流水线的七步顺序有硬约束：解析 → 兼容性检查 → uv 安装 →
-config sync → db upgrade → 热装载 RPC → 报告占位符。第 4 步必须由 CLI 子进程完成，
-因为机器人与 server 一律以只读配置运行，写配置会被 ``CFGManager._ensure_writable()`` 拒绝。
+安装流水线的七步顺序具有强制约束，依次为解析 → 兼容性检查 → uv 安装 →
+config sync → db upgrade → 热加载 RPC → 报告占位符。第 4 步必须由 CLI 子进程完成，
+因为机器人与 server 一律以只读配置运行，写入配置会被 ``CFGManager._ensure_writable()`` 拒绝。
 
-``load`` / ``unload`` 是另一条路径：它们不碰包，只切换 ``module_status.load``，且必须由
-运行中的实例执行，故经 ``akari-bot.core.entrypoints.modules`` 子进程转成 JobQueue RPC。
+``load`` / ``unload`` 采用另一条路径，它们不修改已安装包，仅切换 ``module_status.load``，且必须由
+运行中的实例执行，因此通过 ``akaribot.core.entrypoints.modules`` 子进程转为 JobQueue RPC。
 """
 
 from __future__ import annotations
@@ -83,7 +83,8 @@ def _report_placeholders(instance: Instance, snapshot: engine.ConfigSnapshot) ->
 
 
 def _rollback(instance: Instance, dist: str, snapshot: engine.ConfigSnapshot, runner: engine.CommandRunner) -> None:
-    # 第 5 步的数据库迁移不回滚，因为迁移是幂等且向前的，回滚风险大于好处，报告里如实告知用户数据表已创建。
+    # 第 5 步的数据库迁移幂等且向前，回滚风险大于收益，
+    # 此处不回滚迁移，仅在报告中告知用户数据表已创建。
     warn(i18n.t("cli.module.install.rollback_start"))
     restored = snapshot.restore(instance)
     if restored:
@@ -293,7 +294,7 @@ def _dist_from_git_install(instance: Instance, before: set[str], *, requested: s
 
 
 def _check_git_api(instance: Instance, dist: str, *, runner: engine.CommandRunner) -> None:
-    # 检查阶段无法获取 manifest。若省略该步骤，不兼容的包会直接安装到实例，运行时才报错。
+    # 检查阶段无法获取 manifest。若省略该步骤，不兼容的包会直接安装至实例，运行时才会抛出异常。
     package = instance.find_package(dist)
     if package is None or not package.requires_core_api:
         return
@@ -467,10 +468,10 @@ class AvailablePackage:
     """一条“可安装”记录，工作区与 registry 两个来源共用同一形状。
 
     :param kind: ``module`` 或 ``adapter``。
-    :param name: 短名，工作区来源取 entry point 名。
+    :param name: 简称，工作区来源取 entry point 名称。
     :param dist: 包名。
     :param version: 可安装的版本。
-    :param detail: 补充信息：registry 来源是一句话简介，工作区来源是包路径。
+    :param detail: 补充信息，registry 来源为一句话简介，工作区来源为包路径。
     :param provides: 提供的模块名（适配器为 entry point 名）。
     :param developers: 模块作者，取自包的 ``pyproject.toml``。
     """
@@ -555,9 +556,9 @@ def available(
     offline: OfflineOption = False,
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json_option"))] = False,
 ) -> None:
-    """列出可安装的模块与适配器，并标出哪些已装。
+    """列出可安装的模块与适配器，并标注已安装状态。
 
-    ``add`` 只认名字，而名字从哪来看不到。本命令把可安装集合连同“是否已装”一并列出。
+    ``add`` 仅识别包名称，但无法查看可用名称来源。该命令将可安装集合连同是否已安装一并列出。
     工作区模式下集合来自本地工作区成员，否则来自实例配置的 registry 来源。
     """
     target = require_instance(instance)
@@ -899,7 +900,7 @@ def _perform_update(
     defer_runtime: bool = False,
 ) -> tuple[int, dict]:
     # ``--json`` 的 stdout 重定向由调用方完成，该函数正常将常规文本输出写入当前 stdout。
-    # ``json_mode`` 仅影响整体失败时报错还是返回数据载荷。
+    # ``json_mode`` 仅影响整体失败时抛出错误还是返回数据载荷。
     target_instance = require_instance(instance_path)
     try:
         installed = target_instance.installed()
@@ -1034,11 +1035,11 @@ def update(
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.module.update.option_json"))] = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """更新已安装的包。工作区模式下等价于按本地源码重装。
+    """更新已安装的包。工作区模式下等价于按本地源码重新安装。
 
-    ``--json`` 的接口约定：stdout 仅出现一行结果 JSON（``updated`` / ``failed`` / ``skipped`` /
+    ``--json`` 模式下 stdout 仅输出一行结果 JSON（包含 ``updated`` / ``failed`` / ``skipped`` /
     ``failed_details`` / ``skipped_details`` / ``reload_pending`` / ``restart_required``），
-    进度与警告一律走 stderr，退出码 1 表示有包未更新成功。
+    进度与警告一律输出至 stderr，退出码 1 表示存在未更新成功的包。
     """
     if as_json:
         if verbose:
@@ -1083,7 +1084,7 @@ def module_status(
 ) -> None:
     """列出各模块的全局装载状态（``module_status.load``）。
 
-    状态表由实例的数据库提供，实例未运行时读到的可能是上次退出前的记录，故不加运行校验。
+    状态表由实例的数据库提供，实例未运行时读到的可能是上次退出前的记录，因此不添加运行校验。
     ``loaded`` 为 ``null`` 表示该模块尚无记录（实例未完成过一次启动）。
     """
     instance = require_instance(instance_path)
@@ -1128,9 +1129,9 @@ def load_module(
     instance_path: InstancePathOption = None,
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json_option"))] = False,
 ) -> None:
-    """全局装载模块：让它参与命令匹配（与安装、场景启用是两回事）。
+    """全局加载模块，使其参与命令匹配（与安装包及场景启用相互独立）。
 
-    “实例 ID 一旦使用请勿更改”这条约束**不适用于本命令**：它只改全局装载状态，不触碰任何配置。
+    “实例 ID 一旦使用请勿更改”这条约束不适用于该命令，该命令仅修改全局加载状态，不修改任何配置。
     """
     instance = require_instance(instance_path)
     # 实例未运行时 core 端需要等待 websocket 连接超时（实测 15.6 秒）才返回，因此先使用锁文件提前返回。
@@ -1152,9 +1153,9 @@ def unload_module(
     instance_path: InstancePathOption = None,
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json_option"))] = False,
 ) -> None:
-    """全局卸载模块：让它退出命令匹配。代码与配置都保留。
+    """全局卸载模块，使其退出命令匹配，代码与配置均予以保留。
 
-    “实例 ID 一旦使用请勿更改”这条约束**不适用于本命令**：它只改全局装载状态，不触碰任何配置。
+    “实例 ID 一旦使用请勿更改”这条约束不适用于该命令，该命令仅修改全局加载状态，不修改任何配置。
     """
     instance = require_instance(instance_path)
     if not instance.is_running():

@@ -1,7 +1,7 @@
-"""Node 工具链：探测、依赖安装与 VitePress 构建。
+"""Node 工具链模块，负责探测环境、安装依赖与执行 VitePress 构建。
 
-依赖固定在模板的 ``package-lock.json`` 里，安装只执行 ``npm ci``。构建直接调用 VitePress 的
-入口脚本，不经过 shell，参数顺序与日志都可预测。
+依赖固定在模板的 ``package-lock.json`` 中，安装仅执行 ``npm ci``。构建直接调用 VitePress 的
+入口脚本，不通过 shell，参数顺序与日志均可预测。
 """
 
 from __future__ import annotations
@@ -71,13 +71,13 @@ def ensure_toolchain(
 ) -> Path:
     """准备 ``<cache>/docs`` 下的 Node 依赖，返回该目录。
 
-    :param cache_dir: 实例缓存目录，依赖装在它的 ``docs`` 子目录。
-    :param template_dir: 兼容参数，未给 ``theme`` 时以该目录构造内置主题。
-    :param offline: 只接受已装依赖，不执行安装。
+    :param cache_dir: 实例缓存目录，依赖安装在其 ``docs`` 子目录中。
+    :param template_dir: 兼容参数，未提供 ``theme`` 时以该目录构造内置主题。
+    :param offline: 仅接受已安装依赖，不执行安装。
     :param runner: 子进程执行器，测试可注入。
-    :param theme: 主题，决定 VitePress 版本、Node 下限与依赖清单。
+    :param theme: 主题，确定 VitePress 版本、Node 下限与依赖清单。
     :param log: 子进程输出行的回调，用于实时展示安装进度。
-    :raises DocsError: 主题缺文件、离线且依赖缺失，或安装失败。
+    :raises DocsError: 主题缺少文件、离线且依赖缺失，或安装失败。
     """
     spec = theme or _theme_from_template(template_dir or TEMPLATE_DIR)
     target = Path(cache_dir) / "docs"
@@ -168,7 +168,7 @@ def _write_stamp(target: Path, theme: ThemeSpec) -> None:
 
 
 def _theme_from_template(template_dir: Path) -> ThemeSpec:
-    # 为兼容旧调用，测试仅提供 package.json 与 lock 且无主题目录时，不读取 docs-theme.json。
+    # 仅提供 package.json 与 lock 且缺少主题目录时，跳过 docs-theme.json 读取。
     try:
         package = json.loads((Path(template_dir) / "package.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

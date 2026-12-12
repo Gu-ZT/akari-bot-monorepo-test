@@ -1,6 +1,6 @@
-"""端到端热加载用例的 Server 侧进程：真实 ``JobQueueServer`` 与真实包变更处理器。
+"""端到端热加载用例的 Server 端进程，运行真实 ``JobQueueServer`` 与真实包变更处理器。
 
-父用例通过 stdin 逐行下达 ``snapshot`` / ``quit``。每条 ``snapshot`` 输出一行 ``STATE`` JSON。实例根
+父用例通过 stdin 逐行发送 ``snapshot`` 与 ``quit``，每条 ``snapshot`` 输出一行 ``STATE`` JSON。实例根目录
 由父用例注入 ``AKARI_INSTANCE_DIR``，数据库因此位于临时实例内，不触碰仓库或调用方的实例。
 
 本文件会被测试运行器当作测试文件导入，因此模块级不得读 ``sys.argv``（与 ``tests/helpers`` 下的

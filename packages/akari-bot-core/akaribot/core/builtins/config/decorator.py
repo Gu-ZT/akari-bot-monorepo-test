@@ -52,7 +52,7 @@ def process_config_class(
                 f"Standalone comments for config field {field_name!r} must be a tuple of non-empty i18n keys."
             )
 
-    # 各字段传给配置来源 get() 的完整参数，既供元类读取配置值，也供 __init__ 取默认值。
+    # 各字段传入配置来源 get() 的完整参数，既供元类读取配置值，也供 __init__ 获取默认值。
     config_fields: dict[str, dict[str, Any]] = {}
 
     def __init__(self, **kwargs):
@@ -86,7 +86,7 @@ def process_config_class(
             ):
                 __attr_type = None
 
-            # 记录该字段传给配置来源 get() 的参数，供元类在属性访问时按此取值。
+            # 记录该字段传入配置来源 get() 的参数，供元类在属性访问时按此取值。
             config_fields[attr_name] = {
                 "q": attr_name,
                 "default": __attr,
@@ -134,7 +134,7 @@ def on_config(
                    - "": 空字符串表示不添加前缀
     :param secret: 是否将此配置中的所有值视为敏感信息并加密存储（默认 False）。
                设置为 True 时，配置值会被加密存储在配置文件中。
-    :param standalone_comments: 配置字段名前的独立注释块。键为字段名，值为按顺序排列的 i18n 键元组。
+    :param standalone_comments: 配置字段名称前的独立注释块。键为字段名称，值为按顺序排列的 i18n 键元组。
 
     :return: 装饰器函数，接收一个类并返回处理后的类
     """
@@ -153,14 +153,13 @@ def on_config(
 
 
 def on_base_config():
-    """表外顶层配置项的装饰器工厂函数。
+    """非表内顶层配置项的装饰器工厂函数。
 
     :return: 装饰器函数，接收一个类并返回处理后的类
     """
 
     def wrap(cls: type[T]):
-        # 表名传 None，因为这类键不属于 [config]，也不属于其他表。补充路径不支持在配置表之外新建键，
-        # 因此相关键由 update 的版本迁移在模板处理之前写入，装饰时键必定已存在。
+        # 顶层键不属于任何配置表，表名传 None。相关键由版本迁移提前写入，装饰时已存在。
         return process_config_class(cls, None, False)
 
     return wrap
@@ -173,10 +172,10 @@ def on_bot_config(
 ):
     """平台配置装饰器工厂函数。
 
-    :param bot_name: 平台名称，必须与 `bots/` 下的目录名一致：守护进程以 ``bot_<目录名>``
-                 的表名查找该平台的 `enable` 配置。最终的表名为 "bot_平台名"
+    :param bot_name: 平台名称，必须与 `bots/` 下的目录名称一致，守护进程以 ``bot_<目录名>``
+                 的表名查找该平台的 `enable` 配置，最终的表名为 "bot_<平台名称>"
     :param secret: 是否将此配置中的所有值视为敏感信息并加密存储（默认 False）
-    :param standalone_comments: 配置字段名前的独立注释块。键为字段名，值为 i18n 键元组
+    :param standalone_comments: 配置字段名称前的独立注释块。键为字段名称，值为 i18n 键元组
 
     :return: 装饰器函数，接收一个类并返回处理后的类
     """
@@ -192,7 +191,7 @@ def on_module_config(
 
     :param module_name: 模块名称，必须与 `module()` 声明的名称一致。最终的表名为 "module_模块名"
     :param secret: 是否将此配置中的所有值视为敏感信息并加密存储（默认 False）
-    :param standalone_comments: 配置字段名前的独立注释块。键为字段名，值为 i18n 键元组
+    :param standalone_comments: 配置字段名称前的独立注释块。键为字段名称，值为 i18n 键元组
 
     :return: 装饰器函数，接收一个类并返回处理后的类
     """

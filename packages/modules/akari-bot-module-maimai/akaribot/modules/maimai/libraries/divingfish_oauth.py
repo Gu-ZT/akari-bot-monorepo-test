@@ -91,7 +91,7 @@ def binding_label(session_info) -> str:
 
 
 def diving_fish_bind_usable(bind_info: DivingProberBindInfo | None, confidential: bool | None = None) -> bool:
-    """判断一条水鱼绑定记录当前是否可用于取分。
+    """判断一条水鱼绑定记录当前是否可用于获取分数。
 
     :param bind_info: 该用户的绑定记录。
     :param confidential: 是否按机密客户端判断，默认取配置。

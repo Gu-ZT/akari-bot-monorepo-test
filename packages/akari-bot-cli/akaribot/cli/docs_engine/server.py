@@ -1,7 +1,7 @@
 """构建产物的本机静态服务器。
 
-预览只绑定调用方显式给出的地址，默认回环地址。解析规则与 VitePress 的 ``cleanUrls`` 一致，
-``/foo`` 找不到文件时改用 ``foo.html``，目录请求改用 ``index.html``，其余交给 ``404.html``。
+预览仅绑定调用方明确指定的地址，默认为回环地址。解析规则与 VitePress 的 ``cleanUrls`` 一致，
+``/foo`` 未找到文件时改用 ``foo.html``，目录请求改用 ``index.html``，其余交给 ``404.html``。
 """
 
 from __future__ import annotations

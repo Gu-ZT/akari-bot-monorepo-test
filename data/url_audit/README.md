@@ -2,10 +2,10 @@
 
 本目录存放机器人发出 HTTP(S) 链接时使用的全局名单：
 
-- `allowlist/`：允许列表，放行无法在模块代码中标记为可信的链接，命中后不再被 URLManager 视为未认证链接。模块显式标记为不可信的链接不受影响。
+- `allowlist/`：允许列表，放行无法在模块代码中标记为可信的链接，命中后不再被 URLManager 视为未认证链接。模块明确标记为不可信的链接不受影响。
 - `blocklist/`：阻止列表，命中的链接在消息文本、URL 元素和 Embed 中会被替换为拦截提示，Embed 跳转 URL 会被移除。
 
-阻止列表优先级最高：即使链接被代码标记为可信或同时命中允许列表，仍会被拦截。
+阻止列表优先级最高，即使链接被代码标记为可信或同时命中允许列表，仍会被拦截。
 
 ## 规则文件
 
@@ -24,11 +24,11 @@ https://example.com/download/file.zip
 regex:https://[a-z-]+\.example\.org/w/api\.php
 ```
 
-规则匹配规范化后的完整 URL（协议与主机名大小写、国际化域名、默认端口及空路径会被统一），不是域名或前缀匹配。正则使用 `fullmatch`，需覆盖协议、主机名、路径及所需的查询参数。
+规则匹配规范化后的完整 URL（协议与主机名大小写、国际化域名、默认端口及空路径会被统一），不是域名或前缀匹配。正则使用 `fullmatch`，需要覆盖协议、主机名、路径及所需的查询参数。
 
 ## 命令
 
-`url-audit` 仅限超级用户使用，只修改 `user.txt`，不能删除 `global.txt` 中的规则。将 `allowlist` 换为 `blocklist` 即可操作阻止列表。
+`url-audit` 仅限超级用户使用，仅修改 `user.txt`，不能删除 `global.txt` 中的规则。将 `allowlist` 换为 `blocklist` 即可操作阻止列表。
 
 ```text
 ~url-audit allowlist add https://example.com/

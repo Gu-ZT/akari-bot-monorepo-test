@@ -1,15 +1,15 @@
 """按包管理的配置版本与配置迁移。
 
-core 只维护 ``config.toml`` 的版本（见 akaribot/core/builtins/config/update.py）。其余配置文件的版本随包走：包把
-迁移脚本放在 ``config_migrations/`` 下，脚本文件名以四位号段开头，负责把文件从 ``N-1`` 号升到
-``N`` 号，已应用到哪一号记在文件自身的 ``config_version`` 里。
+core 仅维护 ``config.toml`` 的版本（参见 akaribot/core/builtins/config/update.py）。其余配置文件的版本由各包自行管理，
+各包将迁移脚本放在 ``config_migrations/`` 下，脚本文件名以四位迁移编号开头，负责将文件从 ``N-1`` 升级至
+``N``，当前已应用的迁移编号记录在文件自身的 ``config_version`` 中。
 
-版本记在文件而非数据库：模块可能被单独升级、降级或移出部署，core 无从知道某个包的表结构经历过
-哪些改动，号段一旦记在数据库，文件与记录脱节便无法对齐。
+版本号记录在文件而非数据库中，因为模块可能被单独升级、降级或移出部署，core 无法追踪单个包的表结构
+变更历史，若记录在数据库中会导致文件与记录不一致。
 
-号段约定：``config_version = N`` 表示已应用至第 N 号迁移。新生成的配置由
+迁移编号约定为 ``config_version = N`` 表示已应用至第 N 号迁移。新生成的配置由
 :func:`stamp_config_versions` 写入 ``manifest.config_schema_version``，因此首个迁移脚本必须从
-``config_schema_version + 1`` 起编号。号段发布后不得复用、重排或跳号。
+``config_schema_version + 1`` 起编号。迁移编号发布后不得复用、重新排列或跳号。
 """
 
 import asyncio
@@ -79,10 +79,10 @@ def _config_table(entry: "PackageEntry") -> str:
 def iter_config_tables() -> list[tuple["PackageEntry", str]]:
     """列出声明了配置模板的包及其配置表名。
 
-    核心配置不出现在结果中：它由 akaribot/core/builtins/config/update.py 单独维护版本。清单的判定与
+    核心配置不出现在结果中，其版本由 akaribot/core/builtins/config/update.py 单独维护。清单的判定与
     ``PackageRegistry.config_template_paths()`` 同源，均以 ``config.py`` 是否存在为准。
 
-    :return: (包条目，配置表名) 列表，按包名排序。
+    :return: (包条目, 配置表名) 列表，按包名排序。
     """
     from akaribot.core.registry import PackageRegistry
 
@@ -119,7 +119,7 @@ def _collect_revisions(package: str, directory: Path) -> list[ConfigRevision]:
 def iter_config_revisions() -> dict[str, list[ConfigRevision]]:
     """列出各包声明的配置迁移。
 
-    只认清单 ``config_migrations`` 字段显式声明的目录：``None`` 表示该包不提供配置迁移。
+    仅识别清单 ``config_migrations`` 字段明确声明的目录，``None`` 表示该包不提供配置迁移。
 
     :return: 包名到迁移脚本列表的映射，无迁移的包不出现在结果中。
     """
@@ -239,7 +239,7 @@ class ConfigMigrationRunner:
     """按包应用配置迁移。
 
     迁移脚本的 ``upgrade(doc, table)`` 可以是同步函数或协程。整包的号段全部应用成功后才写回
-    文件，单条脚本失败不会留下迁移了一半的文件，下一次调用从同一号段重试。
+    文件，单条脚本失败不会残留部分迁移的文件，下一次调用从同一迁移编号重试。
     """
 
     @classmethod
@@ -292,8 +292,8 @@ class ConfigMigrationRunner:
 def stamp_config_versions() -> list[str]:
     """把包清单声明的表结构版本写入各自的配置文件。
 
-    生成阶段在模板扫描之后调用：先由扫描建立缺失的配置文件，再写入版本号，迁移运行器才能
-    判断某个文件已走到哪一号段。核心配置不出现在结果中，其版本由 akaribot/core/builtins/config/update.py 维护。
+    生成阶段在模板扫描之后调用，先由扫描创建缺失的配置文件，再写入版本号，迁移运行器才能
+    判断文件当前对应的迁移编号。核心配置不出现在结果中，其版本由 akaribot/core/builtins/config/update.py 维护。
 
     :return: 被写入或更新的配置表名列表。
     """

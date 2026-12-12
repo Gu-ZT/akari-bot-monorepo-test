@@ -1,7 +1,7 @@
-"""自更新：委托 CLI 执行，本进程只读。
+"""自更新模块，交由 CLI 子进程执行，当前进程保持只读。
 
-机器人与 Server 一律以只读配置运行（``AKARI_CONFIG_READONLY``），而更新要写配置（新版本可能带来
-新配置项）与数据库（迁移），因此更新动作必须交给 CLI 子进程。本模块只负责定位
+机器人与 Server 一律以只读配置运行（``AKARI_CONFIG_READONLY``），而更新需要写入配置（新版本可能包含
+新配置项）与数据库（迁移），因此更新操作必须交由 CLI 子进程执行。该模块仅负责定位
 CLI、以子进程执行 ``akaribot module update --all --non-interactive --defer-runtime --json`` 并转述其结果。
 """
 
@@ -59,7 +59,7 @@ class UpdateOutcome:
 
     :param location: CLI 定位结果。
     :param returncode: CLI 退出码。未执行时为 ``None``。
-    :param payload: CLI 回传的 JSON 主体。未回传或无法解析时为 ``None``。
+    :param payload: CLI 返回的 JSON 主体。未返回或无法解析时为 ``None``。
     :param stderr: CLI 的标准错误。
     :param error: 过程性失败说明（未找到、超时、无 JSON）。
     """
@@ -79,7 +79,7 @@ def locate_cli() -> CliLocation:
     """按序定位 CLI 可执行文件。
 
     顺序为 ``AKARIBOT_CLI_PATH`` → 与当前解释器同目录的 ``akaribot`` / ``akari.exe``
-    → ``shutil.which("akaribot")``。每条途径无论命中与否都留下说明。
+    → ``shutil.which("akaribot")``。每条途径无论是否命中均记录说明。
 
     :return: 命中路径与逐条尝试说明。
     """
@@ -157,7 +157,7 @@ async def _stop_cli(process) -> None:
 def extract_update_payload(stdout: str) -> dict | None:
     """从 CLI 输出里截取更新结果 JSON 主体。
 
-    与 CLI 侧的 ``extract_json`` 同一策略：自每个 ``{`` 起尝试解码，容忍日志混入 stdout。
+    与 CLI 的 ``extract_json`` 采用相同策略，从每个 ``{`` 起尝试解码，容忍日志混入 stdout。
 
     :param stdout: CLI 的标准输出。
     :return: JSON 对象。无法解析时为 ``None``。
@@ -178,8 +178,8 @@ def extract_update_payload(stdout: str) -> dict | None:
 async def delegate_update(*, force: bool = False) -> UpdateOutcome:
     """定位 CLI 并以子进程委托它完成更新。
 
-    :param force: 为真时追加 ``--force``，已是最新的包也重装。
-    :return: 委托结果。一切失败都写进结果，不向调用方抛异常。
+    :param force: 为 ``True`` 时追加 ``--force``，已为最新版本的包也会重新安装。
+    :return: 执行结果。所有失败均记录在结果中，不向调用方抛出异常。
     """
     location = locate_cli()
     if location.path is None:
@@ -216,8 +216,7 @@ def _tail(text: str, lines: int = OUTPUT_TAIL_LINES) -> str:
 
 
 def _reload_pending(payload: dict, updated: list[str]) -> list[str]:
-    # 新版 CLI 直接回传 ``reload_pending``。历史版本仅回传 ``notified`` 明细，据此推导。
-    # 两者均缺失时，保守地将全部已更新的包视为待重载。
+    # 优先读取 ``reload_pending``，缺失时按 ``notified`` 明细推导，均缺失时按全部已更新包处理。
     if isinstance(payload.get("reload_pending"), list):
         return _names(payload, "reload_pending")
     notified = payload.get("notified")

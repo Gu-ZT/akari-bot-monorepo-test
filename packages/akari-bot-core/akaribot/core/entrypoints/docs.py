@@ -1,8 +1,8 @@
 """包文档清单入口。
 
-CLI 以子进程调用本模块列出各包 ``docs/`` 目录与页面。包发现只按 entry point 的导入路径定位包目录，
-不导入目标包：导入会执行包内配置模板与其它导入期副作用。API 目录是例外，因为获取类与函数的签名需要
-导入 ``akaribot.core.api``。实例尚未写入配置文件时使用一次性沙箱目录，导入产生的配置与日志都写入
+CLI 以子进程调用该模块列出各包 ``docs/`` 目录与页面。包发现仅按 entry point 的导入路径定位包目录，
+不导入目标包，以免执行包内配置模板与其他导入阶段副作用。API 目录为例外，因为获取类与函数的签名需要
+导入 ``akaribot.core.api``。实例尚未写入配置文件时使用一次性沙箱目录，导入产生的配置与日志均写入
 沙箱。
 """
 
@@ -29,9 +29,8 @@ from packaging.requirements import InvalidRequirement, Requirement
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
-# API 目录的类与函数来自 ``akaribot.core.api`` 的按需加载成员。这些成员在导入阶段读取配置与实例目录，
-# 实例尚未写入配置文件时导入整体失败，API 目录仅保留模块层直接导入的名称。配置目录与实例目录都必须在
-# 任何 core 导入之前确定，因为 ``akaribot.core.constants`` 在导入阶段就固定路径，之后修改环境变量不会生效。
+# API 目录仅保留 ``akaribot.core.api`` 模块层直接导入的成员。
+# 按需加载成员在导入时读取配置，未写入配置会失败。路径常量在导入 core 时即固定，需提前设置环境变量。
 _CONFIG_FILENAME = "config.toml"
 _INSTANCE_DIR_ENV = "AKARI_INSTANCE_DIR"
 _CONFIG_PATH_ENV = "AKARI_CONFIG_PATH"
@@ -48,8 +47,7 @@ def _instance_config_file() -> Path:
 
 
 def _prepare_catalog_sandbox() -> None:
-    # 实例缺少配置文件时使用一次性沙箱目录。空配置文件即可，配置管理器读取缺失的键时按默认值补齐并写回，
-    # 无需预先生成全部键。
+    # 缺少配置文件时使用一次性沙箱目录。空文件即可，配置管理器会自动补齐缺失的默认值并写回。
     if _instance_config_file().is_file():
         return
     # 实例目录一并指向沙箱。导入按需加载成员会创建实例的日志与数据库目录，这两类产物同样写入沙箱。

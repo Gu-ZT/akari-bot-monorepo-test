@@ -81,7 +81,7 @@ def run_interactive(*, mouse: bool = True) -> None:
 def register_active() -> str:
     """记录当前目录对应的实例，或发现并切换到唯一的下级实例。
 
-    :return: 提示文案。无需记录也无需切换时为空串。
+    :return: 提示文案，无操作时返回空串。
     """
     from akaribot.cli.instance import resolve_instance_root
     from akaribot.cli.instances import InstanceRegistry, child_instances, register_existing

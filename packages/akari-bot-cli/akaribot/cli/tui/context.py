@@ -20,17 +20,17 @@ def active_root() -> Path | None:
 def set_active_root(root: Path | str | None) -> None:
     """设置界面当前操作的实例。
 
-    :param root: 实例根。``None`` 表示回到自动定位。
+    :param root: 实例根目录。``None`` 表示恢复自动定位。
     """
     global _active_root
     _active_root = Path(root).expanduser().resolve() if root is not None else None
 
 
 def resolve_root(explicit: Path | str | None = None) -> Path:
-    """解析实例根：显式给定 > 界面当前选中 > 环境变量与向上查找 > 当前目录。
+    """按优先级解析实例根目录，顺序为明确指定 > 界面当前选中 > 环境变量与向上查找 > 当前目录。
 
-    :param explicit: 构造数据源时显式给定的根。
-    :return: 实例根绝对路径。
+    :param explicit: 构造数据源时明确指定的实例根目录。
+    :return: 实例根目录绝对路径。
     """
     if explicit is not None:
         return Path(explicit).expanduser().resolve()

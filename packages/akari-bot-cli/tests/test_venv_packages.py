@@ -1,8 +1,8 @@
-"""``akaribot venv add/remove/status``：环境里的全部包与清单记录的运行库。
+"""``akaribot venv add/remove/status`` 测试，覆盖环境中的全部包与清单记录的运行库。
 
-这一组命令是 uv 的薄封装：``add`` / ``remove`` 装卸运行库，``--save`` 决定是否记进实例清单
-（``akaribot.toml`` 的 ``runtime.requirements``，环境重建时按它补装）。用例不实际执行 uv：命令执行器
-与探测结果都注入替身，只检查 argv、清单写回与 JSON 形态。
+这组命令是对 uv 的轻量封装，``add`` 与 ``remove`` 用于安装与卸载运行库，``--save`` 控制是否记录至实例清单
+（``akaribot.toml`` 的 ``runtime.requirements``，环境重建时据此补充安装）。用例不实际执行 uv，命令执行器
+与探测结果均注入模拟对象，仅检查 argv、清单写回与 JSON 结构。
 """
 
 import io
@@ -134,7 +134,7 @@ def _test_add_dry_run_changes_nothing():
         instance = _instance(Path(raw))
         result, runner, _text = _invoke(instance, ["add", "httpx", "--dry-run"])
         recorded = _requirements(instance)
-    # 试运行由执行器直接跳过，命令层仍然构造执行器并传递 argv，但不写入磁盘也不写入清单。
+    # 试运行由执行器直接跳过，命令层仍构造执行器并传递 argv，跳过磁盘与清单写入。
     return result.exit_code == 0 and recorded == () and runner.dry_run is True and runner.calls != []
 
 

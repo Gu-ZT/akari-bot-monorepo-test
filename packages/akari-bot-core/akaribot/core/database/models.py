@@ -331,7 +331,7 @@ class TargetUnionBind(UnionBind):
 
     @classmethod
     async def next_channel_id(cls, union_id: str) -> int:
-        """取该 union 下一个可用的消息通道号。
+        """获取该 union 下一个可用的消息通道编号。
 
         :param union_id: 场景 union ID。
         """
@@ -353,7 +353,7 @@ class TargetUnionBind(UnionBind):
         """取该 union 下各场景按主动推送顺序排列的绑定行。
 
         :param union_id: 场景 union ID。
-        :return: 由场景 ID、消息通道号与推送优先级构成的列表，顺序即推送顺序。
+        :return: 由场景 ID、消息通道编号与推送优先级构成的列表，顺序即推送顺序。
         """
         rows = await (
             cls.filter(union_id=union_id)
@@ -626,7 +626,7 @@ class SenderUnionInfo(UnionInfo):
                 return bind.union_id == self.union_id
 
     async def unbind_id(self, sender_id: str) -> "SenderUnionInfo | None":
-        """将一个平台账号从该 union 中拆出，数据留在原 union，该账号从零开始。
+        """将一个平台账号从该 union 中拆出，数据留在原 union，该账号重新初始化独立数据。
 
         :param sender_id: 平台账号 ID。
         :return: 拆出后该账号所属的新 union，若无法解绑则为 None。
@@ -664,7 +664,7 @@ class SenderUnionInfo(UnionInfo):
     async def merge_union(
         self, other: "SenderUnionInfo", keep_other_tables: set[str] | None = None
     ) -> "SenderUnionInfo | None":
-        """把两个 union 合并成一个全新的 union，随后删除原有的两个。
+        """将两个 union 合并为一个全新的 union，随后删除原有的两个。
 
         :param other: 参与合并的另一方。
         :param keep_other_tables: 模块表冲突时以 ``other`` 为准的表名集合，其余情况保留自身。
@@ -701,7 +701,8 @@ class SenderUnionInfo(UnionInfo):
                     using_db=connection,
                 )
 
-                # 首先依据冲突解决策略将两侧模块数据合并至一处，随后整体重新关联至新组。新组初始为空，第二阶段不再产生冲突。
+                # 首先依据冲突策略合并两侧模块数据，再整体关联至新组。
+                # 新组初始为空，第二阶段不再产生冲突。
                 await migrate_union_tables(
                     fresh_other.union_id,
                     fresh_self.union_id,
@@ -838,8 +839,8 @@ class TargetUnionInfo(UnionInfo):
         """原子地把单个平台场景移到另一条消息通道。
 
         :param target_id: 要移动的平台场景 ID。
-        :param channel_id: 目标通道号，为 ``None`` 时新建一条通道。
-        :return: 实际通道号，场景或所属 Union 已不存在时为 ``None``。
+        :param channel_id: 目标通道编号，为 ``None`` 时新建一条通道。
+        :return: 实际通道编号，场景或所属 Union 已不存在时为 ``None``。
         """
         async with union_mutation():
             # Union 事务统一先锁定核心行，再锁定映射行。逆序加锁将在 MySQL 环境下导致循环死锁。
@@ -891,9 +892,9 @@ class TargetUnionInfo(UnionInfo):
     async def unify_channels(cls, anchor_target_id: str, other_target_id: str) -> int | None:
         """原子地把两个场景当前所在的完整消息通道合并为一条。
 
-        :param anchor_target_id: 保留其通道号的平台场景 ID。
+        :param anchor_target_id: 保留其通道编号的平台场景 ID。
         :param other_target_id: 将其完整通道并入锚点通道的平台场景 ID。
-        :return: 合并后的通道号，任一绑定或所属 Union 已不存在、或两者不同组时为 ``None``。
+        :return: 合并后的通道编号，任一绑定或所属 Union 已不存在、或两者不同组时为 ``None``。
         """
         target_ids = list(dict.fromkeys([anchor_target_id, other_target_id]))
         async with union_mutation():
@@ -931,7 +932,7 @@ class TargetUnionInfo(UnionInfo):
         """
         async with union_mutation():
             async with in_transaction("default") as connection:
-                # MySQL 环境下锁定 union 数据行，使不同 Server 进程无法同时依据相同最大通道号分配通道编号。
+                # MySQL 环境下锁定 union 数据行，使不同 Server 进程无法同时依据相同最大通道编号分配新编号。
                 # SQLite 会忽略行锁语义，由外层 asyncio.Lock 保证单 Server 进程内的顺序。
                 current = await (
                     TargetUnionInfo.filter(union_id=self.union_id).using_db(connection).select_for_update().first()
@@ -964,7 +965,8 @@ class TargetUnionInfo(UnionInfo):
         :return: 拆分后该场景所属的新 union，若无法解绑则为 None。
         """
         async with union_mutation():
-            # 新组创建、平台映射重新关联与互认记录迁移属于同一次解绑事务。任何步骤失败均必须完整回滚，严禁数据库处于部分迁移状态。
+            # 新组创建、映射重关联与互认迁移属于同一解绑事务。
+            # 任一步骤失败必须完整回滚，避免数据库处于部分迁移状态。
             async with in_transaction("default") as connection:
                 current = await (
                     TargetUnionInfo.filter(union_id=self.union_id).using_db(connection).select_for_update().first()
@@ -1010,7 +1012,7 @@ class TargetUnionInfo(UnionInfo):
     async def merge_union(
         self, other: "TargetUnionInfo", keep_other_tables: set[str] | None = None
     ) -> "TargetUnionInfo | None":
-        """把两个 union 合并成一个全新的 union，随后删除原有的两个。
+        """将两个 union 合并为一个全新的 union，随后删除原有的两个。
 
         :param other: 参与合并的另一方。
         :param keep_other_tables: 模块表冲突时以 ``other`` 为准的表名集合，其余情况保留自身。
@@ -1056,7 +1058,8 @@ class TargetUnionInfo(UnionInfo):
                     using_db=connection,
                 )
 
-                # 首先依据冲突解决策略将两侧模块数据合并至一处，随后整体重新关联至新组。新组初始为空，第二阶段不再产生冲突。
+                # 首先依据冲突策略合并两侧模块数据，再整体关联至新组。
+                # 新组初始为空，第二阶段不再产生冲突。
                 await migrate_union_tables(
                     fresh_other.union_id,
                     fresh_self.union_id,
@@ -1068,7 +1071,7 @@ class TargetUnionInfo(UnionInfo):
                     await migrate_union_references(UNION_SCOPE_TARGET, old_union, merged.union_id)
 
                 # 自身一侧通道编号保持不变，并入方执行整体平移，严禁逐条分配新编号。
-                # 通道平移必须依据原通道编号建立映射，确保并入方内部处于同一通道的场景在平移后继续归属于同一通道。
+                # 通道平移依据原通道编号建立映射，确保同通道场景平移后仍归属同一通道。
                 await (
                     TargetUnionBind.filter(union_id=fresh_self.union_id)
                     .using_db(connection)

@@ -135,7 +135,7 @@ class HTTPMock:
     def enable(cls, strict: bool | None = None):
         """启用 HTTP mock。
 
-        :param strict: 是否禁止未命中的请求回退到真实网络。None 表示保持当前设置。
+        :param strict: 是否禁止未命中的请求回退至真实网络。None 表示保持当前设置。
         """
         Info.http_mock_enabled = True
         if strict is not None:

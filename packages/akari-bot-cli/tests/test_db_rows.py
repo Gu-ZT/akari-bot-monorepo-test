@@ -1,7 +1,7 @@
-"""``akaribot db rows``：把筛选、搜索与排序透传给 core，并把页码显示出来。
+"""``akaribot db rows`` 测试，验证筛选、搜索与排序参数原样传递给 core，并正确显示页码。
 
-CLI 不 import core，读数据一律经 ``python -m akaribot.core.entrypoints.data``。用例注入替身实例，
-检查下发的 argv、单行 JSON 输出与失败时的退出码，不真的连库。
+CLI 不导入 core，数据读取一律通过 ``python -m akaribot.core.entrypoints.data`` 执行。用例注入模拟实例，
+检查传递的 argv、单行 JSON 输出与失败时的退出码，不连接真实数据库。
 """
 
 import io

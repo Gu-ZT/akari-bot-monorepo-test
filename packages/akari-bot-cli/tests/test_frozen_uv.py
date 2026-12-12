@@ -1,8 +1,7 @@
-"""冻结产物的内置 uv 解析：来源顺序、可执行判据与 Windows 命名。
+"""用 Nuitka 打包后产物的内置 uv 解析测试，涵盖来源顺序、可执行判定条件与 Windows 命名。
 
-workflow 把 ``uv-bundled`` 打进 Nuitka onefile 并命名为 ``uv``，但 ``uv_binary()`` 原先只看
-``AKARIBOT_UV`` 与 ``PATH``：没预装 uv 的用户机器上，冻结 CLI 的 init/module/venv/migrate 仍报
-找不到 uv，内置资源形同虚设。此处固定三个来源的先后与各自的可执行判据。
+工作流将 ``uv-bundled`` 打包进 Nuitka onefile 并命名为 ``uv``，使未预装 uv 的计算机也能正常执行
+打包版 CLI 的 init、module、venv 与 migrate 命令。该文件验证三个来源的先后顺序与各自的可执行判定条件。
 """
 
 import os

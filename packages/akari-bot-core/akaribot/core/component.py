@@ -179,7 +179,7 @@ class Bind:
             """注册具名 hook 或 parser 入口订阅。
 
             :param name: 带名称的能力名。入口订阅时可作为稳定订阅 ID 后缀。
-            :param point: ``HookPoint`` 入口常量或其字符串值。与 name 同时给出时走入口索引。
+            :param point: ``HookPoint`` 入口常量或其字符串值。与 name 同时提供时通过入口索引查找。
             :param priority: 入口订阅优先级，升序执行。
             :param available_for: 入口订阅的平台限制，语义同 command。
             :param exclude_from: 入口订阅的平台排除，语义同 command。
@@ -360,7 +360,7 @@ class Bind:
 
             .. deprecated::
                 请改用 :func:`akaribot.core.builtins.config.decorator.on_module_config`。
-                本方法要求配置模板反向导入模块对象（``from . import <模块变量>``），
+                该方法要求配置模板反向导入模块对象（``from . import <模块变量>``），
                 同包内任何文件在顶层读取该模板都会与包的初始化互相等待而形成循环导入。
 
             :param cls: 要装饰的配置类，为 None 时返回装饰器。
@@ -414,7 +414,7 @@ def module(
     :param event: 将此命令设为事件模块。事件模块要求平台可读取全部消息。（默认为 False）
     :param required_superuser: 将此命令设为仅机器人的超级用户可执行。（默认为 False）
     :param required_base_superuser: 将此命令设为仅机器人的基础超级用户可执行。（默认为 False）
-    :param required_bot_permissions: 开启模块前要求机器人具备的平台权限字段。
+    :param required_bot_permissions: 启用模块前要求机器人具备的平台权限字段。
     :param suppress_invalid_prompt: 命令未能匹配任何模板时是否抑制语法错误提示。
     适用于命令按平台分流、匹配不上属于预期结果的模块。（默认为 False）
     :param available_for: 此命令支持的平台列表。（默认为 `*`）

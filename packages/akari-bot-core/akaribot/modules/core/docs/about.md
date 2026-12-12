@@ -25,7 +25,7 @@ order: 50
 
 <CommandUsage usage="about version" permission="public" />
 
-此命令输出机器人版本。从源码运行时附带对应的提交链接，正式发布版本附带发行标签链接。版本号未知时给出提示。链接是否附带通过 `enable_commit_url` 配置控制。
+此命令输出机器人版本。从源码运行时附带对应的提交链接，正式发布版本附带发行标签链接。版本号未知时返回提示。链接是否附带通过 `enable_commit_url` 配置控制。
 
 <ChatExample
   :log="[

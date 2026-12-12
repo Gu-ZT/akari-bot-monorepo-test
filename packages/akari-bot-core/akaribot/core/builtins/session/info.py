@@ -457,7 +457,7 @@ class SessionInfo:
     def channel_key(self) -> str:
         """现实场景的标识，形如 ``UTID|8B1F...|1``。
 
-        :return: union ID 与消息通道号拼成的键。
+        :return: union ID 与消息通道编号拼接生成的键。
         """
         return f"{self.target_union_id}|{self.target_channel_id}"
 

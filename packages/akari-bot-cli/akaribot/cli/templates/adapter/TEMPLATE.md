@@ -4,10 +4,10 @@
 
 | 占位符 | 取值 |
 | --- | --- |
-| `[@module_name@]` | 适配器名，必须匹配 `[a-z0-9_]+`。同时用作目录名、包名后缀、entry point 名、`on_bot_config()` 的平台名与 locale 键前缀 |
-| `[@module_class@]` | 适配器名的大驼峰形式，用作 `ContextManager` 与配置类的类名前缀 |
+| `[@module_name@]` | 适配器名称，必须匹配 `[a-z0-9_]+`。同时用作目录名、包名后缀、entry point 名称、`on_bot_config()` 的平台名称与 locale 键前缀 |
+| `[@module_class@]` | 适配器名称的大驼峰形式，用作 `ContextManager` 与配置类的类名前缀 |
 | `[@module_desc@]` | 适配器的一句话说明 |
-| `[@author@]` | 作者名 |
+| `[@author@]` | 作者名称 |
 | `[@license@]` | 许可证标识 |
 
 本目录沿用 `templates/module/` 的五个占位符名称，`tools/render_templates.py` 的样例渲染无需修改即可覆盖。脚本仅识别上述

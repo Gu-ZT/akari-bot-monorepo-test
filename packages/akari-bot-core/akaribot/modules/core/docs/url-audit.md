@@ -23,7 +23,7 @@ order: 62
 
 <CommandUsage usage="url-audit allowlist add-regex <url>" :params="['url=要加入的正则表达式，需完整匹配']" permission="superuser" />
 
-向允许列表添加正则表达式规则。正则表达式必须能够完整匹配目标 URL。若规则不合法，机器人会返回具体原因。
+向允许列表添加正则表达式规则。正则表达式必须能够完整匹配目标 URL。若规则无效，机器人会返回具体原因。
 
 <ChatExample
   :log="[
@@ -103,7 +103,7 @@ order: 62
 
 <CommandUsage usage="url-audit blocklist add-regex <url>" :params="['url=要加入的正则表达式，需完整匹配']" permission="superuser" />
 
-向阻止列表添加正则表达式规则。正则表达式必须能够完整匹配目标 URL。若规则不合法，机器人会返回具体原因。
+向阻止列表添加正则表达式规则。正则表达式必须能够完整匹配目标 URL。若规则无效，机器人会返回具体原因。
 
 <ChatExample
   :log="[

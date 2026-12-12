@@ -55,6 +55,6 @@ B50、B30、名牌板与进度图由 Pillow 生成，平台需要支持图片消
 
 运行依赖 `akari-bot-core`、`akari-bot-assets-fonts`、`Pillow`、`langconv`、`orjson`、`tortoise-orm`。
 
-水鱼查分器的服务地址为 `https://www.diving-fish.com`，用于获取成绩、排行与曲绘资源。落雪咖啡屋的服务地址为 `https://maimai.lxns.net`，用于成绩查询与 OAuth 授权。别名数据来源于 `https://www.yuzuchan.moe`。
+水鱼查分器的服务地址为 `https://www.diving-fish.com`，用于获取成绩、排行榜与曲绘资源。落雪咖啡屋的服务地址为 `https://maimai.lxns.net`，用于成绩查询与 OAuth 授权。别名数据来源于 `https://www.yuzuchan.moe`。
 
 包内 `assets/` 存放段位认定与宴会场资料，`migrations/` 存放绑定表的迁移。每日 0 点由定时任务更新曲目别名。

@@ -1,7 +1,6 @@
-"""测试期配置项替身。
+"""测试期间的配置项模拟对象。
 
-配置模板的属性访问每次都通过 ``CFGManager.get()`` 取值，因此替换该入口即可覆盖配置项，
-既不读取也不改写任何配置文件。退出上下文后原值自动恢复。
+配置模板的属性访问每次都通过 ``CFGManager.get()`` 取值，替换该入口即可在内存中覆盖配置项，保持磁盘文件只读，退出上下文后自动恢复原值。
 """
 
 from contextlib import AbstractContextManager
@@ -98,7 +97,7 @@ class mock_config(AbstractContextManager[None]):
     覆盖仅作用于进程内的配置读取，不读写配置文件。退出后恢复原取值。
 
     :param config_cls: 配置模板类，例如 ``CoreConfig``。
-    :param values: 字段名与临时取值，形如 ``use_emote=True``。
+    :param values: 字段名称与临时取值，形如 ``use_emote=True``。
     """
 
     def __init__(self, config_cls: type, /, **values: Any):

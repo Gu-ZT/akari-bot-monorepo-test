@@ -649,7 +649,7 @@ async def _test_busy_rejects_second_action():
 
 
 async def _test_cli_failure_is_reported():
-    # 子进程抛出异常时状态栏给出 CLI 的结论与输出尾部。
+    # 子进程抛出异常时状态栏显示 CLI 的结论与输出尾部。
     runner = _RecordingRunner(OperationResult(False, "移出 alpha 失败（退出码 1）", "instance not found"))
 
     async def body(app, page, pilot, source, listed, control):
@@ -1190,7 +1190,7 @@ async def _test_new_instance_failure_is_reported():
 
 
 async def _test_subprocess_init_runner_builds_argv():
-    # --non-interactive 使用默认选项。--no-venv 指定安装到当前环境。
+    # --non-interactive 使用默认选项。--no-venv 指定安装至当前环境。
     calls: list[tuple[list[str], dict]] = []
 
     def runner(argv, **kwargs):
@@ -1447,7 +1447,7 @@ async def _test_button_refresh_rereads_snapshot():
 
 
 async def _test_action_buttons_follow_state():
-    # 按钮禁用状态与实例记录一致。服务与策略菜单按当前策略与服务状态给出操作，无记录的实例不弹出菜单。
+    # 按钮禁用状态与实例记录一致。服务与策略菜单按当前策略与服务状态展示操作，无记录的实例不弹出菜单。
     control = StaticServiceControl(ServiceRow(backend="launchd", installed=False))
     listed = StaticInstanceListSource(
         (

@@ -14,7 +14,7 @@
 
 ## 安装与定位
 
-需要绘制中文图片的模块（如 `cytoid`、`phigros`、`maimai`、`wordle`）在依赖中声明本包，安装模块时一并安装。亦可单独安装：
+需要绘制中文图片的模块（如 `cytoid`、`phigros`、`maimai`、`wordle`）在依赖中声明本包，安装模块时一并安装。也可以单独安装：
 
 ```sh
 uv pip install akari-bot-assets-fonts
@@ -42,7 +42,7 @@ Docker 镜像已安装 `fonts-noto-cjk` 等系统字体，第三级可命中。�
 
 ## 维护约定
 
-- 字体按原样分发，不重新编码，也不子集化。渲染兼容性依赖原始字形表。
+- 字体按原样分发，保留原始编码与完整字形表，以保证渲染兼容性。
 - 新增字体时同时更新 `find_font` 的已知字族映射（`core/utils/font.py` 的 `SYSTEM_FAMILIES`）。否则系统字体该层级无法查询到。
 - `find_font` 按文件名查找字体，重命名会影响所有调用方。
 - `LICENSE` 必须随资源一同分发。

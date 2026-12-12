@@ -124,10 +124,10 @@ class DevPackage:
     """已安装包的来源与可编辑状态。
 
     :param dist: 分发名，如 ``akari-bot-module-wiki``。
-    :param name: 短名，如 ``wiki``。
+    :param name: 简称，如 ``wiki``。
     :param kind: ``module`` / ``adapter`` / ``core`` / ``testing``。
     :param version: 已安装版本。
-    :param editable: ``module list --json`` 回传的 editable 标记。
+    :param editable: ``module list --json`` 返回的 editable 标记。
     :param source: ``workspace`` / ``editable`` / ``registry`` / ``unknown``。
     :param path: 本地路径。仅工作区成员有值。
     :param requires_core_api: 声明的 core API 区间。
@@ -186,7 +186,7 @@ class DevSnapshot:
     :param meta_path: ``akaribot.toml`` 路径文本。
     :param mode: ``workspace`` / ``installed``。读取失败时为空字符串。
     :param workspace_root: ``[dev] workspace_root`` 原值。
-    :param workspace_exists: 工作区根是否为存在的目录。
+    :param workspace_exists: 工作区根目录是否为存在的目录。
     :param registry_sources: ``[registry] sources``。
     :param packages: 已安装包记录。
     :param errors: 数据读取错误。
@@ -248,8 +248,8 @@ class StaticDevSource:
 
     :param snapshot: ``load_snapshot`` 的返回值。
     :param action_lines: 动作逐行回放的固定输出。
-    :param action_result: 操作返回值。``hold`` 为真时等待 :attr:`gate`。
-    :param hold: 为真时 ``stream_action`` 等待 :attr:`gate`，用于验证运行状态。
+    :param action_result: 操作返回值。``hold`` 为 True 时等待 :attr:`gate`。
+    :param hold: 设为 True 时 ``stream_action`` 等待 :attr:`gate`，用于验证运行状态。
     """
 
     def __init__(
@@ -429,7 +429,7 @@ class SubprocessDevSource:
 
     @property
     def root(self) -> Path:
-        """返回实例根目录，依次采用显式路径、当前实例或自动定位结果。"""
+        """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
         return context.resolve_root(self._root_override)
 
     def load_snapshot(self) -> DevSnapshot:
@@ -692,9 +692,9 @@ class PackageLayout:
 
 
 class NewPackageScreen(compat.Screen):
-    """新建包对话框：名称、类型、目录与生成选项。
+    """新建包对话框，用于填写名称、类型、目录与生成选项。
 
-    确认时校验名称，合法则返回 ``akaribot new`` 的参数，非法时在对话框内提示且不关闭。
+    确认时校验名称，有效则返回 ``akaribot new`` 的参数，无效时在对话框内提示且不关闭。
     Esc 或“关闭”返回 ``None``。
 
     :param kind: 初始脚手架类型，``module`` 或 ``adapter``。

@@ -10,6 +10,13 @@ hero:
 
 此模块可以在绑定 Phigros 云存档后查询 B30、单曲成绩、解锁进度、游戏设置与曲目资料。模块每小时自动检查曲目信息与曲绘的更新。
 
+首次使用建议按以下步骤操作：
+
+1. 在私聊中执行 `~phigros login`（国服扫码）或 `~phigros bind <SessionToken>` 绑定云存档。
+2. 绑定完成后，使用 `~phigros b30`、`~phigros score` 等命令查询成绩。
+
+查询曲目资料（`~phigros song`）与随机抽歌（`~phigros random`）无需绑定账号。
+
 ## 命令
 
 <ModuleAlias names="pgr, phi" />
@@ -18,7 +25,7 @@ hero:
 
 <CommandUsage usage="phigros bind <sessiontoken> [-i]" :params="['sessiontoken=云存档 SessionToken']" permission="public" :options="[{flag: '-i', desc: '表示国际服账号。'}]" />
 
-此命令使用云存档 SessionToken 绑定账号。SessionToken 格式不合法时直接拒绝执行。在公开场景执行时，会先发送令牌泄露警告并撤回命令消息。
+此命令使用云存档 SessionToken 绑定账号。SessionToken 格式无效时直接拒绝执行。在公开场景执行时，会先发送令牌泄露警告并撤回命令消息。
 
 ### `phigros login`
 

@@ -17,6 +17,6 @@ submenu: 钩子
 
 错误详情按平台能力渲染。支持 Markdown 时使用 Markdown 代码块，否则按纯文本解析。启用表情并且平台支持图片时，还会附带随机表情。
 
-上报通过 `send_report()` 发送至 `report_targets`，同时写入 SMTP 报告（如果已启用）。
+上报通过 `send_report()` 发送至 `report_targets`。若已启用 SMTP 报告，也会同步发送邮件通知。
 
-该模块还提供一个带有名称的 Hook `format_error_detail`，RPC 的错误报告复用该套格式化逻辑。
+该模块还提供一个带有名称的 Hook `format_error_detail`，RPC 错误报告也复用同一套格式化逻辑。

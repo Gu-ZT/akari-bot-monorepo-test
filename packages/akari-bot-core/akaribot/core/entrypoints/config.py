@@ -1,7 +1,7 @@
 """配置读写入口。
 
-供 CLI 以子进程调用：CLI 不导入 core，配置的读取、写入与安装后的补全都在这里完成。
-JSON 走 stdout，日志与进度走 stderr。写入一律通过 ``CFGManager.edit_write()`` 的原子路径。
+供 CLI 以子进程调用。CLI 不导入 core，配置的读取、写入与安装后的补全均在此处完成。
+JSON 输出至 stdout，日志与进度输出至 stderr。写入一律通过 ``CFGManager.edit_write()`` 的原子路径。
 """
 
 from __future__ import annotations
@@ -239,7 +239,7 @@ def _declared_defaults(table: str) -> dict[str, dict]:
 
 def _coerce(table: str, key: str, value: str) -> Any:
     # 若不执行类型转换，会将 `enable` 这类布尔项写入为字符串。
-    # 实例表名（`bot_telegram-alt`）按前缀匹配到基表（`bot_telegram`）的声明。
+    # 实例表名（`bot_telegram-alt`）按前缀匹配到基础配置表（`bot_telegram`）的声明。
     meta = _declared_defaults(table).get(key, {})
     cfg_type = meta.get("type")
     if cfg_type is None:

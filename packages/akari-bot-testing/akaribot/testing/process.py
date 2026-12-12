@@ -153,7 +153,7 @@ async def run_case_entry(entry: CaseEntry, is_ci: bool = False) -> list[dict]:
             pass
         return [result]
     finally:
-        # 集成用例会启动 queue poller、waiter 或平台任务，并与后续用例共用事件循环与内存数据库。
+        # 集成用例会启动队列轮询器、等待对象或平台任务，并与后续用例共用事件循环与内存数据库。
         # 游离任务不得越过其捕获的数据库上下文存活。
         if not await cancel_orphan_tasks(baseline_tasks):
             message = "Registry test left a task that did not finish cancellation cleanup."

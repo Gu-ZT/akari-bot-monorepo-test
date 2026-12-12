@@ -1,6 +1,6 @@
 # 表情资源
 
-`akari-bot-assets-emotes` 分发 AkariBot 使用的表情 GIF，按场景分为三组。`akari-bot-core[full]` 默认安装本包。`akaribot init --minimal` 不安装本包，配图与输入状态按默认行为降级。
+`akari-bot-assets-emotes` 分发 AkariBot 使用的表情 GIF，按场景分为三组。`akari-bot-core[full]` 默认安装本包。`akaribot init --minimal` 不安装本包，缺少表情资源时会自动跳过配图与输入状态提示，不影响正常回复。
 
 ## 内容物
 

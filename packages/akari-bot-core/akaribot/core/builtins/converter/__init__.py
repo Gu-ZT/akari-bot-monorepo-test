@@ -90,10 +90,12 @@ def kwargs_to_elements(o):
 
 converter.register_structure_hook(MessageElement, lambda o, _: kwargs_to_elements(o))
 
-# 从字典反序列化生成 TargetUnionInfo 对象。信息需要从数据库异步获取，此处仅返回类型本身占位，字段随后续流程重新填充。
+# 从字典反序列化生成 TargetUnionInfo 对象。
+# 信息需从数据库异步获取，此处仅返回类型占位，字段随后续流程重新填充。
 converter.register_structure_hook(TargetUnionInfo, lambda o, _: TargetUnionInfo)
 
-# 从字典反序列化生成 SenderUnionInfo 对象。信息需要从数据库异步获取，此处仅返回类型本身占位，字段随后续流程重新填充。
+# 从字典反序列化生成 SenderUnionInfo 对象。
+# 信息需从数据库异步获取，此处仅返回类型占位，字段随后续流程重新填充。
 converter.register_structure_hook(SenderUnionInfo, lambda o, _: SenderUnionInfo)
 
 converter.register_structure_hook(Locale, lambda o, _: Locale.from_state(o))

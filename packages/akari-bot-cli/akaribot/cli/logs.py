@@ -1,9 +1,9 @@
 """日志文件的命名解析与增量读取。
 
-日志文件名约定 ``<进程>[_debug]_<日期>.log``（日期形如 ``2026-09-24``）。本模块是这条约定的唯一
-实现，``akaribot logs`` 与界面日志页共用同一份解析与读取规则。读取按字节 offset 递增，只消费以
-换行结尾的完整行：末尾的半行留给下一次，故重复读取既不丢行也不重复显示。显示侧的行缓冲与丢弃
-统计同样在这里，两处的缓冲上限语义因而一致。
+日志文件名约定为 ``<进程>[_debug]_<日期>.log``（如 ``2026-09-24``），``akaribot logs`` 与界面日志页共用此实现。
+
+- 读取按字节 offset 递增，仅返回以换行结尾的完整行，残缺末尾留待下次读取，确保行数据完整且无重复。
+- 展示端的行缓冲与丢弃统计同样位于此处，保持两处缓冲上限语义一致。
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ class LogReadError(RuntimeError):
 
 
 class LogRingBuffer:
-    """定长行缓冲：写满后丢弃最早的行，并累计丢弃行数。
+    """定长行缓冲，写满后丢弃最早的行并累计丢弃行数。
 
     :param limit: 行数上限，至少为 1。
     """
@@ -161,10 +161,10 @@ def parse_log_name(name: str) -> LogName | None:
 
 
 def list_log_files(directory: Path | str, process: str | None = None) -> tuple[LogFileInfo, ...]:
-    """枚举日志目录里的日志文件，最新的排在前面。
+    """枚举日志目录中的日志文件，按修改时间倒序排列。
 
     :param directory: 日志目录。
-    :param process: 只保留该进程的文件。``None`` 表示不过滤。
+    :param process: 仅保留该进程的文件。``None`` 表示不执行过滤。
     :return: 文件信息元组。
     :raises LogReadError: 目录缺失或不可读。
     """
@@ -200,12 +200,12 @@ def list_log_files(directory: Path | str, process: str | None = None) -> tuple[L
 
 
 def read_since(path: Path | str, offset: int, *, max_bytes: int = READ_CHUNK_BYTES) -> LogChunk:
-    """从 ``offset`` 起增量读取，只返回新增的完整行。
+    """从 ``offset`` 起增量读取，仅返回新增的完整行。
 
     :param path: 日志文件。
     :param offset: 上次读取到的字节偏移。
     :param max_bytes: 单次读取的字节上限。
-    :return: 读取结果。``reset`` 为真表示文件被截断或轮转，本次从头读取。
+    :return: 读取结果。``reset`` 为 True 表示文件被截断或轮转，本次从头读取。
     """
     target = Path(path)
     size = _stat_size(target)
@@ -261,7 +261,7 @@ def read_last_lines(
     :param count: 期望的行数。非正数表示不读取内容。
     :param max_bytes: 向前回看的字节上限。
     :param chunk_bytes: 单次回看的字节数。
-    :return: 读取结果，``offset`` 指向已读内容的末尾。``truncated`` 为真表示受字节上限所限，
+    :return: 读取结果，``offset`` 指向已读内容的末尾。``truncated`` 为 True 表示受字节上限限制，
         更早的行没有读取。
     """
     target = Path(path)

@@ -1,4 +1,4 @@
-"""配置页：配置表浏览、表单编辑与原始文本编辑。
+"""配置页，提供配置表浏览、表单编辑与原始文本编辑功能。
 
 数据通过 :class:`ConfigSource` 读取，保存通过 ``akaribot config set`` 执行。
 密钥写入 ``<表>_secret`` 段。``config`` 表的密钥段为 ``secret``。
@@ -89,7 +89,7 @@ def editor_setting(env: Mapping[str, str] | None = None) -> str:
 
 
 def editor_argv(env: Mapping[str, str] | None = None) -> list[str] | None:
-    """把编辑器命令文本拆成 argv，无法获取可执行文件时返回 ``None``。
+    """将编辑器命令文本拆分为 argv，无法获取可执行文件时返回 ``None``。
 
     :param env: 环境变量映射，默认取 ``os.environ``。
     :return: 命令 argv。引号不配对或首个词不是可执行文件时为 ``None``。
@@ -118,7 +118,7 @@ def kind_of_type(type_name: str) -> str:
     """把对端给的类型名归一到 :data:`KIND_BOOL` 等六种取值。
 
     :param type_name: ``akaribot config schema --json`` 中的 ``type`` 字段。
-    :return: 归一化类型。无法识别时为 :data:`KIND_OTHER`。
+    :return: 规范化类型。无法识别时为 :data:`KIND_OTHER`。
     """
     raw = (type_name or "").strip().casefold()
     if not raw:
@@ -166,8 +166,8 @@ def _item_write_text(item: Any) -> str:
 def write_text(value: Any, kind: str = "") -> str:
     """把值渲染为可交给 ``config set`` 的规范文本。
 
-    :param value: 运行期值。
-    :param kind: 归一化类型。默认按值推断。
+    :param value: 运行时值。
+    :param kind: 规范化类型。默认按值推断。
     :return: 布尔为 ``true`` / ``false``，列表为 TOML 数组字面量，字符串不加引号。
     """
     if value is None:
@@ -209,12 +209,12 @@ def _short(text: str, limit: int = 24) -> str:
 
 @dataclass(frozen=True)
 class ConfigField:
-    """一个配置项，字段名按 ``config schema --json`` 的契约归一化。
+    """单个配置项，字段名称按 ``config schema --json`` 的格式约定规范化。
 
     :param key: 键名。
     :param table: 逻辑表名，如 ``module_wiki``。
-    :param kind: 归一化类型，见 :func:`kind_of_type`。
-    :param type_name: 对端给出的原始类型名，未知类型时展示用。
+    :param kind: 规范化类型，参见 :func:`kind_of_type`。
+    :param type_name: 对端返回的原始类型名称，用于未知类型展示。
     :param default: 配置模板声明的默认值。
     :param secret: 是否来自密钥段。
     :param comment: i18n 注释，即帮助文本。
@@ -281,7 +281,7 @@ def parse_field(field: ConfigField, text: str) -> tuple[bool, str, str]:
 
     :param field: 配置项，提供类型。
     :param text: 用户输入的文本。
-    :return: 三元组——是否通过，写入文本（通过时有效），错误说明（通过时为空串）。
+    :return: 三元组，依次为是否通过、写入文本（通过时有效）与错误说明（通过时为空字符串）。
     """
     raw = text.strip()
     if field.kind == KIND_BOOL:
@@ -311,7 +311,7 @@ def parse_field(field: ConfigField, text: str) -> tuple[bool, str, str]:
 def aligned_headers(fields: Sequence[ConfigField]) -> dict[str, str]:
     """为每个字段生成按显示宽度对齐的表头行。
 
-    键列宽度取最长键，类型列宽度取最宽的本地化标签，故中英混排仍逐列对齐。
+    键列宽度取最长键，类型列宽度取最宽的本地化标签，因此中英混排仍可逐列对齐。
 
     :param fields: 字段序列。
     :return: 键名到表头文本的映射。
@@ -324,9 +324,9 @@ def aligned_headers(fields: Sequence[ConfigField]) -> dict[str, str]:
 
 
 def normalize_schema(payload: Any, table: str) -> list[ConfigField]:
-    """把 ``config schema --json`` 的输出归一化为字段列表。
+    """将 ``config schema --json`` 的输出规范化为字段列表。
 
-    接受三种形态：条目数组、``{"items": [...]}`` 之类的包装对象、键名到条目的映射。
+    支持三种输入形态，包括条目数组、``{"items": [...]}`` 这类包装对象以及键名到条目的映射。
 
     :param payload: ``json.loads`` 的结果。
     :param table: 逻辑表名。
@@ -392,7 +392,7 @@ def _text(value: Any) -> str:
 # endregion
 
 
-# region 原始文本的解析与摊平。
+# region 原始文本的解析与展平。
 
 
 @dataclass(frozen=True)
@@ -447,7 +447,7 @@ def _error_position(error: ParseError, text: str) -> tuple[int | None, int | Non
 
 
 def parse_toml_text(text: str) -> RawParseResult:
-    """解析原始 TOML 文本，失败时给出可定位到行的说明。
+    """解析原始 TOML 文本，失败时返回可定位到行的说明。
 
     :param text: 编辑区中的全文。
     :return: 解析结果。失败时 ``message`` 形如“TOML 解析失败（第 2 行第 5 列）：…”。
@@ -490,9 +490,9 @@ def _section_matches(section: str, table: str) -> bool:
 
 
 def flatten_document(document: Any, table: str) -> tuple[list[RawEntry], list[str]]:
-    """把 TOML 文档摊平为可经 ``config set`` 写入的条目。
+    """将 TOML 文档展平为可通过 ``config set`` 写入的条目。
 
-    嵌套表与顶层键无法表达为一次 ``config set``（写路径仅支持“段 + 键”两层），故跳过并给出原因。
+    嵌套表与顶层键无法表达为单次 ``config set``（写入路径仅支持“段 + 键”两层），因此跳过并返回原因。
 
     :param document: ``tomlkit.parse`` 的结果。
     :param table: 当前编辑的表名。
@@ -529,7 +529,7 @@ def _is_nested(value: Any) -> bool:
 def diff_document(
     document: Any, fields: Sequence[ConfigField], table: str
 ) -> tuple[list[RawEntry], list[str], list[str]]:
-    """比较原始文本与当前值，给出需要写入的条目。
+    """比较原始文本与当前值，返回需要写入的条目。
 
     :param document: 解析后的文档。
     :param fields: 当前表的字段，提供各键的类型与当前值。
@@ -573,7 +573,7 @@ class SetResult:
 
 
 class StaticConfigSource:
-    """固定数据的替身数据源，供自动化检查与自检使用，不产生任何子进程。
+    """固定数据的模拟数据源，供自动化检查与自检使用，不产生任何子进程。
 
     :param tables: 配置表列表。
     :param fields: 表名到字段序列的映射。
@@ -646,12 +646,12 @@ class ConfigSource(Protocol):
 
 
 class SubprocessConfigSource:
-    """配置数据源：通过 CLI 读取配置表列表和字段、写入配置，原始文本直接读取配置文件。
+    """配置数据源，通过 CLI 读取配置表列表和字段并写入配置，原始文本直接读取配置文件。
 
-    :param root: 实例根目录，默认当前工作目录。
+    :param root: 实例根目录，默认为当前工作目录。
     :param timeout: 单个子进程的超时秒数。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
-    :param instance_factory: ``Instance`` 的构造回调，测试可注入以避开实例落盘。
+    :param instance_factory: ``Instance`` 的构造回调，测试可注入以避免写入磁盘。
     """
 
     def __init__(
@@ -740,7 +740,7 @@ class SubprocessConfigSource:
     def config_file(self, table: str) -> Path | None:
         """定位配置表对应的文件。实例未找到时返回 ``None``。
 
-        :param table: 表引用（可能带 ``_secret`` 后缀，与基表同文件）。
+        :param table: 表引用（可能带 ``_secret`` 后缀，与基础配置表位于同一文件）。
         :return: 配置文件路径（未必存在）。
         """
         root = self._instance_root()
@@ -865,7 +865,7 @@ class SubprocessConfigSource:
 
 
 def normalize_tables(payload: Any) -> list[str]:
-    """把 ``config list --json`` 的输出归一化为去重保序的表名列表。
+    """将 ``config list --json`` 的输出规范化为去重保序的表名列表。
 
     :param payload: ``json.loads`` 的结果，可为字符串数组或 ``{"tables": [...]}`` 包装对象。
     :return: 表名列表。
@@ -929,7 +929,7 @@ def _optional_widget(name: str) -> Any | None:
 
 
 class BoolToggle(compat.Horizontal):
-    """布尔开关：``_compat`` 未导出 ``Switch`` / ``Checkbox`` 时用按钮模拟。
+    """布尔开关，当 ``_compat`` 未导出 ``Switch`` / ``Checkbox`` 时以按钮模拟。
 
     :param value: 初始值。
     :param classes: 附加的 CSS 类。
@@ -994,7 +994,7 @@ class BoolToggle(compat.Horizontal):
 
 
 class FieldRow(compat.Vertical):
-    """一个配置项的编辑行：对齐表头、帮助文本、按类型的控件与校验提示。
+    """单个配置项的编辑行，包含对齐表头、帮助文本、按类型选择的控件与校验提示。
 
     :param field: 配置项。
     :param header: 已按显示宽度对齐的表头文本。
@@ -1224,7 +1224,7 @@ class ConfigFormScreen(compat.Screen):
 
     @staticmethod
     def _editable(field: ConfigField) -> ConfigField:
-        # 占位符不进入输入框，留空即表示未填写，既无需先删除模板文字，也不会将占位符写回配置。
+        # 占位符不进入输入框，留空即表示未填写，避免手动清空模板文字或误写占位符。
         if not field.is_placeholder:
             return field
         return replace(field, value=bool(field.default) if field.kind == KIND_BOOL else "", is_placeholder=False)
@@ -1332,7 +1332,7 @@ class ConfigFormScreen(compat.Screen):
 
 
 class RawTextEditor(compat.VerticalScroll):
-    """原始 TOML 编辑区：优先用 ``_compat`` 导出的 ``TextArea``，未导出时降级为逐行输入。
+    """原始 TOML 编辑区，优先使用 ``_compat`` 导出的 ``TextArea``，未导出时降级为逐行输入。
 
     :param text: 初始文本。
     """
@@ -1740,7 +1740,7 @@ class ConfigPage(compat.Vertical):
         return True
 
     async def select_table(self, table: str | None, *, force: bool = False) -> bool:
-        """切换当前表：读取字段（有缓存）并重建右侧面板。
+        """切换当前表，读取字段（带缓存）并重建右侧面板。
 
         :param table: 目标表名。``None`` 表示清空。
         :param force: 为 ``True`` 时忽略字段缓存。
@@ -1798,7 +1798,7 @@ class ConfigPage(compat.Vertical):
         return True
 
     async def set_mode(self, mode: str) -> None:
-        """切换编辑模式：表单模式与原始文本模式。
+        """在表单模式与原始文本模式之间切换编辑模式。
 
         :param mode: ``form`` 或 ``raw``。其他取值不执行操作。
         """
@@ -1916,8 +1916,8 @@ class ConfigPage(compat.Vertical):
     async def save(self) -> bool:
         """保存当前表，返回是否全部写入成功。
 
-        表单模式逐项校验类型后只写入被更改的键。原始文本模式先用 ``tomlkit.parse()``
-        校验全文，解析失败直接拒绝保存并给出出错行，不发出任何写入调用。
+        表单模式逐项校验类型后仅写入被更改的键。原始文本模式先用 ``tomlkit.parse()``
+        校验全文，解析失败时直接拒绝保存并提示出错行，不发出任何写入调用。
         """
         if self._selected is None:
             self._set_status(i18n.t("cli.tui.config.status_no_selection_save"))

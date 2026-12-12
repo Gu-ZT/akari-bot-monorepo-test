@@ -141,9 +141,8 @@ async def member_left(event: EventInfo):
 
 @captcha.event("member_joined", available_for="QQBot|Group")
 async def member_joined(event: EventInfo):
-    # 仅将事件的 Union 重新解析与 challenge 的创建和重置置于 mutation 锁内。平台禁言与
-    # 发送消息等网络操作在锁外执行。以此确保解绑操作不会插入到旧 EventInfo 与新建记录之间，也不会
-    # 因等待平台响应而阻塞其他 Union 管理操作。
+    # 仅将 Union 重新解析与 challenge 创建/重置置于 mutation 锁内，避免解绑插入其间；
+    # 平台禁言与发送消息等网络操作放锁外执行，防止阻塞其他 Union 管理操作。
     async with union_mutation():
         await event.refresh_info()
         challenge_id = verification_id(event.target_union_id, event.sender_union_id)

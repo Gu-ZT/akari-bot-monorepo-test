@@ -65,7 +65,7 @@ akaribot module add akari-bot-adapter-milky
 - 群聊的目标前缀为 `QQ|Group`，私信的目标前缀为 `QQ|Private`。两个前缀同属 `QQ` 客户端身份。
 - 临时会话由 `qq_enable_temp_session` 控制。
 - 群聊是否必须 @机器人由 core 的 `mention_required` 控制。
-- 机器人默认不处理自身发送的消息。开启 `qq_enable_listening_self_message` 后，自身消息也会处理。
+- 机器人默认不处理自身发送的消息。启用 `qq_enable_listening_self_message` 后，自身消息也会处理。
 - 好友请求和群邀请默认仅自动同意超级管理员和白名单用户发来的请求。
 - 其他用户发来的好友请求和群邀请，分别由 `qq_allow_approve_friend` 与 `qq_allow_approve_group_invite` 控制。
 

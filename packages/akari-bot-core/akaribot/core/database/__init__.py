@@ -106,7 +106,7 @@ async def init_db(
 
         if generate_schemas:
             await Tortoise.generate_schemas(safe=True)
-            # 迁移仅在创建数据表的写入进程中执行，读取进程不创建数据表，亦不改动数据库结构。
+            # 迁移仅在创建数据表的写入进程中执行，读取进程以只读方式访问表结构。
             await run_startup_migrations()
 
         Temp.data["modules_db_list"] = database_list

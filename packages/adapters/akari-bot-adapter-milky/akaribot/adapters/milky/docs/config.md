@@ -10,8 +10,8 @@
 | --- | --- | --- | --- |
 | `enable` | bool | `false` | 是否启动 Milky 客户端。 |
 | `qq_host` | str | `http://127.0.0.1:8080` | Milky 协议端 HTTP 服务的地址。 |
-| `qq_enable_listening_self_message` | bool | `false` | 是否开启自身消息监听。 |
-| `qq_enable_temp_session` | bool | `true` | 是否开启临时会话。 |
+| `qq_enable_listening_self_message` | bool | `false` | 是否启用自身消息监听。 |
+| `qq_enable_temp_session` | bool | `true` | 是否启用临时会话。 |
 | `qq_allow_approve_friend` | bool | `false` | 是否自动同意好友请求。 |
 | `qq_allow_approve_group_invite` | bool | `false` | 是否自动同意群邀请。 |
 | `qq_typing_emoji` | int | `181` | 正在处理消息时添加的回应表情 ID，需协议端支持。 |

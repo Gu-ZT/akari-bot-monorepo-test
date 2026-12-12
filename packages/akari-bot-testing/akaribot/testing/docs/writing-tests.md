@@ -1,6 +1,6 @@
 # 编写用例
 
-`@func_case` 入口由自研运行器与 pytest 插件收集，两者的差异参见[测试框架](index.md)。
+本文介绍测试用例的目录约定、装饰器写法、常用匹配器与测试环境差异。`@func_case` 适用于独立测试文件中的系统测试，`@case` 适用于紧贴命令定义的轻量级自测，运行器与 pytest 插件的差异参见[测试框架](index.md)。
 
 ## 文件位置
 
@@ -11,7 +11,7 @@
 | `tests/fixtures/http/` | 录制的 HTTP 响应 |
 | `tests/fixtures/webrender/` | 录制的 WebRender 源码 |
 | `tests/helpers/` | RPC 节点等辅助进程 |
-| `packages/*/tests/` | 包自带的测试 |
+| `packages/*/tests/` | 包内置的测试 |
 
 文件名称以 `test_` 开头。不同包可以存在同名文件，运行器按仓库相对路径生成模块名称。
 
@@ -89,7 +89,7 @@ async def _(msg: Bot.MessageSession, word: str):
 2. 命令分发不检查模块是否处于启用状态，无需先 `~module enable`。
 3. 发送者被设为超级用户，多数权限检查直接通过。
 
-因此测试通过并不代表命令在真实平台上可达。涉及平台过滤、模块开关与权限判定的修改需要另行验证。
+因此测试通过并不代表命令在真实平台上可以正常触发。涉及平台过滤、模块启用状态与权限判定的修改需要另行验证。
 
 其余模拟组件：
 
@@ -108,7 +108,10 @@ async def _(msg: Bot.MessageSession, word: str):
 
 `load_modules()` 默认加载 `tests/fixtures/http/` 与 `tests/fixtures/webrender/` 下的录制数据，未录制的请求不会访问真实网络。
 
-新增网络模块用例时，先用 `tests/capture_http_fixtures.py` 录制真实响应，渲染类录制数据用 `tests/capture_webrender_fixtures.py` 录制。手动构造 HTTP 录制数据时可以使用 `save_fixture()`。
+新增网络模块用例时，请按工具录制数据：
+
+- HTTP 响应使用 `tests/capture_http_fixtures.py` 录制，手动构造时可调用 `save_fixture()`。
+- WebRender 数据使用 `tests/capture_webrender_fixtures.py` 录制。
 
 设置 `AKARI_TEST_ALLOW_LIVE_HTTP=1` 时放行未录制的请求。
 

@@ -2,6 +2,12 @@
 
 `akaribot.testing` 是 AkariBot 的测试框架，提供自研运行器与 pytest 插件两个前端。两者共用用例写法、匹配器、环境隔离与 mock 组件，区别在于收集方式与报告输出。
 
+日常开发通常按场景选择入口：
+
+- **调试单个测试文件或函数**：使用 `tests/run_one.py`，启动最快。
+- **运行纯函数与类型单元测试**：使用 `pytest tests/unit`。
+- **运行完整集成测试与包内测试**：使用 `python -m akaribot.testing` 或 `akaribot test --ci`。
+
 | 前端 | 入口 | 适用场景 |
 | --- | --- | --- |
 | 自研运行器 | `python -m akaribot.testing`、根目录 `tester.py` | 集成用例与包内用例 |
@@ -45,7 +51,11 @@ akaribot test packages/akari-bot-core/tests/test_registry.py --ci
 
 ## 收集范围
 
-运行器默认收集仓库根目录的 `tests/` 下全部测试文件（包括 `tests/unit/`），源码克隆下还会收集 `packages/*/tests` 与 `packages/*/*/tests`。`tests/integration/` 中跳过文件名以 `_` 或 `.` 开头的辅助模块，其余目录整份收集。设置 `AKARI_TEST_FILTER` 后，仅保留路径包含该子串的集成用例。
+运行器按以下范围收集测试文件：
+
+- 仓库根目录 `tests/` 下的全部测试文件（包括 `tests/unit/`），其中 `tests/integration/` 会跳过以 `_` 或 `.` 开头的辅助模块。
+- 源码克隆下额外收集 `packages/*/tests` 与 `packages/*/*/tests`。
+- 设置 `AKARI_TEST_FILTER` 后，仅保留路径包含该子串的集成用例。
 
 测试文件放在 `tests/unit/`（纯函数）、`tests/integration/`（完整命令流程）与 `packages/*/tests/`（包内自测）。跨包共享的 HTTP 测试数据放在 `tests/fixtures/http/`。
 
@@ -63,7 +73,7 @@ CI 模式下存在失败用例或未收集到用例时退出码非 0。
 
 ## 准备阶段耗时
 
-设置 `AKARI_TEST_SETUP_TIMING=1` 后，每个入口在准备完成时打印一行 `[SETUP]` 日志，分别记录关闭数据库、初始化数据库与加载模块的耗时。初始化数据库另拆分为模型模块查找、模型模块导入、建立连接与建表四段，依次对应 `db_fetch`、`db_import`、`db_init` 与 `db_schema`。字段 `db_models` 记录模型模块数。
+设置 `AKARI_TEST_SETUP_TIMING=1` 后，每个入口在准备完成时打印一行 `[SETUP]` 日志，分别记录关闭数据库、初始化数据库与加载模块的耗时。初始化数据库另拆分为模型模块查找、模型模块导入、建立连接与创建数据表四段，依次对应 `db_fetch`、`db_import`、`db_init` 与 `db_schema`。字段 `db_models` 记录模型模块数。
 
 同一行还记录 `cpu`（自上一个入口以来累计的进程 CPU 时间）、`threads`、`tasks` 与 `top_threads`，用于判断准备阶段是否被后台负载拖慢。
 
@@ -72,7 +82,7 @@ CI 模式下存在失败用例或未收集到用例时退出码非 0。
 pytest 插件把每个 `@func_case` 收集为独立用例，并把 `Tester` 替换为 `PytestTester`。入口内的子测试失败直接判定为该 pytest 用例失败，不汇总为运行器结果。
 
 - 全部用例在同一个会话事件循环中执行，与生产环境中数据库连接、HTTP 客户端与队列节点的绑定方式一致。
-- 单个用例的超时时间可用 `@pytest.mark.akari_timeout` 标记或 `AKARI_TEST_TIMEOUT` 指定，默认值为 120 秒乘以时限系数，计算时系数最多取 5。
+- 单个用例的超时时间可通过 `@pytest.mark.akari_timeout` 或 `AKARI_TEST_TIMEOUT` 指定。默认超时为 120 秒乘以时限系数（系数上限为 5）。
 - `tester` fixture 提供 `PytestTester`，供 pytest 风格用例使用。
 
 ## 单入口运行

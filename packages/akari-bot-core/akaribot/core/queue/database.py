@@ -288,5 +288,5 @@ class DatabaseJobQueueBackend:
         self._ready = False
 
 
-# 旧名称仅作为数据库实现的导入兼容实现保留。
+# 兼容导出别名。
 DatabaseTransport = DatabaseMessageTransport

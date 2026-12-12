@@ -14,21 +14,21 @@
     B9  error       适配器 entry point 名含 '-'（#6，会与多实例分隔符冲突，T1B.1）
     B10 error       官方模块包（packages/modules/*）import 其它模块包（#7，官方不建立模块间依赖）
 
-B7 与 B9 不是 import 规则：前者看文件是否存在，后者读 pyproject.toml。命中位置分别是 __init__.py 的
+B7 与 B9 不是 import 规则，前者检查文件是否存在，后者读取 pyproject.toml。命中位置分别是 __init__.py 的
 第 1 行与 entry point 名的定义行，--diff 的改动行范围因此也覆盖 pyproject.toml。B1 与 B10 是两条相互
-独立的规则（#2 与 #7）：官方包的非 .api 跨模块 import 会同时触发两条规则，规格要求两条并存。
+独立的规则（#2 与 #7），官方包的非 .api 跨模块 import 会同时触发两条规则，规格要求两条并存。
 
-B8 按被 import 的符号判定，不按模块路径：导出符号集合取 api/__init__.py、api/base.py、api/adapters.py 三处
+B8 按被 import 的符号判定，不按模块路径判定。导出符号集合取 api/__init__.py、api/base.py、api/adapters.py 三处
 __all__ 的字面量并集（AST 解析，不导入 core）。通过公开接口的写法（akaribot.core.api[.*]）一律不报告，深路径
 读取到公开接口已承诺的符号也不报告。那仅表示尚未改为公开接口写法，属于迁移工作，不属于本规则的范围。
 
-规则 1 与 7 并存：B6 是“用了就得声明”，对扫描到的所有模块包生效。B10 是“官方包不许互相依赖”，
+规则 1 与 7 并存，其中 B6 要求“使用即需声明”，对扫描到的所有模块包生效，B10 要求“官方包不得互相依赖”，
 仅约束 packages/modules/ 下的包。B6 把 akaribot.modules.<x> 按源码目录与 entry point 双重索引映射到
 分发名，映射不到的（第三方安装到 site-packages）跳过。声明解析支持 `akari-bot-core[s3]` 这类 extra 写法
 与 `>=` / `==` / 直接引用等描述符。`from x import *` 不逐个计名，动态 import（importlib / __import__）
 不产生 ast.Import 节点，均不检查。
 
-既有违规由 tools/boundary_lint_baseline.txt 豁免，检查只对新增与修改的行生效。基准键为
+既有违规由 tools/boundary_lint_baseline.txt 豁免，检查仅对新增与修改的行生效。基准键为
 `<路径>\t<规则>\t<被 import 的路径或名字>`，不含行号。
 
 用法：
@@ -65,7 +65,7 @@ NAMESPACE_ROOT = "akaribot"
 LAYER_CORE = "core"
 LAYER_MODULES = "modules"
 LAYER_ADAPTERS = "adapters"
-# 命名空间根目录与两个共享分层目录出现 __init__.py 会导致命名空间包截断，因此按照“akaribot 后的目录后缀”执行禁止检查。
+# 命名空间根目录与两个共享分层目录不可包含 __init__.py，以免截断命名空间包，此处按 akaribot 后的后缀禁止。
 NAMESPACE_FORBIDDEN_INIT = {(), ("modules",), ("adapters",)}
 # 官方模块包的判定前缀，T4.6 #2 的 error 升级与 #7 均仅检查这一层目录。
 OFFICIAL_MODULES_PREFIX = ("packages", "modules")
@@ -125,7 +125,7 @@ class Location:
 
     :param relative: 相对仓库根目录的 POSIX 路径。路径一律相对仓库根目录计算，绝对路径中的
         `.worktrees/` 等目录名不参与判断。
-    :param layer: 分层名，取 LAYER_CORE / LAYER_MODULES / LAYER_ADAPTERS。不在命名空间内为空串。
+    :param layer: 分层名，取 LAYER_CORE / LAYER_MODULES / LAYER_ADAPTERS。不在命名空间内为空字符串。
     :param owner: akaribot.modules.<x> 或 akaribot.adapters.<x> 的 <x>。不属这两层时为 None。
     :param package: 文件所属的点分包路径，用于解析相对 import。
     :param dist_relative: 文件所属分发的目录（相对仓库根目录）。不在任何分发内时为 None。
@@ -146,7 +146,7 @@ class ImportRef:
 
     :param line: 行号，从 1 开始。
     :param target: 折算成绝对的被 import 路径：`from a.b import c` 记 `a.b.c`，`import a.b` 记 `a.b`。
-    :param symbol: 被取用的名字：`from a.b import c [as d]` 取 c（别名只是本地改名），
+    :param symbol: 被导入的名称，如 `from a.b import c [as d]` 取 c（别名仅为本地重命名），
         `import a.b [as d]` 取 d，无别名时取末段 b。
     :param module_form: 是否 `import …` 形式，即 target 本身就是模块路径而非符号路径。
     """
@@ -260,7 +260,7 @@ def dependency_name(raw: str) -> str | None:
 
 
 def find_key_line(text: str, header: str, key: str) -> int:
-    """在 TOML 文本里定位某个 section 下某个键的行号，找不到时返回 1。
+    """在 TOML 文本里定位某个 section 下某个键的行号，未找到时返回 1。
 
     tomllib 不提供位置信息，因此按文本扫描。entry point 名可能含 '-'，匹配前必须转义。
     """
@@ -344,8 +344,8 @@ def extract_all_names(tree: ast.AST) -> set[str]:
 def source_root(dist_relative: str) -> Path:
     """包源码根目录优先使用 ``<dist>/akaribot``，缺失时回退至 ``<dist>/src/akaribot``。
 
-    源码根从 ``<dist>/src/akaribot`` 压成 ``<dist>/akaribot`` 后，按固定层级拼接的路径会静默落空
-    （B8 的导出符号集合会变空、规则不再生效），因此两种布局都认。
+    源码根目录可能采用 ``<dist>/akaribot`` 或 ``<dist>/src/akaribot`` 布局，按固定层级拼接的路径会在另一种布局下静默落空
+    （B8 的导出符号集合会变空、规则不再生效），因此同时兼容两种布局。
 
     :param dist_relative: 分发目录，路径相对仓库根目录。
     :return: 源码根目录。
@@ -397,8 +397,8 @@ def load_workspace() -> Workspace:
 def locate(path: Path, workspace: Workspace) -> Location:
     """计算文件的分层归属。
 
-    以路径中的 NAMESPACE_ROOT 段定位源码根：其后第一段是分层名，第二段是模块包或适配器包名。
-    package 一律取点分导入路径，供相对 import 折算使用。dist 由 Workspace 的最长前缀匹配给出。
+    以路径中的 NAMESPACE_ROOT 段定位源码根目录，其后第一段是分层名，第二段是模块包或适配器包名。
+    package 一律取点分导入路径，供相对 import 折算使用。dist 由 Workspace 的最长前缀匹配确定。
     """
     relative = path.relative_to(PROJECT_ROOT).as_posix()
     dist = workspace.dist_for(relative)
@@ -423,7 +423,7 @@ def resolve_relative(node: ast.ImportFrom, package: str) -> str:
 
     :param node: ImportFrom 节点。
     :param package: 文件所属的点分包路径。
-    :return: 绝对包路径。层级超出包根时返回空串。
+    :return: 绝对包路径。层级超出包根目录时返回空字符串。
     """
     if not node.level:
         return node.module or ""
@@ -440,8 +440,8 @@ def resolve_relative(node: ast.ImportFrom, package: str) -> str:
 def resolve_imports(tree: ast.AST, package: str) -> list[ImportRef]:
     """把文件内的 import 全部规范化为绝对点分路径与绑定名。
 
-    `from a.b import c` 记为 `a.b.c`：c 既可能是子模块也可能是属性，两种情形下“访问了
-    a.b 内部”的结论一致。`from … import c as d` 的本地别名不改变被取用的名字 c。
+    `from a.b import c` 记为 `a.b.c`，因为 c 既可能是子模块也可能是属性，两种情形下“访问了
+    a.b 内部”的结论一致。`from … import c as d` 的本地别名不改变被导入的名称 c。
 
     :param tree: 已解析的语法树。
     :param package: 文件所属的点分包路径。
@@ -497,9 +497,9 @@ def check_declared_dependency(
 
 
 def check_core_symbol(location: Location, ref: ImportRef, workspace: Workspace) -> list[Violation]:
-    """规则 B8：深路径 import 的符号是否在 akaribot.core.api 的承诺面内。
+    """规则 B8，检查深路径 import 的符号是否在 akaribot.core.api 公开接口集合内。
 
-    按符号而非模块路径判定：深路径读取到公开接口已承诺的名字视为尚未迁移的写法，不报告。导出符号集合为空
+    按符号而非模块路径判定，深路径读取到公开接口已导出的名称视为尚未迁移的写法，不报告。导出符号集合为空
     （core api 缺失或被改坏）时整条规则不生效，避免把所有深路径 import 都产生告警日志。
     """
     if not workspace.core_api_names or ref.symbol == "*" or ref.symbol in workspace.core_api_names:
@@ -557,7 +557,7 @@ SYS_EXECUTABLE_EXEMPT_SEGMENTS = ("/tests/",)
 
 
 def check_cli_sys_executable(location: Location, tree: ast.AST) -> list[Violation]:
-    """规则 B11：CLI 包内不得用 sys.executable 启动实例进程。
+    """规则 B11，检查 CLI 包内是否使用 sys.executable 启动实例进程。
 
     Nuitka onefile 冻结后 sys.executable 指向 CLI 二进制自身，用它启动实例进程会重新启动 CLI
     而不是 Python。启动实例一律通过 ``Instance.python``（实例 venv 解释器或系统 Python）。
@@ -594,7 +594,7 @@ def check_cli_sys_executable(location: Location, tree: ast.AST) -> list[Violatio
 def check_file(path: Path, workspace: Workspace) -> tuple[list[Violation], bool, int]:
     """检查单个文件。
 
-    :return: 三元组，包含违规列表、文件是否成功解析、未走门面的 core 深路径 import 处数（观察值，
+    :return: 三元组，包含违规列表、文件是否成功解析、未通过公开接口的 core 深路径 import 处数（观察值，
         不构成规则，供迁移进度参考）。
     """
     location = locate(path, workspace)
@@ -618,7 +618,7 @@ def check_file(path: Path, workspace: Workspace) -> tuple[list[Violation], bool,
 
 
 def check_namespace_pollution(paths: list[Path], workspace: Workspace) -> list[Violation]:
-    """规则 B7：akaribot 命名空间根与 modules、adapters 分层目录不得含 __init__.py。
+    """规则 B7，检查 akaribot 命名空间根目录与 modules、adapters 分层目录是否包含 __init__.py。
 
     仅识别包源码根目录下的路径（<dist>/src/akaribot 或平铺布局的 <dist>/akaribot），
     以免把 tests/fixtures 下的同名目录误判成命名空间污染。命中位置固定为第 1 行：
@@ -687,7 +687,7 @@ def load_baseline() -> set[str]:
 def diff_scope(base_ref: str) -> set[tuple[str, int]] | None:
     """取 `git diff <base_ref>` 中新增或修改的行号集合。
 
-    比 tools/lint_comments.py 的同名函数多收录未跟踪的新文件：git diff 不显示未跟踪
+    相比 tools/lint_comments.py 的同名函数，此处额外收录未跟踪的新文件。因为 git diff 不显示未跟踪
     文件，而新写的模块文件正是分层检查最需要覆盖的对象。pyproject.toml 一并纳入，因为
     B9 的违规位置在 entry point 定义行上。
 

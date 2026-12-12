@@ -2,7 +2,7 @@
 
 基准把既有失败记录为一份可提交的小清单，因此能单独识别出新增失败。runner 发现任何失败即以非 0 退出，
 CI 因此仅记录退出码，最终判定由本工具按名称对比得出。本工具不提交整份 junit.xml。新增、消失与错误
-文本变化均判为失败，所以 ``|| true`` 与“失败数量没变”都无法作为通过依据。既有失败修复后基准必须
+文本变化均判定为失败，所以 ``|| true`` 与“失败数量没变”都无法作为通过依据。既有失败修复后基准必须
 同步缩小，否则基准中残留的已修复条目会使本工具判定失败。
 
 CI 把用例拆到多个分片并行执行，每个分片各产出一份 junit。本工具先把多份 junit 合并再对比，基准因此
@@ -13,7 +13,7 @@ CI 把用例拆到多个分片并行执行，每个分片各产出一份 junit�
     python tools/check_test_baseline.py --junit junit-1.xml --junit junit-2.xml --baseline tools/test_baseline.txt
     python tools/check_test_baseline.py --junit junit.xml --baseline tools/test_baseline.txt --update
 
-退出码：0 表示一致，1 表示集合不一致，2 表示输入不可读。
+退出码为 0 表示一致，1 表示集合不一致，2 表示输入不可读。
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ class Failure:
 
     :param name: junit 中的用例名（含 ``::`` 子用例后缀）。
     :param kind: ``failure`` 或 ``error``。
-    :param message: junit 的 message 属性。缺失时为空串。
+    :param message: junit 的 message 属性。缺失时为空字符串。
     """
 
     name: str

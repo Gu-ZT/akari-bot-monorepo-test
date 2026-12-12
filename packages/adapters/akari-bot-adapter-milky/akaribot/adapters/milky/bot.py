@@ -245,7 +245,7 @@ async def group_invitation_handler(event: dict) -> None:
         await milky_bot.accept_group_invitation(group_id=group_id, invitation_seq=invitation_seq)
         return
     if not MilkyConfig.qq_allow_approve_group_invite:
-        # 未开启自动同意时保持请求待处理，交由管理员处理。
+        # 未启用自动同意时保持请求待处理，交由管理员处理。
         return
     target_id = f"{target_group_prefix}|{group_id}"
     target_union_info = await TargetUnionInfo.get_by_target_id(target_id)

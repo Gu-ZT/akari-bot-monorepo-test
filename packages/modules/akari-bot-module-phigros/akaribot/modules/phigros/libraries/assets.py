@@ -139,10 +139,10 @@ def to_difficulty_table(song_info: dict) -> dict[str, list[float]]:
 
 
 def match_song(song_info: dict, query: str) -> tuple[str, dict] | None:
-    """按曲名匹配曲目，两侧均先归一化。
+    """按歌曲名称匹配曲目，两侧均先标准化。
 
     :param song_info: 曲目信息结构。
-    :param query: 用户输入的曲名。
+    :param query: 用户输入的歌曲名称。
     """
     normalized = remove_punctuations(query)
     if not normalized:
@@ -197,7 +197,7 @@ def _missing_illustrations(song_info: dict[str, dict]) -> bool:
 async def _download_illustrations(song_ids: list[str]) -> None:
     illustration_dir.mkdir(parents=True, exist_ok=True)
     known = set(song_ids)
-    # 历史版本按规范化的小写 ID 命名，与当前键名无法对应。此处按当前键名集合清理，历史文件自然进入待删除范围。
+    # 历史版本采用规范化的小写 ID 命名，无法与当前键名对应。按当前键名集合清理时，历史文件会自动进入待删除范围。
     for path in illustration_dir.iterdir():
         if path.is_file() and path.stem not in known:
             path.unlink()

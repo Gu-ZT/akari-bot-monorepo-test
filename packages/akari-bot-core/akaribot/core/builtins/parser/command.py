@@ -358,7 +358,7 @@ class CommandParser:
 def command_allows_without_enable(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
     """判断当前消息命中的命令是否无需场景启用即可执行。
 
-    :param msg: 触发命令的消息会话，``trigger_msg`` 必须已去掉前缀。
+    :param msg: 触发命令的消息会话，``trigger_msg`` 必须已移除前缀。
     :param module: 命中的模块。
     :param command_first_word: 解析后的命令首词（模块名）。
     :return: 命中模板且该命令 ``available_without_enable`` 为 True 时返回 True。

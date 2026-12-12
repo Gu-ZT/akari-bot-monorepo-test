@@ -44,7 +44,7 @@ def read_credits(path: Path | None = None) -> str | None:
     """读取制作人员名单。文件不存在、不可读或内容为空时不展示。
 
     :param path: 名单文件。默认按品牌资产顺序查找，两处都没有时为 ``None``。
-    :return: 名单正文。取不到时返回 ``None``。
+    :return: 名单正文。无法获取时返回 ``None``。
     """
     resolved = find_brand_asset("credits.txt") if path is None else path
     if resolved is None or not resolved.is_file():

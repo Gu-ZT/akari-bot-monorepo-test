@@ -14,17 +14,17 @@ uv.lock 记录的是 editable 路径，成员声明的版本约束被丢弃，uv
 uv build 出的 wheel METADATA 仍原样带着这些约束，用户的解析器会照此拒绝安装。
 本检查针对的正是这段未被覆盖的区间。约束在开发阶段不生效、在发布阶段才生效，PR 阶段无人比对。
 
-成员清单由根 pyproject.toml 的 [tool.uv.workspace].members 推导，不硬编码包名。
+成员清单由根 pyproject.toml 的 [tool.uv.workspace].members 推导，不固定写入包名。
 第 3 条是关键。core 升大版本时仅需一次全局替换加一次 lint 复核，不会遗漏包。
 
-第 5 条针对冻结产物。Nuitka onefile 不带 .dist-info，版本查询会回退至包内常量，
+第 5 条针对用 Nuitka 打包后的产物。Nuitka onefile 不带 .dist-info，版本查询会回退至包内常量，
 常量若不随 [project].version 同步，二进制自报的版本就与实际发布版本不符。
 
 用法：
     uv run python tools/lint_versions.py                  # 全量检查
     uv run python tools/lint_versions.py --diff HEAD~1    # 仅报告该基准之后改动所触发或所在的违规
 
-退出码：error 为 0 时返回 0（warn 不影响），否则返回 1，工具自身无法运行返回 2。
+退出码在 error 为 0 时返回 0（warn 不影响），否则返回 1，工具自身无法运行返回 2。
 """
 
 from __future__ import annotations
@@ -86,10 +86,10 @@ class ConfigError(RuntimeError):
 class Member:
     """一个 workspace 成员。
 
-    :param name: 规范化分发名，用于与依赖条目的名字比对。
+    :param name: 规范化分发名，用于与依赖条目的名称比对。
     :param display: pyproject 里书写的分发名，用于报告。
     :param version: 静态版本。声明为 dynamic 或无法解析时为 None。
-    :param path: 该成员 pyproject.toml 相对仓库根的 POSIX 路径。
+    :param path: 该成员 pyproject.toml 相对仓库根目录的 POSIX 路径。
     """
 
     name: str
@@ -105,7 +105,7 @@ class Dependency:
     :param raw: pyproject 中原始书写形式。
     :param line: 该条目所在行号，从 1 开始。
     :param requirement: 解析结果。非 PEP 508 写法时为 None。
-    :param written: 条目中约束部分的书写形式，无约束（含 direct reference）时为空串。
+    :param written: 条目中约束部分的书写形式，无约束（含 direct reference）时为空字符串。
     """
 
     raw: str
@@ -122,7 +122,7 @@ class Dependency:
 class Violation:
     """一处约束违规。
 
-    :param path: 相对仓库根的 POSIX 路径。
+    :param path: 相对仓库根目录的 POSIX 路径。
     :param line: 行号，从 1 开始。
     :param rule: 规则编号。
     :param detail: 追加在结论之后的证据与建议，可含多行。
@@ -283,7 +283,7 @@ def suggest_constraint(version: Version) -> str:
 def pinned_version(specifiers: SpecifierSet) -> str | None:
     """返回钉到具体版本的 specifier，没有则返回 None。
 
-    == 与 === 视为钉版本（`==1.2.*` 通配除外）。~= 只在版本含三段以上时视为钉版本，
+    == 与 === 视为固定版本（`==1.2.*` 通配除外）。~= 仅在版本含三段以上时视为固定版本，
     `~=1.2` 等价于 >=1.2,<2.0，属正常区间写法。
     """
     for specifier in sorted(specifiers, key=str):
@@ -365,12 +365,12 @@ def collect_dependencies(
 
 
 def check_core_consistency(core_specs: dict[str, list[tuple[Member, Dependency]]]) -> list[Violation]:
-    """第 3 条：对 core 的约束字符串必须在整个仓库内一致。
+    """规则 3，要求对 core 的约束字符串在整个仓库内保持一致。
 
-    比较取 packaging 归一化后的 specifier 字符串（书写顺序与空白差异不算不一致），
+    比较取 packaging 标准化后的 specifier 字符串（书写顺序与空白差异不算不一致），
     取出现次数最多的写法为基准（并列时取字符串序最小者），其余写法逐个报 error。
     报告打印各包的实际书写形式，extra 部分不参与比较。基准写法由全体包共同确定，
-    因此 scope 取全部涉事文件，任一包的改动导致基准翻转时都能被 --diff 报出。
+    因此 scope 取全部涉事文件，任一包的改动导致基准翻转时都能被 --diff 报告。
     """
     if len(core_specs) < 2:
         return []

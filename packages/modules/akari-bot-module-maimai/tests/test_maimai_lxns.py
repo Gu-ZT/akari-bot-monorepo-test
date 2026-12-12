@@ -256,7 +256,7 @@ async def _test_lxns_friend_code_route():
         patch.object(lxns_apidata, "get_record_lx_dev", fake_dev),
         patch.object(lxns_apidata, "get_record_lx_oauth", fake_oauth),
     ):
-        # 未配置开发者密钥时，指定好友码仍然使用开发者端点，查询自身则回到用户态端点。
+        # 未配置开发者密钥时，指定好友码仍然使用开发者端点，查询自身则回退至用户端点。
         with patch.object(lxns_apidata, "LXNS_DEVELOPER_ENABLED", False):
             explicit = await get_record_lx(empty, None, "1234567890", use_cache=False)
             fallback = await get_record_lx(empty, bind, use_cache=False)

@@ -441,7 +441,7 @@ async def _expire_handshake(probe_token: str, initiator: Bot.MessageSession) -> 
         # 本轮已避让或已闭合，上下文在各自的路径中释放，此处不再重复处理。
         return
 
-    # probe 口令既已过期，通过其换取的 confirm 口令不应继续有效。
+    # probe 口令已过期，由其生成的 confirm 口令不应继续有效。
     responders = []
     for confirm_token, pending in _pending_confirms.copy().items():
         if pending["probe_token"] == probe_token:
@@ -461,7 +461,7 @@ async def _respond_probe(msg: Bot.MessageSession, token: str) -> None:
     if not entry or entry.get("claimed"):
         await msg.finish()
     initiator: Bot.MessageSession = entry["initiator"]
-    # 部分平台会将机器人自身发送的消息回传，遇到机器人自身发起的握手直接忽略。
+    # 部分平台会将机器人自身发送的消息再次投递，遇到机器人自身发起的握手直接忽略。
     if initiator.session_info.target_id == msg.session_info.target_id:
         await msg.finish()
 
@@ -503,7 +503,7 @@ async def _respond_probe(msg: Bot.MessageSession, token: str) -> None:
             held = False
             return
 
-        # confirm 口令至此才生成，因而每一次配对各持有一个，且仅本次的响应方知晓；
+        # confirm 口令至此才生成，因此每一次配对各持有一个，且仅本次的响应方知晓。
         # 发起方广播的该 probe 口令不足以推导出 confirm 口令，第三方无法抢先应答。
         confirm_token = SecureRandom.randstr(HANDSHAKE_TOKEN_LENGTH)
         _pending_confirms[confirm_token] = {
@@ -525,7 +525,7 @@ async def _respond_probe(msg: Bot.MessageSession, token: str) -> None:
 async def _close_handshake(msg: Bot.MessageSession, token: str) -> None:
     # 闭合一轮握手。
     # confirm 口令同样仅可使用一次，且仅在发起场景中生效。响应方发送的口令必然出现在双方共处的
-    # 该场景中；如果出现在其他位置，则表明其被转发，据此可以拒绝跨场景的冒用。
+    # 该场景中，如果出现在其他位置则表明其被转发，据此可以拒绝跨场景的冒用。
     entry = _pending_confirms.get(token)
     if not entry:
         await msg.finish()
@@ -575,7 +575,7 @@ async def _complete_channel_handshake(entry: dict) -> None:
                 and responder_bind
                 and initiator_bind.channel_id == responder_bind.channel_id
             ):
-                # 另一轮握手已完成同样的处理，不需要重复向管理员确认，也不需要重复写入数据库。
+                # 另一轮握手已完成相同处理，直接返回以跳过重复确认与写入。
                 return
 
             await _run_channel_handshake(entry, initiator, responder)
@@ -608,8 +608,8 @@ async def _run_channel_handshake(entry: dict, initiator: Bot.MessageSession, res
         await initiator.send_message(I18NContext("core.message.bind.auto.cancelled"))
         return
 
-    # 记录双方的机器人账号，避免将对方发送的消息作为用户输入解析。
-    # 账号按观察方所在平台的命名空间记录，其中发起方观察到的对端账号来源于 confirm，对端观察到的发起方账号来源于 probe。
+    # 记录双方的机器人账号，避免将对方发送的消息误解析为用户输入。
+    # 账号按观察方平台的命名空间记录，其中对端账号来自 confirm，发起方账号来自 probe。
     initiator_id = initiator.session_info.target_id
     responder_id = responder.session_info.target_id
     await merged.link_peer_bots(

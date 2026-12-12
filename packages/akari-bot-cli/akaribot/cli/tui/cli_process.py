@@ -10,7 +10,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-# 明确指定 CLI 入口，供自检与冻结产物使用。
+# 明确指定 CLI 入口，供自检与打包产物使用。
 CLI_BIN_ENV = "AKARIBOT_CLI_BIN"
 INSTANCE_DIR_ENV = "AKARI_INSTANCE_DIR"
 

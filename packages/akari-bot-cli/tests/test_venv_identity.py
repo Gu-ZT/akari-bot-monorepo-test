@@ -1,7 +1,7 @@
-"""环境（venv）归属判定：区分“同一个环境”与“同一个基础解释器”。
+"""虚拟环境（venv）归属判定测试，区分同一虚拟环境与同一基础解释器。
 
-uv 建的 venv 都把 ``bin/python`` 指向同一个基础解释器，按 ``resolve()`` 后的文件比较会把两个
-不同的 venv 判成同一个环境，``venv adopt`` / ``venv release`` 因此被误拒。判据因此取环境根目录。
+uv 创建的 venv 均将 ``bin/python`` 指向同一基础解释器，若按 ``resolve()`` 后的文件比较会将两个
+不同的 venv 判定为同一环境，导致 ``venv adopt`` 与 ``venv release`` 被误拒。因此判断依据取环境根目录。
 """
 
 from pathlib import Path

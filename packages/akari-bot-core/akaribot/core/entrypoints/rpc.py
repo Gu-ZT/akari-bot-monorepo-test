@@ -1,13 +1,13 @@
-"""模块包热加载与热拆卸的 RPC 入口。
+"""模块包热加载与热卸载的 RPC 入口。
 
-供 CLI 以子进程调用：``python -m akaribot.core.entrypoints.rpc <remote> <dist>``。``remote`` 只接受
+供 CLI 以子进程调用，命令格式为 ``python -m akaribot.core.entrypoints.rpc <remote> <dist>``。``remote`` 仅接受
 ``server.post_package_install`` 与 ``server.post_package_remove``，即 ``ServerAPI`` 上已有的两个固定
-契约。方法名由本模块的白名单给出，不接受调用方拼接任意 RPC 名。
+接口。方法名称由该模块的白名单限定，不接受调用方拼接任意 RPC 名称。
 
-热加载与热拆卸都必须在运行中的 Server 内执行（独立进程里没有模块索引、调度器与数据库 context），
-因此本进程仅做一次 RPC 并等待确认。stdout 只放一行结果 JSON，说明与日志走 stderr。
+热加载与热卸载均必须在运行中的 Server 内执行（独立进程中不含模块索引、调度器与数据库 context），
+因此该进程仅发送一次 RPC 并等待确认。stdout 仅输出一行结果 JSON，说明与日志输出至 stderr。
 
-退出码：0 成功、1 投递或后端失败、2 用法错误、3 实例未运行、4 远端拒绝、5 超时。
+退出码 0 表示成功，1 表示投递或后端失败，2 表示用法错误，3 表示实例未运行，4 表示远端拒绝，5 表示超时。
 """
 
 from __future__ import annotations
@@ -63,10 +63,10 @@ class InstanceUnreachable(RuntimeError):
 class Outcome:
     """一次包变更 RPC 的结果，同时确定 JSON 载荷与退出码。
 
-    :param remote: 契约名。
+    :param remote: 接口名称。
     :param dist: 分发名。
     :param status: :data:`STATUS_DELIVERED` 等状态之一。
-    :param result: 远端返回值，未取得结果时为 ``None``。
+    :param result: 远端返回值，未获取到结果时为 ``None``。
     :param detail: 面向调用者的原因说明。
     """
 
@@ -191,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("dist", help="分发名，如 akari-bot-module-wiki")
     args = parser.parse_args(argv)
 
-    # 白名单在导入 core 之前判断，既避免因一次误用启动整套运行时，也避免提供动态拼接方法名的途径。
+    # 白名单在导入 core 之前校验，防止误用触发整套运行时或动态拼接方法名。
     if args.remote not in REMOTE_METHODS:
         accepted = "、".join(sorted(REMOTE_METHODS))
         print(f"未知的 remote {args.remote!r}：只接受 {accepted}。", file=sys.stderr)

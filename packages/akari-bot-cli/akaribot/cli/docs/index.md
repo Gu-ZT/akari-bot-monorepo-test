@@ -19,7 +19,7 @@ akaribot --version
 
 多数子命令需要一个实例根目录（含 `akaribot.toml` 的目录）。解析顺序固定为：
 
-1. `--instance` / `-I` 给出的路径。
+1. `--instance` / `-I` 指定的路径。
 2. 环境变量 `AKARI_INSTANCE_DIR`。
 3. 自当前目录向上查找 `akaribot.toml`。
 
@@ -86,4 +86,4 @@ CLI 向子进程传入 `AKARI_INSTANCE_DIR` 与 `AKARI_CONFIG_PATH` 两个环境
 
 ## 本地化
 
-界面文案由 CLI 自带的语言文件提供，`--lang zh_cn` / `--lang en_us` 指定本次调用的语言。实例的默认语言在 `akaribot init --locale` 时写入元数据，`--lang` 仅影响本次调用。
+界面文案由 CLI 内置的语言文件提供，`--lang zh_cn` / `--lang en_us` 指定本次调用的语言。实例的默认语言在 `akaribot init --locale` 时写入元数据，`--lang` 仅影响本次调用。

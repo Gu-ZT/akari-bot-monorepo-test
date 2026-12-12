@@ -4,7 +4,7 @@ order: 57
 
 # raise
 
-此模块用于抛出 `TestException`，验证错误上报链路。模块级权限为超级用户。
+此模块用于抛出 `TestException`，验证错误上报流程。模块级权限为超级用户。
 
 ### `raise`
 

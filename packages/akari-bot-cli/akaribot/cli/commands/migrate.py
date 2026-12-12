@@ -1,7 +1,7 @@
-"""旧项目迁移：把旧版 AkariBot 项目搬进实例目录。
+"""旧项目迁移，将旧版 AkariBot 项目迁移至新实例目录。
 
-CLI 进程不 import core，旧配置用 ``tomllib`` 读取，旧库用 ``sqlite3`` 以只读方式直接读取，数据库
-版本号转换交给既有的 ``akaribot.core.entrypoints.db`` 子进程。旧项目目录全程只读。
+CLI 进程不导入 core，旧配置使用 ``tomllib`` 读取，旧数据库使用 ``sqlite3`` 以只读方式直接读取，数据库
+版本号转换交由既有的 ``akaribot.core.entrypoints.db`` 子进程执行。旧项目目录全程只读。
 """
 
 from __future__ import annotations
@@ -73,12 +73,12 @@ class LegacyProject:
 
     :param root: 旧项目根目录。
     :param config_files: ``config/*.toml``。
-    :param database_files: SQLite 主库文件，快照同时包含已提交的 WAL 数据。
+    :param database_files: SQLite 主数据库文件，快照同时包含已提交的 WAL 数据。
     :param database_file: 配置指定的主数据库文件。
     :param module_dirs: ``modules/`` 下的模块目录名。
-    :param enabled_modules: 旧库 ``module_status`` 里 ``load = 1`` 的模块名。
-    :param module_status_readable: 旧库是否至少有一个文件读成功，为假时“没启用任何模块”不可信。
-    :param adapters: 旧配置里 ``enable = true`` 的平台名。
+    :param enabled_modules: 旧数据库 ``module_status`` 中 ``load = 1`` 的模块名称。
+    :param module_status_readable: 旧数据库是否至少有一个文件读取成功，为 ``False`` 时“未启用任何模块”的判断不可信。
+    :param adapters: 旧配置中 ``enable = true`` 的平台名称。
     :param locale: 旧配置的 ``default_locale``。
     :param db_path: 旧配置的 ``db_path``。
     :param config_failures: 解析失败的配置文件说明。
@@ -99,14 +99,14 @@ class LegacyProject:
 
 @dataclass
 class MigrationPlan:
-    """迁移计划：模块映射结果与要安装的包。
+    """迁移计划，记录模块映射结果与待安装的包。
 
-    :param modules: ``(旧模块名，新分发名，名字来源)`` 三元组。
-    :param unmapped: 没有对应包的旧模块名。
-    :param skipped: 旧 ``modules/`` 里有目录、但旧库显示从未装载的模块名。
-    :param status_readable: 旧库是否可读，为假时跳过清单不代表“用户没启用过”。
+    :param modules: ``(旧模块名称, 新分发名, 名称来源)`` 三元组。
+    :param unmapped: 无对应包的旧模块名称。
+    :param skipped: 旧 ``modules/`` 中存在目录，但旧数据库显示从未加载的模块名称。
+    :param status_readable: 旧数据库是否可读，为 ``False`` 时跳过清单不代表未曾启用。
     :param adapters: 由旧配置推导出的适配器分发名。
-    :param missing_adapters: registry 中没有对应条目的适配器分发名。
+    :param missing_adapters: registry 中无对应条目的适配器分发名。
     """
 
     modules: list[tuple[str, str, str]] = field(default_factory=list)
@@ -130,7 +130,7 @@ class CopyTally:
     :param copied: 本次复制或计划复制的相对路径。
     :param unchanged: 目标已存在且内容一致、无需复制的相对路径。
     :param kept: 目标已存在且内容不同、保留目标的相对路径。
-    :param missing: 旧项目里找不到的条目。
+    :param missing: 旧项目中未找到的条目。
     """
 
     name: str
@@ -841,9 +841,9 @@ def legacy(
     offline: Annotated[bool, typer.Option("--offline", help=i18n.t("cli.migrate.legacy.option_offline"))] = False,
     verbose: Annotated[bool, typer.Option("--verbose", "-v", help=i18n.t("cli.migrate.legacy.option_verbose"))] = False,
 ) -> None:
-    """把旧版项目迁移为新实例：搬配置与数据、装映射到的适配器与模块、转换数据库版本。
+    """将旧版项目迁移为新实例，依次迁移配置与数据、安装映射后的适配器与模块并转换数据库版本。
 
-    旧目录只读。迁移可重复执行，已完成的步骤不会重复施加。报告写到新实例根的 migration-report.md。
+    旧目录全程只读。迁移支持重复执行，已完成的步骤不会重复执行。迁移报告输出至新实例根目录的 migration-report.md。
     """
     root = project.expanduser().resolve()
     step(1, 6, i18n.t("cli.migrate.step.inspect"))

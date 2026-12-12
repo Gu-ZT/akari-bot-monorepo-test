@@ -1,8 +1,8 @@
 """自研测试框架的运行器，根目录兼容实现 ``tester.py`` 的主体。
 
-入口有两个：``python -m akaribot.testing`` 与根目录的兼容实现 ``tester.py``。测试配置的初始化
-发生在该模块导入期，且必须早于任何 ``akaribot.core`` 导入，因此该模块的导入顺序不可调整。
-仓库根由 ``AKARI_REPO_ROOT`` 或 :func:`_resolve_repo_root` 确定，不按本文件位置回推。
+入口包括 ``python -m akaribot.testing`` 与根目录的兼容入口 ``tester.py``。测试配置的初始化
+发生在该模块导入阶段，且必须早于任何 ``akaribot.core`` 导入，因此该模块的导入顺序不可调整。
+仓库根目录由 ``AKARI_REPO_ROOT`` 或 :func:`_resolve_repo_root` 确定，不按本文件位置反推。
 """
 
 from akaribot.core.environment import check_python_version  # skipcq
@@ -29,8 +29,8 @@ TEST_CONFIG_PATH_ENV = "AKARI_CONFIG_PATH"  # 必须与 core.constants.path.CONF
 TEST_UNION_MERGE_LOGS_PATH_ENV = "AKARI_UNION_MERGE_LOGS_PATH"
 
 # 语言快照缓存目录。用例会导入 bot，而守护进程在导入阶段将该变量默认设为 data/i18n_cache。
-# 测试进程必须先将环境变量固定为自有的临时目录，否则框架启动时发布的快照与之后的读取方（包括新启动的
-# 子进程）会指向不同位置。
+# 测试进程必须先将环境变量固定为自有临时目录，
+# 否则框架发布的快照与后续读取方（含新启动的子进程）会指向不同位置。
 TEST_I18N_CACHE_DIR_ENV = "AKARI_BOT_I18N_CACHE_DIR"
 
 # 测试所需的配置覆盖项，格式为 (表名称, 键名称, 值)。在扁平布局下一个表名称对应一个配置文件，
@@ -75,7 +75,7 @@ _created_paths: list[Path] = []
 
 def _install_test_union_merge_logs() -> Path:
     # 日志写入仍会被完整执行，产物随进程退出一并删除。需要留存时设置 ``AKARI_UNION_MERGE_LOGS_PATH``。
-    # 已显式设置过的运行器（如 tests/run_one.py）直接沿用，不再新建目录。
+    # 已明确设置过的运行器（如 tests/run_one.py）直接沿用，不再新建目录。
     configured = os.environ.get(TEST_UNION_MERGE_LOGS_PATH_ENV)
     if configured:
         return Path(configured)
@@ -118,7 +118,8 @@ def _install_test_config() -> Path:
     from akaribot.core.constants import lang_list
     from akaribot.core.i18n import build_locale_snapshot, collect_locale_paths, connect_locale_snapshot
 
-    # i18n 快照必须先完成加载关联，因为模板生成的注释读取自配置文件声明的语言，未完成加载关联时全部退化为 i18n 键名称。
+    # i18n 快照必须先完成加载关联，因为模板注释读取自配置声明的语言。
+    # 未完成关联时，注释会全部退化为 i18n 键名称。
     build_locale_snapshot(list(lang_list.keys()), collect_locale_paths(), "akari-bot")
     connect_locale_snapshot("akari-bot")
 
@@ -136,7 +137,7 @@ def _install_test_config() -> Path:
 
 
 def cleanup_test_environment() -> None:
-    """删除本次运行创建的临时目录。由环境变量显式指定的目录保留。"""
+    """删除本次运行创建的临时目录。由环境变量明确指定的目录保留。"""
     while _created_paths:
         shutil.rmtree(_created_paths.pop(), ignore_errors=True)
 
@@ -193,7 +194,7 @@ class RunOptions:
     """本次运行的选择项。
 
     :param paths: 仅运行这些测试文件或目录。空元组表示按默认根收集。
-    :param cases: 仅运行名字里含这些子串的 ``func_case``。空元组表示全部。
+    :param cases: 仅运行名称中包含这些子串的 ``func_case``。空元组表示全部。
     :param ci: 是否按 CI 模式运行（无 Expectation 的用例跳过而不是等待人工输入）。
     :param coverage: 是否启用覆盖率收集。
     """
@@ -207,12 +208,12 @@ class RunOptions:
 def parse_options(argv: Sequence[str] | None = None) -> RunOptions:
     """解析命令行选项。
 
-    ``--ci`` 与 ``--coverage`` 必须在这里识别：``IS_CI`` / ``ENABLE_COVERAGE`` 在**导入期**
-    读取环境变量，等 ``main()`` 再解析已经太晚——这正是“选项拼进了 argv 却完全不生效”的原因。
+    ``--ci`` 与 ``--coverage`` 必须在这里识别。``IS_CI`` / ``ENABLE_COVERAGE`` 在导入阶段
+    读取环境变量，等到 ``main()`` 再解析就太晚了，否则选项即使传入 argv 也不会生效。
 
     :param argv: 参数列表。默认取 ``sys.argv[1:]``。
     :return: 解析结果。
-    :raises SystemExit: ``--help`` 或参数不合法。
+    :raises SystemExit: ``--help`` 或参数无效。
     """
     parser = argparse.ArgumentParser(
         prog="python -m akaribot.testing",
@@ -473,7 +474,7 @@ class FuncTestStats:
 
 
 def _test_roots() -> list[Path]:
-    # 仓库根目录的 ``tests/`` 承载跨包用例与共享测试数据，各成员包自带的 ``tests/`` 随包分发。后者仅在
+    # 仓库根目录的 ``tests/`` 承载跨包用例与共享测试数据，各成员包内置的 ``tests/`` 随包分发。后者仅在
     # 源码克隆下可见，仓库根目录不可知时仅剩 ``Paths.tests``（可由 ``AKARI_TESTS_PATH`` 指定）。
     roots = [Path(tests_path)]
     if REPO_ROOT is not None:
@@ -483,8 +484,8 @@ def _test_roots() -> list[Path]:
 
 
 def _test_module_key(path: str) -> str:
-    # 按相对仓库根目录的路径生成，因为不同包中可以存在同名测试文件，仅读取文件名称会互相覆盖。仓库根目录不可知时
-    # 回退至原路径，模块名称的唯一性由绝对路径本身保证。
+    # 按相对仓库根目录的路径生成，避免不同包中的同名测试文件互相覆盖。
+    # 仓库根目录不可知时回退至原路径，由绝对路径本身保证模块名称唯一。
     relative = Path(path)
     if REPO_ROOT is not None:
         try:

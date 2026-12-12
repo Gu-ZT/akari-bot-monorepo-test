@@ -14,7 +14,7 @@ from akaribot.modules.phigros.libraries.assets import (
     to_difficulty_table,
 )
 
-# 历史版本 update.py 生成的曲目 ID 规范化为小写，字段名为 composer，定数为字符串。
+# 历史版本 update.py 生成的曲目 ID 规范化为小写，字段名称为 composer，定数为字符串。
 LEGACY_SONG_INFO = {
     "glaciaxion.sunsetray": {
         "name": "Glaciaxion",

@@ -5,14 +5,14 @@
 本工具按该规范机械处理，并把 docstring 里**除首行概括与 `:param:` / `:return:` 之外**的散文
 上提为行注释，那些内容通常正是仅查看代码无法看出的约束，直接删除会丢失信息。
 
-保留不动的：模块级 docstring、`test_*` 入口的 docstring（测试框架把它作为 `DOC:` 输出）、
-以及名字不以 `_` 开头的符号。
+以下内容保持不变，包括模块级 docstring、`test_*` 入口的 docstring（测试框架将其作为 `DOC:` 输出）
+以及名称不以 `_` 开头的符号。
 
 用法：
     python tools/codemod_private_docstrings.py            # 仅报告
     python tools/codemod_private_docstrings.py --write    # 写入磁盘
 
-退出码：0 正常，2 表示有文件无法解析。
+退出码为 0 表示正常，2 表示有文件无法解析。
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ DUNDER_PATTERN = re.compile(r"^__\w+__$")
 
 
 def is_private(name: str) -> bool:
-    """该名字是否属于非公开 API。
+    """该名称是否属于非公开 API。
 
     双下划线方法（``__init__``、``__str__``、``__getattr__``）实现的是语言协议，属于公开接口的一部分，
     不算非公开 API。
@@ -95,7 +95,7 @@ def prose_lines(text: str) -> list[str]:
     """取 docstring 中值得保留的散文行。
 
     首行是概括，`:param:` / `:return:` 等是签名已经表达的信息，都不保留。其余非空行是
-    只看代码看不出来的约束，上提为行注释。
+    仅看代码无法直接获知的约束，上提为行注释。
 
     :param text: docstring 正文。
     :return: 散文行列表。

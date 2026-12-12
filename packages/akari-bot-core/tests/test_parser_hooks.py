@@ -619,7 +619,7 @@ async def _test_recovery_target_revalidated():
         on = _make_module("recmod_on")
         on.base = True
 
-        # 非 base 且场景未启用时予以拒绝。
+        # 非 base 且场景未启用时直接拒绝。
         not_enabled = _make_module("recmod_ne")
         not_enabled.base = False
         assert not await _validate_recovery_target(msg, {"recmod_ne": not_enabled}, "recmod_ne", "recmod_ne x")
@@ -766,7 +766,9 @@ async def _test_reload_failure_keeps_old_hooks():
             our = [s for s in subs if s.module_name == module_name]
             assert our and our[0].generation == old_gen
 
-            # 模拟 reload 失败流程。先执行 prepare 生成新 staging（新版本），再执行 restore 恢复原注册记录并重建索引（此时原有函数被标记为新版本），随后通过 abort 撤销 staging 并再次重建索引。
+            # 模拟 reload 失败流程：先 prepare 生成新 staging（新版本），
+            # 再 restore 恢复原注册并重建索引（此时原函数被标记为新版本），
+            # 随后通过 abort 撤销 staging 并再次重建索引。
             snapshot = ModuleRuntimeManager.prepare_reload({module_name})
             staged_gen = ModuleRuntimeManager._staging[module_name].generation
             assert staged_gen == old_gen + 1

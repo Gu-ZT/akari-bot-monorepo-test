@@ -1,6 +1,6 @@
 """文档引擎的数据类型。
 
-目录、配置与构建结果都是不可变记录：生成器与构建器只读取它们，缓存键也由这些字段推导。
+目录、配置与构建结果均为不可变记录，生成器与构建器仅读取这些记录，缓存键也由这些字段推导。
 """
 
 from __future__ import annotations
@@ -93,10 +93,10 @@ class DocPage:
     """一个文档页面。
 
     :param path: 相对包文档目录的路径，以 ``.md`` 结尾。
-    :param title: 在侧栏与索引里显示的标题。
-    :param order: 排序权重，自小到大。
+    :param title: 在侧边栏与索引中显示的标题。
+    :param order: 排序权重，从小到大。
     :param description: 一句话说明，可为空。
-    :param submenu: 侧栏子菜单名，空串表示直接列在包下。
+    :param submenu: 侧边栏子菜单名称，空字符串表示直接列在包下。
     """
 
     path: str
@@ -110,28 +110,28 @@ class DocPage:
 class DocPackage:
     """一个提供文档的已装包。
 
-    :param key: URL 与目录名使用的唯一短名。
+    :param key: URL 与目录名使用的唯一简称。
     :param group: 分组，决定导航与分组页面。
     :param dist: 分发名。
-    :param name: 包短名。
-    :param version: 已装版本。
+    :param name: 包简称。
+    :param version: 已安装版本。
     :param dependencies: 运行时依赖约束，来自包元数据。
     :param title: 展示标题。
     :param summary: 一句话简介。
     :param doc_path: 包内文档目录。
-    :param facts: 该包在构建期采集的结构化数据，供文档组件按需渲染。
-    :param logo: 该包声明供文档站点使用的日间标志文件，未声明时为空串。
-    :param logo_dark: 该包声明供文档站点使用的夜间标志文件，未声明时为空串。
-    :param avatar: 该包声明供对话示例使用的机器人头像，未声明时为空串。
-    :param character: 该包声明的角色立绘，未声明时为空串。
-    :param credits: 该包声明的制作人员名单文件，未声明时为空串。
-    :param brand: 是否为品牌资源提供者。构建时只取第一个提供者。
+    :param facts: 该包在构建阶段采集的结构化数据，供文档组件按需渲染。
+    :param logo: 该包声明供文档站点使用的日间标志文件，未声明时为空字符串。
+    :param logo_dark: 该包声明供文档站点使用的夜间标志文件，未声明时为空字符串。
+    :param avatar: 该包声明供对话示例使用的机器人头像，未声明时为空字符串。
+    :param character: 该包声明的角色立绘，未声明时为空字符串。
+    :param credits: 该包声明的制作人员名单文件，未声明时为空字符串。
+    :param brand: 是否为品牌资源提供者。构建时仅取第一个提供者。
     :param pages: 页面清单。
-    :param order: 排序权重，自小到大。
+    :param order: 排序权重，从小到大。
     :param editable: 是否为可编辑安装。
-    :param category: 侧栏分类，空串表示不分类。
-    :param category_order: 分类在侧栏中的排序权重，自小到大。
-    :param overview: 是否生成包级概览页。为假时包只作为页面容器。
+    :param category: 侧边栏分类，空字符串表示不分类。
+    :param category_order: 分类在侧边栏中的排序权重，从小到大。
+    :param overview: 是否生成包级概览页。为 ``False`` 时包仅作为页面容器。
     """
 
     key: str
@@ -199,10 +199,10 @@ class DocCatalog:
 class ToolchainInfo:
     """Node 与 npm 的探测结果。
 
-    :param node: node 可执行文件路径，找不到时为空串。
-    :param npm: npm 可执行文件路径，找不到时为空串。
-    :param node_version: node 版本，找不到时为空串。
-    :param npm_version: npm 版本，找不到时为空串。
+    :param node: node 可执行文件路径，未找到时为空字符串。
+    :param npm: npm 可执行文件路径，未找到时为空字符串。
+    :param node_version: node 版本，未找到时为空字符串。
+    :param npm_version: npm 版本，未找到时为空字符串。
     :param ready: 是否满足构建要求。
     :param detail: 版本摘要或不可用的原因。
     """
@@ -224,7 +224,7 @@ class BuildResult:
     :param fingerprint: 输入指纹，相同指纹可直接复用输出。
     :param reused: 是否复用了上一次输出。
     :param duration_ms: 本次耗时，毫秒。
-    :param log: 构建器输出尾部，复用时为空串。
+    :param log: 构建器输出尾部，复用时为空字符串。
     """
 
     out_dir: Path

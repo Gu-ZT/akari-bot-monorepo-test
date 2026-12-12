@@ -1,7 +1,7 @@
-"""文档站点命令：列目录、构建、预览、部署与清理。
+"""文档站点命令，提供列目录、构建、预览、部署与清理功能。
 
-业务实现都在 :mod:`akaribot.cli.docs_engine`。该模块仅负责参数解析、确认、输出与退出码。
-``--json`` 模式下 stdout 仅承载结果 JSON，提示与警告一律走 stderr。
+业务实现均位于 :mod:`akaribot.cli.docs_engine`。该模块仅负责参数解析、确认、输出与退出码。
+``--json`` 模式下 stdout 仅输出结果 JSON，提示与警告一律输出至 stderr。
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ app = typer.Typer(help=i18n.t("cli.docs.help"))
 
 
 def _render_error(error: DocsError) -> str:
-    # ``i18n.t`` 的形参名为 ``key``。引擎的 unknown_key 以 ``key=`` 传参，直接展开会与形参重名。
+    # ``i18n.t`` 的形参名称为 ``key``。引擎的 unknown_key 以 ``key=`` 传入参数，直接展开会与形参重名。
     params = dict(error.params)
     if "key" in params:
         params["name"] = params.pop("key")

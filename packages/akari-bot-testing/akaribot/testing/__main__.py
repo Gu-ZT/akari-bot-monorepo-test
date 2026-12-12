@@ -1,7 +1,7 @@
 """``python -m akaribot.testing`` 的入口。
 
-测试配置的初始化发生在 :mod:`akaribot.testing.runner` 的导入期，且必须早于任何
-``akaribot.core`` 导入，因此该模块仅做转发，不在导入期触碰 core（参见 ``__init__.py``）。
+测试配置的初始化发生在 :mod:`akaribot.testing.runner` 的导入阶段，且必须早于任何
+``akaribot.core`` 导入，因此该模块仅负责转发，不在导入阶段访问 core（参见 ``__init__.py``）。
 """
 
 import sys

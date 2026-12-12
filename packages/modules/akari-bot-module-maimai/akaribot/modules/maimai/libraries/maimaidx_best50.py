@@ -437,7 +437,7 @@ async def generate(
     :param payload: 水鱼查询载荷，含 `qq` 或 `username`。
     :param token: 该用户的落雪绑定记录。
     :param source: 数据源名称，决定走哪一侧的取数流程。
-    :param friend_code: 落雪好友码。查询他人时由调用方给出。
+    :param friend_code: 落雪好友码。查询他人时由调用方提供。
     :param use_cache: 是否读写本地缓存。
     :return: 绘制结果。无数据时为 None。
     """

@@ -75,7 +75,7 @@ class DiscordActionTextModal(discord.ui.Modal):
 
 
 class DiscordActionTextButton(discord.ui.Button):
-    """用于在点击后打开预填命令 Modal 的 ActionText 按钮。"""
+    """用于在点击后打开预先填充命令 Modal 的 ActionText 按钮。"""
 
     def __init__(
         self,

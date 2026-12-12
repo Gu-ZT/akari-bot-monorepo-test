@@ -155,7 +155,7 @@ class PageInfo:
     is_forum: bool = False
     is_forum_topic: bool = False
     forum_data: dict = field(factory=dict)
-    # MediaWiki parse API 的预检结果，决定 WebRender 按钮是否可用。
+    # MediaWiki parse API 的预先检查结果，决定 WebRender 按钮是否可用。
     renderable: bool = False
     diff_data: dict | None = None
     revision_id: int | None = None
@@ -956,7 +956,7 @@ class WikiLib:
                 "pageids": pageid,
             }
         else:
-            # 未给出标题与页面 ID 时返回带站点首页链接的空 PageInfo。
+            # 未提供标题与页面 ID 时返回带站点首页链接的空 PageInfo。
             return PageInfo(
                 title="",
                 link=self.wiki_info.articlepath.replace("$1", ""),
@@ -1005,7 +1005,7 @@ class WikiLib:
         # 解析返回结果。
         query = get_page.get("query")
 
-        # 返回中没有 query 时给出错误提示。
+        # 返回中缺少 query 时提供错误提示。
         if not query:
             return PageInfo(
                 title=title,
@@ -1091,7 +1091,7 @@ class WikiLib:
                                 and split_title[0] in self.wiki_info.namespaces_local
                                 and self.wiki_info.namespaces_local[split_title[0]] == "Template"
                             ):
-                                # 模板命名空间下去掉前缀重新解析。
+                                # 模板命名空间下移除前缀重新解析。
                                 rstitle = ":".join(split_title[1:]) + page_info.args
                                 reparse = await self.parse_page_info(rstitle)
                                 page_info.before_page_property = "template"

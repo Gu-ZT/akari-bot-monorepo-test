@@ -439,10 +439,10 @@ class MessageChain:
         """将消息链转换为字符串。
 
         :param text_only: 是否仅转换文本元素为字符串，默认为 True
-                         True: 只包含 PlainElement 的文本内容
+                         True: 仅包含 PlainElement 的文本内容
                          False: 包含所有元素的字符串表示
         :param element_filter: 可选的元素过滤器，指定哪些元素类型需要被转换为字符串
-                              如 (PlainElement, ImageElement) 只转换这两种类型
+                              如 (PlainElement, ImageElement) 仅转换这两种类型
         :param connector: 元素之间的连接符，默认为换行符 "\n"
         :return: 转换后的字符串
         """

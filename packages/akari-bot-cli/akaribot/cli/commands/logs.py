@@ -1,7 +1,7 @@
 """查看实例日志。
 
-日志文件名约定 ``<进程>[_debug]_<日期>.log``，解析与增量读取在 :mod:`akaribot.cli.logs`，与界面
-日志页共用一份实现。本模块只做参数校验、目标文件选择与输出。
+日志文件名约定为 ``<进程>[_debug]_<日期>.log``，解析与增量读取在 :mod:`akaribot.cli.logs`，与界面
+日志页共用同一份实现。该模块仅负责参数校验、目标文件选择与输出。
 """
 
 from __future__ import annotations
@@ -110,13 +110,13 @@ def follow_file(
     should_stop: Callable[[], bool] | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """从 ``offset`` 起持续读取新增行并交给 ``emit``，直到 ``should_stop`` 为真。
+    """从 ``offset`` 起持续读取新增行并交给 ``emit``，直到 ``should_stop`` 返回 True。
 
     :param path: 日志文件。
     :param offset: 起始字节偏移。
     :param emit: 每批新增行的回调。
     :param interval: 两轮读取之间的间隔秒数。非正数表示不等待。
-    :param should_stop: 停止判据。``None`` 表示一直跟随。
+    :param should_stop: 停止判定条件。``None`` 表示持续跟随。
     :param sleep: 等待实现，测试用它避免真实等待。
     :return: 结束时的字节偏移。
     """

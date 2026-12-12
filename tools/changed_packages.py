@@ -7,22 +7,22 @@
     core 包（akari-bot-core）改动         → 矩阵使用全部成员（full，core 属于公开接口）
     根 pyproject.toml、uv.lock、tools/**  → 同上（全局变更）
     其余无法归属到任何包的路径            → 同上（无法归属时按全量构建，避免遗漏）
-    仅文档类路径                          → 不进矩阵（如 *.md、generated_docs/**、LICENSE）
+    仅文档类路径                          → 不进入矩阵（如 *.md、generated_docs/**、LICENSE）
 
 成员清单与包名的判定标准与 tools/lint_versions.py 一致。成员由根目录 pyproject.toml 的
 [tool.uv.workspace].members 展开，包名读取成员自己的 [project].name，不按目录名推断。
 `--json` 输出的 packages 在 full 为 true 时同样是全部成员，CI 使用 matrix 时无需区分。
 
-`--base` 未给出或无法解析时输出全部成员并置 full=true，对应 workflow_dispatch 一类手动触发。
+`--base` 未提供或无法解析时输出全部成员并置 full=true，对应 workflow_dispatch 一类手动触发。
 PR 与 push 事件传入的基准是分支尖端而非共同祖先，因此先取 merge-base 再比对。直接两点对比会把
 目标分支自身的改动视为头部的改动（反向误报）。基准是头部祖先时 merge-base 即基准，结果与两点等价。
 
 用法：
     uv run python tools/changed_packages.py --base <sha> --json   # PR base / push before
     uv run python tools/changed_packages.py --base <sha>          # 人类可读
-    uv run python tools/changed_packages.py --json                # 无基准：全部成员，full=true
+    uv run python tools/changed_packages.py --json                # 无基准时返回全部成员且 full=true
 
-退出码：正常 0，workspace 成员无法解析时 2。git 调用失败按全量处理并返回 0。
+退出码为 0 表示正常，2 表示 workspace 成员无法解析。git 调用失败按全量处理并返回 0。
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ PACKAGES_ROOT = "packages"
 GLOBAL_FILES = {"pyproject.toml", "uv.lock"}
 GLOBAL_PREFIXES = ("tools/",)
 
-# 文档类路径未包含于任何 wheel 中，也不构成任何包的测试前提，因此不触发构建。
+# 文档类路径随源码维护，未打入 wheel 且非测试前提，变更时不触发构建。
 DOC_FILES = {"LICENSE", ".gitignore", ".gitattributes", ".editorconfig", ".pre-commit-config.yaml"}
 DOC_PREFIXES = ("generated_docs/",)
 DOC_SUFFIXES = (".md",)
@@ -75,7 +75,7 @@ class Member:
 class Matrix:
     """一次变更检测的结果。
 
-    :param packages: 需要构建的分发名，按包目录排序。full 为真时即全部成员。
+    :param packages: 需要构建的分发名，按包目录排序。full 为 True 时表示全部成员。
     :param full: 是否需要全量构建。
     :param reasons: 触发全量的触发点与原因，供常规文本输出。
     :param member_files: 分发名到包内改动文件数的映射，仅定向构建时有意义。
@@ -126,7 +126,7 @@ def discover_members() -> list[Member]:
 
 
 def git_output(arguments: list[str], *, nul: bool = False) -> list[str]:
-    """运行 git 并返回输出项。nul 为真时按 NUL 分隔。
+    """运行 git 并返回输出项。nul 为 True 时按 NUL 分隔。
 
     统一关闭 core.quotePath，含中文的路径不会变成八进制转义。NUL 分隔使含空格的路径不被切断。
     """
@@ -196,7 +196,7 @@ def build_matrix(paths: list[str], members: list[Member], note: str | None, base
 
     :param paths: 改动路径清单。
     :param members: workspace 成员清单。
-    :param note: 未比对的原因（未给出基准、基准无法解析、git 失败）。非空即全量。
+    :param note: 未比对的原因（未提供基准、基准无法解析、git 失败）。非空即全量。
     :param base: 实际使用的比较基准 SHA，未比对时为 None。
     :param head: 比较终点引用。
     :return: 构建矩阵。

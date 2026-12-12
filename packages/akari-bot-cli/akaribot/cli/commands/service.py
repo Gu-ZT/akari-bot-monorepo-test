@@ -1,8 +1,8 @@
-"""服务化：把本 CLI 装成常驻服务，并由它守护实例。
+"""服务化管理，将 CLI 安装为系统常驻服务并守护实例。
 
-``service install`` 写入系统服务单元并注册。``service supervise`` 是单元真正执行的常驻进程，每轮读
-实例注册表，按记录里的策略恢复、重启或跳过各个实例。CLI 进程不 import core，本模块同样只经注册表
-与 :class:`akaribot.cli.instance.Instance` 工作。
+``service install`` 写入系统服务单元并完成注册。``service supervise`` 是服务单元实际执行的常驻进程，每轮读取
+实例注册表，按记录中的策略恢复、重启或跳过各个实例。CLI 进程不导入 core，该模块同样仅通过注册表
+与 :class:`akaribot.cli.instance.Instance` 执行操作。
 """
 
 from __future__ import annotations

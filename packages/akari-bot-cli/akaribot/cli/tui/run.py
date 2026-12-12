@@ -55,7 +55,7 @@ class ProcessRecord:
     :param started_at: 启动时间，展示用本地时间字符串。
     :param exit_code: 退出码。仍在运行或未曾启动时为空。
     :param state: ``running`` / ``stopped`` / ``exited`` / ``unknown``。
-    :param origin: 记录来源：``本界面启动`` / ``外部进程`` / ``替身`` 等。
+    :param origin: 记录来源，如 ``本界面启动``、``外部进程`` 或 ``模拟对象``。
     :param detail: 备注，通常是启动命令或锁文件路径。
     """
 
@@ -82,7 +82,7 @@ class ProcessRecord:
 
 @dataclass(frozen=True)
 class RunResult:
-    """一次启停操作的结果。
+    """一次启动或停止操作的结果。
 
     :param ok: 操作是否成功。
     :param message: 一行结论，用于状态栏与通知。
@@ -112,7 +112,7 @@ class RunSource(Protocol):
 
 
 class StaticRunSource:
-    """模拟数据源：不产生任何子进程，启停只累加调用次数并更新状态。
+    """模拟数据源，不产生任何子进程，启动与停止操作仅累加调用次数并更新状态。
 
     :param records: 初始状态表。默认生成一行“已停止”。
     :param running_pid: 启动成功后上报的 PID。
@@ -224,7 +224,7 @@ class SubprocessRunSource:
 
     实例进程使用独立会话，界面退出后继续运行。
 
-    :param root: 实例根。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
+    :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param start: 向上查找的起点，默认为当前工作目录。
     :param timeout: 单次 CLI 调用的秒数上限。
     :param stop_timeout: 交给 CLI 的停止等待秒数。
@@ -425,10 +425,10 @@ def _local_time(value: Any) -> str:
 class RunPage(compat.Vertical):
     """运行页控件。
 
-    启停操作经模态确认后执行。
+    启动与停止操作通过模态框确认后执行。
 
     :param source: 数据源，默认为 :class:`SubprocessRunSource`。
-    :param status_interval: 状态表刷新周期（秒）。``None`` 或非正数表示只手动刷新。
+    :param status_interval: 状态表刷新周期（秒）。``None`` 或非正数表示仅手动刷新。
     """
 
     DEFAULT_CSS = """
@@ -538,9 +538,9 @@ class RunPage(compat.Vertical):
         return self._status_rendered
 
     def refresh_status(self, *, manual: bool = False) -> None:
-        """后台刷新运行状态，同一时刻只保留最新请求。
+        """后台刷新运行状态，同一时刻仅保留最新请求。
 
-        :param manual: 是否由用户显式刷新。轮询不作废待确认，手动刷新才作废。
+        :param manual: 是否为手动触发的刷新。轮询不重置待确认状态，手动刷新才会重置。
         """
         self.run_worker(partial(self._refresh, manual=manual), group="run-status", exclusive=True)
 

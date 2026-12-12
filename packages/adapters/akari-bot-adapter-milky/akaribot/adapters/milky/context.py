@@ -216,7 +216,7 @@ class MilkyContextManager(ContextManager):
                 Logger.warning(f"User {uid} not found in private list, skipping private message send.")
                 return []
 
-            # 显式指定基类，因为主动消息所用的子类会将发送放入冷却队列并返回空结果，无法获取消息 ID。
+            # 明确指定基类，因为主动消息所用的子类会将发送放入冷却队列并返回空结果，无法获取消息 ID。
             return await MilkyContextManager.send_message(
                 cls.derive_private_session(session_info, f"{target_private_prefix}|{uid}", target_private_prefix),
                 message,
@@ -547,7 +547,7 @@ class MilkyFetchedContextManager(MilkyContextManager):
         quote: bool = True,
     ) -> list[str]:
         # 主动消息必须按冷却排队发出，但调用方需要获取真实的消息 ID 才能判断本次发送是否送达，
-        # 因此入队的是“任务 + future”，待实际发送完成后再回传结果。
+        # 因此入队的是“任务 + future”，待实际发送完成后再返回结果。
         future = asyncio.get_running_loop().create_future()
         high_priority = session_info.target_union_info.target_data.get("in_post_whitelist", False)
         append_tsk = _tasks_high_priority if high_priority else _tasks
