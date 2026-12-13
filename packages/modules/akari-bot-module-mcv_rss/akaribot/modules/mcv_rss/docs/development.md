@@ -41,10 +41,18 @@ akaribot module add akari-bot-module-mcv_rss
 
 <ModuleData />
 
-版本记录写入 core 的 `stored_data` 数据表中。`<客户端名>|mcv_rss` 保存 Java 版正式版与快照，`<客户端名>|mcbv_rss` 保存基岩版正式版。`<客户端名>|mcnews` 保存已处理的更新日志标题，与 `minecraft_news` 共用。
+版本记录写入 core 的 `stored_data` 表：
+
+- `<客户端名>|mcv_rss`：保存 Java 版正式版与快照。
+- `<客户端名>|mcbv_rss`：保存基岩版正式版。
+- `<客户端名>|mcnews`：保存已处理的更新日志标题，与 `minecraft_news` 共用。
 
 ## 依赖与外部服务
 
-运行依赖 <PackageDependencies package="akari-bot-module-mcv_rss" />。外部服务为 `piston-meta.mojang.com`、`www.minecraft.net` 与 Google Play。
+<PackageDependencies package="akari-bot-module-mcv_rss" />
 
-`piston-meta.mojang.com` 提供版本清单，`www.minecraft.net` 的更新日志页面通过 WebRender 获取，`com.mojang.minecraftpe` 的版本号来自 Google Play。`mcv-rss` 每 60 秒读取一次版本清单，`mcbv-rss` 每 180 秒读取一次 Google Play 版本号。
+外部服务与轮询周期：
+
+- **`piston-meta.mojang.com`**：提供 Java 版版本清单，`mcv-rss` 每 60 秒读取一次。
+- **`www.minecraft.net`**：更新日志页面通过 WebRender 获取。
+- **Google Play**：获取 `com.mojang.minecraftpe` 版本号，`mcbv-rss` 每 180 秒读取一次。

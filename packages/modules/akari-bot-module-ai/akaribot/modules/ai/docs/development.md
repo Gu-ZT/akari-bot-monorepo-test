@@ -38,7 +38,9 @@ akaribot module add akari-bot-module-ai
 
 命令对运行平台无特殊限制。会话是否支持引用回复，控制着对话处理是逐条等待回复还是连续发送。
 
-网页抓取工具依赖 WebRender（`webrender.enable`），搜索工具使用 ddgs。花瓣计费仅在 core 启用花瓣系统时生效，余额不足时，调用会在发出前终止。会话级设置写入 Union 数据，包括会话默认模型 `ai_default_llm`、个人开关 `ai_enable_persona` 与 `ai_custom_instructions`。
+- **工具依赖**：网页抓取依赖 WebRender（`webrender.enable`），网页搜索使用 ddgs。
+- **花瓣计费**：仅在 core 启用花瓣系统时生效，余额不足时会在发起调用前终止。
+- **会话设置**：默认模型（`ai_default_llm`）、人格开关（`ai_enable_persona`）与自定义指令（`ai_custom_instructions`）保存在 Union 数据中。
 
 ## 数据表
 
@@ -48,8 +50,11 @@ akaribot module add akari-bot-module-ai
 
 ## 依赖与外部服务
 
-依赖 `openai`、`anthropic`、`google-genai`、`e2b-code-interpreter`、`ddgs`、`trafilatura`、`matplotlib`、`Pillow`、`pyyaml`、`orjson`、`filetype`、`akari-bot-html2text` 与 `akari-bot-core`。
+<PackageDependencies package="akari-bot-module-ai" />
 
 外部服务包括 YAML 清单指定的模型接口、E2B 代码沙箱、ddgs 搜索与 WebRender。
 
-模块提供 Hook `ai.ask`，供其他模块发起对话调用，该 Hook 未设置超时时限。输入参数包括 `prompt`、`instructions`、`llm` 与 `use_tools`，返回结果包含 `status`、`text`、`chain`、`petal` 与 `llm`。
+模块对外提供无超时限制的命名 Hook `ai.ask`，供其他模块发起对话调用：
+
+- **输入参数**：`prompt`（提问）、`instructions`（系统提示）、`llm`（模型名）与 `use_tools`（是否启用工具）。
+- **返回字段**：`status`（状态）、`text`（纯文本）、`chain`（消息链）、`petal`（消耗花瓣）与 `llm`（实际模型）。

@@ -39,11 +39,14 @@ akaribot module add akari-bot-module-minecraft_news
 
 <ModuleData />
 
-已记录的数据写入 core 的 `stored_data`。`<客户端名>|mcnews` 保存 `minecraft-news` 已记录的文章标题，`mcv_rss` 的更新日志标题也写入此键。`<客户端名>|mcfeedbacknews` 保存 `feedback-news` 已记录的文章名称。
+已记录的数据写入 core 的 `stored_data` 表：
+
+- `<客户端名>|mcnews`：保存 `minecraft-news` 已记录的文章标题（`mcv_rss` 更新日志标题也写入此键）。
+- `<客户端名>|mcfeedbacknews`：保存 `feedback-news` 已记录的文章名称。
 
 ## 依赖与外部服务
 
-运行依赖 `akari-bot-core` 与 `orjson`，实际版本范围从包根目录的 `dependencies` 读取。外部服务为 `www.minecraft.net` 与 `minecraftfeedback.zendesk.com`。
+<PackageDependencies package="akari-bot-module-minecraft_news" />
 
 两个模块的定时任务均为每 600 秒执行一次，分别读取以下数据源：
 

@@ -147,6 +147,10 @@ order: 42
 
 ## 配置与结算
 
-相关配置项包括 `enable_get_petal`、`petal_gained_limit`、`petal_lost_limit`、`petal_sign_min`、`petal_sign_max`、`petal_sign_rate` 与 `petal_reset_crontab`。
+相关配置位于核心配置表中，按用途分为三组：
 
-定时任务按 `petal_reset_crontab` 结算花瓣（默认每月 1 日 `0 0 1 * *`）。转账与红包要求目标用户属于同一平台，避免跨平台非正常获取。
+- **开关与限额**：`enable_get_petal` 控制是否允许获取花瓣，`petal_gained_limit` 与 `petal_lost_limit` 限制单次增减上限。
+- **签到奖励**：`petal_sign_min`、`petal_sign_max` 与 `petal_sign_rate` 控制每日签到的花瓣范围与倍率。
+- **周期结算**：定时任务按 `petal_reset_crontab` 结算花瓣（默认每月 1 日 `0 0 1 * *`）。
+
+转账与红包要求目标用户属于同一平台，避免跨平台非正常获取。

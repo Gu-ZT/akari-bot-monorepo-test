@@ -239,7 +239,7 @@ hero:
 
 <CommandUsage usage="maimai process <level> <goal> [-l]" :params="['level=等级，如 13+ 或 15', 'goal=目标评价，如 AP 或 FDX+']" permission="public" :options="[{flag: '-l', desc: '输出完成表图片。'}]" :aliases="['mai process']" />
 
-查看玩家在指定等级的目标评价完成进度。`<level>` 可选 `1` 至 `15`，带加号的等级仅有 `7+` 至 `14+`。`<goal>` 可选 `A` 至 `SSS+`、`FC`、`FC+`、`AP`、`AP+`、`SYNC`、`FS`、`FS+`、`FDX`、`FDX+`。`-l` 输出完成表图片。
+查看玩家在指定等级的目标评价完成进度。`<level>` 可选 `1` 至 `15`（带加号为 `7+` 至 `14+`），`<goal>` 支持评级（`A` 至 `SSS+`）、连击标记（`FC`/`FC+`/`AP`/`AP+`）或同步标记（`SYNC`/`FS`/`FS+`/`FDX`/`FDX+`）。`-l` 输出完成表图片。
 
 ### `maimai scorelist`
 

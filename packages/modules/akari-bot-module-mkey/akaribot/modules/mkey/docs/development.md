@@ -28,6 +28,11 @@ akaribot module add akari-bot-module-mkey
 
 ## 依赖与外部服务
 
-此模块依赖 `akari-bot-core` 与 `pycryptodome`，实际版本范围从包根目录的 `dependencies` 读取，不访问外部网络服务。密钥数据位于包内的 `assets/data` 目录，`manifest.toml` 声明 `assets = "assets"`。
+<PackageDependencies package="akari-bot-module-mkey" />
 
-`device` 的取值会映射至内部型号代号，其中 `3ds` 为 CTR、`dsi` 为 TWL、`wii` 为 RVL、`wiiu` 为 WUP、`switch` 为 HAC。8 位确认代码按 CRC 算法计算，10 位与 6 位确认代码按 HMAC 算法计算。
+模块不访问外部网络服务，密钥数据位于包内 `assets/data` 目录（`manifest.toml` 声明 `assets = "assets"`）。
+
+计算规则：
+
+- **机型代号映射**：`3ds` → CTR、`dsi` → TWL、`wii` → RVL、`wiiu` → WUP、`switch` → HAC。
+- **算法区分**：8 位确认代码使用 CRC 算法，10 位与 6 位使用 HMAC 算法。

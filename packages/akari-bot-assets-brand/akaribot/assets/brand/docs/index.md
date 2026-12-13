@@ -32,7 +32,9 @@ from akaribot.assets.brand import brand_dir
 path = brand_dir() / "character_marked.png"
 ```
 
-`brand_dir()` 返回本包资源的根目录。core 的 `find_brand_asset(name)` 按“资源包 → 实例 `assets/`”的顺序查找。资源包缺少该文件时改用实例 `assets/` 中的同名文件，两者都没有时返回 `None`，由调用方降级处理。`~about` 缺失图片不会导致整条命令失败，SMTP 报告缺少标志时也正常发送。
+`brand_dir()` 返回本包资源的根目录。core 的 `find_brand_asset(name)` 按“资源包 → 实例 `assets/`”顺序查找，均缺失时返回 `None`。
+
+调用方会对缺失资源自动降级：`~about` 缺少图片仍正常回复，SMTP 报告缺少标志时也照常发送。
 
 ## 文档站点的品牌插槽
 
@@ -103,7 +105,9 @@ credits = "assets/credits.txt"
 }
 ```
 
-`akari.appBar.logo`、`akari.appBar.logoDark` 与 `akari.chatAvatar` 是兼容字段，值分别与 `logo`、`logoDark`、`avatar` 相同。内置顶栏、侧边栏、页脚与首页通过 `useBrandAsset()` 读取插槽，外部组件读取 `themeConfig.akari.brand` 即可。
+内置顶栏、侧边栏、页脚与首页通过 `useBrandAsset()` 读取插槽，外部组件直接读取 `themeConfig.akari.brand` 即可。
+
+兼容字段 `akari.appBar.logo`、`akari.appBar.logoDark` 与 `akari.chatAvatar` 分别映射自 `logo`、`logoDark` 与 `avatar`。
 
 深色模式是否生效由主题的明暗状态确定。首页、顶栏、侧边栏与页脚会在切换明暗时重新选择 `logo` 或 `logoDark`，主题选取颜色也会重新采样当前标志。
 

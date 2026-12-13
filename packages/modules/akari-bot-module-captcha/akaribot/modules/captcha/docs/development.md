@@ -22,7 +22,10 @@ akaribot module add akari-bot-module-captcha
 
 ## 权限与平台能力
 
-`captcha` 是事件模块，仅在 `QQBot` 群聊中生效，并要求平台可以读取全部消息。机器人需要具备 `can_send_messages`、`can_send_proactive_messages`、`can_manage_members`、`can_restrict_members` 四项平台权限。
+`captcha` 是事件模块，仅在 `QQBot` 群聊中生效，并要求平台可以读取全部消息。机器人需要具备以下四项平台权限：
+
+- `can_send_messages` / `can_send_proactive_messages`：回复与主动发送验证消息。
+- `can_manage_members` / `can_restrict_members`：管理与禁言新入群成员。
 
 禁言、发送消息等平台操作在 Union 变更锁之外执行。解禁失败时保留 `failed` 状态，便于管理员清理。发送验证消息失败时，机器人立即尝试解禁，解禁成功后把挑战标记为 `error`。
 
@@ -39,4 +42,6 @@ akaribot module add akari-bot-module-captcha
 
 ## 依赖与外部服务
 
-依赖 `akari-bot-assets-emotes`（`captcha_held` 表情素材）、`tortoise-orm`、`akari-bot-core`。不使用外部网络服务。
+<PackageDependencies package="akari-bot-module-captcha" />
+
+依赖表情包中的 `captcha_held` 素材，不使用外部网络服务。

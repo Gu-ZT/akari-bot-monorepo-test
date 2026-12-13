@@ -73,9 +73,11 @@ CI 模式下存在失败用例或未收集到用例时退出码非 0。
 
 ## 准备阶段耗时
 
-设置 `AKARI_TEST_SETUP_TIMING=1` 后，每个入口在准备完成时打印一行 `[SETUP]` 日志，分别记录关闭数据库、初始化数据库与加载模块的耗时。初始化数据库另拆分为模型模块查找、模型模块导入、建立连接与创建数据表四段，依次对应 `db_fetch`、`db_import`、`db_init` 与 `db_schema`。字段 `db_models` 记录模型模块数。
+设置 `AKARI_TEST_SETUP_TIMING=1` 后，每个入口在准备完成时打印一行 `[SETUP]` 日志，用于定位慢启动与后台负载：
 
-同一行还记录 `cpu`（自上一个入口以来累计的进程 CPU 时间）、`threads`、`tasks` 与 `top_threads`，用于判断准备阶段是否被后台负载拖慢。
+- **总耗时**：分别记录关闭数据库、初始化数据库与加载模块耗时。
+- **数据库细分**：`db_fetch`（查找模型）、`db_import`（导入模型）、`db_init`（建立连接）、`db_schema`（建表）与 `db_models`（模型模块数）。
+- **进程负载**：`cpu`（累计 CPU 时间）、`threads`、`tasks` 与 `top_threads`。
 
 ## pytest 前端
 
@@ -100,7 +102,7 @@ CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python tests/run_one.py tests/unit/test_me
 
 运行器在导入阶段建立隔离环境，这一步必须先于任何 `akaribot.core` 导入：
 
-- 配置来自临时目录，环境变量 `AKARI_CONFIG_PATH` 指向它。运行器写入最小配置后扫描配置模板补全其余项。随后叠加测试覆盖项，其中 `config.enable_petal` 为 `True`，`jobqueue.jobqueue_backend` 为 `database`。测试结束后删除该目录。
+- **隔离配置**：环境变量 `AKARI_CONFIG_PATH` 指向临时目录，测试结束后自动清理。运行器生成最小配置并补全模板默认值，同时覆写 `config.enable_petal=True` 与 `jobqueue.jobqueue_backend="database"`。
 - union 合并日志写入临时目录（`AKARI_UNION_MERGE_LOGS_PATH`），测试结束后删除。明确设置的值优先。
 - 语言快照缓存写入临时目录（`AKARI_BOT_I18N_CACHE_DIR`），测试结束后删除。明确设置的值优先。
 - 数据库使用内存 SQLite，每个用例入口前重建。

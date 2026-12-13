@@ -32,4 +32,6 @@ akaribot module add akari-bot-module-mcserver
 
 ## 依赖与外部服务
 
-运行依赖 `akari-bot-core`、`mcstatus` 与 `orjson`，实际版本范围从包根目录的 `dependencies` 读取。外部服务为目标 Minecraft 服务器与 `motd.wd-api.com`。目标服务器分别使用 Java 版协议与基岩版 RakNet 协议查询，`motd.wd-api.com` 在查询超时后提供结果。
+<PackageDependencies package="akari-bot-module-mcserver" />
+
+外部服务包括目标 Minecraft 服务器（Java 版协议与基岩版 RakNet 协议）及超时回退接口 `motd.wd-api.com`。

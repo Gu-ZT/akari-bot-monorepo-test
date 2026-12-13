@@ -28,4 +28,6 @@ akaribot module add akari-bot-module-oba
 
 ## 依赖与外部服务
 
-依赖 `akari-bot-core`。外部服务为 `https://bd.bangbang93.com/openbmclapi`，提供 `metric/dashboard`、`metric/version`、`metric/rank`、`sponsor` 与 `sponsor/<id>` 接口。
+<PackageDependencies package="akari-bot-module-oba" />
+
+外部服务为 OpenBMCLAPI（`https://bd.bangbang93.com/openbmclapi`），调用仪表盘（`metric/dashboard`）、版本（`metric/version`）、排行（`metric/rank`）与赞助商（`sponsor` / `sponsor/<id>`）接口。

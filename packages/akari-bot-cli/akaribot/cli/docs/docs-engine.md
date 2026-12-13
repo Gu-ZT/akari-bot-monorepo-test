@@ -209,7 +209,9 @@ cache_control = ""        # 留空时 HTML 用 no-cache，assets/ 用 immutable
 
 - **页脚插槽**：若主题提供 `composables/useAkariConfig.ts`，生成器将原入口 `index.ts` 重命名为 `theme-entry.ts`，通过新入口调用 `provideAkariComponents()` 覆盖 `Footer` 插槽，不修改模板仓库本身。
 - **主题更新**：仓库使用 `vendor/akari-bot-docs-template` submodule（克隆后执行 `git submodule update --init --recursive`），更新用 `akaribot docs sync-theme`，依赖变化后执行 `akaribot docs install-deps`。
-- **可用组件**：外部模板提供 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`CommandUsage`、`ChatExample`、`NoticeBox` 与 `PackageDependencies`（按包元数据 `Requires-Dist` 过滤 `extra` 自动渲染）。内置 `bundled` 主题提供 `ModuleMeta`、`NoticeBox`、`CommandUsage`、`ChatExample` 与 `PackageDependencies` 的基础实现。
+- **可用组件**：
+  - 外部模板：`ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`CommandUsage`、`ChatExample`、`NoticeBox` 与 `PackageDependencies`（按包元数据 `Requires-Dist` 过滤 `extra` 自动渲染）
+  - 内置 `bundled` 主题：`ModuleMeta`、`NoticeBox`、`CommandUsage`、`ChatExample` 与 `PackageDependencies` 的基础实现
 - **外部模板 `ChatExample` 扩展**：支持 `markdown: true`、图片预览浮层与 `{natural}` 原始尺寸、`image-width`、波浪号与带居中文字的分隔线（`〰〰〰` / `--- 文字 ---`）、尾部图片合并气泡、`:card` 机器人卡片、二级按钮、`dismiss: true` 与 `:one-shot="true"`。
 
 ### 文档编写约定

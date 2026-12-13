@@ -26,7 +26,10 @@ akaribot module add akari-bot-adapter-satori
 
 配置表为 `bot_satori`，密钥表为 `bot_satori_secret`。两张表均保存在 `config/bot_satori.toml` 中。
 
-需要连接多个 Satori 服务端时，可使用 `akaribot adapter instance add satori <实例 ID>` 新增实例。实例表名为 `bot_satori-<实例 ID>`，密钥表名为 `bot_satori-<实例 ID>_secret`。两张表均保存在 `config/bot_satori-<实例 ID>.toml` 中。
+需要连接多个 Satori 服务端时，可使用 `akaribot adapter instance add satori <实例 ID>` 新增实例：
+
+- 配置文件：`config/bot_satori-<实例 ID>.toml`
+- 配置表与密钥表：`bot_satori-<实例 ID>`、`bot_satori-<实例 ID>_secret`
 
 两个已启用的实例填写相同且非空的 `satori_token` 时，守护进程会中止启动。
 

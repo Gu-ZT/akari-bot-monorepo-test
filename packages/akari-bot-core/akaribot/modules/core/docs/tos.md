@@ -9,7 +9,7 @@ submenu: 钩子
 
 说明：
 
-- 配置项包括 `enable_tos`、`tos_warning_counts`、`tos_temp_ban_time` 与 `report_targets`。
-- 机器人在 `COMMAND_BEFORE_PARSE` 与 `REGEX_BEFORE_EXECUTE` 阶段计数，在 `COMMAND_PREPARE` 与 `REGEX_PREPARE` 阶段检查发送者是否处于临时限制状态。
-- `EXECUTION_ERROR` 捕获 `AbuseWarning`。警告次数超过 `tos_warning_counts` 后，机器人将临时限制该发送者，限制时长通过 `tos_temp_ban_time` 控制，默认 300 秒。
-- 模块提供命名 Hook（`check_temp_ban`、`remove_temp_ban`、`report` 与 `warning_counts`），供 `abuse` 等模块调用。
+- **主要配置**：`enable_tos` 控制总开关，`tos_warning_counts` 设定触发封禁的警告次数上限，`tos_temp_ban_time` 控制临时限制时长（默认 300 秒），`report_targets` 指定违规上报目标。
+- **拦截与计数**：在 `COMMAND_BEFORE_PARSE` 与 `REGEX_BEFORE_EXECUTE` 阶段计数，在 `COMMAND_PREPARE` 与 `REGEX_PREPARE` 阶段检查发送者是否处于临时限制状态。
+- **异常触发**：`EXECUTION_ERROR` 捕获 `AbuseWarning`，累计超过上限后自动施加临时限制。
+- **对外命名 Hook**（供 `abuse` 等模块调用）：`check_temp_ban`（查询封禁状态）、`remove_temp_ban`（解除临时封禁）、`report`（上报违规）与 `warning_counts`（读取警告计数）。

@@ -24,7 +24,10 @@ akaribot module add akari-bot-adapter-onebot
 
 配置表为 `bot_onebot`，密钥表为 `bot_onebot_secret`。两张表均保存在 `config/bot_onebot.toml` 中。
 
-需要多个机器人账号时，可使用 `akaribot adapter instance add onebot <实例 ID>` 新增实例。实例表名为 `bot_onebot-<实例 ID>`，密钥表名为 `bot_onebot-<实例 ID>_secret`。两张表均保存在 `config/bot_onebot-<实例 ID>.toml` 中。
+需要多个机器人账号时，可使用 `akaribot adapter instance add onebot <实例 ID>` 新增实例：
+
+- 配置文件：`config/bot_onebot-<实例 ID>.toml`
+- 配置表与密钥表：`bot_onebot-<实例 ID>`、`bot_onebot-<实例 ID>_secret`
 
 主要字段如下，完整字段与默认值参见 [config.md](config.md)。
 

@@ -32,6 +32,10 @@ akaribot module add akari-bot-module-mcv
 
 ## 依赖与外部服务
 
-运行依赖 <PackageDependencies package="akari-bot-module-mcv" />。外部服务为 `piston-meta.mojang.com`、Google Play 与 `store.rg-adguard.net`。
+<PackageDependencies package="akari-bot-module-mcv" />
 
-`piston-meta.mojang.com` 提供 Java 版版本清单，Google Play 提供 `com.mojang.minecraftpe` 的版本号。`store.rg-adguard.net` 用于查询 Microsoft Store 商品 `9NBLGGH2JHXJ` 的 RP 环安装包版本。
+外部服务接口如下：
+
+- **`piston-meta.mojang.com`**：提供 Java 版版本清单。
+- **Google Play**：提供 `com.mojang.minecraftpe` 版本号。
+- **`store.rg-adguard.net`**：查询 Microsoft Store 商品 `9NBLGGH2JHXJ` 的 RP 环安装包版本。

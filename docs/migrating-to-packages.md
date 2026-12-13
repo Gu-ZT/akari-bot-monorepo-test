@@ -20,24 +20,17 @@
 akaribot migrate legacy <旧项目路径> --workspace-root <仓库路径>
 ```
 
-迁移会校验旧项目布局（必须包含 `bot.py`、`core/`、`modules/` 与 `config/config.toml`）。旧模块名按多对一映射到新的包名，例如 `wikilog`/`weekly`/`weekly_rss` 都归入 `akari-bot-module-wiki`。
+迁移**不修改旧项目**，执行流程与注意点如下：
 
-随后创建新实例、迁移配置与数据、安装映射后的包、转换数据库版本号，最后在新实例根目录写入 `migration-report.md`。**一律生成默认实例**（实例 ID 为空、`client_name` 与旧项目相同），因此 `target_id` 前缀不变、场景数据无需改写。
+- **校验与映射**：检查旧项目是否包含 `bot.py`、`core/`、`modules/` 与 `config/config.toml`，并按多对一规则映射模块包（例如 `wikilog`、`weekly`、`weekly_rss` 归入 `akari-bot-module-wiki`）。
+- **生成默认实例**：创建新实例、迁移配置与数据、安装对应包、转换数据库版本号，并生成 `migration-report.md`。由于默认实例 ID 为空、`client_name` 不变，历史 `target_id` 前缀与场景数据无需改写。
+- **常用选项**：`--dry-run`（试运行，仅输出报告）、`--skip-install`（仅迁移文件，不升级数据库）、`--force`（覆盖同名文件）。失败项会写入报告的“需人工处理”小节，可重复运行继续处理。
 
-常用选项包括 `--dry-run`（仅输出报告，不写入文件）、`--skip-install`（仅迁移文件）、`--force`（覆盖同名文件）。迁移**不修改旧项目**。失败项会记录至报告的“需人工处理”部分，可重新运行命令继续处理。
+执行真实迁移前，必须停止源实例并备份配置、数据库与 `data/`：
 
-执行真实迁移前必须停止源实例并保存配置、数据库和 `data/` 的备份。
-
-复制期间，迁移程序会持有源目录的 `.bot.lock`，并按以下方式处理 SQLite 数据：
-
-- 通过独立快照复制 SQLite 主数据库与已提交的预写日志（WAL）数据至目标目录。
-- 将目标配置中的数据库地址修改为指向该副本。
-
-缺少 `.bot.lock` 的旧目录应先正常启动并停止一次以生成锁文件，试运行模式下则允许该锁文件不存在。
-
-MySQL 等外部数据库不支持自动复制迁移，需要先导出到独立目标并按手动步骤处理。SQLite 外部文件的其他正在写入的进程同样必须停止。
-
-迁移会复制根目录 `data/`，历史 `assets/` 内容仅补充缺失项。已有目标配置和数据库在未使用 `--force` 时保留。数据库绑定冲突或目标路径包含符号链接时拒绝继续。`--skip-install` 不执行数据库升级。
+- **SQLite 数据**：迁移程序持有源目录 `.bot.lock`（缺少锁文件时需先正常启停一次，试运行不要求），通过独立快照复制主库与已提交 WAL 至目标目录，并将目标配置指向该副本。其他正在写入 SQLite 文件的进程同样需要停止。
+- **外部数据库**：MySQL 等外部库不支持自动复制，需先导出到独立目标并按手动步骤迁移。
+- **目录与保护**：复制根目录 `data/`，历史 `assets/` 仅补充缺失项。未加 `--force` 时保留已有配置与数据库，路径含符号链接或存在绑定冲突时拒绝继续。
 
 ## 手动迁移步骤
 
@@ -50,7 +43,7 @@ MySQL 等外部数据库不支持自动复制迁移，需要先导出到独立�
    akaribot init <实例目录> --locale zh_cn --adapter <平台>
    ```
 
-   `--adapter` 可多次指定，取值如 `telegram`、`discord`、`qqbot`、`kook`、`matrix`、`onebot`、`milky`、`satori`、`web`。若你的包尚未发布到 PyPI（例如自己从源码构建），请指定 `--workspace-root <仓库路径>` 按本地路径安装。
+   `--adapter` 可多次指定（如 `telegram`、`discord`、`qqbot`、`onebot`、`web` 等已支持平台）。若需从本地源码安装，追加 `--workspace-root <仓库路径>`。
 3. **迁移配置**：将旧仓库 `config/` 下的文件复制到 `<实例目录>/config/`。配置表名与文件名一一对应（`config.toml`、`bot_telegram.toml`、`module_wiki.toml` …）。复制后逐项核对：
 
 ```sh

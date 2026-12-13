@@ -22,7 +22,10 @@ akaribot module add akari-bot-adapter-kook
 
 配置表为 `bot_kook`，密钥表为 `bot_kook_secret`。两张表均保存在 `config/bot_kook.toml` 中。
 
-需要多个机器人账号时，可使用 `akaribot adapter instance add kook <实例 ID>` 新增实例。实例表名为 `bot_kook-<实例 ID>`，密钥表名为 `bot_kook-<实例 ID>_secret`。两张表均保存在 `config/bot_kook-<实例 ID>.toml` 中。
+需要多个机器人账号时，可使用 `akaribot adapter instance add kook <实例 ID>` 新增实例：
+
+- 配置文件：`config/bot_kook-<实例 ID>.toml`
+- 配置表与密钥表：`bot_kook-<实例 ID>`、`bot_kook-<实例 ID>_secret`
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |

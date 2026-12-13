@@ -10,7 +10,7 @@
 
 此命令查询地址的归属地、网络属性与反向解析主机名。IPv6 地址使用 `::` 压缩写法也可以直接查询。若地址无效，将返回提示信息。
 
-地址属性按照 `global`、`private`、`reserved`、`multicast`、`link_local`、`loopback`、`unspecified`、`site_local`、`ipv4_mapped`、`sixtofour`、`teredo` 等类别判定并展示。若无法归入任何类别，则显示为未知。`ipv4_mapped` 与 `sixtofour` 会额外展示内嵌的 IPv4 地址。
+地址属性会自动识别并展示常见网络类别（公网、私有、保留、组播、链路本地、回环、未指定与站点本地），以及 IPv6 过渡类型（`ipv4_mapped`、`sixtofour`、`teredo`）。其中 `ipv4_mapped` 与 `sixtofour` 会额外展示内嵌的 IPv4 地址，无法归类时显示为未知。
 
 私有、保留、回环、链路本地与未指定地址将跳过归属地查询与反向解析，仅展示地址类型。在 KOOK、QQ 与 QQBot 平台上，归属地若为 Hong Kong、Macao 或 Taiwan，统一显示为 China。在其他平台上按照查询结果原样展示。
 

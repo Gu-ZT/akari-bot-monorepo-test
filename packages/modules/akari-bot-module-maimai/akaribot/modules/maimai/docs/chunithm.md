@@ -193,4 +193,4 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 | 数据源切换权限 | 普通用户 | 超级用户 |
 | 更新内容 | 曲目表与封面 | 曲目库、别名与封面 |
 
-CHUNITHM 未包含 `new`、`alias`、`grade`、`scoreline`、`calc`、`plate`、`process`、`rank`、`scorelist`、`score` 与 `b50` 命令，上述命令仅在舞萌 DX 中提供。曲目资料来源于落雪咖啡屋，不通过水鱼查分器提供，舞萌 DX 的曲目更新不会影响 CHUNITHM 的曲目表。
+与舞萌 DX 相比，CHUNITHM 不包含新曲（`new`）、别名（`alias`）、段位与进度（`grade`、`plate`、`process`）、分数线与计算（`scoreline`、`calc`）及成绩排行类命令（`rank`、`score`、`scorelist`、`b50`）。曲目资料来源于落雪咖啡屋，不通过水鱼查分器提供，舞萌 DX 的曲目更新不会影响 CHUNITHM 的曲目表。

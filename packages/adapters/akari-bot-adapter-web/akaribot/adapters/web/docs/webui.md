@@ -30,7 +30,7 @@ akaribot module add akari-bot-adapter-web
 
 配置表为 `bot_web`，密钥表为 `bot_web_secret`。两张表均位于 `config/bot_web.toml`。
 
-服务启动时读取 `web_host`、`web_port`、`enable`、`enable_https`、`allow_origins`、`forwarded_allow_ips` 与 `login_max_attempt`。修改上述字段后需要重启实例。
+修改监听地址、端口、开关、跨域、可信代理或登录上限后需要重启实例生效。
 
 | 字段 | 表 | 默认值 | 说明 |
 | --- | --- | --- | --- |

@@ -30,4 +30,9 @@ akaribot module add akari-bot-module-mcmod
 
 ## 依赖与外部服务
 
-运行依赖 <PackageDependencies package="akari-bot-module-mcmod" />。外部服务为 `search.mcmod.cn`。名称搜索使用 `https://search.mcmod.cn/s?key=`，内容搜索使用 `https://search.mcmod.cn/s?filter=3&key=`。页面通过 WebRender 获取后交给 BeautifulSoup 解析。
+<PackageDependencies package="akari-bot-module-mcmod" />
+
+外部服务为 `search.mcmod.cn`（页面经 WebRender 获取后交给 BeautifulSoup 解析）：
+
+- **名称搜索**：`https://search.mcmod.cn/s?key=`
+- **内容搜索**：`https://search.mcmod.cn/s?filter=3&key=`

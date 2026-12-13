@@ -47,13 +47,20 @@ CLI 命令自省 ──────┘
 
 配置表与字段来自 AST 解析，不导入包，因此构建不触发配置读取与网络访问。字段说明取自 `locales/zh_cn.json` 的 `config.comments.<表>.<字段>`。注释缺失时该列为空，不在文档中补充。
 
-组件不固定写入任何显示文字。界面文案放在 `packages/akari-bot-cli/akaribot/cli/docs_engine/defaults.toml` 的 `[labels]`，键以 `gen_` 开头，构建阶段按当前语言复制至 `generated.labels`。组件使用 `label("gen_missing_config", { table })` 获取文案，`{name}` 按参数替换。实例可在 `docs.toml` 的 `[labels]` 中覆盖同名键，译文随语言视图分别编写。
+组件不固定写入显示文字，文案统一按以下规则管理：
 
-文案缺失时组件渲染空字符串，不使用备用文字掩盖构建问题。修改文案时仅修改 `defaults.toml`，两处组件实现共用同一份键。
+- **文案位置**：存放在 `packages/akari-bot-cli/akaribot/cli/docs_engine/defaults.toml` 的 `[labels]`，键以 `gen_` 开头，构建阶段按当前语言复制至 `generated.labels`。
+- **读取与覆盖**：组件通过 `label("gen_missing_config", { table })` 获取文案并替换 `{name}`。实例可在 `docs.toml` 的 `[labels]` 覆盖同名键。
+- **缺失行为**：文案缺失时渲染空字符串，不用备用文字掩盖构建问题。修改文案时仅改 `defaults.toml`，两套主题共用同一组键。
+- **双端实现**（修改一处时必须同步另一处，文字均由各自 `generated.ts` 的 `useGeneratedLabels()` 读取）：
+  - 外部模板：`vendor/akari-bot-docs-template/docs/.vitepress/theme/components/content/`（通过 `useAkariConfig()` 读取）
+  - 内置回退主题：`packages/akari-bot-cli/akaribot/cli/docs_engine/template/theme/components/`（通过 `useData().site.value.themeConfig.akari` 读取）
 
-组件包含两份实现，修改一处时必须同步另一处。外部模板位于 `vendor/akari-bot-docs-template/docs/.vitepress/theme/components/content/`，内置回退主题位于 `packages/akari-bot-cli/akaribot/cli/docs_engine/template/theme/components/`。前者读取 `useAkariConfig()`，后者直接读取 `useData().site.value.themeConfig.akari`。文字均通过各自的 `generated.ts` 中的 `useGeneratedLabels()` 读取。
+采集端与测试文件位置：
 
-采集端位于 `packages/akari-bot-core/akaribot/core/entrypoints/doc_facts.py` 与 `packages/akari-bot-cli/akaribot/cli/docs_engine/facts.py`，写入点位于 `generator.py` 的 `_generated_facts` 与 `_attach_generated`。测试用例位于 `packages/akari-bot-core/tests/test_doc_facts.py`、`packages/akari-bot-cli/tests/test_docs_facts.py` 与 `packages/akari-bot-cli/tests/test_docs_generator.py`。
+- **采集端**：`packages/akari-bot-core/akaribot/core/entrypoints/doc_facts.py` 与 `packages/akari-bot-cli/akaribot/cli/docs_engine/facts.py`。
+- **写入点**：`generator.py` 的 `_generated_facts` 与 `_attach_generated`。
+- **测试**：`packages/akari-bot-core/tests/test_doc_facts.py`、`packages/akari-bot-cli/tests/test_docs_facts.py` 与 `packages/akari-bot-cli/tests/test_docs_generator.py`。
 
 ## 新增一类生成内容
 

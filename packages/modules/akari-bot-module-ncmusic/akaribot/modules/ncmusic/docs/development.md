@@ -24,7 +24,10 @@ akaribot module add akari-bot-module-ncmusic
 
 <ModuleConfigFields table="module_ncmusic_secret" />
 
-`ncmusic_api` 为空时，所有需要访问接口的命令都会返回配置缺失错误。搜索请求访问 `<ncmusic_api>/search?keywords=<keyword>`，详情请求访问 `<ncmusic_api>/song/detail?ids=<sid>`。`manifest.toml` 将 `ncmusic_api` 列为重复登录信息检查字段。
+`ncmusic_api` 为空时，所有需要访问接口的命令都会返回配置缺失错误（`manifest.toml` 同时将其列为多实例查重字段）：
+
+- **搜索接口**：`<ncmusic_api>/search?keywords=<keyword>`
+- **详情接口**：`<ncmusic_api>/song/detail?ids=<sid>`
 
 ## 权限与平台能力
 

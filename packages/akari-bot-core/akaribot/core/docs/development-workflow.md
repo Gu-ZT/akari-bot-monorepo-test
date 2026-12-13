@@ -69,7 +69,8 @@ uv sync --all-extras --dev
 - 新功能分支以 `dev/` 为前缀，修复分支以 `fix/` 为前缀，分支名使用英文。
 - 提交信息使用英文书面语，正文附带实际运行的测试结果、失败用例对比或检查输出。
 - 移动文件必须使用 `git mv`。当根目录保留同名兼容入口导致 git 无法识别重命名时，拆分为“仅移动文件”与“修改内容”两次提交。
-- 修改成员包源码时，必须递增该包 `pyproject.toml` 中的 `version`。若无需升级版本，请在提交信息最后一段声明 `Skip-Version: true`（豁免全部包）或 `Skip-Version: <包名称>[, <包名称>]`（仅豁免指定包）。CI 在拉取请求（PR）阶段通过 `tools/check_versions.py` 校验该规则。
+- 修改成员包源码时，必须递增该包 `pyproject.toml` 中的 `version`。CI 在拉取请求（PR）阶段通过 `tools/check_versions.py` 校验该规则。
+  - 若本次提交无需升级版本，在提交信息最后一段声明 `Skip-Version: true`（豁免全部包）或 `Skip-Version: <包名>[, <包名>]`（仅豁免指定包）。
 
 ## 文档构建工具链
 

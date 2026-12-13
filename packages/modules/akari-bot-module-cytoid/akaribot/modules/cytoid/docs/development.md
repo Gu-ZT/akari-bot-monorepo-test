@@ -34,4 +34,6 @@ akaribot module add akari-bot-module-cytoid
 
 ## 依赖与外部服务
 
-依赖 `gql`（GraphQL 请求）、`akari-bot-html2text`、`Pillow`、`tortoise-orm`、`orjson`、`akari-bot-assets-fonts`、`akari-bot-core`。外部服务为 `services.cytoid.io` 的 REST 接口（资料、关卡信息）与 `/graphql` 端点（成绩记录）。
+<PackageDependencies package="akari-bot-module-cytoid" />
+
+外部服务为 `services.cytoid.io` 的 REST 接口（资料、关卡信息）与 `/graphql` 端点（成绩记录）。

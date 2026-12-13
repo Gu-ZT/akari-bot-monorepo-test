@@ -41,4 +41,10 @@ akaribot module add akari-bot-module-phigros
 
 ## 依赖与外部服务
 
-依赖 `akari-bot-core`、`akari-bot-assets-fonts`、`pycryptodome`、`Pillow`、`httpx`、`orjson`、`qrcode` 与 `tortoise-orm`。云存档使用国服 `https://rak3ffdi.cloud.tds1.tapapis.cn` 与国际服 `https://kviehlel.cloud.ap-sg.tapapis.com`。TapTap 登录使用 `https://accounts.tapapis.cn` 与 `https://open.tapapis.cn`，曲目资源来自 `https://raw.githubusercontent.com/7aGiven/Phigros_Resource` 的 `info` 分支。
+<PackageDependencies package="akari-bot-module-phigros" />
+
+外部服务接口如下：
+
+- **云存档**：国服 `https://rak3ffdi.cloud.tds1.tapapis.cn`，国际服 `https://kviehlel.cloud.ap-sg.tapapis.com`。
+- **TapTap 登录**：`https://accounts.tapapis.cn` 与 `https://open.tapapis.cn`。
+- **曲目资源**：`https://raw.githubusercontent.com/7aGiven/Phigros_Resource` 的 `info` 分支。
