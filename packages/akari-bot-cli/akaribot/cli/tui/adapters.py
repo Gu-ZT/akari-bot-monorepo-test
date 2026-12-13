@@ -17,7 +17,13 @@ from akaribot.cli.tui import _compat as compat
 from akaribot.cli.tui import cli_process
 from akaribot.cli.tui import context
 from akaribot.cli.tui.config import ConfigField, ConfigFormScreen, SetResult, SubprocessConfigSource
-from akaribot.cli.tui.modules import ModuleRecord, OperationResult, SubprocessModuleSource
+from akaribot.cli.tui.modules import (
+    ACTION_TIMEOUT_SECONDS,
+    QUERY_TIMEOUT_SECONDS,
+    ModuleRecord,
+    OperationResult,
+    SubprocessModuleSource,
+)
 
 
 PEER_ENTRYPOINT = "peers"
@@ -607,7 +613,8 @@ class SubprocessAdapterSource:
     """通过子进程读取适配器状态并执行操作。
 
     :param root: 实例根目录。默认取当前实例。
-    :param timeout: 单个子进程的超时秒数。
+    :param timeout: 查询类子进程的超时秒数。
+    :param action_timeout: 安装等耗时操作的超时秒数，默认采用 30 分钟。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
     :param instance_factory: ``Instance`` 的构造回调，测试可注入以避开实例发现。
     """
@@ -616,13 +623,15 @@ class SubprocessAdapterSource:
         self,
         *,
         root: Path | str | None = None,
-        timeout: float = 120.0,
+        timeout: float = QUERY_TIMEOUT_SECONDS,
+        action_timeout: float | None = None,
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
         instance_factory: Callable[[], Any] | None = None,
     ) -> None:
         # 实例根目录在每次请求时重新解析，确保子进程工作目录与 AKARI_INSTANCE_DIR 与当前实例保持一致。
         self._root_override = Path(root).expanduser().resolve() if root is not None else None
         self.timeout = timeout
+        self.action_timeout = ACTION_TIMEOUT_SECONDS if action_timeout is None else action_timeout
         self.calls = {
             "list": 0,
             "available": 0,
@@ -687,7 +696,7 @@ class SubprocessAdapterSource:
     async def stream_install(self, record: AdapterRecord, on_line: Callable[[str], None]) -> OperationResult:
         """通过模块数据源安装适配器，并逐行返回进度。"""
         self.calls["install"] += 1
-        installer = SubprocessModuleSource(root=self.root, timeout=self.timeout)
+        installer = SubprocessModuleSource(root=self.root, timeout=self.timeout, action_timeout=self.action_timeout)
         return await installer.stream_operation("install", ModuleRecord(name=record.platform), on_line)
 
     def peer_status(self) -> PeerSnapshot:
@@ -869,7 +878,7 @@ class ColumnLayout:
         )
 
 
-class AdaptersPage(compat.Vertical):
+class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
     """适配器页面。
 
     :param source: 数据源，默认为 :class:`SubprocessAdapterSource`。
@@ -884,6 +893,7 @@ class AdaptersPage(compat.Vertical):
         ("i", "install", i18n.t("cli.tui.adapters.action_install")),
         ("n", "add_instance", i18n.t("cli.tui.adapters.bind_add_instance"), False),
         ("ctrl+d", "remove_instance", i18n.t("cli.tui.adapters.bind_remove_instance"), False),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
     )
 
     DEFAULT_CSS = """
@@ -930,14 +940,7 @@ class AdaptersPage(compat.Vertical):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
-    AdaptersPage #status {
-        height: 2;
-        padding: 0 1;
-        color: $text-muted;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
-    """
+    """ + compat.status_log_css("AdaptersPage")
 
     def __init__(
         self,
@@ -969,6 +972,7 @@ class AdaptersPage(compat.Vertical):
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
         self._summary_rendered: str = ""
         self._detail_rendered: str = ""
+        self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
 
@@ -984,11 +988,12 @@ class AdaptersPage(compat.Vertical):
             id="actions",
         )
         yield compat.Static(i18n.t("cli.tui.adapters.detail_placeholder"), id="detail", markup=False)
-        yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+        yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:
 
         compat.set_text_selection(self, False)
+        self._mount_status_log()
 
     def activate(self) -> None:
         """首次显示时读取适配器实例。"""
@@ -1422,6 +1427,7 @@ class AdaptersPage(compat.Vertical):
         self.last_result = text
         self._status_rendered = text
         self.query_one("#status", compat.Static).update(compat.plain_text(text))
+        self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
 
@@ -1667,6 +1673,8 @@ class AdaptersPage(compat.Vertical):
                 i18n.t("cli.tui.common.failed_label", label=label),
                 f"{type(error).__name__}: {error}",
             )
+        if result.detail:
+            self._append_log_block(result.detail, dedupe_last=True)
         if result.ok:
             self._set_status(i18n.t("cli.tui.adapters.refreshing", message=result.message))
             self.invalidate_cache()
@@ -1779,6 +1787,8 @@ class AdaptersPage(compat.Vertical):
                 i18n.t("cli.tui.common.failed_label", label=label),
                 f"{type(error).__name__}: {error}",
             )
+        if not self._stream_lines and result.detail:
+            self._append_log_block(result.detail, dedupe_last=True)
         if result.ok:
             self._set_status(i18n.t("cli.tui.adapters.refreshing", message=result.message))
             self.invalidate_cache()
@@ -1827,6 +1837,8 @@ class AdaptersPage(compat.Vertical):
                 i18n.t("cli.tui.common.failed_label", label=label),
                 f"{type(error).__name__}: {error}",
             )
+        if result.detail:
+            self._append_log_block(result.detail, dedupe_last=True)
         if result.ok:
             self._set_status(i18n.t("cli.tui.adapters.refreshing", message=result.message))
             self.invalidate_cache()

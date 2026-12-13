@@ -65,6 +65,7 @@ __all__ = [
     "RenderGuard",
     "Screen",
     "Static",
+    "StatusLogMixin",
     "Stylesheet",
     "TEXTUAL_PIN",
     "TerminalCapability",
@@ -118,6 +119,7 @@ __all__ = [
     "resource_inventory",
     "run_app",
     "set_text_selection",
+    "status_log_css",
     "textual_version",
     "toggle_akari_theme",
     "truncate_cells",
@@ -1521,6 +1523,156 @@ def progress_phase(bar: ProgressBar, done: float, total: float = 100.0) -> None:
 def progress_reset(bar: ProgressBar) -> None:
     """重置进度条。"""
     bar.update(total=100.0, progress=0.0)
+
+
+def status_log_css(page_name: str, *, status_id: str = "status") -> str:
+    """返回可展开底部操作日志面板与状态栏行的公共样式。"""
+    return f"""
+    {page_name} #log-pane {{
+        height: 8;
+        min-height: 4;
+        border: round $primary;
+        padding: 0 1;
+        display: none;
+    }}
+    {page_name} #log {{
+        width: 1fr;
+    }}
+    {page_name} #status-row {{
+        height: 1;
+    }}
+    {page_name} #{status_id} {{
+        width: 1fr;
+        height: 1;
+        padding: 0 1;
+        color: $text-muted;
+        text-wrap: nowrap;
+        text-overflow: ellipsis;
+    }}
+    {page_name} #log-toggle {{
+        width: auto;
+        height: 1;
+        padding: 0 1;
+        color: $primary;
+        text-wrap: nowrap;
+    }}
+    """
+
+
+class StatusLogMixin:
+    """为带独立底部状态栏的页面提供可展开的操作日志抽屉。"""
+
+    _LOG_LINE_LIMIT = 400
+
+    def _init_status_log(self) -> None:
+        self._log_lines: list[str] = []
+        self._log_visible: bool = False
+
+    def compose_status_log(self, initial_status: str, *, status_id: str = "status") -> ComposeResult:
+        """装配可展开的日志面板以及包含状态文本与展开按钮的底栏。"""
+        with VerticalScroll(id="log-pane"):
+            yield Static("", id="log", markup=False)
+        with Horizontal(id="status-row"):
+            yield Static(initial_status, id=status_id, markup=False)
+            yield Static("", id="log-toggle", markup=False)
+
+    def _mount_status_log(self, *, title_key: str = "cli.tui.common.log_title") -> None:
+        self.query_one("#log-pane", VerticalScroll).border_title = i18n.t(title_key)
+        self._sync_log_toggle()
+
+    @property
+    def log_visible(self) -> bool:
+        """返回操作日志面板当前是否展开。"""
+        return self._log_visible
+
+    @property
+    def log_text(self) -> str:
+        """返回操作日志面板中已收集的完整日志文本。"""
+        return "\n".join(self._log_lines)
+
+    def _set_log_visible(self, visible: bool) -> None:
+        self._log_visible = visible
+        pane = self.query_one("#log-pane", VerticalScroll)
+        pane.display = visible
+        if visible:
+            self._render_log()
+        self._sync_log_toggle()
+
+    def _sync_log_toggle(self) -> None:
+        count = len(self._log_lines)
+        if self._log_visible:
+            label = i18n.t("cli.tui.common.log_toggle_hide", count=count)
+        elif count:
+            label = i18n.t("cli.tui.common.log_toggle_show", count=count)
+        else:
+            label = i18n.t("cli.tui.common.log_toggle_show_empty")
+        self.query_one("#log-toggle", Static).update(plain_text(label))
+
+    def _render_log(self) -> None:
+        text = "\n".join(self._log_lines) if self._log_lines else i18n.t("cli.tui.common.log_empty")
+        self.query_one("#log", Static).update(plain_text(text))
+        if self._log_visible:
+            self.query_one("#log-pane", VerticalScroll).scroll_end(animate=False)
+
+    def _append_log_line(self, line: str, *, dedupe_last: bool = False) -> None:
+        text = line.rstrip()
+        if not text:
+            return
+        if dedupe_last and self._log_lines and self._log_lines[-1] == text:
+            return
+        self._log_lines.append(text)
+        if len(self._log_lines) > self._LOG_LINE_LIMIT:
+            del self._log_lines[: len(self._log_lines) - self._LOG_LINE_LIMIT]
+        if self._log_visible:
+            self._render_log()
+        self._sync_log_toggle()
+
+    def _append_log_block(self, text: str, *, dedupe_last: bool = False) -> None:
+        if not text:
+            return
+        for raw in text.splitlines():
+            cleaned = raw.rstrip()
+            if not cleaned:
+                continue
+            if dedupe_last and self._log_lines and self._log_lines[-1] == cleaned:
+                continue
+            self._log_lines.append(cleaned)
+        if len(self._log_lines) > self._LOG_LINE_LIMIT:
+            del self._log_lines[: len(self._log_lines) - self._LOG_LINE_LIMIT]
+        if self._log_visible:
+            self._render_log()
+        self._sync_log_toggle()
+
+    def _clear_log_lines(self) -> None:
+        self._log_lines = []
+        if self._log_visible:
+            self._render_log()
+        self._sync_log_toggle()
+
+    def toggle_log(self) -> None:
+        """展开或收起底部操作日志面板。"""
+        self._set_log_visible(not self._log_visible)
+
+    def action_toggle_log(self) -> None:
+        """展开或收起底部操作日志面板的键位动作。"""
+        self.toggle_log()
+
+    def _handle_status_log_click(self, event: events.Click) -> bool:
+        clicked = event.widget
+        if clicked is None:
+            return False
+        try:
+            status_row = self.query_one("#status-row")
+        except Exception:  # noqa: BLE001 - 未挂载或无状态栏行时忽略。
+            return False
+        if status_row in clicked.ancestors_with_self:
+            self.toggle_log()
+            return True
+        return False
+
+    def on_click(self, event: events.Click) -> None:
+        """点击底栏时切换操作日志面板的展开状态。"""
+        self._handle_status_log_click(event)
 
 
 # endregion

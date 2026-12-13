@@ -104,11 +104,9 @@ permission = "public"
 source = "auto"   # auto | bundled | file:<模板路径>
 ```
 
-`auto` 会在实例根目录查找 `akari-bot-docs-template`、`vendor/akari-bot-docs-template` 或 `docs-theme`。从仓库源码运行 CLI 时还会使用仓库内的 `vendor/akari-bot-docs-template` submodule。未找到时使用 CLI 内置的最小主题。
-
-外部模板在根目录提供 `docs-theme.json`，声明主题目录、VitePress 版本、Node 要求、npm 依赖与生成配置选项。引擎仅复制主题目录，不导入主题代码。`akari-bot-docs-template` 的具体要求由其自身的 `docs-theme.json` 声明。
-
-主题代码作为 submodule 放在 `vendor/akari-bot-docs-template`。更新主题后，在实例根目录运行 `akaribot docs sync-theme`，将该 submodule 更新至远端最新提交。该命令仅更新源码工作区。主题在构建阶段由生成器复制至实例 `cache/docs/src/.vitepress/theme`，依赖由 `akaribot docs install-deps` 单独安装。实例可以使用 `[theme].source` 指向自定义的主题目录。
+- **主题解析**：`auto` 依次查找实例根目录的 `akari-bot-docs-template`、`vendor/akari-bot-docs-template`、`docs-theme` 与仓库内 submodule，均未找到时回退至 CLI 内置的 `bundled` 主题。
+- **主题清单**：外部模板通过根目录 `docs-theme.json` 声明主题目录、VitePress/Node 版本与依赖，引擎仅复制主题目录，不导入主题代码。
+- **更新与安装**：主题源码位于 `vendor/akari-bot-docs-template` submodule。日常更新运行 `akaribot docs sync-theme`，依赖变化时运行 `akaribot docs install-deps`。
 
 `akari-bot-docs-template` 的主题内置以下组件，所有包文档都可直接使用：
 
@@ -127,15 +125,17 @@ source = "auto"   # auto | bundled | file:<模板路径>
 | `<AdapterCapabilities adapter="satori" />` | 适配器能力表，省略 `adapter` 时渲染全部适配器的矩阵。数据来自包内 `features.py` |
 | `<CliCommandOptions command="module add" />` | CLI 子命令的用法行与选项表，数据由命令树在构建阶段自省获取。组件文字取自 `generated.labels` |
 | `<CommandUsage usage="wiki set <wikiurl>" :params="['wikiurl=站点地址，会解析为 API 地址']" permission="admin" :aliases="['wiki_start_site']" :options="[{flag: '-l', desc: '只列未完成项'}]" />` | 命令的权限、别名、用法与选项说明。`params` 逐项解释用法中的参数，渲染为支持悬浮提示的字段与参数清单，组件会自动根据括号类型判定参数是否必填（尖括号表示必填，方括号表示可选）。用法行的前缀取自实例核心配置的 `command_prefix` 首项，`prefix` 可覆盖。`type` 仅在正则、订阅等非前缀触发方式上声明。`platforms` / `excluded` 标注命令仅可用的平台与排除的平台，值可为平台键（如 `QQBot`、`QQ|Group`、`Web`）或直接填写展示文案，`excluded` 渲染为“Web 不可用” |
-| `<ChatExample :log="['用户：~wiki 词条', '机器人：查询结果…']" />` | 对话示例。`log` 每行以“用户：”或“机器人：”开头，无前缀的行续接上一条气泡，`〰〰〰` 一类分隔行渲染为分隔线 |
-| `<ChatExample :messages="[{ role: 'bot', text: '**成功**', markdown: true }]" />` | 需要明确指定角色时使用，优先于 `log`。`markdown` 为 `true` 时气泡内按 Markdown 渲染 |
+| `<ChatExample :log="['用户：~wiki 词条', '机器人：查询结果…']" />` | 对话示例。`log` 每行以“用户：”或“机器人：”开头，无前缀的行续接上一条气泡。`〰〰〰` 渲染为波浪分隔线，`--- 文字 ---` 或 `〰〰〰 文字 〰〰〰` 渲染为带居中文字的分隔线 |
+| `<ChatExample :messages="[{ role: 'bot', text: '**成功**', markdown: true }]" />` | 需要明确指定角色时使用，优先于 `log`。`role` 支持 `user`、`bot` 与 `divider`（`text` 非空时居中显示文字），`markdown` 为 `true` 时气泡内按 Markdown 渲染 |
 | `<ChatExample caption="群聊示例" bot-avatar="./avatar.png" :image-width="240" />` | 气泡上方的说明、机器人头像与示例内图片宽度。未设置头像时使用站点配置的头像 |
 | `<ChatExample :buttons="[{ label: '查看详情', reply: '用户：~wiki 词条' }]" />` | 消息下方的操作按钮，点击后将 `reply` 或 `messages` 追加至对话末尾。`oneShot` 为 `true` 时点击后禁用同组其余按钮 |
 | `<ChatExample :card="{ title: '歌曲名', description: '歌手', url: 'https://example.com' }" />` | 机器人回复末尾的卡片消息 |
 
-内置的 `bundled` 主题为 `ModuleMeta`、`NoticeBox`、`CommandUsage`、`ChatExample`、`PackageDependencies`、`ModuleConfigFields`、`AdapterCapabilities` 与 `CliCommandOptions` 提供同名组件。它的 `ChatExample` 将图片渲染为缩略图，点击后在新标签页打开。气泡文本按纯文本处理，不包含头像与主题色。`ModuleAlias`、`ModuleConfig`、`ModuleData` 仅在外部模板中渲染。
+内置 `bundled` 主题仅提供基础呈现，与外部模板的主要差异如下：
 
-`CommandUsage` 的 `params` 参数清单、悬浮提示与 `platforms` / `excluded` 平台徽章同样由外部模板渲染。内置主题的命令用法组件显示用法行、权限与类型徽章、别名与选项表，补充说明由 `note` 属性提供。
+- **同名基础组件**：提供 `ModuleMeta`、`NoticeBox`、`CommandUsage`、`ChatExample`、`PackageDependencies`、`ModuleConfigFields`、`AdapterCapabilities` 与 `CliCommandOptions` 的简化实现。
+- **仅外部模板支持**：`ModuleAlias`、`ModuleConfig`、`ModuleData`，以及 `CommandUsage` 的 `params` 悬浮提示和 `platforms` / `excluded` 平台徽章。
+- **`ChatExample` 差异**：内置主题按纯文本渲染气泡、不显示头像，图片点击后在新标签页打开。
 
 外部模板的组件使用 M3E 配色变量，外观会随读者的主题色、明暗模式与对比度设置自动变化。组件仅在构建后的站点中渲染，直接在 Markdown 阅读器中会显示为标签。
 

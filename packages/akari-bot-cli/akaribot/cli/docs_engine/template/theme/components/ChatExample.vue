@@ -16,9 +16,21 @@ interface Bubble {
   text: string
 }
 
-function isDivider(line: string): boolean {
+const DIVIDER_WAVE = /^[〰~～\s\uFE0F]+$/u
+const DIVIDER_WAVE_LABEL = /^(?:[〰~～]\uFE0F?){3,}\s*(.+?)\s*(?:[〰~～]\uFE0F?){3,}$/u
+const DIVIDER_DASH_LABEL = /^-{3,}\s*(.+?)\s*-{3,}$/
+
+function parseDivider(line: string): string | null {
   const text = line.trim()
-  return /^[〰~～\s\uFE0F]+$/u.test(text) && text.replace(/[\s\uFE0F]/gu, "").length >= 3
+  if (DIVIDER_WAVE.test(text) && text.replace(/[\s\uFE0F]/gu, "").length >= 3) {
+    return ""
+  }
+  const labeled = DIVIDER_WAVE_LABEL.exec(text) ?? DIVIDER_DASH_LABEL.exec(text)
+  if (labeled) {
+    const label = labeled[1].trim()
+    if (label && !/^[-\s]+$/.test(label)) return label
+  }
+  return null
 }
 
 const bubbles = computed(() => {
@@ -26,8 +38,9 @@ const bubbles = computed(() => {
   for (const raw of props.log) {
     const line = raw.trimEnd()
     if (!line.trim()) continue
-    if (isDivider(line)) {
-      result.push({ role: "divider", text: "" })
+    const divider = parseDivider(line)
+    if (divider !== null) {
+      result.push({ role: "divider", text: divider })
       continue
     }
     const user = /^(?:用户|user)\s*[：:]\s*/i.exec(line)
@@ -135,9 +148,15 @@ function splitTrailingImages(bubbles: Bubble[]): Bubble[] {
   <section v-if="bubbles.length" class="chat-example">
     <p v-if="props.caption" class="chat-example__caption">{{ props.caption }}</p>
     <template v-for="(bubble, index) in bubbles" :key="index">
-      <div v-if="bubble.role === 'divider'" class="chat-example__divider" role="separator" aria-label="一段时间过去">
+      <div
+        v-if="bubble.role === 'divider'"
+        class="chat-example__divider"
+        role="separator"
+        :aria-label="bubble.text || '一段时间过去'"
+      >
         <span class="chat-example__divider-rule"></span>
-        <span class="chat-example__divider-wave" aria-hidden="true">〰〰〰</span>
+        <span v-if="bubble.text" class="chat-example__divider-label">{{ bubble.text }}</span>
+        <span v-else class="chat-example__divider-wave" aria-hidden="true">〰〰〰</span>
         <span class="chat-example__divider-rule"></span>
       </div>
       <div v-else class="chat-example__row" :class="`chat-example__row--${bubble.role}`">

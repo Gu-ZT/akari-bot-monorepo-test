@@ -919,12 +919,13 @@ def _perform_update(
     selected = list({info.dist: info for info in selected}.values())
 
     workspace_root = target_instance.workspace_root
+    workspace_idx = engine.workspace_index(workspace_root) if workspace_root is not None else None
     catalog = _load_catalog(target_instance, offline=offline, needed=workspace_root is None)
     plans: list[engine.InstallTarget] = []
     skipped: list[tuple[str, str, str]] = []
     for info in selected:
         if workspace_root is not None:
-            resolved = engine.workspace_target(workspace_root, info.dist)
+            resolved = engine.workspace_target(workspace_root, info.dist, index=workspace_idx)
             if resolved is None:
                 # 三元组的第二项是 --json 载荷里的 reason，属机器可读格式约定，保持原文。第三项仅供输出展示。
                 skipped.append((info.dist, "工作区里没有该包", i18n.t("cli.module.update.skip_no_workspace")))
@@ -950,7 +951,11 @@ def _perform_update(
         ok(i18n.t("cli.module.update.nothing_to_do"))
         return 0, _update_payload(updated=[], plans=[], failed=[], skipped=skipped, notified=[], dry_run=dry_run)
 
-    argv = engine.install_argv(target_instance.python, [spec for plan in plans for spec in plan.specs], upgrade=True)
+    # 多个本地包共享公共依赖闭包时去重 specs，避免把同一路径重复传给 uv。
+    # 全部为本地工作区/路径包时不附加 --upgrade，避免 uv 联网重新解析所有第三方依赖导致超时。
+    specs = list(dict.fromkeys(spec for plan in plans for spec in plan.specs))
+    all_local = all(plan.source in ("workspace", "path") for plan in plans)
+    argv = engine.install_argv(target_instance.python, specs, upgrade=not all_local)
     targets = _join_list(f"{plan.dist}→{plan.version or i18n.t('cli.module.update.local_source')}" for plan in plans)
     console.print(i18n.t("cli.module.update.will_update", targets=targets))
     if dry_run:
@@ -960,7 +965,7 @@ def _perform_update(
     if not assume_yes:
         typer.confirm(i18n.t("cli.module.update.confirm", count=len(plans)), abort=True)
 
-    completed = engine.CommandRunner(verbose=verbose).run(argv, env=engine.uv_environment(target_instance))
+    completed = engine.CommandRunner(verbose=verbose).run_streaming(argv, env=engine.uv_environment(target_instance))
     if completed.returncode != 0:
         summary = engine.summarize_uv_error(completed.stderr or completed.stdout or "")
         # failed_details[].reason 是 --json 输出格式约定的一部分，保持原文。面向用户的提示另行本地化。
@@ -977,31 +982,60 @@ def _perform_update(
     failed: list[tuple[str, str]] = []
     notified: list[tuple[str, str, bool]] = []
     kinds = {engine.canonical(info.dist): info.kind for info in selected}
+    synced: list[engine.InstallTarget] = []
     for plan in plans:
         try:
             engine.config_sync(target_instance, plan.dist)
-            if not defer_runtime:
-                engine.db_upgrade(target_instance, plan.dist)
         except CliError as exc:
             failed.append((plan.dist, str(exc)))
             warn(str(exc))
             continue
-        if defer_runtime:
-            continue
-        if kinds.get(engine.canonical(plan.dist)) == "module":
-            # 代码已在磁盘上更新，但运行中的实例仍注册着旧版本，直接热加载会被判定为“已注册”。
-            # 先热卸载再热加载才能切换到新代码。适配器不支持整包热替换，沿用重启提示。
-            detach = target_instance.notify_package_change("remove", plan.dist)
-            if detach.blocks_uninstall:
-                warn(i18n.t("cli.module.update.detach_failed", dist=plan.dist, detail=detach.detail))
-                notified.append((plan.dist, detach.detail, False))
+        synced.append(plan)
+
+    ready: list[engine.InstallTarget] = []
+    if defer_runtime:
+        ready = synced
+    elif len(synced) > 1:
+        # 批量更新时合并为单次全量 db upgrade，避免为每个包重复拉起 Python 子进程；
+        # 若批量迁移失败，则回退为逐包执行以准确定位失败的包。
+        try:
+            engine.db_upgrade(target_instance)
+            ready = synced
+        except CliError:
+            for plan in synced:
+                try:
+                    engine.db_upgrade(target_instance, plan.dist)
+                except CliError as exc:
+                    failed.append((plan.dist, str(exc)))
+                    warn(str(exc))
+                    continue
+                ready.append(plan)
+    else:
+        for plan in synced:
+            try:
+                engine.db_upgrade(target_instance, plan.dist)
+            except CliError as exc:
+                failed.append((plan.dist, str(exc)))
+                warn(str(exc))
                 continue
-            if detach.delivered:
-                console.print(i18n.t("cli.module.update.detach_line", dist=plan.dist))
-        notify = target_instance.notify_package_change("install", plan.dist)
-        notified.append((plan.dist, notify.detail, notify.delivered))
-        if notify.attempted and not notify.delivered:
-            warn(notify.detail)
+            ready.append(plan)
+
+    if not defer_runtime:
+        for plan in ready:
+            if kinds.get(engine.canonical(plan.dist)) == "module":
+                # 代码已在磁盘上更新，但运行中的实例仍注册着旧版本，直接热加载会被判定为“已注册”。
+                # 先热卸载再热加载才能切换到新代码。适配器不支持整包热替换，沿用重启提示。
+                detach = target_instance.notify_package_change("remove", plan.dist)
+                if detach.blocks_uninstall:
+                    warn(i18n.t("cli.module.update.detach_failed", dist=plan.dist, detail=detach.detail))
+                    notified.append((plan.dist, detach.detail, False))
+                    continue
+                if detach.delivered:
+                    console.print(i18n.t("cli.module.update.detach_line", dist=plan.dist))
+            notify = target_instance.notify_package_change("install", plan.dist)
+            notified.append((plan.dist, notify.detail, notify.delivered))
+            if notify.attempted and not notify.delivered:
+                warn(notify.detail)
     for dist, _, printable in skipped:
         console.print(i18n.t("cli.module.update.skip_line", dist=dist, reason=printable))
     failed_names = [dist for dist, _ in failed]

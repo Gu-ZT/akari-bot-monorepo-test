@@ -865,7 +865,7 @@ class NewPackageScreen(compat.Screen):
         )
 
 
-class DevPage(compat.Vertical):
+class DevPage(compat.StatusLogMixin, compat.Vertical):
     """开发页面，提供包清单、测试与脚手架操作。
 
     :param source: 数据源，默认为 :class:`SubprocessDevSource`。
@@ -880,6 +880,7 @@ class DevPage(compat.Vertical):
         ("n", "new_package", i18n.t("cli.tui.dev.action_new_package")),
         ("w", "set_workspace", i18n.t("cli.tui.dev.action_set_workspace")),
         ("o", "focus_output", i18n.t("cli.tui.dev.action_focus_output")),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
         ("escape", "cancel_action", i18n.t("cli.tui.dev.action_cancel"), False),
     )
 
@@ -946,14 +947,7 @@ class DevPage(compat.Vertical):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
-    DevPage #status {
-        height: 2;
-        padding: 0 1;
-        color: $text-muted;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
-    """
+    """ + compat.status_log_css("DevPage")
 
     def __init__(
         self,
@@ -986,6 +980,7 @@ class DevPage(compat.Vertical):
         self._action_result: ActionResult | None = None
         self._cancel_requested: bool = False
         self._new_kind: str = TARGET_MODULE
+        self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
 
@@ -1006,11 +1001,12 @@ class DevPage(compat.Vertical):
             id="actions",
         )
         yield compat.Static(i18n.t("cli.tui.dev.detail_placeholder"), id="detail", markup=False)
-        yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+        yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:
 
         compat.set_text_selection(self, False)
+        self._mount_status_log()
         self._render_action_panel()
 
     def activate(self) -> None:
@@ -1297,6 +1293,7 @@ class DevPage(compat.Vertical):
         # 追加输出后布局尚未更新，需要使用追加前的视口判断是否继续滚动跟随。
         follow = self._output_at_end()
         self._action_lines.append(line)
+        self._append_log_line(line)
         self._render_action_output(pin=follow)
         if self._action_kind:
             self._set_status(self._running_text())
@@ -1544,6 +1541,7 @@ class DevPage(compat.Vertical):
         self.last_result = text
         self._status_rendered = text
         self.query_one("#status", compat.Static).update(compat.plain_text(self._fit_page_width(text)))
+        self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
 

@@ -669,7 +669,7 @@ async def _test_low_frequency_bindings_stay_out_of_footer():
     count, width = await _with_run_page(body, size=(80, 24))
     visible = tuple(binding.key for binding in RunPage.BINDINGS if binding.show)
     hidden = tuple(binding.key for binding in RunPage.BINDINGS if not binding.show)
-    return count == 3 and width <= 80 and visible == ("s", "x", "r") and hidden == ("ctrl+r", "m")
+    return count == 3 and width <= 80 and visible == ("s", "x", "r") and hidden == ("ctrl+r", "m", "l")
 
 
 @func_case

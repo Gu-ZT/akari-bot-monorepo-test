@@ -411,7 +411,9 @@ async def weekly_report():
 
 <ChatExample
   :log="[
-    '〰〰〰 周一 09:00 〰〰〰',
+    '用户：~module enable greet',
+    '机器人：成功：开启模块“greet”。',
+    '--- 周一 09:00 ---',
     '机器人：新的一周开始啦，早安各位！发送 `~greet` 开始今天的问候吧。',
   ]"
 />
@@ -477,20 +479,38 @@ async def _(event: Bot.EventInfo):
 
 <ChatExample
   :log="[
-    '〰〰〰 新成员加入了群聊 〰〰〰',
+    '--- 新成员加入了群聊 ---',
     '机器人：欢迎新朋友加入！发送 `~greet` 可以打个招呼哦。',
   ]"
 />
 
 ### `HookPoint` 阶段速查
 
-- **会话与消息**：`SESSION_READY`、`SESSION_BEFORE_WAIT`、`MESSAGE_NORMALIZED`。
-- **命令处理**：`COMMAND_PREPARE`、`COMMAND_BEFORE_PARSE`、`COMMAND_BEFORE_EXECUTE`、`COMMAND_ROUTE`、`COMMAND_UNMATCHED`。
-- **正则匹配**：`REGEX_ROUTE`、`REGEX_CANDIDATE`、`CHANNEL_CLAIM`、`REGEX_PREPARE`、`REGEX_BEFORE_EXECUTE`。
-- **执行结果**：`EXECUTION_FINISHED`、`EXECUTION_ERROR`、`FINISHED`。
-- **出站发送**：`OUTGOING_BEFORE_SEND`、`OUTGOING_SENT`、`OUTGOING_FAILED`。
+下表按消息从进入系统到发回平台的顺序，列出各阶段 Hook 的触发时机与常见用途：
 
-## 第六步：完善包结构、配置、持久化与运行时工具
+| 阶段 | HookPoint | 触发时机 | 常见用途 |
+| --- | --- | --- | --- |
+| 会话与消息 | `SESSION_READY` | 会话信息刷新后、等待任务前 | 入站过滤或补充临时状态 |
+| 会话与消息 | `SESSION_BEFORE_WAIT` | 入站策略通过后、交付挂起等待前 | 调整等待任务路由 |
+| 会话与消息 | `MESSAGE_NORMALIZED` | 消息文本规范化后、前缀判断前 | 自定义别名等触发文本改写 |
+| 命令处理 | `COMMAND_PREPARE` | 命中候选命令后、权限检查前 | 冷却或临时封禁拦截 |
+| 命令处理 | `COMMAND_BEFORE_PARSE` | 模块策略通过后、参数模板解析前 | 解析前计数或预检 |
+| 命令处理 | `COMMAND_BEFORE_EXECUTE` | 参数解析完成后、命令函数调用前 | 命令级权限与平台策略拦截 |
+| 命令处理 | `COMMAND_ROUTE` | 命令解析后、通道认领前 | 命令路由与迁移策略 |
+| 命令处理 | `COMMAND_UNMATCHED` | 未匹配到任何模块或模板时 | 提供命令纠错建议 |
+| 正则匹配 | `REGEX_ROUTE` | 消息规范化后、遍历正则候选前 | 跳过禁用前缀或拦截禁言场景 |
+| 正则匹配 | `REGEX_CANDIDATE` | 每个正则模块匹配前 | 模块级正则路由过滤 |
+| 正则匹配 | `CHANNEL_CLAIM` | 候选策略通过后、通道认领前 | 多实例通道避让 |
+| 正则匹配 | `REGEX_PREPARE` | 正则匹配并去重后 | 正则触发的权限检查或临时封禁 |
+| 正则匹配 | `REGEX_BEFORE_EXECUTE` | 正则冷却检查后、获取执行锁前 | 正则触发计数 |
+| 执行结果 | `EXECUTION_FINISHED` | 命令或正则函数执行结束后 | 统计与日志观察 |
+| 执行结果 | `EXECUTION_ERROR` | 执行抛出可分类异常时 | 统一兜底提示或异常上报 |
+| 执行结果 | `FINISHED` | 单条消息处理流程清理结束后 | 消息级汇总计数 |
+| 出站发送 | `OUTGOING_BEFORE_SEND` | 安全检查后、实际发往平台前 | 改写消息链或拦截主动发言 |
+| 出站发送 | `OUTGOING_SENT` | 平台返回发送成功后 | 出站统计观察 |
+| 出站发送 | `OUTGOING_FAILED` | 平台发送失败后 | 失败日志记录与告警 |
+
+## 第六步：完善包结构、扩展能力与常用工具
 
 ### 完整包结构与清单
 
@@ -537,30 +557,58 @@ provides_modules = ["greet"]
 | `owned_tables` | 数据清理时归属本包的数据表列表 |
 | `credential_fields` | 启动前用于多实例查重的登录信息字段 |
 
-`PackageRegistry` 按已安装包声明的入口与依赖关系决定加载顺序，模块仅依赖 `akaribot.core.api`。装卸与重载在 JobQueue 处理完存量任务且 Scheduler 进入维护状态后执行，失败详情记入 `.cache_loader`。
+模块代码只需从 `akaribot.core.api` 导入所需能力，不必依赖核心内部实现。包的依赖排序、热重载与失败排查细节参见[架构](architecture.md)。
 
-### 权限、配置、数据库与本地化
+### 按需接入进阶能力
 
-- **权限**：通过 `module()` 或 `@command()` 的 `required_admin`、`required_superuser`、`required_base_superuser` 与 `required_bot_permissions` 声明。运行时可用 `await msg.check_permission()` 或 `msg.check_super_user()` 动态判断。参见[权限](permissions.md)。
-- **配置**：在 `config.py` 中用 `@on_module_config("greet")` 声明配置表 `module_greet`，并在 `locales/zh_cn.json` 中以 `config.comments.module_greet.<字段名>` 补充注释。参见[配置](config.md)。
-- **数据库**：在 `database/models.py` 中继承 `DBModel` 并在 `Meta.table` 声明表名，同步登记至 `manifest.toml` 的 `owned_tables`，结构变更通过 `migrations/` 管理。参见[数据库](database.md)。
-- **本地化**：所有用户可见文案使用 `I18NContext("key", **参数)`，仅编辑 `locales/zh_cn.json`。参见[本地化](i18n.md)。
+当模块需要权限控制、独立配置、数据表或多语言文案时，可按需查阅对应专题文档：
 
-### 常用业务工具与托管资源
+| 需求 | 常见做法 | 详细指南 |
+| --- | --- | --- |
+| 限制调用权限 | 在 `module()` 或 `@command()` 中声明权限门槛，或在运行时调用 `msg.check_permission()` 动态判断 | [权限](permissions.md) |
+| 提供模块配置 | 在 `config.py` 中用 `@on_module_config("greet")` 声明配置表，并在 `locales/zh_cn.json` 补充字段注释 | [配置](config.md) |
+| 持久化业务数据 | 在 `database/models.py` 中继承 `DBModel` 定义数据表，并在 `manifest.toml` 的 `owned_tables` 中登记 | [数据库](database.md) |
+| 管理多语言文案 | 所有用户可见回复使用 `I18NContext("key", **参数)`，统一维护在 `locales/zh_cn.json` | [本地化](i18n.md) |
 
-- **业务工具**：
-  - `CoolDown(key, msg, delay, whole_target=False)`：按用户或场景记录冷却，`check()` 返回剩余秒数。
-  - `gained_petal()`、`lost_petal()`、`cost_petal()`、`sign_get_petal()`、`reset_petals_if_due()`：查询或变更花瓣余额并提示。
-  - `PlayState(game, msg)`：按会话保存小游戏状态（默认 3600 秒过期）。`running()` 标记运行状态，`disable()` 取消挂起等待。`_status`、`_generation`、`_session` 为保留键，不得通过 `update()` 覆盖。
-- **框架托管资源（`Bind.Module`）**：
-  - `state()`：跨重载保留进程内状态。
-  - `cache()`：随版本变化自动失效的缓存。
-  - `resource()`：首次访问时加载，关闭时释放。
-  - `cache_path()`：获取框架管理的缓存目录。
-  - `cleanup()`：注册退出清理回调。
-  - `spawn()`：创建由框架跟踪的后台任务。
+### 常用业务工具
 
-同一用户已有命令在执行时，框架会拒绝其新发起的命令并提示稍后再试。
+核心库内置了冷却、花瓣积分与小游戏状态三个高频工具，可直接在命令中调用。例如，为 `~greet` 加上 30 秒冷却：
+
+```python
+from akaribot.core.api import Bot, CoolDown, I18NContext
+
+
+@greet.command("daily {{I18N:greet.help.daily}}")
+async def _(msg: Bot.MessageSession):
+    remaining = CoolDown("greet_daily", msg, delay=30).check()
+    if remaining:
+        await msg.finish(I18NContext("greet.message.cooldown", seconds=int(remaining)))
+        return
+    await msg.finish(I18NContext("greet.message.daily_ok"))
+```
+
+| 工具 | 适用场景 | 常用入口 |
+| --- | --- | --- |
+| `CoolDown` | 按用户或整个场景限制触发频率 | `CoolDown(key, msg, delay, whole_target=False)`，`check()` 返回剩余秒数 |
+| 花瓣工具 | 查询、签到领取或增减用户的花瓣余额并发送提示 | `gained_petal()`、`lost_petal()`、`cost_petal()`、`sign_get_petal()`、`reset_petals_if_due()` |
+| `PlayState` | 按会话保存小游戏的运行状态（默认 3600 秒过期） | `PlayState(game, msg)`，`running()` 标记运行中，`disable()` 取消挂起等待 |
+
+使用 `PlayState.update()` 写入自定义字段时，不要覆盖 `_status`、`_generation` 与 `_session` 这三个保留键。
+
+### 托管运行时资源
+
+如果模块需要在内存中保存跨重载的状态、管理缓存目录或启动后台协程，优先使用模块对象自带的托管接口（`greet.*`），由框架统一处理重载与退出清理：
+
+| 方法 | 用途 |
+| --- | --- |
+| `greet.state()` | 保存跨热重载不丢失的进程内状态 |
+| `greet.cache()` | 创建随模块版本变化自动失效的缓存 |
+| `greet.resource()` | 延迟加载外部资源，并在模块卸载或退出时自动释放 |
+| `greet.cache_path()` | 获取框架管理的模块缓存目录 |
+| `greet.cleanup()` | 注册模块退出时的清理回调 |
+| `greet.spawn()` | 启动由框架跟踪生命周期的后台异步任务 |
+
+此外，同一用户已有命令正在执行时，框架会自动拒绝该用户并发发起的新命令并提示稍后再试，模块无需自行编写防重入锁。
 
 ## 相关文档
 

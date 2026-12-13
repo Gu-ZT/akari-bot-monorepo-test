@@ -64,6 +64,11 @@ _UPDATE_ALL = "all"
 _PROGRESS_PHASES = 4.0
 # 实时转发时保留的末尾行数，操作失败时作为详情展示。
 _STREAM_TAIL_LINES = 40
+# 底部可展开操作日志面板最多保留的行数，与文档页保持一致。
+_LOG_LINE_LIMIT = 400
+# 查询命令保持较短超时；安装、卸载与更新可能耗时较长，与环境页保持一致采用 30 分钟超时。
+QUERY_TIMEOUT_SECONDS = 120.0
+ACTION_TIMEOUT_SECONDS = 1800.0
 
 
 @dataclass(frozen=True)
@@ -433,7 +438,8 @@ class SubprocessModuleSource:
     """通过 CLI 子进程读取模块数据。读取失败时使用实例清单。
 
     :param root: 实例根目录，默认当前工作目录。
-    :param timeout: 单个子进程的超时秒数。
+    :param timeout: 查询类子进程的超时秒数。显式传入且未指定 ``action_timeout`` 时同时作为操作超时。
+    :param action_timeout: 安装、卸载、更新等耗时操作的超时秒数，默认采用 30 分钟。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
     :param instance_factory: ``Instance`` 的构造回调，供测试注入模拟对象。
     """
@@ -442,13 +448,19 @@ class SubprocessModuleSource:
         self,
         *,
         root: Path | str | None = None,
-        timeout: float = 120.0,
+        timeout: float | None = None,
+        action_timeout: float | None = None,
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
         instance_factory: Callable[[], Any] | None = None,
     ) -> None:
         # 每次读取时重新解析实例根目录，确保切换实例后子进程使用当前实例。
         self._root_override = Path(root).expanduser().resolve() if root is not None else None
-        self.timeout = timeout
+        if timeout is None:
+            self.timeout = QUERY_TIMEOUT_SECONDS
+            self.action_timeout = ACTION_TIMEOUT_SECONDS if action_timeout is None else action_timeout
+        else:
+            self.timeout = timeout
+            self.action_timeout = timeout if action_timeout is None else action_timeout
         self.calls = {"list": 0, "available": 0, "install": 0, "uninstall": 0}
         self._runner = runner or subprocess.run
         self._instance_factory = instance_factory
@@ -518,6 +530,7 @@ class SubprocessModuleSource:
             process = await asyncio.create_subprocess_exec(
                 *argv,
                 cwd=str(self.root),
+                stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 env=self._env(),
@@ -528,12 +541,12 @@ class SubprocessModuleSource:
             raise ModuleSourceError(i18n.t("cli.tui.modules.src_oserror", cmd=" ".join(argv), error=error)) from error
         tail: deque[str] = deque(maxlen=_STREAM_TAIL_LINES)
         try:
-            returncode = await asyncio.wait_for(self._pump(process, on_line, tail), timeout=self.timeout)
+            returncode = await asyncio.wait_for(self._pump(process, on_line, tail), timeout=self.action_timeout)
         except TimeoutError:
             process.kill()
             await process.wait()
             raise ModuleSourceError(
-                i18n.t("cli.tui.modules.src_timeout", cmd=" ".join(argv), seconds=f"{self.timeout:.0f}")
+                i18n.t("cli.tui.modules.src_timeout", cmd=" ".join(argv), seconds=f"{self.action_timeout:.0f}")
             ) from None
         detail = "\n".join(tail)
         if returncode != 0:
@@ -563,7 +576,8 @@ class SubprocessModuleSource:
     def _env(self) -> dict[str, str]:
         return cli_process.cli_env(self.root)
 
-    def _run(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    def _run(self, argv: Sequence[str], *, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
+        limit = self.timeout if timeout is None else timeout
         try:
             return self._runner(
                 list(argv),
@@ -572,14 +586,14 @@ class SubprocessModuleSource:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=self.timeout,
+                timeout=limit,
                 env=self._env(),
             )
         except FileNotFoundError as error:
             raise ModuleSourceError(i18n.t("cli.tui.modules.src_exe_missing", path=argv[0], error=error)) from error
         except subprocess.TimeoutExpired as error:
             raise ModuleSourceError(
-                i18n.t("cli.tui.modules.src_timeout", cmd=" ".join(argv), seconds=f"{self.timeout:.0f}")
+                i18n.t("cli.tui.modules.src_timeout", cmd=" ".join(argv), seconds=f"{limit:.0f}")
             ) from error
         except OSError as error:
             raise ModuleSourceError(i18n.t("cli.tui.modules.src_oserror", cmd=" ".join(argv), error=error)) from error
@@ -661,7 +675,7 @@ class SubprocessModuleSource:
 
     def _run_cli(self, args: Sequence[str], label: str) -> OperationResult:
         argv = self.cli_argv(*args)
-        completed = self._run(argv)
+        completed = self._run(argv, timeout=self.action_timeout)
         if completed.returncode == 0:
             return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), self._tail(completed.stdout))
         return OperationResult(
@@ -720,6 +734,7 @@ class ModulesPage(compat.Vertical):
         ("shift+down", "extend_down", i18n.t("cli.tui.modules.bind_extend"), False),
         ("a", "select_all", i18n.t("cli.tui.modules.bind_select_all"), False),
         ("c", "clear_selection", i18n.t("cli.tui.modules.bind_clear_selection"), False),
+        ("l", "toggle_log", i18n.t("cli.tui.modules.bind_toggle_log"), False),
         ("escape", "clear_search", i18n.t("cli.tui.modules.bind_clear_search"), False),
     )
 
@@ -797,12 +812,33 @@ class ModulesPage(compat.Vertical):
     ModulesPage.operating #progress {
         display: block;
     }
-    ModulesPage #status {
+    ModulesPage #log-pane {
+        height: 8;
+        min-height: 4;
+        border: round $primary;
+        padding: 0 1;
+        display: none;
+    }
+    ModulesPage #log {
+        width: 1fr;
+    }
+    ModulesPage #status-row {
         height: 1;
-        padding: 0 0 0 1;
+    }
+    ModulesPage #status {
+        width: 1fr;
+        height: 1;
+        padding: 0 1;
         color: $text-muted;
         text-wrap: nowrap;
         text-overflow: ellipsis;
+    }
+    ModulesPage #log-toggle {
+        width: auto;
+        height: 1;
+        padding: 0 1;
+        color: $primary;
+        text-wrap: nowrap;
     }
     """
 
@@ -835,6 +871,8 @@ class ModulesPage(compat.Vertical):
         self._load_error: str = ""
         self._stream_line: str = ""
         self._stream_lines: list[str] = []
+        self._log_lines: list[str] = []
+        self._log_visible: bool = False
         self._detail_rendered: str = ""
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
         self._rendered_rows: tuple[str, ...] = ()
@@ -861,11 +899,17 @@ class ModulesPage(compat.Vertical):
             id="actions",
         )
         yield compat.ProgressBar(total=100.0, show_eta=False, id="progress")
-        yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+        with compat.VerticalScroll(id="log-pane"):
+            yield compat.Static("", id="log", markup=False)
+        with compat.Horizontal(id="status-row"):
+            yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+            yield compat.Static("", id="log-toggle", markup=False)
 
     def on_mount(self) -> None:
         """挂载后仅装配控件。读取数据推迟至首次显示。"""
         compat.set_text_selection(self, False)
+        self.query_one("#log-pane", compat.VerticalScroll).border_title = i18n.t("cli.tui.modules.log_title")
+        self._sync_log_toggle()
 
     def activate(self) -> None:
         """首次显示时读取模块列表。"""
@@ -923,6 +967,16 @@ class ModulesPage(compat.Vertical):
     def stream_lines(self) -> tuple[str, ...]:
         """返回最近一次模块操作的子进程输出，供故障排查与自动化验证。"""
         return tuple(self._stream_lines)
+
+    @property
+    def log_visible(self) -> bool:
+        """返回操作日志面板当前是否展开。"""
+        return self._log_visible
+
+    @property
+    def log_text(self) -> str:
+        """返回操作日志面板中已收集的完整日志文本。"""
+        return "\n".join(self._log_lines)
 
     def cache_age(self) -> float:
         """返回缓存自上次读取以来的秒数。从未读取时为无穷大。"""
@@ -1676,12 +1730,54 @@ class ModulesPage(compat.Vertical):
         start, end = sorted((names.index(anchor), names.index(focus)))
         self._selected = set(names[start : end + 1])
 
+    def _set_log_visible(self, visible: bool) -> None:
+        self._log_visible = visible
+        pane = self.query_one("#log-pane", compat.VerticalScroll)
+        pane.display = visible
+        if visible:
+            self._render_log()
+        self._sync_log_toggle()
+
+    def _sync_log_toggle(self) -> None:
+        count = len(self._log_lines)
+        if self._log_visible:
+            label = i18n.t("cli.tui.modules.log_toggle_hide", count=count)
+        elif count:
+            label = i18n.t("cli.tui.modules.log_toggle_show", count=count)
+        else:
+            label = i18n.t("cli.tui.modules.log_toggle_show_empty")
+        self.query_one("#log-toggle", compat.Static).update(compat.plain_text(label))
+
+    def _render_log(self) -> None:
+        text = "\n".join(self._log_lines) if self._log_lines else i18n.t("cli.tui.modules.log_empty")
+        self.query_one("#log", compat.Static).update(compat.plain_text(text))
+        if self._log_visible:
+            self.query_one("#log-pane", compat.VerticalScroll).scroll_end(animate=False)
+
+    def _append_log_line(self, line: str) -> None:
+        self._log_lines.append(line)
+        if len(self._log_lines) > _LOG_LINE_LIMIT:
+            del self._log_lines[: len(self._log_lines) - _LOG_LINE_LIMIT]
+        if self._log_visible:
+            self._render_log()
+        self._sync_log_toggle()
+
+    def toggle_log(self) -> None:
+        """展开或收起底部操作日志面板。"""
+        self._set_log_visible(not self._log_visible)
+
     def on_click(self, event: compat.events.Click) -> None:
-        """处理列表选择，普通点击单选，Ctrl 点击切换，Shift 点击扩展选择。"""
+        """处理状态栏展开日志及列表选择，普通点击单选，Ctrl 点击切换，Shift 点击扩展选择。"""
+        clicked = event.widget
+        if clicked is None:
+            return
+        status_row = self.query_one("#status-row")
+        if status_row in clicked.ancestors_with_self:
+            self.toggle_log()
+            return
         # 点击事件由 ListItem 冒泡，需要检查事件来源以排除列表之外的控件。
         list_view = self.query_one("#module-list", compat.ListView)
-        clicked = event.widget
-        if clicked is None or list_view not in clicked.ancestors_with_self:
+        if list_view not in clicked.ancestors_with_self:
             return
         records = self.visible_records
         index = compat.highlighted_index(list_view)
@@ -1722,6 +1818,10 @@ class ModulesPage(compat.Vertical):
         self._busy = True
         self._stream_line = ""
         self._stream_lines = []
+        self._log_lines = []
+        if self._log_visible:
+            self._render_log()
+        self._sync_log_toggle()
         self._sync_actions()
         self.add_class("operating")
         compat.progress_phase(self.query_one("#progress", compat.ProgressBar), 1.0, _PROGRESS_PHASES)
@@ -1752,7 +1852,9 @@ class ModulesPage(compat.Vertical):
         for index, record in enumerate(targets, 1):
             label = i18n.t(f"cli.tui.modules.label_{kind}", name=record.dist)
             if total > 1:
-                self._set_status(i18n.t("cli.tui.modules.batch_progress", index=index, total=total, label=label))
+                progress_line = i18n.t("cli.tui.modules.batch_progress", index=index, total=total, label=label)
+                self._set_status(progress_line)
+                self._append_log_line(progress_line)
             try:
                 result = await self.source.stream_operation(
                     kind,
@@ -1778,6 +1880,7 @@ class ModulesPage(compat.Vertical):
         # 回调由工作线程之外的异步读取循环调用，因此仅写入字段并直接刷新控件，不触发读取数据。
         self._stream_line = line
         self._stream_lines.append(line)
+        self._append_log_line(line)
         self._set_status(line)
 
     async def _finish_operation(
@@ -1797,6 +1900,10 @@ class ModulesPage(compat.Vertical):
             self.invalidate_cache()
             await self._load_records()
         if failed:
+            if not self._log_lines:
+                for _, detail in failed:
+                    if detail:
+                        self._append_log_line(detail)
             names = i18n.t("cli.tui.common.list_separator").join(name for name, _ in failed)
             self.last_error = failed[0][1]
             self._set_status(
@@ -1862,6 +1969,10 @@ class ModulesPage(compat.Vertical):
     def action_toggle_load(self) -> None:
         """加载或卸载选中项声明模块的键位动作。"""
         self.request_toggle_load()
+
+    def action_toggle_log(self) -> None:
+        """展开或收起底部操作日志面板的键位动作。"""
+        self.toggle_log()
 
     def action_clear_search(self) -> None:
         """清空搜索框的键位动作。"""

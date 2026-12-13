@@ -90,10 +90,10 @@ async def choose(msg: Bot.MessageSession):
 
 说明：
 
-- 默认超时 120 秒（传 `None` 关闭超时），超时、取消或重新获取执行锁失败时抛出 `WaitCancelException`。等待期间默认释放执行锁，返回前重新获取。
-- `wait_confirm()` 传入 `confirm_token` 时要求原样回复口令，常规模式接受 `confirm_command` 确认词，发送 `no` 返回 `False`。启用全局 `no_confirm` 时直接返回 `no_confirm_action`，设置 `consume_any_message=True` 时任意消息均会结束等待。
-- 平台不支持引用回复时，`wait_reply()` 自动转为 `wait_next_message()` 或 `wait_anyone()`（`all_=True` 时）并以 `quote=False` 发送提示。
-- `wait_next_message()` 与 `wait_anyone()` 命中的消息仍进入常规解析器，命令消息不会结束等待。`wait_confirm()` 与 `wait_reply()` 会直接取走匹配消息。
+- **超时与锁**：默认超时 120 秒（传 `None` 不限时），等待期间释放执行锁并在返回前重新获取。超时、取消或重新获取锁失败时抛出 `WaitCancelException`。
+- **确认模式（`wait_confirm`）**：传入 `confirm_token` 时要求原样回复口令，否则接受常规确认词（发送 `no` 返回 `False`）。若启用全局 `no_confirm` 则直接返回 `no_confirm_action`，设置 `consume_any_message=True` 时任意消息都会结束等待。
+- **引用回复回退（`wait_reply`）**：平台不支持引用回复时，自动转为 `wait_next_message()`（`all_=True` 时转为 `wait_anyone()`），并以 `quote=False` 发送提示。
+- **消息消费行为**：`wait_confirm()` 与 `wait_reply()` 会直接取走匹配消息。`wait_next_message()` 与 `wait_anyone()` 命中的消息仍会经过常规解析器，命令消息不会结束等待。
 
 <NoticeBox type="warning">
 
@@ -201,10 +201,15 @@ await msg.send_message(nodes)
 
 发送阶段框架会按目标平台能力自动降级：
 
-- `Markdown` 在不支持 `support_markdown` 时转为纯文本，`Embed` 在不支持 `support_embed` 时转为图文混排。
-- `ActionText` 在不支持 `support_action_text` 时转为纯文本，`Button` 与 `ButtonFrame` 在不支持 `support_button` 时被过滤移除。
-- `MessageNodes` 在不支持 `support_handle_message_nodes` 时自动合成渲染为图片。
-- 空消息链替换为 `error.message.chain.empty`，未通过 `is_safe` 检查的整条消息链替换为 `error.message.chain.unsafe`。
+| 元素 | 所需平台能力 | 不支持时的降级行为 |
+| --- | --- | --- |
+| `Markdown` | `support_markdown` | 转为纯文本 |
+| `Embed` | `support_embed` | 转为图文混排 |
+| `ActionText` | `support_action_text` | 转为纯文本 |
+| `Button` / `ButtonFrame` | `support_button` | 过滤移除 |
+| `MessageNodes` | `support_handle_message_nodes` | 合成渲染为图片 |
+
+此外，空消息链会替换为 `error.message.chain.empty`，未通过 `is_safe` 检查的整条消息链会替换为 `error.message.chain.unsafe`。
 
 ## 相关文档
 

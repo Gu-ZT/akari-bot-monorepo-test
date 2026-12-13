@@ -28,8 +28,8 @@ class MyModuleData(DBModel):
 说明：
 
 - 继承 `DBModel` 后，可直接通过 `get_by_target_id()` 与 `get_by_sender_id()` 按会话或 Union 查询记录。
-- 新增数据表必须在所属成员包 `manifest.toml` 的 `owned_tables` 中声明，供数据清理时识别数据表归属。
-- 框架通过 `PackageRegistry.db_model_paths()` 自动收集各成员包模型并注册至 `models` 应用。`get_model_names()` 与 `get_model_fields()` 供 `~database` 命令展示表结构。
+- 新增数据表必须在所属成员包 `manifest.toml` 的 `owned_tables` 中声明，供数据清理时识别归属。
+- 框架启动时会自动收集各成员包中的 `DBModel` 并注册到 `models` 应用，`~database` 命令据此展示表结构。
 
 ## Union 实体与并发写入
 
@@ -44,10 +44,10 @@ class MyModuleData(DBModel):
 
 常用操作规则：
 
-- `resolve_union(id, create)` 解析记录所属的 Union。`create=True` 且记录不存在时自动创建。
-- `TargetUnionInfo.config_module()`、`switch_mute()`、`edit_target_data()` 与 `SenderUnionInfo.edit_sender_data()` 均在事务内通过 `select_for_update()` 安全更新 JSON 列。
-- 同一 Union 下具有相同 `channel_id` 的场景归属同一消息通道，主动推送按通道仅投递一次。
-- `delete_union()` 校验外部引用后，清理该 Union 作用域下的全部关联记录。
+- **解析或创建**：调用 `resolve_union(id, create=True)` 获取所属 Union，记录不存在时自动创建。
+- **安全更新 JSON 字段**：场景数据（`config_module()`、`switch_mute()`、`edit_target_data()`）与用户数据（`edit_sender_data()`）的内置方法均在事务内加行锁更新，避免并发覆盖。
+- **同通道去重**：同一 Union 下共享 `channel_id` 的场景归属同一消息通道，主动推送按通道仅投递一次。
+- **清理关联数据**：`delete_union()` 会先校验外部引用，再清理该 Union 作用域下的全部记录。
 
 跨表写入同一 Union 时，必须先进入 `union_mutation()`，再在 `default` 事务中锁定 Union 行，且查询与写入必须共用同一 `connection`：
 
@@ -107,12 +107,18 @@ async def upgrade(ctx):
 
 说明：
 
-- `REVISION` 不可为空，`DEPENDS_ON` 仅能指向同包内的 revision。未声明依赖时按字典序执行。
-- 启动迁移固定先执行 `core` 的待执行 revision，再按包名字典序依次执行各成员包迁移。
-- 已应用记录保存在 `schema_migrations` 表（含 `package`、`revision`、`applied_at`、`checksum`），按 `(package, revision)` 保持唯一，通过 `checksum` 检测已应用脚本是否被篡改。
-- 每条迁移脚本必须具备幂等性。SQLite 将单条迁移与版本记录纳入同一原子事务，MySQL 的 DDL 会自动提交事务，因此必须先探测表或列是否存在再执行变更。
-- `MigrationContext` 提供 `quote()`、`execute()`、`execute_script()`、`fetch_all()`、`has_table()`、`has_column()`、`column_is_nullable()`、`has_index()`、`add_column()`、`drop_column()`、`rename_table()`、`rename_column()`、`create_index()` 与 `generate_schemas()`，按当前方言生成 SQL。
-- 迁移仅在具备写入权限的 pre-init 进程中运行，平台进程与 Server 仅执行数据读写。
+- **版本与执行顺序**：`REVISION` 不可为空，`DEPENDS_ON` 仅能指向同包内的 revision（未声明时按字典序执行）。启动时固定先执行 `core` 的迁移，再按包名字典序执行各成员包迁移。
+- **记录与校验**：已应用的迁移记入 `schema_migrations` 表，按 `(package, revision)` 去重，并通过 `checksum` 校验脚本是否被篡改。
+- **幂等性要求**：SQLite 将单条迁移与版本记录纳入同一事务，而 MySQL 的 DDL 会自动提交事务，因此脚本必须先探测表或列是否存在再执行变更。
+- **运行边界**：迁移仅在具备写入权限的 pre-init 进程中运行，平台进程与 Server 仅执行数据读写。
+
+`upgrade(ctx)` 接收的 `MigrationContext` 会按当前数据库方言生成 SQL，常用方法分为三类：
+
+| 类别 | 方法 | 用途 |
+| --- | --- | --- |
+| 探测结构 | `has_table()`、`has_column()`、`column_is_nullable()`、`has_index()` | 执行 DDL 前检查表、列、可空性与索引是否存在 |
+| 修改结构 | `add_column()`、`drop_column()`、`rename_table()`、`rename_column()`、`create_index()`、`generate_schemas()` | 增删改列、重命名表、建索引或补建缺失表 |
+| 执行 SQL | `quote()`、`execute()`、`execute_script()`、`fetch_all()` | 标识符转义与直接执行原生 SQL 查询或脚本 |
 
 ### 热重载
 

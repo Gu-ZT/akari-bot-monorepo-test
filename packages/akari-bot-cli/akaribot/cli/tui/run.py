@@ -422,7 +422,7 @@ def _local_time(value: Any) -> str:
         return text
 
 
-class RunPage(compat.Vertical):
+class RunPage(compat.StatusLogMixin, compat.Vertical):
     """运行页控件。
 
     启动与停止操作通过模态框确认后执行。
@@ -448,14 +448,7 @@ class RunPage(compat.Vertical):
         height: auto;
         padding: 0 0 0 1;
     }
-    RunPage #status {
-        height: 2;
-        padding: 0 0 0 1;
-        color: $text-muted;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
-    """
+    """ + compat.status_log_css("RunPage")
 
     # 低频操作通过页面按钮提供，避免页脚超出可用宽度。
     BINDINGS = compat.bindings(
@@ -464,6 +457,7 @@ class RunPage(compat.Vertical):
         ("ctrl+r", "restart", i18n.t("cli.tui.run.label_restart"), False),
         ("r", "refresh", i18n.t("cli.tui.run.bind_refresh")),
         ("m", "more", i18n.t("cli.tui.run.label_more"), False),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
     )
 
     can_focus = True
@@ -487,6 +481,7 @@ class RunPage(compat.Vertical):
         self._adapter: str = ""
         self._table_rendered: str = ""
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
+        self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
         with compat.VerticalScroll(id="table-pane"):
@@ -499,10 +494,11 @@ class RunPage(compat.Vertical):
             ("refresh", compat.key_hint(i18n.t("cli.tui.run.label_refresh"), "r")),
             id="actions",
         )
-        yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+        yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:
         compat.set_text_selection(self, False)
+        self._mount_status_log()
 
     def activate(self) -> None:
         """首次显示时读取状态表，并按周期轮询进程与锁文件。"""
@@ -722,6 +718,8 @@ class RunPage(compat.Vertical):
                 detail=result.detail or i18n.t("cli.tui.common.no_output"),
             )
             compat.notify(self.app, failure, severity="error", title=label)
+        if result.detail:
+            self._append_log_block(result.detail, dedupe_last=True)
         self.refresh_status()
         if result.ok:
             if result.detail:
@@ -806,6 +804,7 @@ class RunPage(compat.Vertical):
         clipped = compat.truncate_cells(text, width) if width > 0 else text
         self._status_rendered = clipped
         self.query_one("#status", compat.Static).update(compat.plain_text(clipped))
+        self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
         self._render_table()

@@ -455,7 +455,7 @@ class _ConflictListView(compat.ListView):
         self.screen.query_one(DoctorPage).open_selected_conflict()
 
 
-class DoctorPage(compat.Vertical):
+class DoctorPage(compat.StatusLogMixin, compat.Vertical):
     """诊断页控件。
 
     :param source: 数据源，默认为 :class:`SubprocessDoctorSource`。
@@ -466,6 +466,7 @@ class DoctorPage(compat.Vertical):
     BINDINGS = compat.bindings(
         ("r", "refresh", i18n.t("cli.tui.doctor.bind_refresh")),
         ("enter", "open_conflict", i18n.t("cli.tui.doctor.bind_open")),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
     )
 
     DEFAULT_CSS = """
@@ -517,14 +518,7 @@ class DoctorPage(compat.Vertical):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
-    DoctorPage #status {
-        height: 2;
-        padding: 0 1;
-        color: $text-muted;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
-    """
+    """ + compat.status_log_css("DoctorPage")
 
     def __init__(self, source: DoctorSource | None = None, *, id: str | None = None) -> None:
         super().__init__(id=id)
@@ -543,6 +537,7 @@ class DoctorPage(compat.Vertical):
         self._conflict_rows: tuple[tuple[str, str, str], ...] = ()
         self._status_key: str = "cli.tui.common.status_ready"
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
+        self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
 
@@ -556,11 +551,12 @@ class DoctorPage(compat.Vertical):
             yield compat.Button(compat.key_hint(i18n.t("cli.tui.doctor.action_refresh"), "r"), id="refresh")
             yield compat.Checkbox(i18n.t("cli.tui.doctor.strict_option"), id="strict")
         yield compat.Static(i18n.t("cli.tui.doctor.detail_placeholder"), id="detail", markup=False)
-        yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+        yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:
 
         compat.set_text_selection(self, False)
+        self._mount_status_log()
 
     def activate(self) -> None:
         """首次显示时读取一次诊断结果。"""
@@ -806,6 +802,7 @@ class DoctorPage(compat.Vertical):
         self._status_key = key
         self._status_rendered = i18n.t(key, **params)
         self.query_one("#status", compat.Static).update(compat.plain_text(self._fit_page_width(self._status_rendered)))
+        self._append_log_line(self._status_rendered, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
 

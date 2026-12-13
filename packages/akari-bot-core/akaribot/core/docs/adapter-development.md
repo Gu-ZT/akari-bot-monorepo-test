@@ -83,8 +83,8 @@ features = Features(support_image=True, support_delete=True, support_private_msg
 
 说明：
 
-- `client_init()` 注册节点时会将能力标志写入 `capabilities`。`Module.unsupported_reason()` 依据 `read_all_messages` 与 `support_rss` 判断正则、事件与 RSS 模块是否可用。
-- `check_bot_state()` 返回 `BotState`，其中 `can_*` 字段记录机器人能力，`permissions` 保存平台原生权限。`Module.unsupported_bot_permissions()` 读取该结果校验模块启用条件。
+- **平台级能力判断**：`client_init()` 注册节点时会同步上报 `capabilities`，框架据此判断正则、事件（需 `read_all_messages`）与 RSS（需 `support_rss`）模块是否可用。
+- **场景级权限判断**：`check_bot_state()` 返回当前场景的 `BotState` 快照，框架据此校验模块声明的 `required_bot_permissions`。
 
 ## 实现 `ContextManager`
 
@@ -132,11 +132,10 @@ async def on_shutdown():
 
 说明：
 
-- `Bot.register_bot()` 初始化 `PrivateData` 目录与 `Info.client_name`。
-- `register_context_manager()` 返回 `ctx_slot`，构造 `SessionInfo` 时必须传入该值。带 `fetch_session=True` 的管理器用于主动获取会话。
-- 收到消息时构造 `SessionInfo`（含场景、发送者、`message_id`、`reply_id`、`messages`、`ctx_slot`、`bot_id`），调用 `Bot.process_message(session, ctx)`。平台事件通过 `EventInfo.assign(...)` 与 `Bot.process_event()` 投递。
-- `client_init()` 初始化数据库（可选 `load_module_db=True`）、连接语言快照并注册节点。
-- `client_cleanup()` 取消轮询、释放上下文并关闭连接。
+- **注册与初始化**：`Bot.register_bot()` 初始化 `PrivateData` 目录与 `Info.client_name`。`client_init()` 负责初始化数据库（可选 `load_module_db=True`）、连接语言快照并注册节点。退出时调用 `client_cleanup()` 释放资源。
+- **上下文槽位**：`register_context_manager()` 返回 `ctx_slot`，构造 `SessionInfo` 时必须带上该值。带 `fetch_session=True` 的管理器专用于主动获取会话。
+- **消息入站**：收到平台消息时，将场景、发送者、`message_id`、`reply_id`、`messages`、`ctx_slot` 与 `bot_id` 组装为 `SessionInfo`，再调用 `Bot.process_message(session, ctx)`。
+- **事件入站**：非消息类的平台事件通过 `EventInfo.assign(...)` 构造，再调用 `Bot.process_event()` 投递。
 
 ## 进阶：多实例、配置与本地化
 

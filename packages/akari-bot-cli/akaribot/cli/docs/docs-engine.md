@@ -126,15 +126,16 @@ color = "#d69cdd"
 - **站点基础（`[site]`）**：
   - `title` / `lang` / `base`：站点标题、语言标签与部署基础路径。环境变量 `AKARIBOT_DOCS_BASE` 优先于 `site.base`，自动规范为 `/.../` 形式。
   - `command_prefix`：命令用法前缀，留空时读取核心配置 `[config].command_prefix` 首项。
-  - `locales` 与 `[locales.<标签>]`：多语言清单，首项必须与 `site.lang` 一致。非默认语言读取 `docs/<标签>/`，缺失页面自动复制默认语言版本并附加 `/<标签>/` 前缀。
+  - `locales` 与 `[locales.<标签>]`：多语言清单，首项必须与 `site.lang` 一致。非默认语言读取 `docs/<标签>/`，缺失页面自动复制默认语言版本。
 - **品牌插槽与页脚**：
-  - `logo`、`logo_dark`、`avatar`、`character`、`credits` 按 `docs.toml` → 首个 `brand = true` 包 → 内置回退依次取值，输出至 `themeConfig.akari.brand`（同时保留 `appBar.logo` / `appBar.logoDark` / `chatAvatar` 兼容字段）。相对路径限实例根目录内并复制到 `public/brand-<插槽>.<ext>`，HTTP(S) 与 `/` 路径原样保留。
-  - `footer` 写入 `themeConfig.akari.footer.about`，支持 `title`、`text`、`image`（默认用角色立绘）与 `links`（`afdian`/`github` 用内置图标，其余按图片解析）。`enabled = false` 时仅保留落款，视口窄于 840px 自动切为单栏。
+  - 品牌插槽支持 `logo`、`logo_dark`、`avatar`、`character` 与 `credits`，按 `docs.toml` → 首个 `brand = true` 包 → 内置回退依次取值，并写入 `themeConfig.akari.brand`。
+  - 相对路径限实例根目录内，构建时复制到 `public/brand-<插槽>.<ext>`，HTTP(S) 与 `/` 路径原样保留。
+  - `[footer]` 支持 `title`、`text`、`image`（默认用角色立绘）与 `links`（`afdian`、`github` 用内置图标，其余按图片解析）。设 `enabled = false` 时仅保留落款。
 - **构建与主题（`[build]`、`[theme]`）**：
   - `out_dir` 默认 `cache/docs/site`。`webp` 与 `webp_keep_original` 默认开启，转换位图同时保留原路径可用。
-  - `theme.source` 支持 `auto`（依次查找实例根与仓库 `vendor/akari-bot-docs-template`，未找到回退 `bundled`）、`bundled`、`file:<路径>` 或相对路径。环境变量 `AKARIBOT_DOCS_THEME` 优先。
-  - `theme.color` 为 `#rrggbb` 格式，写入 Akari 主题默认色或 `bundled` 主题的 `--vp-c-brand-*` 变量。
-- **文案、图标与素材（`[labels]`、`[group_titles]`、`[icons]`、`[category_icons]`、`[assets]`）**：控制侧边栏标题、图标名及随包 `favicon` 文件名。
+  - `theme.source` 可选 `auto`（依次查找实例根与 `vendor/akari-bot-docs-template`，未找到回退 `bundled`）、`bundled`、`file:<路径>` 或相对路径。环境变量 `AKARIBOT_DOCS_THEME` 优先。
+  - `theme.color` 为 `#rrggbb` 格式，写入主题默认主色。
+- **文案、图标与素材**：`[labels]`、`[group_titles]`、`[icons]`、`[category_icons]` 与 `[assets]` 分别控制侧边栏文案、分组图标与随包 `favicon`。
 
 跨包链接以目标包 `docs/` 下的相对路径书写，生成器自动转为站点 URL，站内绝对路径保持不变。
 
@@ -209,7 +210,7 @@ cache_control = ""        # 留空时 HTML 用 no-cache，assets/ 用 immutable
 - **页脚插槽**：若主题提供 `composables/useAkariConfig.ts`，生成器将原入口 `index.ts` 重命名为 `theme-entry.ts`，通过新入口调用 `provideAkariComponents()` 覆盖 `Footer` 插槽，不修改模板仓库本身。
 - **主题更新**：仓库使用 `vendor/akari-bot-docs-template` submodule（克隆后执行 `git submodule update --init --recursive`），更新用 `akaribot docs sync-theme`，依赖变化后执行 `akaribot docs install-deps`。
 - **可用组件**：外部模板提供 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`CommandUsage`、`ChatExample`、`NoticeBox` 与 `PackageDependencies`（按包元数据 `Requires-Dist` 过滤 `extra` 自动渲染）。内置 `bundled` 主题提供 `ModuleMeta`、`NoticeBox`、`CommandUsage`、`ChatExample` 与 `PackageDependencies` 的基础实现。
-- **外部模板 `ChatExample` 扩展**：支持 `markdown: true`、图片预览浮层与 `{natural}` 原始尺寸、`image-width`、三个以上波浪号时间分隔线、尾部图片合并气泡、`:card` 机器人卡片、二级按钮、`dismiss: true` 与 `:one-shot="true"`。
+- **外部模板 `ChatExample` 扩展**：支持 `markdown: true`、图片预览浮层与 `{natural}` 原始尺寸、`image-width`、波浪号与带居中文字的分隔线（`〰〰〰` / `--- 文字 ---`）、尾部图片合并气泡、`:card` 机器人卡片、二级按钮、`dismiss: true` 与 `:one-shot="true"`。
 
 ### 文档编写约定
 

@@ -54,12 +54,18 @@ async def _(msg, target: str):
 demo = module("demo", required_bot_permissions=["can_manage_messages"])
 ```
 
-可选字段对应 `BotState` 属性：
+可选字段对应 `BotState` 属性，按类别说明如下：
 
-- **身份与基础**：`available`、`joined`、`is_owner`、`is_admin`
-- **消息能力**：`can_read_messages`、`can_read_all_messages`、`can_send_messages`、`can_send_proactive_messages`、`can_send_private_messages`、`can_react`
-- **管理能力**：`can_manage_messages`、`can_manage_members`、`can_restrict_members`
-- **平台扩展**：写作 `permissions.<名称>`
+| 类别 | 字段 | 含义 |
+| --- | --- | --- |
+| 身份与基础 | `available` / `joined` | 机器人是否可用、是否已加入当前场景 |
+| 身份与基础 | `is_owner` / `is_admin` | 机器人是否为当前场景群主或管理员 |
+| 消息能力 | `can_read_messages` / `can_read_all_messages` | 能否读取普通消息，或读取群内全部消息（不限于 @ 机器人） |
+| 消息能力 | `can_send_messages` / `can_send_proactive_messages` | 能否回复当前消息，或主动推送消息（如定时与 RSS） |
+| 消息能力 | `can_send_private_messages` / `can_react` | 能否发送私聊消息，或对消息添加表情回应 |
+| 管理能力 | `can_manage_messages` | 能否撤回或管理场景消息 |
+| 管理能力 | `can_manage_members` / `can_restrict_members` | 能否踢出/封禁成员，或禁言成员 |
+| 平台扩展 | `permissions.<名称>` | 校验特定平台的原生权限标识 |
 
 说明：
 

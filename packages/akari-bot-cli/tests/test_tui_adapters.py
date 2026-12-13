@@ -894,7 +894,7 @@ async def _test_footer_keeps_page_bindings_within_80_columns():
         visible = tuple(binding.key for binding in page.BINDINGS if binding.show)
         hidden = tuple(binding.key for binding in page.BINDINGS if not binding.show)
         await pilot.press("q")
-    return len(keys) == 2 and content_width <= 80 and visible == ("r", "i") and hidden == ("e", "n", "ctrl+d")
+    return len(keys) == 2 and content_width <= 80 and visible == ("r", "i") and hidden == ("e", "n", "ctrl+d", "l")
 
 
 async def _test_instance_op_reloads_list():

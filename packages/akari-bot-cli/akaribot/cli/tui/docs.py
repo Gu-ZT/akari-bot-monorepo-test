@@ -976,6 +976,7 @@ class DocsPage(compat.Vertical):
         ("m", "more", i18n.t("cli.tui.docs.button_more"), False),
         ("a", "select_all", i18n.t("cli.tui.docs.bind_select_all"), False),
         ("c", "clear_selection", i18n.t("cli.tui.docs.bind_clear"), False),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
         ("escape", "clear_search", i18n.t("cli.tui.docs.bind_clear_search"), False),
     )
 
@@ -1041,6 +1042,9 @@ class DocsPage(compat.Vertical):
         padding: 0 1;
         display: none;
     }
+    DocsPage #log {
+        width: 1fr;
+    }
     DocsPage #actions {
         height: auto;
         padding: 0 0 0 1;
@@ -1048,12 +1052,23 @@ class DocsPage(compat.Vertical):
     DocsPage #actions Button {
         min-width: 0;
     }
-    DocsPage #status {
+    DocsPage #status-row {
         height: 1;
-        padding: 0 0 0 1;
+    }
+    DocsPage #status {
+        width: 1fr;
+        height: 1;
+        padding: 0 1;
         color: $text-muted;
         text-wrap: nowrap;
         text-overflow: ellipsis;
+    }
+    DocsPage #log-toggle {
+        width: auto;
+        height: 1;
+        padding: 0 1;
+        color: $primary;
+        text-wrap: nowrap;
     }
     """
 
@@ -1112,12 +1127,15 @@ class DocsPage(compat.Vertical):
             ("refresh", compat.key_hint(i18n.t("cli.tui.docs.action_refresh"), "r")),
             id="actions",
         )
-        yield compat.Static(i18n.t("cli.tui.docs.status_ready"), id="status", markup=False)
+        with compat.Horizontal(id="status-row"):
+            yield compat.Static(i18n.t("cli.tui.docs.status_ready"), id="status", markup=False)
+            yield compat.Static("", id="log-toggle", markup=False)
 
     def on_mount(self) -> None:
         """挂载后仅装配控件。读取数据推迟至首次显示。"""
         compat.set_text_selection(self, False)
         self.query_one("#log-pane", compat.VerticalScroll).border_title = i18n.t("cli.tui.docs.log_title")
+        self._sync_log_toggle()
 
     def activate(self) -> None:
         """首次显示时读取文档目录。"""
@@ -1459,6 +1477,18 @@ class DocsPage(compat.Vertical):
     def _set_log_visible(self, visible: bool) -> None:
         self._log_visible = visible
         self.query_one("#log-pane", compat.VerticalScroll).display = visible
+        self._sync_log_toggle()
+
+    def _sync_log_toggle(self) -> None:
+        if not compat.mounted(self):
+            return
+        if self._log_visible:
+            label = i18n.t("cli.tui.common.log_toggle_hide")
+        elif self._log_lines:
+            label = i18n.t("cli.tui.common.log_toggle_show", count=len(self._log_lines))
+        else:
+            label = i18n.t("cli.tui.common.log_toggle_show_empty")
+        self.query_one("#log-toggle", compat.Static).update(compat.plain_text(label))
 
     def _render_log(self) -> None:
         pane = self.query_one("#log-pane", compat.VerticalScroll)
@@ -1472,6 +1502,7 @@ class DocsPage(compat.Vertical):
         self._log_lines.append(text)
         if len(self._log_lines) > LOG_LINE_LIMIT:
             del self._log_lines[: len(self._log_lines) - LOG_LINE_LIMIT]
+        self._sync_log_toggle()
         if self._log_visible:
             self._render_log()
 
@@ -2039,10 +2070,22 @@ class DocsPage(compat.Vertical):
             self.toggle_log()
 
     def toggle_log(self) -> None:
-        """重置待确认的清理操作。切换页面、刷新或更换选中项时调用。"""
+        """切换任务日志窗口显示状态。"""
         self._set_log_visible(not self._log_visible)
         if self._log_visible:
             self._render_log()
+
+    def action_toggle_log(self) -> None:
+        """展开或收起日志窗口的键位动作。"""
+        self.toggle_log()
+
+    def on_click(self, event: compat.events.Click) -> None:
+        """点击状态栏或日志切换提示时展开或收起日志窗口。"""
+        widget = getattr(event, "widget", None)
+        if widget is None:
+            return
+        if getattr(widget, "id", None) in {"status-row", "status", "log-toggle"}:
+            self.toggle_log()
 
     def action_dev(self) -> None:
         """启动或停止开发模式预览的键位动作。"""

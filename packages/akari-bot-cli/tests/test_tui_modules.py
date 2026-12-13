@@ -1015,11 +1015,45 @@ def _test_low_frequency_bindings_stay_out_of_footer():
         "u",
         "U",
         "e",
+        "l",
         "shift+up",
         "shift+down",
         "c",
         "escape",
     }
+
+
+async def _test_log_pane_toggles_and_shows_stream_lines():
+    # 底部状态栏默认收起，点击状态栏或按 l 可展开/收起多行操作日志。
+    async def body(app, page, pilot):
+        pane = page.query_one("#log-pane", compat.VerticalScroll)
+        initial_hidden = page.log_visible is False and pane.display is False
+        await _uninstall_confirmed(app, page, pilot)
+        await pilot.click("#log-toggle")
+        await pilot.pause()
+        after_click = (
+            page.log_visible,
+            pane.display,
+            page.log_text,
+            str(page.query_one("#log", compat.Static).render()),
+        )
+        await pilot.press("l")
+        await pilot.pause()
+        after_key_close = (page.log_visible, pane.display)
+        await pilot.click("#status")
+        await pilot.pause()
+        after_status_click = (page.log_visible, pane.display)
+        await pilot.press("q")
+        return initial_hidden, after_click, after_key_close, after_status_click
+
+    initial_hidden, after_click, after_key_close, after_status_click = await _with_app(_source(), body)
+    expected = "Resolved 2 packages\nInstalled 2 packages"
+    return (
+        initial_hidden
+        and after_click == (True, True, expected, expected)
+        and after_key_close == (False, False)
+        and after_status_click == (True, True)
+    )
 
 
 def _test_pending_confirm_gate():
@@ -1135,6 +1169,7 @@ async def test_tui_modules_available(tester: Tester):
         await tester.test(_test_search_remains_visible_with_full_catalog, "完整模块列表在窄屏下可输入搜索")
         await tester.test(_test_purge_requires_typed_confirmation, "清理配置与数据需输入分发名确认")
         await tester.test(_test_low_frequency_bindings_stay_out_of_footer, "低频键位不进页脚")
+        await tester.test(_test_log_pane_toggles_and_shows_stream_lines, "点击状态栏或按 l 展开收起操作日志")
         await tester.test(_test_pending_invalidated_by_refresh_and_selection, "刷新、换选中项与清选区作废防抖记录")
         await tester.test(_test_reset_pending_hook_clears_gate, "切页钩子清掉防抖记录")
     return tester

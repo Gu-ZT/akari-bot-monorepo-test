@@ -49,24 +49,27 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### `SessionInfo`、`FetchedMessageSession` 与 `FinishedSession`
 
-- `SessionInfo`：可跨进程传输的会话快照，包含 `target_id`、`target_from`、`sender_id`、`sender_name`、`client_name`、`bot_id`、`bot_name`、`locale`、`support_*` 与 `bot_state`。
-- `FetchedMessageSession`：由 `FetchedMessageSession.from_session_info()` 创建的主动会话，继承 `MessageSession` 的发送与等待方法，不含 `session_info.messages`。
-- `FinishedSession`：`send_message()` 的返回对象，通过 `FinishedSession.assign(session, message_id)` 构造，调用 `delete()` 撤回已发送消息。
+- `SessionInfo`：可跨进程传输的会话快照，保存场景、发送者、客户端、语言、平台能力与机器人权限状态（字段表参见[消息 API](message-api.md#会话对象)）。
+- `FetchedMessageSession`：由 `from_session_info()` 创建的主动会话，具备发送与等待方法，不含原始触发消息。
+- `FinishedSession`：`send_message()` 的返回对象，可调用 `delete()` 撤回刚发送的消息。
 
 ## 消息链与元素
 
 ### 消息链类
 
-- `MessageChain`：核心消息链。`create()` 创建空链，`assign()` 从字符串、元素或列表构造（传入已有消息链时原样返回），`is_safe` 执行敏感信息扫描，`to_str()` 序列化为文本。
-- `I18NMessageChain`：`assign(values)` 按语言代码映射消息链，必须包含 `default`。
-- `PlatformMessageChain`：`assign(values)` 按平台名映射消息链，必须包含 `default`。匹配优先级为 `PlatformMessageChain` > `I18NMessageChain` > `MessageChain`。
-- `MessageNodes`：`assign(values, name=None)` 组合合并转发节点，`is_safe` 检查所有节点。平台不支持时自动渲染为图片。
+- `MessageChain`：核心消息链，提供 `create()`、`assign()`、`is_safe` 安全检查与 `to_str()` 序列化。
+- `I18NMessageChain` / `PlatformMessageChain`：分别按会话语言或平台名映射消息链，均要求包含 `default` 项。发送时优先匹配平台链，其次语言链。
+- `MessageNodes`：组合合并转发节点，平台不支持时自动渲染为图片。
 
 ### 消息元素与辅助函数
 
-- 便捷构造器：`Plain`、`Image`、`Audio`、`Video`、`Markdown`、`Embed`、`EmbedField`、`Url`、`Mention`、`ActionText`、`Button`、`ButtonFrame`、`FormattedTime`、`I18NContext`、`Raw`。对应可序列化模型类为 `*Element`，基类为 `BaseElement`。
-- 按钮布局：`ButtonPermission`、`ButtonRows`、`arrange_buttons()`、`build_button_rows()`。
-- 解析与转换：`get_message_chain()` 将多平台或多语言消息链解析为当前会话可用的 `MessageChain`。`match_kecode()` 与 `escape_special_char()` 负责 KE 码解析与结构字符转义。
+便捷构造器用于快速创建消息元素，对应的真实类型名为 `*Element`（基类为 `BaseElement`），详细参数参见[消息 API](message-api.md#消息元素)：
+
+- **文本与富文本**：`Plain`、`Markdown`、`Embed`、`EmbedField`、`Url`、`Raw`。
+- **媒体**：`Image`、`Audio`、`Video`。
+- **动态与交互**：`I18NContext`、`FormattedTime`、`Mention`、`ActionText`、`Button`、`ButtonFrame`。
+- **按钮布局**：`ButtonPermission`、`ButtonRows`、`arrange_buttons()` 与 `build_button_rows()` 用于编排多行按钮。
+- **解析与转换**：`get_message_chain()` 解析多平台/多语言消息链，`match_kecode()` 与 `escape_special_char()` 处理 KE 码解析与转义。
 
 ## 模块、命令与 Hook
 
@@ -103,54 +106,52 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### `DBModel` 与 Union 数据表
 
-- `DBModel`：业务模型基类，提供 `get_by_target_id()` 与 `get_by_sender_id()`。迁移辅助为 `MigrationContext` 与 `fetch_module_db()`。
-- Union 模型与常量：`SenderUnionInfo`、`TargetUnionInfo`、`SenderUnionBind`、`TargetUnionBind`、`UNION_SCOPE_SENDER`、`UNION_SCOPE_TARGET`、`union_mutation()`。
-- 内置模型与元数据：`StoredData`、`ModuleStatus`、`AnalyticsData`、`JobQueuesTable`、`get_model_names()`、`get_model_fields()`。
+- **业务模型**：`DBModel` 为模块表基类，提供 `get_by_target_id()` 与 `get_by_sender_id()` 查询。迁移脚本使用 `MigrationContext` 与 `fetch_module_db()`。
+- **Union 实体**：`SenderUnionInfo`、`TargetUnionInfo` 与绑定表 `SenderUnionBind`、`TargetUnionBind` 维护跨平台身份，跨表写入配合 `union_mutation()` 使用。
+- **内置表与元数据**：`StoredData`、`ModuleStatus`、`AnalyticsData`、`JobQueuesTable` 为核心内置表，`get_model_names()` 与 `get_model_fields()` 用于查看表结构。
 
 ### `ServerAPI`、`PlatformAPI` 与 `RpcError`
 
-- `ServerAPI`：模块与平台进程调用 Server 的 RPC 接口（`receive_message()`、`receive_event()`、`trigger_hook()`、`direct_message()`、`report_error()`、`get_bot_version()`、`get_web_render_status()`、`get_runtime_stats()`）。
-- `PlatformAPI`：Server 调用平台进程的 RPC 接口（收发消息、撤回、禁言、踢出、封禁、权限查询与权限组、表情回应、输入状态、上下文保活与 `call_onebot_api()`）。
-- `RpcError`：RPC 异常基类，子类区分不可达、超时、取消、方法不存在与协议错误。
+- `ServerAPI`：平台进程调用 Server 的 RPC 入口，涵盖消息与事件投递、触发 Hook、主动推送、异常上报与运行状态查询。
+- `PlatformAPI`：Server 调用平台进程的 RPC 入口，涵盖收发消息、撤回、群管操作、权限查询、表情回应、输入状态与 OneBot 扩展调用。
+- `RpcError`：RPC 异常基类，子类区分不可达、超时、取消、方法不存在与协议错误（详见 [JobQueue](queue.md#rpc-调用)）。
 
 ## 渲染、工具与运维
 
 ### WebRender 与图像辅助
 
-- 渲染服务：`web_render`、`init_web_render()`、`check_web_render_status()`、`close_web_render()`。
-- 截图选项：`PageScreenshotOptions`、`SectionScreenshotOptions`、`SourceOptions`、`RawOptions`。
-- 图像转换：`ImageTable`、`image_table_render()`、`msgchain2image()`、`svg_render()`。
+- **渲染服务**：`web_render` 负责网页截图，由 `init_web_render()`、`check_web_render_status()` 与 `close_web_render()` 管理生命周期。
+- **截图选项**：`PageScreenshotOptions`（整页）、`SectionScreenshotOptions`（局部节点）、`SourceOptions`（源码）与 `RawOptions`（原始参数）。
+- **图像转换**：`ImageTable` / `image_table_render()` 绘制表格图，`msgchain2image()` 将消息链转为图片，`svg_render()` 渲染 SVG。
 
 ### 日志、本地化与身份
 
 - `Logger`：分级日志输出，模块无需自行配置日志器。
-- `Locale`、`lang_list`：`Locale.t()` 按键翻译，`Locale.t_str()` 替换字符串内嵌键。
-- `Info`：`Info.instance_id` 获取当前实例 ID，`Info.resolve_client_name(platform_name)` 解析客户端名称。
+- `Locale` / `lang_list`：`Locale.t()` 按键翻译，`Locale.t_str()` 替换字符串内嵌键。
+- `Info`：提供当前实例 ID（`Info.instance_id`）与带实例后缀的客户端名称解析（`Info.resolve_client_name()`）。
 
 ### 限流、缓存与随机
 
-- `CoolDown`、`TokenBucket`：按时间间隔或令牌桶速率限制调用频率。
-- `ExpiringTempDict`：带过期时间的临时字典，读取时自动清理过期项。
-- `Random`、`SecureRandom`：常规随机数与安全随机源（用于令牌或验证码）。
+- `CoolDown` / `TokenBucket`：分别按冷却间隔或令牌桶速率限制调用频率。
+- `ExpiringTempDict`：带过期时间的内存临时字典，读取时自动清理过期项。
+- `Random` / `SecureRandom`：常规随机数与安全随机源（用于令牌或验证码）。
 
 ### HTTP、文本、URL 审计与运维
 
-- HTTP：`get_url()`、`post_url()`、`request_url()`、`download()`。
-- 文本与数据：`chunk_list()`、`truncate_text()`、`converter`。
-- URL 审计：`GlobalURLAllowlist`、`GlobalURLBlocklist`、`URLRule`、`evaluate_url_policy()`。
-- 运维：`run_sys_command()`、`restart`、`send_email()`。
+- **HTTP 请求**：`get_url()`、`post_url()`、`request_url()` 发起异步请求，`download()` 下载文件。
+- **文本与数据**：`chunk_list()` 分块列表，`truncate_text()` 截断超长文本，`converter` 负责格式转换。
+- **URL 审计**：`GlobalURLAllowlist`、`GlobalURLBlocklist`、`URLRule` 与 `evaluate_url_policy()` 校验外链放行策略。
+- **运维辅助**：`run_sys_command()` 执行系统命令，`restart` 触发重启，`send_email()` 发送告警邮件。
 
 ## 适配器接口
 
-`akaribot.core.api.adapters` 收录仅供平台适配器使用的接口。
+`akaribot.core.api.adapters` 收录仅供平台适配器使用的接口。与模块共有的 `Bot`、`SessionInfo`、消息元素等仍从 `akaribot.core.api` 导入：
 
-与模块共有的 `Bot`、`SessionInfo`、消息元素等仍从 `akaribot.core.api` 导入：
-
-- **核心基类与能力**：`ContextManager`、`PlatformAPI`、`Features`、`BotState`。
-- **生命周期与队列**：`client_init()`、`client_cleanup()`、`check_queue()`。
-- **存储与临时目录**：`Temp`、`S3Storage`、`S3StorageAPI`。
-- **按钮辅助**：`BUTTON_TOKEN_PREFIX`、`RegisteredButton`、`ButtonState`、`ButtonConsumeResult`、`consume_button()`、`register_button_rows()`。
-- **媒体辅助**：`compress_image()`、`compress_media_chain()`、`resolve_media_path()`、`image_split()`。
+- **核心基类与能力**：`ContextManager`（上下文管理）、`PlatformAPI`（RPC 绑定）、`Features`（平台能力）与 `BotState`（机器人权限快照）。
+- **生命周期与队列**：`client_init()` 初始化客户端与数据库，`client_cleanup()` 退出清理，`check_queue()` 检查队列连接。
+- **存储与临时目录**：`Temp` 管理临时文件，`S3Storage` / `S3StorageAPI` 上传外部对象存储。
+- **按钮辅助**：`register_button_rows()` 与 `consume_button()` 负责按钮令牌登记与点击核销（配合 `RegisteredButton`、`ButtonState` 等类型）。
+- **媒体辅助**：`compress_image()`、`compress_media_chain()`、`image_split()` 与 `resolve_media_path()` 处理图片压缩、切图与路径解析。
 
 详细实现方式参见[适配器开发](adapter-development.md)。
 

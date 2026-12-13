@@ -908,19 +908,21 @@ def workspace_target(
     kind: str | None = None,
     editable: bool = True,
     extra: Sequence[str] = (),
+    index: Mapping[str, WorkspacePackage] | None = None,
 ) -> InstallTarget | None:
     """在本地工作区里解析包名。
 
     :param workspace_root: 工作区根目录。
     :param name: 分发名、简称或 entry point 名称。
     :param kind: ``module`` 或 ``adapter``，用于按前缀约束查找。
+    :param index: 可选的已扫描工作区索引，传入时复用以避免重复扫描磁盘。
     :return: 安装目标，工作区里没有该包时为 ``None``。
     """
-    index = workspace_index(workspace_root)
-    package = workspace_lookup(index, name, kind=kind)
+    resolved_index = workspace_index(workspace_root) if index is None else index
+    package = workspace_lookup(resolved_index, name, kind=kind)
     if package is None:
         return None
-    paths = local_dependency_closure(index, package)
+    paths = local_dependency_closure(resolved_index, package)
     return InstallTarget(
         dist=package.dist,
         version=package.version,
@@ -1978,8 +1980,16 @@ def config_sync(instance: Instance, dist: str) -> None:
     )
 
 
-def db_upgrade(instance: Instance, dist: str) -> None:
-    """执行第 5 步，应用该包自身的数据库迁移。"""
+def db_upgrade(instance: Instance, dist: str | None = None) -> None:
+    """执行第 5 步，应用数据库迁移。``dist`` 为 ``None`` 时批量应用全部包的迁移。"""
+    if dist is None:
+        run_core_checked(
+            instance,
+            "db",
+            "upgrade",
+            what=i18n.t("cli.venv_engine.what_db_upgrade", dist=i18n.t("cli.tui.modules.update_all_target")),
+        )
+        return
     run_core_checked(
         instance, "db", "upgrade", "--package", dist, what=i18n.t("cli.venv_engine.what_db_upgrade", dist=dist)
     )

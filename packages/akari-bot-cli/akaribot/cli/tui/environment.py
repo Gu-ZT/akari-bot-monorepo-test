@@ -490,7 +490,7 @@ def _tail(text: str | None, limit: int = 400) -> str:
     return (text or "").strip()[-limit:]
 
 
-class EnvironmentPage(compat.Vertical):
+class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
     """环境页控件。
 
     :param source: 数据源，默认为 :class:`SubprocessEnvironmentSource`。
@@ -548,13 +548,6 @@ class EnvironmentPage(compat.Vertical):
         height: auto;
         padding: 0 0 0 1;
     }
-    EnvironmentPage #status {
-        height: 1;
-        padding: 0 0 0 1;
-        color: $text-muted;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
     EnvironmentPage.spacious #fields-pane {
         height: 9;
     }
@@ -565,7 +558,7 @@ class EnvironmentPage(compat.Vertical):
         height: 1;
         border: none;
     }
-    """
+    """ + compat.status_log_css("EnvironmentPage")
 
     BINDINGS = compat.bindings(
         ("r", "refresh", i18n.t("cli.tui.environment.bind_refresh")),
@@ -573,6 +566,7 @@ class EnvironmentPage(compat.Vertical):
         ("i", "install_package", i18n.t("cli.tui.environment.bind_install")),
         ("u", "uninstall_package", i18n.t("cli.tui.environment.bind_uninstall")),
         ("m", "interpreter", i18n.t("cli.tui.environment.button_interpreter"), False),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
         ("escape", "clear_search", i18n.t("cli.tui.environment.bind_clear_search"), False),
     )
 
@@ -603,6 +597,7 @@ class EnvironmentPage(compat.Vertical):
         self._rows: tuple[str, ...] = ()
         self._packages: tuple[EnvironmentPackage, ...] = ()
         self._columns_rendered: str = ""
+        self._init_status_log()
 
     @property
     def rows(self) -> tuple[str, ...]:
@@ -632,11 +627,12 @@ class EnvironmentPage(compat.Vertical):
             ("refresh", compat.key_hint(i18n.t("cli.tui.environment.button_refresh"), "r")),
             id="actions",
         )
-        yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+        yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:
 
         compat.set_text_selection(self, False)
+        self._mount_status_log()
 
     def activate(self) -> None:
         """首次显示时读取环境快照。"""
@@ -1037,6 +1033,10 @@ class EnvironmentPage(compat.Vertical):
 
     def _finish(self, result: OperationResult, label: str) -> None:
         self._busy = False
+        if result.detail:
+            self._append_log_block(result.detail, dedupe_last=True)
+        if result.message:
+            self._append_log_line(result.message, dedupe_last=True)
         if result.ok:
             self.last_result = result.message
             compat.notify(self.app, result.message, severity="information", title=label)
@@ -1168,6 +1168,7 @@ class EnvironmentPage(compat.Vertical):
         self._status_rendered = text
         self.last_result = text
         self.query_one("#status", compat.Static).update(compat.plain_text(text))
+        self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
 

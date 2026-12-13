@@ -117,13 +117,15 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 管理模块与适配器的安装、卸载、更新与全局加载。生效状态分三层：安装（代码写入实例）、全局加载（参与命令匹配）、场景启用（聊天内执行 `~module enable`）。
 
-- `list [--kind <分组>] [--json]`：列出已安装的模块与适配器。
-- `available [--kind <分组>] [--search <词>] [--refresh] [--offline] [--json]`：列出可安装包并标注已安装项。
-- `add [包名] [--dist <发行名>] [--version <版本>] [-e <路径>] [--git <URL>] [--ref <引用>] [--subdir <子目录>] [--extra <组>] [--kind <分组>] [--force] [--offline] [--dry-run]`：依次执行解析、检查、安装、补充配置与迁移。
-- `remove <名> [--cascade] [--force] [--purge-data] [--yes]`：默认保留配置与数据。`--cascade` / `--force` 越过反向依赖检查，`--purge-data` 一并清理配置与数据。
-- `update [名…] [--all] [--force] [--yes] [--non-interactive] [--defer-runtime] [--dry-run] [--json]`：包名与 `--all` 至少提供一项。`--json` 输出含 `updated`、`failed`、`skipped`、`reload_pending` 与 `restart_required`。
-- `status [--json]`：查看全局加载状态。
-- `load <名> [--json]` / `unload <名> [--json]`：启用或停用全局加载（保留代码与配置），仅在实例运行中可用。
+| 子命令 | 说明与常用选项 |
+| --- | --- |
+| `list` | 列出已安装的模块与适配器，支持 `--kind <分组>` 与 `--json` |
+| `available` | 列出可安装包并标注已安装项，支持 `--kind`、`--search`、`--refresh`、`--offline` |
+| `add [包名]` | 解析、安装并自动补充配置与迁移。支持指定 `--dist` / `--version`、本地可编辑 `-e <路径>`、Git 来源（`--git` / `--ref` / `--subdir`）以及 `--extra`、`--force`、`--offline`、`--dry-run` |
+| `remove <名>` | 卸载包（默认保留配置与数据）。`--cascade` / `--force` 越过反向依赖检查，`--purge-data` 一并清理配置与数据 |
+| `update [名…]` | 更新指定包或传入 `--all` 全部更新，支持 `--defer-runtime`、`--non-interactive`、`--dry-run` 与 `--json` |
+| `status` | 查看全局加载状态 |
+| `load <名>` / `unload <名>` | 启用或停用全局加载（保留代码与配置），仅在实例运行中可用 |
 
 ## config
 
@@ -138,8 +140,8 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 - `tables [--json]`：列出 core 注册的数据表。
 - `rows <表> [--limit 20] [--offset 0] [-f <条件>] [-q <搜索>] [--order-by <列[:asc|desc]>] [--no-count]`：分页读取（每页最多 200 条）。
-  - `-f` 形如 `<列><运算符><值>`，支持 `=`、`!=`、`>`、`>=`、`<`、`<=`、`~`、`!~`、`^`、`$`（`null` 表示空值），多次指定按 AND 组合。
-  - `-q` 对所有文本列做不区分大小写的包含匹配。`--no-count` 跳过总条数统计以避免全表扫描。
+  - `-f` 形如 `<列><运算符><值>`（`null` 表示空值，多次指定按 AND 组合）：等值与大小比较（`=`、`!=`、`>`、`>=`、`<`、`<=`）、包含匹配（`~`、`!~`）、前后缀匹配（`^`、`$`）。
+  - `-q` 对所有文本列做不区分大小写的包含匹配，`--no-count` 跳过总条数统计以避免全表扫描。
 - `set <表> --key <主键> --set <列>=<值>…`：单次 UPDATE 写入多列。
 - `insert <表> --set <列>=<值>…`、`delete <表> --key <主键> [--yes]`：新增或删除记录。
 

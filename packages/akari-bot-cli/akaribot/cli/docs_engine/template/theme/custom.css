@@ -351,6 +351,13 @@
   letter-spacing: 0.12em;
 }
 
+.chat-example__divider-label {
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
 .chat-example__row--user {
   justify-content: flex-end;
 }

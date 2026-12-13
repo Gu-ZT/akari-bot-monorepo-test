@@ -644,7 +644,7 @@ class EditorField(compat.Vertical):
         self.query_one(compat.Input).value = text
 
 
-class DatabasePage(compat.Vertical):
+class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     """数据库页控件。
 
     :param source: 数据源，默认为 :class:`SubprocessDatabaseSource`。
@@ -763,13 +763,6 @@ class DatabasePage(compat.Vertical):
         height: 1;
         border: none;
     }
-    DatabasePage #database-status {
-        height: 2;
-        padding: 0 0 0 1;
-        color: $text-muted;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
     DatabasePage #database-body.narrow {
         layout: grid;
         grid-size: 2 2;
@@ -806,7 +799,7 @@ class DatabasePage(compat.Vertical):
     DatabasePage #database-body.narrow #db-first-page, DatabasePage #database-body.narrow #db-last-page {
         display: none;
     }
-    """
+    """ + compat.status_log_css("DatabasePage", status_id="database-status")
 
     can_focus = True
 
@@ -826,6 +819,7 @@ class DatabasePage(compat.Vertical):
         ("left_square_bracket", "previous_page", i18n.t("cli.tui.database.bind_previous_page"), False),
         ("g", "first_page", i18n.t("cli.tui.database.bind_first_page"), False),
         ("G", "last_page", i18n.t("cli.tui.database.bind_last_page"), False),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
     )
 
     def __init__(
@@ -858,6 +852,7 @@ class DatabasePage(compat.Vertical):
         self._table_rows: tuple[str, ...] = ()
         self._row_texts: tuple[str, ...] = ()
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
+        self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
         """装配页面控件树，包含表清单、数据项、编辑区与状态栏。"""
@@ -905,13 +900,12 @@ class DatabasePage(compat.Vertical):
             ("db-refresh", compat.key_hint(i18n.t("cli.tui.database.button_refresh"), "r")),
             id="actions",
         )
-        yield compat.Static(
-            compat.plain_text(i18n.t("cli.tui.common.status_ready")), id="database-status", markup=False
-        )
+        yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"), status_id="database-status")
 
     def on_mount(self) -> None:
         """挂载后仅装配控件。读取数据推迟至首次显示。"""
         compat.set_text_selection(self, False)
+        self._mount_status_log()
         self._sync_layout(self.size.width)
         # 数据加载前禁用不可用的分页操作，避免首帧渲染无效按钮。
         self._sync_pager()
@@ -1514,6 +1508,7 @@ class DatabasePage(compat.Vertical):
         if not compat.mounted(self):
             return
         self.query_one("#database-status", compat.Static).update(compat.plain_text(text))
+        self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
         """终端尺寸变化时切换布局并按缓存重新排列，不重新读取数据。"""
@@ -1675,6 +1670,9 @@ class DatabasePage(compat.Vertical):
             results = await self._dispatch(plan)
         finally:
             self._busy = False
+        for result in results:
+            if result.detail:
+                self._append_log_block(result.detail, dedupe_last=True)
         failures = [result for result in results if not result.ok]
         if failures:
             first = failures[0]

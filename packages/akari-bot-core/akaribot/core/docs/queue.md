@@ -23,12 +23,15 @@ task_id = await PlatformAPI.post_message.submit(session_info, message, module_na
 
 说明：
 
-- 直接 `await` 会等待远程执行结果，调用 `.submit()` 仅等待后端接收任务。
-- `ContextManager` 上的平台方法由 `context_method()` 自动绑定，参数签名与原方法一致。
-- 默认超时：常规调用 120 秒，信号 30 秒，消息处理与发送最长 7200 秒，每个请求独立计时。
-- 失败时抛出 `RpcError` 子类（`RpcUnavailableError`、`RpcTimeoutError`、`RpcCancelledError`、`RpcMethodNotFoundError`、`RpcProtocolError`），远程异常会在调用端重新抛出。
-- RPC 保证至少投递一次，可能发生重复投递。发送消息、禁言等带副作用的调用在超时后，由调用方决定是否重试。
-- `PlatformAPI.post_message` 在目标通道失败时会将 `SessionInfo.next_hops` 返回给 Server 依次尝试下一跳。整条通道均不可用时返回空列表。
+- **调用方式**：直接 `await` 会等待远程执行结果，调用 `.submit()` 仅等待后端接收任务。`ContextManager` 上的平台方法由 `context_method()` 自动绑定，参数签名与原方法一致。
+- **默认超时**：常规调用 120 秒，信号 30 秒，消息处理与发送最长 7200 秒，每个请求独立计时。
+- **投递与多跳**：RPC 保证至少投递一次，带副作用的操作（如发送消息、禁言）超时后由调用方决定是否重试。`PlatformAPI.post_message` 在目标通道失败时会沿 `SessionInfo.next_hops` 依次尝试下一跳，全部不可用时返回空列表。
+- **异常类型**：远程业务异常会在调用端重新抛出，通信或协议层失败则抛出以下 `RpcError` 子类：
+  - `RpcUnavailableError`：目标服务离线或连接不可用。
+  - `RpcTimeoutError`：等待远程响应超时。
+  - `RpcCancelledError`：请求在执行前或执行中被取消。
+  - `RpcMethodNotFoundError`：远端未注册对应的 RPC 方法。
+  - `RpcProtocolError`：载荷格式或协议帧非法。
 
 ### 广播信号
 
@@ -71,8 +74,9 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 
 配置要点：
 
-- `jobqueue_websocket_mode` 支持 `embedded`（内置）与 `external`（外部）。内置模式从 `jobqueue_websocket_url` 解析监听地址，仅接受回环地址的 `ws` 连接。外部 Hub 必须使用 `wss` 并配置共享令牌。
-- `jobqueue_node_id` 与 `jobqueue_websocket_token` 留空时，pre-init 启动前会自动生成并写回配置。
+- **内置模式（`embedded`）**：通过 `jobqueue_websocket_mode` 启用，从 `jobqueue_websocket_url` 解析监听地址，仅接受回环地址的 `ws` 连接。
+- **外部模式（`external`）**：连接独立部署的 Hub，必须使用 `wss` 并配置共享令牌。
+- **自动生成字段**：`jobqueue_node_id` 与 `jobqueue_websocket_token` 留空时，pre-init 启动前会自动生成并写回配置。
 
 ## 底层机制
 

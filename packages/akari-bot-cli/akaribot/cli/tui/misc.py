@@ -132,7 +132,7 @@ def _tail(text: str | None, limit: int = 400) -> str:
     return (text or "").strip()[-limit:]
 
 
-class MiscPage(compat.Vertical):
+class MiscPage(compat.StatusLogMixin, compat.Vertical):
     """杂项页控件。
 
     :param source: 数据源，默认为 :class:`SubprocessMiscSource`。
@@ -170,18 +170,12 @@ class MiscPage(compat.Vertical):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
-    MiscPage #status {
-        height: 2;
-        padding: 0 1;
-        color: $text-muted;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
-    """
+    """ + compat.status_log_css("MiscPage")
 
     BINDINGS = compat.bindings(
         ("enter", "migrate", i18n.t("cli.tui.misc.bind_migrate")),
         ("p", "dry_run", i18n.t("cli.tui.misc.bind_dry_run")),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
     )
 
     can_focus = True
@@ -197,6 +191,7 @@ class MiscPage(compat.Vertical):
         self._output_lines: tuple[str, ...] = ()
         self._output_rendered: str = ""
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
+        self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
 
@@ -210,11 +205,12 @@ class MiscPage(compat.Vertical):
             )
             yield compat.Button(compat.key_hint(i18n.t("cli.tui.misc.bind_dry_run"), "p"), id="dry-run")
         yield compat.Static("", id="migrate-output", markup=False)
-        yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+        yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:
 
         compat.set_text_selection(self, False)
+        self._mount_status_log()
         self._sync_output()
         self._sync_actions()
 
@@ -372,6 +368,8 @@ class MiscPage(compat.Vertical):
             result = OperationResult(
                 False, i18n.t("cli.tui.common.failed_label", label=label), f"{type(error).__name__}: {error}"
             )
+        if result.detail:
+            self._append_log_block(result.detail, dedupe_last=True)
         self._render_output(result.detail)
         if result.ok:
             self.last_result = result.message
@@ -424,6 +422,7 @@ class MiscPage(compat.Vertical):
     def _set_status(self, text: str) -> None:
         self._status_rendered = text
         self.query_one("#status", compat.Static).update(compat.plain_text(self._fit_page_width(text)))
+        self._append_log_line(text, dedupe_last=True)
 
     @compat.on(compat.Button.Pressed)
     def _on_button_pressed(self, event: compat.Button.Pressed) -> None:

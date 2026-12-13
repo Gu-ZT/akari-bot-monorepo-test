@@ -1020,7 +1020,7 @@ class LocalDashboardSource:
         return text
 
 
-class DashboardPage(compat.Vertical):
+class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     """概览页控件。
 
     :param source: 数据源，默认为 :class:`LocalDashboardSource`。
@@ -1099,14 +1099,7 @@ class DashboardPage(compat.Vertical):
         height: auto;
         padding: 0 0 0 1;
     }
-    DashboardPage #status {
-        height: 1;
-        padding: 0 0 0 1;
-        color: $text-muted;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
-    """
+    """ + compat.status_log_css("DashboardPage")
 
     # 文案在类定义时解析，更改 --lang 后必须重启进程。
     # 低频键位通过按钮和帮助提供，避免页脚超出 80 列。
@@ -1115,6 +1108,7 @@ class DashboardPage(compat.Vertical):
         ("n", "add_menu", i18n.t("cli.tui.dashboard.button_add_menu")),
         ("ctrl+d", "remove_instance", i18n.t("cli.tui.dashboard.bind_remove_instance"), False),
         ("m", "service_menu", i18n.t("cli.tui.dashboard.button_service_menu"), False),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
     )
 
     can_focus = True
@@ -1162,6 +1156,7 @@ class DashboardPage(compat.Vertical):
         self._rows: tuple[tuple[str, str], ...] = ()
         self._fields_rendered: str = ""
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
+        self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
         yield compat.Static(i18n.t("cli.tui.dashboard.instances_keys_caption"), id="instances-caption", markup=False)
@@ -1184,10 +1179,11 @@ class DashboardPage(compat.Vertical):
             ("refresh", compat.key_hint(i18n.t("cli.tui.dashboard.action_refresh"), "r")),
             id="actions",
         )
-        yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+        yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:
         compat.set_text_selection(self, False)
+        self._mount_status_log()
         # CSS 不接受值为零的 line-pad，必须通过样式对象设置，确保单行按钮的标签可见。
         for _, button_id in SETUP_BUTTONS:
             self.query_one(f"#{button_id}", compat.Button).styles.line_pad = 0
@@ -1656,6 +1652,8 @@ class DashboardPage(compat.Vertical):
                 i18n.t("cli.tui.common.failed_label", label=label),
                 f"{type(error).__name__}: {error}",
             )
+        if result.detail:
+            self._append_log_block(result.detail, dedupe_last=True)
         if track_busy:
             # 仅由设置忙状态的操作负责清除该状态。
             self._busy = False
@@ -2040,6 +2038,7 @@ class DashboardPage(compat.Vertical):
     def _set_status(self, text: str) -> None:
         self._status_rendered = text
         self.query_one("#status", compat.Static).update(compat.plain_text(text))
+        self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
         self._adapt_height()

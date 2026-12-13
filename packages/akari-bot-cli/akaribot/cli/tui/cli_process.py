@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -43,6 +44,11 @@ def cli_env(root: Path | str, *, extra: Mapping[str, str] | None = None) -> dict
     env.pop("AKARI_CONFIG_READONLY", None)
     # 子进程输出包含中文与 JSON，Windows 控制台默认代码页可能是 GBK，两端编码不一致会导致输出乱码或解析失败。
     env["PYTHONIOENCODING"] = "utf-8"
+    # 子进程以管道运行时无法读取终端宽度，透传当前终端列宽以便表格与外部工具按实际窗口排版。
+    if not env.get("COLUMNS"):
+        columns = shutil.get_terminal_size(fallback=(0, 0)).columns
+        if columns > 0:
+            env["COLUMNS"] = str(columns)
     if extra:
         env.update(extra)
     return env

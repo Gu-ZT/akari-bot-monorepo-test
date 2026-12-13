@@ -1421,7 +1421,7 @@ class RawTextEditor(compat.VerticalScroll):
 # region 页面。
 
 
-class ConfigPage(compat.Vertical):
+class ConfigPage(compat.StatusLogMixin, compat.Vertical):
     """配置页控件。
 
     :param source: 数据源，默认为 :class:`SubprocessConfigSource`。
@@ -1489,14 +1489,7 @@ class ConfigPage(compat.Vertical):
         height: auto;
         padding: 0 0 0 1;
     }
-    ConfigPage #config-status {
-        height: 2;
-        padding: 0 0 0 1;
-        color: $text-muted;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
-    """
+    """ + compat.status_log_css("ConfigPage", status_id="config-status")
 
     # 文案在类定义时解析，因为 main.py 的 --lang 早于界面模块导入，更改语言后必须重启进程。
     can_focus = True
@@ -1509,6 +1502,7 @@ class ConfigPage(compat.Vertical):
         ("f", "mode_form", i18n.t("cli.tui.config.action_mode_form"), False),
         ("t", "mode_raw", i18n.t("cli.tui.config.action_mode_raw"), False),
         ("r", "reload", i18n.t("cli.tui.config.action_reload"), False),
+        ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
         ("escape", "focus_tables", i18n.t("cli.tui.config.action_focus_tables"), False),
     )
 
@@ -1539,6 +1533,7 @@ class ConfigPage(compat.Vertical):
         self._rendered_tables: tuple[str, ...] = ()
         self._caption_rendered: str = ""
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
+        self._init_status_log()
         # 终端挂起和编辑器启动支持依赖注入模拟对象，避免自动化测试启动交互式子进程。
         self._editor_runner: Callable[..., Any] = subprocess.run
         self._suspend: Callable[[], Any] | None = None
@@ -1569,11 +1564,12 @@ class ConfigPage(compat.Vertical):
             ("reload", compat.key_hint(i18n.t("cli.tui.config.action_reload"), "r")),
             id="actions",
         )
-        yield compat.Static(compat.plain_text(i18n.t("cli.tui.common.status_ready")), id="config-status", markup=False)
+        yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"), status_id="config-status")
 
     def on_mount(self) -> None:
         """挂载后仅装配控件。读取数据推迟至首次显示。"""
         compat.set_text_selection(self, False)
+        self._mount_status_log()
 
     def activate(self) -> None:
         """首次显示时读取配置表列表。"""
@@ -1903,6 +1899,7 @@ class ConfigPage(compat.Vertical):
         self.last_result = text
         self._status_rendered = text
         self.query_one("#config-status", compat.Static).update(compat.plain_text(text))
+        self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
         """终端尺寸变化时按缓存重新排列配置表列表，不重新读取数据。"""
@@ -1989,6 +1986,8 @@ class ConfigPage(compat.Vertical):
                     i18n.t("cli.tui.config.err_write_failed", label=entry.label),
                     f"{type(error).__name__}: {error}",
                 )
+            if result.detail:
+                self._append_log_block(result.detail, dedupe_last=True)
             if result.ok:
                 written.append(entry.label)
                 continue

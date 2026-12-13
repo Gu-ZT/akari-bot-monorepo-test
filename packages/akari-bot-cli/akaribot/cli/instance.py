@@ -41,8 +41,14 @@ try:
 except ImportError:  # typer <0.27 使用真实 click，该版本由 typer 声明这条依赖。
     from click import Context as ClickContext
 
-console = Console()
-err_console = Console(stderr=True)
+def _stream_is_tty(stream: Any) -> bool:
+    isatty = getattr(stream, "isatty", None)
+    return bool(callable(isatty) and isatty())
+
+
+# 管道模式下禁用 Rich 默认的 80 列硬折行，交由 TUI 或下游按实际宽度自然换行。
+console = Console(soft_wrap=not _stream_is_tty(sys.stdout))
+err_console = Console(stderr=True, soft_wrap=not _stream_is_tty(sys.stderr))
 
 InstancePathOption = Annotated[
     Path | None,
