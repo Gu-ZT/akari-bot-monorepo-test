@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-color
 
 ## 权限与平台能力
 
-此模块通过 Embed 消息回复，运行平台需要具备 Embed 消息元素与图片消息的支持能力。
+此模块以 Embed 消息回复，要求运行平台支持 Embed 消息元素与图片消息。
 
 色卡中的文本使用资源包字体 Noto Sans CJK DemiLight，文本颜色根据背景亮度在黑色与白色之间自动切换。Material Design 颜色名称表随模块安装包分发，存储于 `assets/material_colors.json`。
 
@@ -30,6 +30,6 @@ akaribot module add akari-bot-module-color
 
 ## 依赖与外部服务
 
-此模块依赖 `Pillow`、`numpy`、`webcolors`、`orjson`、`akari-bot-assets-fonts` 与 `akari-bot-core` 软件包。
+<PackageDependencies package="akari-bot-module-color" />
 
-此模块不依赖外部网络服务，所有颜色名称表均随安装包或依赖项分发。
+此模块不使用外部网络服务，所有颜色名称表均随模块安装包或依赖包分发。

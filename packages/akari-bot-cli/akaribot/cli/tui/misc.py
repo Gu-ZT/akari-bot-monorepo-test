@@ -163,6 +163,12 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         height: 3;
         padding: 0 1;
     }
+    MiscPage #actions Button {
+        margin: 0 1 0 0;
+    }
+    MiscPage #actions Button:last-child {
+        margin: 0;
+    }
     MiscPage #migrate-output {
         height: 8;
         border: round $primary;
@@ -175,6 +181,10 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
     BINDINGS = compat.bindings(
         ("enter", "migrate", i18n.t("cli.tui.misc.bind_migrate")),
         ("p", "dry_run", i18n.t("cli.tui.misc.bind_dry_run")),
+        ("1", "toggle_option(0)", i18n.t("cli.tui.misc.option_skip_install"), False),
+        ("2", "toggle_option(1)", i18n.t("cli.tui.misc.option_no_venv"), False),
+        ("3", "toggle_option(2)", i18n.t("cli.tui.misc.option_force"), False),
+        ("4", "toggle_option(3)", i18n.t("cli.tui.misc.option_offline"), False),
         ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
     )
 
@@ -220,6 +230,14 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
     def focus_primary(self) -> None:
         """聚焦按钮。"""
         compat.focus_first(self, "#migrate")
+
+    def action_toggle_option(self, index: int) -> None:
+        """按数字键 1–4 切换对应的迁移开关。"""
+        if not 0 <= index < len(MIGRATE_SWITCHES):
+            return
+        flag = MIGRATE_SWITCHES[index][0]
+        checkbox = self.query_one(f"#{_option_id(flag)}", compat.Checkbox)
+        checkbox.value = not checkbox.value
 
     @property
     def status_text(self) -> str:

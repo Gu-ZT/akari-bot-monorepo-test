@@ -4,7 +4,7 @@ order: 50
 
 # about
 
-此模块输出机器人的简介、版本、制作人员、权限配置链接与运行状态。
+此模块用于输出机器人的简介、版本、制作人员、权限配置链接与运行状态。
 
 ## 简介与版本
 
@@ -29,7 +29,7 @@ order: 50
 
 <CommandUsage usage="about version" permission="public" :aliases="['version']" />
 
-此命令输出机器人版本。从源码运行时附带对应的提交链接，正式发布版本附带发行标签链接。版本号未知时返回提示。链接是否附带通过 `enable_commit_url` 配置控制。
+此命令输出机器人版本。从源码运行时附带对应的提交链接，正式发布版本附带发行标签链接。版本号未知时返回提示。是否附带链接由 `enable_commit_url` 配置项控制。
 
 <ChatExample
   :log="[

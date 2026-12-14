@@ -6,7 +6,10 @@ import NoticeBox from "./components/NoticeBox.vue"
 import ApiCatalog from "./components/ApiCatalog.vue"
 import PackageDependencies from "./components/PackageDependencies.vue"
 import SupportedLanguages from "./components/SupportedLanguages.vue"
+import ModuleAlias from "./components/ModuleAlias.vue"
+import ModuleConfig from "./components/ModuleConfig.vue"
 import ModuleConfigFields from "./components/ModuleConfigFields.vue"
+import ModuleData from "./components/ModuleData.vue"
 import AdapterCapabilities from "./components/AdapterCapabilities.vue"
 import CliCommandOptions from "./components/CliCommandOptions.vue"
 import "./custom.css"
@@ -21,7 +24,10 @@ export default {
     app.component("SupportedLanguages", SupportedLanguages)
     app.component("CommandUsage", CommandUsage)
     app.component("ChatExample", ChatExample)
+    app.component("ModuleAlias", ModuleAlias)
+    app.component("ModuleConfig", ModuleConfig)
     app.component("ModuleConfigFields", ModuleConfigFields)
+    app.component("ModuleData", ModuleData)
     app.component("AdapterCapabilities", AdapterCapabilities)
     app.component("CliCommandOptions", CliCommandOptions)
   },

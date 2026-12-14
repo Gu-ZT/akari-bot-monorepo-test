@@ -1610,9 +1610,12 @@ def _setup_button_state(page) -> dict[str, tuple[bool, str]]:
     }
 
 
+_SETUP_KEYS = {"adapters": "1", "config": "2", "run": "3", "doctor": "4"}
+
+
 def _setup_label(key: str, *, blocked: bool = False) -> str:
     suffix = "_blocked" if blocked else ""
-    return i18n.t(f"cli.tui.dashboard.setup_button_{key}{suffix}")
+    return compat.key_hint(i18n.t(f"cli.tui.dashboard.setup_button_{key}{suffix}"), _SETUP_KEYS[key])
 
 
 def _inside(region, page_region) -> bool:
@@ -1843,7 +1846,7 @@ async def _test_setup_buttons_disabled_rules():
         and running
         == {
             "goto-config": (False, _setup_label("config")),
-            "goto-run": (True, i18n.t("cli.tui.dashboard.setup_button_run_running")),
+            "goto-run": (True, compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_run_running"), "3")),
             "goto-doctor": (False, _setup_label("doctor")),
         }
     )
@@ -1880,7 +1883,7 @@ async def _test_setup_layout_at_80x24():
     rows = {box.y for box in boxes.values()}
     return (
         list_region.height - 2 >= 4
-        and fields.height >= 6
+        and fields.height >= 5
         and setup_region.height == 2
         and _inside(flow, page_region)
         and _inside(status, page_region)
@@ -1895,7 +1898,7 @@ async def _test_setup_layout_at_80x24():
 async def _test_compact_layout_and_resize():
     async def body(app, page, pilot, source, listed, control):
         results = []
-        for width, height, minimum_lines in ((80, 24, 6), (60, 20, 2), (120, 40, 10)):
+        for width, height, minimum_lines in ((80, 24, 5), (60, 20, 2), (120, 40, 10)):
             await pilot.resize_terminal(width, height)
             await pilot.pause()
             fields = page.query_one("#fields-pane", compat.VerticalScroll)

@@ -14,7 +14,7 @@
 
 若对应的颜色名称表中存在完全一致的色值，字段名称显示为“CSS 颜色名称”或“Material Design 颜色名称”。若未找到完全匹配的色值，字段名称则显示为“最相似的 CSS 颜色名称”或“最相似的 Material Design 颜色名称”。
 
-此命令支持下列输入形式，完整名称清单请参阅[颜色名称表](colors.md)。
+完整名称清单参见[颜色名称表](colors.md)。此命令支持以下输入形式：
 
 - 标准 CSS 颜色名称，例如 `rebeccapurple` 与 `cornflowerblue`。
 - Material Design 规范颜色名称，例如 `red-500` 与 `bluegrey-200`。

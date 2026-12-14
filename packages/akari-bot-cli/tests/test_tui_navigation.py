@@ -119,6 +119,11 @@ async def _test_initial_page_matches_sidebar():
 
 async def _test_show_page_syncs_every_page():
     async def body(app, pilot):
+        # 先展开默认折叠的分组，逐页核对页面条目高亮。
+        for position, (kind, _) in enumerate(NAV_PLAN):
+            if kind == "group":
+                app.set_nav_group(position, collapsed=False)
+        await pilot.pause()
         observed = []
         for position, (key, _, _) in enumerate(PAGES):
             app.show_page(key)
@@ -441,7 +446,7 @@ async def _test_sidebar_selection_switches_page():
 
 
 async def _test_sidebar_groups_follow_the_plan():
-    # 侧边栏按 NAV_GROUPS 分四组，分组标题带展开标记，页面条目覆盖 PAGES 的全部页面。
+    # 侧边栏按 NAV_GROUPS 分四组，开发与迁移组默认折叠，其余三组默认展开。
     async def body(app, pilot):
         nav = app.query_one("#nav", compat.ListView)
         items = [
@@ -457,7 +462,11 @@ async def _test_sidebar_groups_follow_the_plan():
     ]
     titles = {key: i18n.t(title_key) for key, title_key, _ in PAGES}
     group_texts = [labels[0] for item_id, labels in items if item_id.startswith("navgroup-") and labels]
-    plan_groups = [f"▾ {i18n.t(value)}" for kind, value in NAV_PLAN if kind == "group"]
+    plan_groups = [
+        f"{'▸' if value == 'cli.tui.nav.group.dev' else '▾'} {i18n.t(value)}"
+        for kind, value in NAV_PLAN
+        if kind == "group"
+    ]
     pages = {item_id.removeprefix("nav-") for item_id, _ in items if item_id.startswith("nav-")}
     return (
         [item_id for item_id, _ in items] == expected
@@ -527,8 +536,11 @@ async def _test_sidebar_items_have_single_label():
 
 
 async def _test_sidebar_fits_eighty_by_twenty_four():
-    # 单行页面条目让 80×24 下的侧边栏一次显示全部页面。
+    # 全部展开后单行页面条目让 80×24 下的侧边栏一次显示全部页面。
     async def body(app, pilot):
+        for position, (kind, _) in enumerate(NAV_PLAN):
+            if kind == "group":
+                app.set_nav_group(position, collapsed=False)
         nav = app.query_one("#nav", compat.ListView)
         app.show_page("misc")
         await pilot.pause()
@@ -567,6 +579,34 @@ async def _test_help_overlay_adds_navigation_hint():
     )
 
 
+async def _test_dev_group_expands_for_dev_initial_page():
+    # 初始页属于开发与迁移分组时，该分组应保持展开并高亮对应页面。
+    async def body(app, pilot):
+        visible = app.query_one("#nav-dev").display
+        index = _nav_index(app)
+        await pilot.press("q")
+        return visible, index
+
+    visible, index = await _with_app(body, initial_page="dev")
+    return visible is True and index == _page_index("dev")
+
+
+async def _test_f1_opens_help_while_input_focused():
+    # 搜索框聚焦时按 F1 仍可打开快捷键帮助浮层。
+    async def body(app, pilot):
+        app.page("modules").query_one("#search", compat.Input).focus()
+        await pilot.pause()
+        await pilot.press("f1")
+        await pilot.pause()
+        opened = type(app.screen).__name__
+        await pilot.press("escape")
+        await pilot.pause()
+        await pilot.press("ctrl+q")
+        return opened
+
+    return await _with_app(body) == "HelpScreen"
+
+
 @func_case
 async def test_tui_navigation(tester: Tester):
     """cli.tui.app 页面切换、焦点与键位所属范围测试"""
@@ -580,10 +620,12 @@ async def test_tui_navigation(tester: Tester):
     await tester.test(_test_subtitle_names_the_current_instance, "标题栏写明当前实例")
     await tester.test(_test_page_step_keys_walk_the_sidebar, "翻页键逐页走且越界折返")
     await tester.test(_test_sidebar_groups_follow_the_plan, "侧栏按四组归类且页面齐全")
+    await tester.test(_test_dev_group_expands_for_dev_initial_page, "开发页作为初始页时展开开发分组")
     await tester.test(_test_sidebar_groups_fold, "侧栏分组可折叠展开且方向键跳过折叠页面")
     await tester.test(_test_sidebar_items_have_single_label, "侧栏选项只显示页面名称")
     await tester.test(_test_sidebar_fits_eighty_by_twenty_four, "80 列 24 行下侧栏一次显示全部页面")
     await tester.test(_test_help_overlay_lists_page_keys, "帮助浮层列出本页键位")
+    await tester.test(_test_f1_opens_help_while_input_focused, "输入框聚焦时 F1 仍可打开帮助浮层")
     await tester.test(_test_help_overlay_adds_navigation_hint, "帮助浮层补导航说明与本页用途")
     await tester.test(_test_footer_fits_eighty_columns, "80 列下每页页脚不溢出")
     await tester.test(_test_busy_quit_asks_first, "有后台任务时退出先确认")

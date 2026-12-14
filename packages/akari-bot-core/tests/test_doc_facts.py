@@ -189,9 +189,63 @@ def test_collect_adapter_features(tmp_path: Path):
 
     assert facts["config"][0]["table"] == "bot_demo"
     assert facts["config"][0]["file"] == "config/bot_demo.toml"
+    assert bool(facts["config"][0]["fields"][0]["comment"])
     assert facts["features"] == {"support_image": True, "support_audio": False}
     assert all(isinstance(value, bool) for value in facts["features"].values())
     assert facts["features_dynamic"] == ["use_url_manager"]
+
+
+def test_collect_core_config_directory(tmp_path: Path):
+    """core.entrypoints.doc_facts 核心配置目录与 on_config 装饰器采集测试。"""
+    package_dir = tmp_path / "core"
+    _write(
+        package_dir,
+        "config/core.py",
+        "from akaribot.core.builtins.config.decorator import on_config\n"
+        "\n"
+        "\n"
+        '@on_config("config")\n'
+        "class CoreConfig:\n"
+        "    debug: bool = False\n"
+        "\n"
+        "\n"
+        '@on_config("config", secret=True)\n'
+        "class CoreSecretConfig:\n"
+        '    proxy: str = ""\n',
+    )
+    _write(
+        package_dir,
+        "config/webrender.py",
+        "from akaribot.core.builtins.config.decorator import on_config\n"
+        "\n"
+        "\n"
+        '@on_config("webrender")\n'
+        "class WebRenderConfig:\n"
+        "    enable: bool = False\n",
+    )
+    _write_comments(
+        package_dir,
+        {
+            "config.comments.config.debug": "是否启用调试模式。",
+            "config.comments.secret.proxy": "出站请求代理地址。",
+            "config.comments.webrender.enable": "是否开启 WebRender。",
+        },
+    )
+
+    warnings: list[str] = []
+    facts = collect_package_facts(package_dir, warnings)
+
+    assert warnings == []
+    assert [(item["table"], item["file"], item["secret"]) for item in facts["config"]] == [
+        ("config", "config/config.toml", False),
+        ("secret", "config/config.toml", True),
+        ("webrender", "config/webrender.toml", False),
+    ]
+    assert [item["fields"][0]["comment"] for item in facts["config"]] == [
+        "是否启用调试模式。",
+        "出站请求代理地址。",
+        "是否开启 WebRender。",
+    ]
 
 
 def test_collect_config_syntax_error(tmp_path: Path):

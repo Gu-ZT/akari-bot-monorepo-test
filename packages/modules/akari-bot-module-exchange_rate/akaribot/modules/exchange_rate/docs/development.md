@@ -16,9 +16,7 @@ akaribot module add akari-bot-module-exchange_rate
 
 ## 配置项
 
-<ModuleConfig table="module_exchange_rate_secret" file="config/module_exchange_rate.toml" />
-
-该模块唯一的配置字段 `exchange_rate_api_key` 声明为敏感配置项，取值写入同一配置文件中的 `module_exchange_rate_secret` 配置表。
+<ModuleConfig table="module_exchange_rate_secret" />
 
 <ModuleConfigFields table="module_exchange_rate_secret" />
 
@@ -26,7 +24,7 @@ akaribot module add akari-bot-module-exchange_rate
 
 ## 权限与平台能力
 
-此模块无平台限制，也无特殊权限要求。
+此模块无平台限制与特殊权限要求。
 
 每次换算均发起两次接口请求。首次请求获取受支持的货币列表以校验货币代码，第二次请求获取最终换算结果。
 
@@ -38,4 +36,6 @@ akaribot module add akari-bot-module-exchange_rate
 
 ## 依赖与外部服务
 
-运行依赖 `akari-bot-core`。外部服务为 ExchangeRate-API（`v6.exchangerate-api.com`），提供货币列表与换算两个接口。
+<PackageDependencies package="akari-bot-module-exchange_rate" />
+
+外部服务为 ExchangeRate-API（`v6.exchangerate-api.com`），提供货币列表与换算两个接口。

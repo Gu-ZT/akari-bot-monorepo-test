@@ -22,8 +22,7 @@ _多功能、跨平台、可自由扩展的异步聊天机器人助手_
 
 ## 运行
 
-支持 QQ（官方机器人与第三方协议）、Discord、Telegram、KOOK（开黑啦）、
-Matrix、Web 与 Satori（Beta）。
+机器人支持 QQ（官方机器人与第三方协议）、Discord、Telegram、KOOK（开黑啦）、Matrix、Web 与 Satori（Beta）。
 
 ### 公共实例
 
@@ -61,8 +60,7 @@ QQ 公共实例反馈群：[738829671](https://qm.qq.com/q/Rmuo5ORYgq)
 
 ### 自搭建
 
-机器人使用独立实例目录，命令行工具（CLI）管理实例虚拟环境、适配器、模块、配置和运行状态。
-需要 Python 3.12 或更高版本与 [uv](https://docs.astral.sh/uv/)。发行包的基本安装与初始化命令为：
+机器人使用独立实例目录，通过命令行工具（CLI）管理实例虚拟环境、适配器、模块、配置和运行状态。运行环境需要 Python 3.12 或更高版本与 [uv](https://docs.astral.sh/uv/)。包的基本安装与初始化命令为：
 
 ```sh
 uv tool install akari-bot-cli
@@ -74,13 +72,11 @@ akaribot doctor
 akaribot run
 ```
 
-填写适配器登录信息后再启用实例。`akaribot config set <字段> <值> --table <表名>` 按模板类型写入。
+填写适配器登录信息后再启用实例。`akaribot config set <字段> <值> --table <表名>` 按模板类型转换并写入配置值。
 
-CLI 独立安装，机器人与模块安装在实例环境内。默认 core 安装包含品牌、表情和常规可选依赖，
-使用 `init --minimal` 则仅安装核心最小依赖。
+CLI 独立安装，机器人与模块安装在实例环境内。默认安装的 core 包含品牌、表情和常规可选依赖，使用 `init --minimal` 则仅安装核心最小依赖。
 
-源码开发与发行包安装的工作区约定参见 [CONTRIBUTING.md](CONTRIBUTING.md)，
-历史部署的备份、试运行和迁移参见 [迁移指南](docs/migrating-to-packages.md)。
+源码开发与包安装的工作区约定参见 [CONTRIBUTING.md](CONTRIBUTING.md)。历史部署的备份、试运行和迁移参见[迁移指南](docs/migrating-to-packages.md)。
 
 完整的搭建步骤参见[自搭建指南](https://bot.teahouse.team/wiki/%E8%87%AA%E6%90%AD%E5%BB%BA)（[镜像](https://github.com/Teahouse-Studios/akari-bot/wiki/%E8%87%AA%E6%90%AD%E5%BB%BA%E6%8C%87%E5%8D%97)）。
 

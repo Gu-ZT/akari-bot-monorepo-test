@@ -1067,8 +1067,18 @@ class DocsPage(compat.Vertical):
         width: auto;
         height: 1;
         padding: 0 1;
+        background: $panel;
         color: $primary;
         text-wrap: nowrap;
+    }
+    DocsPage #log-toggle:hover {
+        background: $primary 25%;
+        color: $text;
+    }
+    DocsPage #log-toggle:focus {
+        background: $primary;
+        color: $background;
+        text-style: bold;
     }
     """
 
@@ -1129,7 +1139,7 @@ class DocsPage(compat.Vertical):
         )
         with compat.Horizontal(id="status-row"):
             yield compat.Static(i18n.t("cli.tui.docs.status_ready"), id="status", markup=False)
-            yield compat.Static("", id="log-toggle", markup=False)
+            yield compat.LogToggle("", id="log-toggle", markup=False)
 
     def on_mount(self) -> None:
         """挂载后仅装配控件。读取数据推迟至首次显示。"""
@@ -1483,7 +1493,7 @@ class DocsPage(compat.Vertical):
         if not compat.mounted(self):
             return
         if self._log_visible:
-            label = i18n.t("cli.tui.common.log_toggle_hide")
+            label = i18n.t("cli.tui.common.log_toggle_hide", count=len(self._log_lines))
         elif self._log_lines:
             label = i18n.t("cli.tui.common.log_toggle_show", count=len(self._log_lines))
         else:

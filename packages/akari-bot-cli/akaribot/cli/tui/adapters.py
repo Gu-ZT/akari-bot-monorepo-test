@@ -979,15 +979,15 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         yield compat.Static(i18n.t("cli.tui.adapters.summary_pending"), id="summary", markup=False)
         yield compat.Static("", id="columns", markup=False)
         yield compat.ListView(id="adapter-list")
+        yield compat.Static(i18n.t("cli.tui.adapters.detail_placeholder"), id="detail", markup=False)
         yield compat.ButtonFlow(
             ("toggle", compat.key_hint(i18n.t("cli.tui.adapters.action_toggle"), "e"), "primary"),
             ("add-instance", compat.key_hint(i18n.t("cli.tui.adapters.action_add_instance"), "n")),
-            ("remove-instance", compat.key_hint(i18n.t("cli.tui.adapters.action_remove_instance"), "ctrl+d"), "error"),
             ("install", compat.key_hint(i18n.t("cli.tui.adapters.action_install_adapter"), "i")),
+            ("remove-instance", compat.key_hint(i18n.t("cli.tui.adapters.action_remove_instance"), "ctrl+d"), "error"),
             ("refresh", compat.key_hint(i18n.t("cli.tui.adapters.action_refresh"), "r")),
             id="actions",
         )
-        yield compat.Static(i18n.t("cli.tui.adapters.detail_placeholder"), id="detail", markup=False)
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:

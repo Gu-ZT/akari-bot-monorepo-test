@@ -28,4 +28,6 @@ akaribot module add akari-bot-module-emojimix
 
 ## 依赖与外部服务
 
-依赖 `emoji`、`orjson`、`akari-bot-core`。外部服务为 `www.gstatic.com`，提供 Emoji Kitchen 静态图片。
+<PackageDependencies package="akari-bot-module-emojimix" />
+
+外部服务为 `www.gstatic.com`，提供 Emoji Kitchen 静态图片。

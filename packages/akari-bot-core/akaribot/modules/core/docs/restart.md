@@ -12,11 +12,13 @@ order: 56
 
 <CommandUsage usage="restart [--force]" permission="superuser" excluded="Web" :options="[{flag: '--force', desc: '跳过确认与等待强制重启'}]" />
 
+此命令用于重启机器人的全部子进程：
+
 - 默认等待正在执行的命令结束，并请求确认。若 60 秒内仍有命令处于执行状态，机器人会输出提示信息。
-- `--force` 跳过确认与等待。
+- 指定 `--force` 时跳过确认与等待。
 - 执行前将发起会话写入 `data/private/<client>/.cache_restart_author`。
-- 进程以退出码 33 结束，通过守护进程重启全部子进程。重启完成后，机器人会在原场景发送提示信息。
-- Web 平台不注册此命令，仅在子进程模式下可用。
+- Server 进程以退出码 33 结束，随后由守护进程重启全部子进程。重启完成后，机器人会在原场景发送提示信息。
+- 此命令仅在子进程模式下可用，Web 平台不注册此命令。
 
 <ChatExample
   :log="[

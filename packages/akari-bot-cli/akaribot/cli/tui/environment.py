@@ -556,7 +556,20 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
     }
     EnvironmentPage.compact #actions Button {
         height: 1;
+        min-height: 1;
         border: none;
+        padding: 0 1;
+        background: $panel;
+        color: $text;
+    }
+    EnvironmentPage.compact #actions Button:hover {
+        background: $primary 30%;
+        color: $text;
+    }
+    EnvironmentPage.compact #actions Button:focus {
+        background: $primary;
+        color: $background;
+        text-style: bold;
     }
     """ + compat.status_log_css("EnvironmentPage")
 
@@ -566,6 +579,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         ("i", "install_package", i18n.t("cli.tui.environment.bind_install")),
         ("u", "uninstall_package", i18n.t("cli.tui.environment.bind_uninstall")),
         ("m", "interpreter", i18n.t("cli.tui.environment.button_interpreter"), False),
+        ("f", "toggle_recorded_only", i18n.t("cli.tui.environment.recorded_only"), False),
         ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
         ("escape", "clear_search", i18n.t("cli.tui.environment.bind_clear_search"), False),
     )
@@ -633,6 +647,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
 
         compat.set_text_selection(self, False)
         self._mount_status_log()
+        self._sync_compact_buttons(self.size.height < 22)
 
     def activate(self) -> None:
         """首次显示时读取环境快照。"""
@@ -1170,11 +1185,22 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         self.query_one("#status", compat.Static).update(compat.plain_text(text))
         self._append_log_line(text, dedupe_last=True)
 
+    def _sync_compact_buttons(self, compact: bool) -> None:
+        self.set_class(compact, "compact")
+        line_pad = 0 if compact else 1
+        for button in self.query("#actions Button"):
+            button.styles.line_pad = line_pad
+
     def on_resize(self, event: compat.events.Resize) -> None:
 
-        self.set_class(event.size.height < 22, "compact")
+        self._sync_compact_buttons(event.size.height < 22)
         self.set_class(event.size.height >= 30, "spacious")
         self._render_all()
+
+    def action_toggle_recorded_only(self) -> None:
+        """切换“仅看已记录”筛选复选框。"""
+        checkbox = self.query_one("#recorded-only", compat.Checkbox)
+        checkbox.value = not checkbox.value
 
     @compat.on(compat.Input.Changed, "#package-search")
     def _on_search_changed(self, event: compat.Input.Changed) -> None:

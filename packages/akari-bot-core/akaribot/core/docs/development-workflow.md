@@ -34,7 +34,7 @@ uv sync --all-extras --dev
 
 ### 测试基准核对
 
-全量测试完成后，失败用例清单必须与 `tools/test_baseline.txt` 按名称一一对应。可使用以下命令校验：
+全量测试完成后，失败用例清单必须与 `tools/test_baseline.txt` 按名称一一对应。可以使用以下命令校验：
 
 ```sh
 .venv/bin/python tools/check_test_baseline.py --junit junit.xml --baseline tools/test_baseline.txt
@@ -54,7 +54,7 @@ uv sync --all-extras --dev
 
 通过 `pre-commit install` 安装的本地钩子包含 `uv-export`、`ruff-check --fix`、`ruff-format`，以及带 `--diff HEAD` 参数的 `comment-lint` 和 `boundary-lint`。
 
-本地钩子仅校验本次改动行，推送前仍需要执行完整全仓检查。
+本地钩子仅校验本次改动行，推送前仍需要对整个仓库执行完整检查。
 
 ## 代码与文档风格
 
@@ -62,13 +62,13 @@ uv sync --all-extras --dev
 - **分层导入**：模块与适配器仅从 `akaribot.core.api` 或 `akaribot.core.api.adapters` 导入公开接口。核心内部遇到循环依赖时，通过 `akaribot.core.exports` 注册并按名称获取。
 - **注释规范**：注释用于解释设计意图与边界约束，单条长度通常不超过三行。逻辑清晰的代码无需额外注释，非公开 API 不添加 docstring。
 - **文案与语言**：注释、文档与配置说明一律使用书面中文，中英文之间保留空格，标点采用全角符号。面向用户的文案称呼读者为“你”，机器人自称为“机器人”。
-- **以当前状态为准**：文档、注释与配置说明仅描述当前行为与约束，不记录历史演进。因迁移历史数据保留的兼容逻辑需写明适用范围。
+- **以当前状态为准**：文档、注释与配置说明仅描述当前行为与约束，不记录历史演进。因迁移历史数据保留的兼容逻辑需要写明适用范围。
 
 ## 分支与提交规范
 
 - 新功能分支以 `dev/` 为前缀，修复分支以 `fix/` 为前缀，分支名使用英文。
 - 提交信息使用英文书面语，正文附带实际运行的测试结果、失败用例对比或检查输出。
-- 移动文件必须使用 `git mv`。当根目录保留同名兼容入口导致 git 无法识别重命名时，拆分为“仅移动文件”与“修改内容”两次提交。
+- 移动文件必须使用 `git mv`。当根目录保留同名兼容入口导致 git 无法识别重命名时，请将改动拆分为“仅移动文件”与“修改内容”两次提交。
 - 修改成员包源码时，必须递增该包 `pyproject.toml` 中的 `version`。CI 在拉取请求（PR）阶段通过 `tools/check_versions.py` 校验该规则。
   - 若本次提交无需升级版本，在提交信息最后一段声明 `Skip-Version: true`（豁免全部包）或 `Skip-Version: <包名>[, <包名>]`（仅豁免指定包）。
 
@@ -84,7 +84,7 @@ uv sync --all-extras --dev
 
 ## 相关文档
 
-- 编写功能模块参见[模块开发](module-development.md)。
-- 查阅核心公开接口参见[公开 API](public-api.md)。
-- 了解测试框架运行方式参见[测试框架运行入口](../../../../akari-bot-testing/akaribot/testing/docs/index.md)。
-- 了解包文档元数据字段规范参见仓库根目录 `docs/package-docs.md`。
+- 功能模块编写方法，参见[模块开发](module-development.md)。
+- 核心公开接口清单，参见[公开 API](public-api.md)。
+- 测试框架运行方式，参见[测试框架运行入口](../../../../akari-bot-testing/akaribot/testing/docs/index.md)。
+- 包文档元数据字段规范，参见仓库根目录 `docs/package-docs.md`。

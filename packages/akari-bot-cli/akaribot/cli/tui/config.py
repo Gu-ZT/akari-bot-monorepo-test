@@ -68,6 +68,13 @@ _ERROR_TAIL_PATTERN = re.compile(r"\s*at line \d+ col \d+\s*$")
 # 配置表名与配置文件一一对应，config.toml 同时承载 config 与 secret 两段。
 _FILE_BY_TABLE = {"config": "config.toml", "secret": "config.toml"}
 _CONFIG_SUBDIRS = ("", "modules", "adapters", "core")
+_TABLE_LABEL_KEYS = {
+    "config": "cli.tui.config.table_label_config",
+    "jobqueue": "cli.tui.config.table_label_jobqueue",
+    "s3": "cli.tui.config.table_label_s3",
+    "smtp": "cli.tui.config.table_label_smtp",
+    "webrender": "cli.tui.config.table_label_webrender",
+}
 
 
 # region 外部编辑器。
@@ -942,12 +949,6 @@ class BoolToggle(compat.Horizontal):
     BoolToggle Button {
         min-width: 10;
     }
-    BoolToggle Static {
-        width: 1fr;
-        height: 3;
-        padding: 1 1 0 1;
-        color: $text-muted;
-    }
     """
 
     def __init__(self, value: bool, *, classes: str | None = None, id: str | None = None) -> None:
@@ -955,9 +956,8 @@ class BoolToggle(compat.Horizontal):
         self._value = bool(value)
 
     def compose(self) -> compat.ComposeResult:
-        """装配开关按钮与状态说明。"""
+        """装配开关按钮。"""
         yield compat.Button(self.label_text(), classes="bool-button", variant="success" if self._value else "default")
-        yield compat.Static(compat.plain_text(i18n.t("cli.tui.config.bool_hint")), markup=False)
 
     def on_button_pressed(self, event: compat.Button.Pressed) -> None:
         """切换开关。事件不向上传递，避免被所在页面作为操作按钮处理。"""
@@ -1031,12 +1031,15 @@ class FieldRow(compat.Vertical):
         self.field = field
         self.header = header
         self.help_text = field.help_text
-        self.placeholder_notice = (
-            i18n.t("cli.tui.config.placeholder_notice", value=_short(field.edit_value, 40))
-            if field.is_placeholder
-            else ""
-        )
+        self.placeholder_notice = i18n.t("cli.tui.config.placeholder_notice") if field.is_placeholder else ""
         self.error_text = ""
+
+    @property
+    def initial_text(self) -> str:
+        """返回本行控件的初始文本。占位符文本项以空输入呈现，留空视为未更改。"""
+        if self.field.is_placeholder and self.field.kind != KIND_BOOL:
+            return ""
+        return self.field.edit_value
 
     def compose(self) -> compat.ComposeResult:
         """按字段类型装配控件。密钥使用密码框，占位符单独成行高亮提示。"""
@@ -1058,9 +1061,14 @@ class FieldRow(compat.Vertical):
             if switch is not None:
                 return switch(value=bool(self.field.value), classes="field-control")
             return BoolToggle(bool(self.field.value), classes="field-control")
-        placeholder = i18n.t("cli.tui.config.list_placeholder") if self.field.kind == KIND_LIST else ""
+        if self.field.kind == KIND_LIST:
+            placeholder = i18n.t("cli.tui.config.list_placeholder")
+        elif self.field.is_placeholder:
+            placeholder = i18n.t("cli.tui.config.placeholder_input")
+        else:
+            placeholder = ""
         return compat.Input(
-            self.field.edit_value,
+            self.initial_text,
             password=self.field.secret,
             placeholder=placeholder,
             classes="field-input field-control",
@@ -1128,7 +1136,7 @@ def plan_form_rows(rows: Sequence[FieldRow]) -> tuple[list[RawEntry], list[str]]
     for row in rows:
         row.clear_error()
         field = row.field
-        if row.text == field.edit_value:
+        if row.text == row.initial_text:
             continue
         ok, text, message = parse_field(field, row.text)
         if not ok:
@@ -1309,7 +1317,7 @@ class ConfigFormScreen(compat.Screen):
         if self._saving:
             return
         unsaved = any(
-            row.text != row.field.edit_value and row.text != self._written.get(row.field.key) for row in self.rows()
+            row.text != row.initial_text and row.text != self._written.get(row.field.key) for row in self.rows()
         )
         if not unsaved:
             self.dismiss(len(self._written))
@@ -1440,6 +1448,10 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
     }
     ConfigPage #config-toolbar Button {
         min-width: 10;
+        margin: 0 1 0 0;
+    }
+    ConfigPage #config-toolbar Button:last-child {
+        margin: 0;
     }
     ConfigPage #config-caption {
         width: 1fr;
@@ -1465,6 +1477,26 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
+    ConfigPage #right-pane {
+        width: 1fr;
+        height: 1fr;
+    }
+    ConfigPage #form-filter-row {
+        height: 3;
+        align-vertical: middle;
+    }
+    ConfigPage #field-search {
+        width: 1fr;
+        min-width: 16;
+    }
+    ConfigPage #placeholders-only {
+        width: auto;
+        margin: 0 0 0 1;
+    }
+    ConfigPage #filter-empty {
+        padding: 1 0;
+        color: $text-muted;
+    }
     ConfigPage #form-pane, ConfigPage #raw-pane {
         width: 1fr;
         height: 1fr;
@@ -1479,6 +1511,12 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
     }
     ConfigPage #raw-actions {
         height: 3;
+    }
+    ConfigPage #raw-actions Button {
+        margin: 0 1 0 0;
+    }
+    ConfigPage #raw-actions Button:last-child {
+        margin: 0;
     }
     ConfigPage #raw-hint {
         height: 3;
@@ -1498,6 +1536,8 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
     BINDINGS = compat.bindings(
         # 保存操作绑定为 ctrl+s，因为表单输入框聚焦时单字母由输入框接收，而快捷组合键在编辑状态下同样生效。
         ("ctrl+s", "save", i18n.t("cli.tui.config.action_save")),
+        ("slash", "focus_search", i18n.t("cli.tui.config.search_placeholder"), False),
+        ("p", "toggle_placeholders_only", i18n.t("cli.tui.config.placeholders_only"), False),
         ("o", "open_editor", i18n.t("cli.tui.config.action_open_editor"), False),
         ("f", "mode_form", i18n.t("cli.tui.config.action_mode_form"), False),
         ("t", "mode_raw", i18n.t("cli.tui.config.action_mode_raw"), False),
@@ -1530,6 +1570,8 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         self._saved: tuple[str, ...] = ()
         self._skipped: tuple[str, ...] = ()
         self._confirming: bool = False
+        self._field_query: str = ""
+        self._placeholders_only: bool = False
         self._rendered_tables: tuple[str, ...] = ()
         self._caption_rendered: str = ""
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
@@ -1552,12 +1594,16 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
             )
         with compat.Horizontal(id="config-body"):
             yield compat.ListView(id="table-list")
-            with compat.VerticalScroll(id="form-pane"):
-                yield compat.Static(
-                    compat.plain_text(i18n.t("cli.tui.config.form_hint_loading")), id="form-hint", markup=False
-                )
-            with compat.VerticalScroll(id="raw-pane", classes="hidden"):
-                yield RawTextEditor("", id="raw-editor")
+            with compat.Vertical(id="right-pane"):
+                with compat.Horizontal(id="form-filter-row"):
+                    yield compat.Input(placeholder=i18n.t("cli.tui.config.search_placeholder"), id="field-search")
+                    yield compat.Checkbox(i18n.t("cli.tui.config.placeholders_only"), id="placeholders-only")
+                with compat.VerticalScroll(id="form-pane"):
+                    yield compat.Static(
+                        compat.plain_text(i18n.t("cli.tui.config.form_hint_loading")), id="form-hint", markup=False
+                    )
+                with compat.VerticalScroll(id="raw-pane", classes="hidden"):
+                    yield RawTextEditor("", id="raw-editor")
         yield compat.ButtonFlow(
             ("save", compat.key_hint(i18n.t("cli.tui.config.action_save"), "ctrl+s"), "primary"),
             ("open-editor", compat.key_hint(i18n.t("cli.tui.config.action_open_editor"), "o")),
@@ -1640,7 +1686,7 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
     def is_dirty(self) -> bool:
         """判断是否存在未保存的编辑，表单行与原始文本任一与载入值不同即返回 True。"""
         for row in self.field_rows():
-            if self._row_text(row) != row.field.edit_value:
+            if self._row_text(row) != row.initial_text:
                 return True
         return self._raw_table is not None and self.raw_editor().text != self._raw_original
 
@@ -1655,7 +1701,7 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         try:
             return row.text
         except Exception:  # noqa: BLE001 - 未装配完成的行不构成脏值。
-            return row.field.edit_value
+            return row.initial_text
 
     def raw_editor(self) -> RawTextEditor:
         """返回原始文本编辑区。"""
@@ -1803,6 +1849,7 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         self._mode = mode
         form_pane = self.query_one("#form-pane", compat.VerticalScroll)
         raw_pane = self.query_one("#raw-pane", compat.VerticalScroll)
+        self.query_one("#form-filter-row").set_class(mode == MODE_RAW, "hidden")
         form_pane.set_class(mode == MODE_RAW, "hidden")
         raw_pane.set_class(mode != MODE_RAW, "hidden")
         self.query_one("#mode-form", compat.Button).variant = "primary" if mode == MODE_FORM else "default"
@@ -1845,10 +1892,41 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         headers = aligned_headers(fields)
         rows = [FieldRow(field, headers[field.key]) for field in fields]
         if rows:
-            await pane.mount(*rows)
+            await pane.mount(
+                *rows,
+                compat.Static(
+                    compat.plain_text(i18n.t("cli.tui.config.filter_empty")),
+                    id="filter-empty",
+                    classes="hidden",
+                    markup=False,
+                ),
+            )
+            self._apply_field_filter()
             return
         hint_key = "cli.tui.config.hint_table_empty" if self._selected else "cli.tui.config.hint_no_selection"
         await pane.mount(compat.Static(compat.plain_text(i18n.t(hint_key)), id="form-hint", markup=False))
+
+    def _apply_field_filter(self) -> None:
+        # 通过隐藏行而非销毁重建实现筛选，避免丢失隐藏字段中尚未保存的编辑内容。
+        rows = self.field_rows()
+        if not rows:
+            return
+        query = self._field_query.strip().casefold()
+        shown = 0
+        for row in rows:
+            match = True
+            if self._placeholders_only and not row.field.is_placeholder:
+                match = False
+            elif query:
+                haystack = f"{row.field.key} {row.field.comment} {row.field.help_text}".casefold()
+                match = all(token in haystack for token in query.split())
+            row.set_class(not match, "hidden")
+            if match:
+                shown += 1
+        try:
+            self.query_one("#filter-empty", compat.Static).set_class(shown > 0, "hidden")
+        except Exception:  # noqa: BLE001 - 无空态占位控件时忽略。
+            return
 
     async def _show_form_hint(self, text: str) -> None:
         if not compat.mounted(self):
@@ -1857,10 +1935,16 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         await pane.remove_children()
         await pane.mount(compat.Static(compat.plain_text(text), id="form-hint", markup=False))
 
+    def _table_display_name(self, name: str) -> str:
+        label_key = _TABLE_LABEL_KEYS.get(name)
+        if not label_key:
+            return name
+        return f"{name} · {i18n.t(label_key)}"
+
     def _render_tables(self) -> None:
         list_view = self.query_one("#table-list", compat.ListView)
         width = self._table_inner_width(list_view)
-        rows = [compat.fit_cells(name, width) for name in self._tables]
+        rows = [compat.fit_cells(self._table_display_name(name), width) for name in self._tables]
         compat.rebuild_rows(list_view, rows, self._index_for(self._selected))
         self._rendered_tables = tuple(rows)
         self._sync_caption()
@@ -2034,6 +2118,16 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
 
     # region 交互。
 
+    @compat.on(compat.Input.Changed, "#field-search")
+    def _on_field_search_changed(self, event: compat.Input.Changed) -> None:
+        self._field_query = event.value
+        self._apply_field_filter()
+
+    @compat.on(compat.Checkbox.Changed, "#placeholders-only")
+    def _on_placeholders_only_changed(self, event: compat.Checkbox.Changed) -> None:
+        self._placeholders_only = bool(event.value)
+        self._apply_field_filter()
+
     @compat.on(compat.ListView.Highlighted, "#table-list")
     def _on_table_highlighted(self, event: compat.ListView.Highlighted) -> None:
         index = compat.highlighted_index(self.query_one("#table-list", compat.ListView))
@@ -2121,7 +2215,7 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         for row in self.field_rows():
             try:
                 row.clear_error()
-                row.set_text(row.field.edit_value)
+                row.set_text(row.initial_text)
             except Exception:  # noqa: BLE001 - 行未装配完成时没有可回退的控件。
                 continue
         if self._raw_table is not None:
@@ -2216,8 +2310,25 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         """聚焦配置表列表。列表为空时聚焦页面容器。"""
         compat.focus_first(self, "#table-list")
 
+    def action_focus_search(self) -> None:
+        """聚焦字段搜索框的键位动作。"""
+        if self._mode != MODE_FORM:
+            return
+        self.query_one("#field-search", compat.Input).focus()
+
+    def action_toggle_placeholders_only(self) -> None:
+        """切换“仅看待填项”复选框的键位动作。"""
+        if self._mode != MODE_FORM:
+            return
+        checkbox = self.query_one("#placeholders-only", compat.Checkbox)
+        checkbox.value = not checkbox.value
+
     def action_focus_tables(self) -> None:
-        """聚焦配置表列表的键位动作。"""
+        """聚焦配置表列表的键位动作；焦点在搜索框且有内容时先清空搜索。"""
+        search = self.query_one("#field-search", compat.Input)
+        if getattr(self.app, "focused", None) is search and search.value:
+            search.value = ""
+            return
         self.query_one("#table-list", compat.ListView).focus()
 
     async def wait_for_idle(self) -> None:

@@ -1,6 +1,6 @@
 # akari-bot-module-bugtracker
 
-查询 Mojira 上的漏洞编号内容。
+按漏洞编号查询 Mojira 上的问题记录。
 
 ## 安装
 

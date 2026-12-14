@@ -9,19 +9,17 @@ hero:
 
 # wiki
 
-此模块提供一组操作 MediaWiki 站点的命令。此模块可以查询页面与模板，按照 InterWiki 前缀查询其他站点，并为请求设置自定义请求标头与前缀。
-
-此模块支持以下站点维护与订阅功能：
+此模块可以查询 MediaWiki 页面与模板、按 InterWiki 前缀跨站查询，并支持自定义请求标头与标题前缀，同时提供以下站点维护与订阅功能：
 
 - 维护 Wiki API 地址的允许列表与阻止列表，并管理 Wiki 机器人账号。
 - 监控滥用日志与最近更改。
 - 订阅中文 Minecraft Wiki 的每周页面与茶馆周报。
 
-`wiki`、`ab`、`rc`、`newbie` 与 `user` 的查询使用当前场景设置的默认 Wiki。`wiki-audit` 与 `wiki-bot` 允许直接指定目标 Wiki 地址。
+`wiki`、`ab`、`rc`、`newbie` 与 `user` 的查询使用当前会话设置的默认 Wiki。`wiki-audit` 与 `wiki-bot` 允许直接指定目标 Wiki 地址。
 
 首次使用可按以下步骤快速上手：
 
-1. 管理员执行 `~wiki set <站点地址>` 绑定当前场景的默认 Wiki。
+1. 管理员执行 `~wiki set <站点地址>` 绑定当前会话的默认 Wiki。
 2. 群成员使用 `~wiki <标题>` 查询条目，或在启用 `wiki-inline` 后直接在消息中使用 `[[标题]]`。
 3. 需要跨站查询时，管理员通过 `~wiki iw add <前缀> <站点地址>` 添加自定义 InterWiki。
 4. 站点维护人员可使用 `~ab`、`~rc` 查询日志，或通过 `~wikilog` 配置自动日志监控。
@@ -38,11 +36,11 @@ hero:
 
 已设置自定义前缀时，此命令会在标题前添加该前缀。若标题包含已配置的 InterWiki 前缀，此命令将查询对应的 Wiki。
 
-若平台支持按钮，页面预览默认采用 button 模式。回复内容包含摘要与链接，并附带“渲染预览图”和“╳”两个按钮。
+若平台支持按钮，页面预览默认采用 `button` 模式。回复内容包含摘要与链接，并附带“渲染预览图”和“╳”两个按钮。
 
 点击“渲染预览图”后，机器人会发送页面截图。点击“╳”后，机器人会删除该回复以及已发送的截图。
 
-若平台不支持按钮，页面预览自动采用 auto 模式。使用 `wiki style card` 将场景切换为卡片样式后，页面回复将展示为图文卡片，不提供按钮。
+若平台不支持按钮，页面预览自动采用 `auto` 模式。使用 `wiki style card` 将当前会话切换为卡片样式后，页面回复将展示为图文卡片，不提供按钮。
 
 <ChatExample
   caption="默认 button 模式。点击“渲染预览图”查看截图，点击“╳”删除回复与截图。"
@@ -132,7 +130,7 @@ hero:
 
 <CommandUsage usage="wiki search <pagename>" :params="['pagename=搜索关键词']" permission="public" />
 
-此命令用于搜索页面，至多返回 5 条结果。回复结果前的编号，或点击按钮，即可查询对应页面。
+此命令用于搜索页面，至多返回 5 条结果。你可以回复结果前的编号或点击对应按钮查询页面。
 
 <ChatExample
   caption="点击编号查询页面。页面回复同样附带预览与删除按钮。"
@@ -181,7 +179,7 @@ hero:
 
 <CommandUsage usage="wiki render <mode>" :params="['mode=渲染方式 button、auto、off']" permission="admin" />
 
-此命令用于切换页面渲染方式。`button` 在回复中附带预览按钮，`auto` 自动补发页面截图，`off` 关闭页面渲染。若取值不属于上述三者，此命令将返回错误提示。
+此命令用于切换页面渲染方式。`button` 模式在回复中附带预览按钮，`auto` 模式自动补发页面截图，`off` 模式停用页面渲染。若参数取值不为上述三项之一，此命令将返回错误提示。
 
 <ChatExample
   caption="button：页面回复只显示摘要、链接和预览按钮。"
@@ -230,7 +228,7 @@ hero:
 <CommandUsage usage="wiki style <mode>" :params="['mode=消息样式 text 或 card']" permission="admin" platforms="QQ（官方）机器人" />
 
 - 此命令用于切换 Wiki 消息样式。默认样式为 `text`。
-- `card` 将页面回复渲染为图文卡片。标题取页面标题，摘要取页面描述，配图取页面代表图的 100 像素缩略图。
+- `card` 模式将页面回复渲染为图文卡片。卡片标题使用页面标题，摘要使用页面描述，配图使用页面代表图的 100 像素缩略图。
 - 若页面未设置代表图，卡片将不附带配图。若查询目标包含修订号，或查询内容为差异对比，卡片同样不附带配图。
 - 卡片消息不支持按钮，`button` 预览模式因此自动转为 `auto`。
 
@@ -258,11 +256,9 @@ hero:
 
 <CommandUsage usage="wiki set <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="admin" :aliases="['wiki_start_site']" />
 
-此命令用于设置场景的默认 Wiki，参数为页面地址、站点地址或 API 地址。每个场景保存一个默认 Wiki，再次设置会覆盖原有设置。
+此命令用于设置当前会话的默认 Wiki，参数为页面地址、站点地址或 API 地址。每个会话保存一个默认 Wiki，再次设置会覆盖原有设置。
 
 若地址无法解析，此命令将返回失败详情。若地址包含在全局阻止列表中，此命令将拒绝设置。
-
-`wiki iw` 分组的子命令均可以使用 `interwiki` 替代，例如 `interwiki list`。
 
 <ChatExample
   :log="[
@@ -275,7 +271,9 @@ hero:
 
 <CommandUsage usage="wiki iw add <interwiki> <wikiurl>" :params="['interwiki=InterWiki 前缀名', 'wikiurl=站点地址，解析为 API 地址']" permission="admin" :aliases="['wiki iw set']" />
 
-此命令用于添加自定义 InterWiki。`<interwiki>` 为前缀名，`<wikiurl>` 会先解析为 API 地址再保存。若前缀已存在，此命令将覆盖原有设置。若地址无法解析，此命令将返回失败详情。
+此命令用于添加自定义 InterWiki。`<interwiki>` 为前缀名称，`<wikiurl>` 会先被解析为 API 地址再保存。若前缀已存在，此命令将覆盖原有设置。若地址无法解析，此命令将返回失败详情。
+
+`wiki iw` 系列子命令中的 `wiki iw` 命令前缀均可以替换为 `interwiki`，例如 `~interwiki list`。
 
 <ChatExample
   :log="[
@@ -317,7 +315,7 @@ hero:
 
 <CommandUsage usage="wiki iw get <interwiki>" :params="['interwiki=InterWiki 前缀名']" permission="public" />
 
-此命令用于获取 InterWiki 对应的 API 地址。若前缀未配置，此命令将返回未找到提示。
+此命令用于获取 InterWiki 对应的 API 地址。若前缀未配置，此命令将返回未找到该前缀的提示。
 
 <ChatExample
   :log="[
@@ -330,7 +328,7 @@ hero:
 
 <CommandUsage usage="wiki headers show" permission="public" />
 
-此命令列出当前场景设置的自定义请求标头，结果以 JSON 对象形式返回。若未设置，此命令将返回空对象。
+此命令列出当前会话设置的自定义请求标头，结果以 JSON 对象形式返回。若未设置，此命令将返回空对象。
 
 <ChatExample
   :log="[
@@ -343,7 +341,7 @@ hero:
 
 <CommandUsage usage="wiki headers add <headers>" :params="['headers=JSON 对象，标头名与内容']" permission="admin" />
 
-此命令用于添加或覆盖请求标头。`<headers>` 为 JSON 对象，键为标头名，值为写入内容。若参数不属于 JSON 对象，此命令将返回失败提示。
+此命令用于添加或覆盖请求标头。`<headers>` 为 JSON 对象，键为标头名称，值为对应标头内容。若参数不是有效的 JSON 对象，此命令将返回失败提示。
 
 <ChatExample
   :log="[
@@ -369,7 +367,7 @@ hero:
 
 <CommandUsage usage="wiki headers reset" permission="admin" />
 
-此命令用于清空当前场景设置的全部自定义请求标头。
+此命令用于清空当前会话设置的全部自定义请求标头。
 
 <ChatExample
   :log="[
@@ -382,7 +380,7 @@ hero:
 
 <CommandUsage usage="wiki prefix set <prefix>" :params="['prefix=拼在查询标题前的文本']" permission="admin" />
 
-此命令用于设置查询标题时附加的前缀。设置后，此命令会将此前缀添加至标题前。该前缀用于统一命名空间，或区分同名页面。
+此命令用于设置查询标题时附加的前缀。设置后，执行页面查询时会自动在标题前添加该前缀。该前缀可用于统一命名空间或区分同名页面。
 
 <ChatExample
   :log="[
@@ -424,7 +422,7 @@ hero:
 此模块不包含命令，根据消息内容自动触发。
 
 - `[[标题]]`：查询页面，忽略以 `#` 开头的标题。去除重复标题后，至多处理 5 个页面。
-- 使用双层花括号包裹的模板名：解析模板调用与解析函数。
+- 使用双层花括号包裹的模板名称：解析模板调用与解析函数。
 - `≺标题≻` 或 `⧼标题⧽`：查询 MediaWiki 命名空间页面。
 - Wiki 页面 URL：生成 Infobox 预览或返回文件，具体形式取决于页面渲染配置。
 
@@ -434,7 +432,7 @@ hero:
 
 <CommandUsage usage="wiki-audit trust <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit trust', 'wau trust']" />
 
-此命令从 Wiki 页面、站点或 API 地址中解析出 API 地址，并将其添加至全局 URL 允许列表。若地址无法解析，或已包含在阻止列表中，此命令将返回失败。
+此命令从 Wiki 页面、站点或 API 地址中解析出 API 地址，并将其添加至全局 URL 允许列表。若地址无法解析，或已包含在阻止列表中，此命令将返回失败提示。
 
 <ChatExample
   :log="[
@@ -447,7 +445,7 @@ hero:
 
 <CommandUsage usage="wiki-audit block <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit block', 'wau block']" />
 
-此命令从 Wiki 页面、站点或 API 地址中解析出 API 地址，并将其添加至全局 URL 阻止列表。若地址无法解析，此命令将返回失败。
+此命令从 Wiki 页面、站点或 API 地址中解析出 API 地址，并将其添加至全局 URL 阻止列表。若地址无法解析，此命令将返回失败提示。
 
 <ChatExample
   :log="[
@@ -460,7 +458,7 @@ hero:
 
 <CommandUsage usage="wiki-audit distrust <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit distrust', 'wau distrust']" />
 
-此命令从全局 URL 用户允许列表中移除指定的 API 地址。若地址未包含在列表中，此命令将返回未找到提示。
+此命令从全局 URL 用户允许列表中移除指定的 API 地址。若地址不在列表中，此命令将返回未找到该地址的提示。
 
 <ChatExample
   :log="[
@@ -473,7 +471,7 @@ hero:
 
 <CommandUsage usage="wiki-audit unblock <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit unblock', 'wau unblock']" />
 
-此命令从全局 URL 用户阻止列表中移除指定的 API 地址。若地址未包含在列表中，此命令将返回未找到提示。
+此命令从全局 URL 用户阻止列表中移除指定的 API 地址。若地址不在列表中，此命令将返回未找到该地址的提示。
 
 <ChatExample
   :log="[
@@ -486,7 +484,7 @@ hero:
 
 <CommandUsage usage="wiki-audit query <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit query', 'wau query']" />
 
-此命令解析 API 地址并查询匹配的全局允许列表规则，返回规则来源。若未命中规则，此命令将返回未授权结论。
+此命令解析 API 地址并查询匹配的全局允许列表规则，返回规则来源。若未匹配到任何规则，此命令将返回未授权提示。
 
 <ChatExample
   :log="[
@@ -502,7 +500,7 @@ hero:
 
 <CommandUsage usage="wiki-bot login <apilink> <account> <password>" :params="['apilink=页面、站点或 API 地址', 'account=机器人账号用户名', 'password=账号密码']" permission="superuser" :aliases="['wiki_bot login', 'wbot login']" />
 
-此命令用于登录 Wiki 机器人账号并保存。若账号已存在，此命令提示先登出。若登录失败，此命令将返回失败原因。
+此命令用于登录 Wiki 机器人账号并保存账号信息。若该站点的账号已存在，此命令会提示先执行登出操作。若登录失败，此命令将返回失败原因。
 
 ### `wiki-bot logout`
 
@@ -514,7 +512,7 @@ hero:
 
 <CommandUsage usage="wiki-bot toggle" permission="superuser" :aliases="['wiki_bot toggle', 'wbot toggle']" />
 
-此命令用于切换当前场景是否使用机器人账号，返回启用或停用的结果。
+此命令用于切换当前会话是否使用 Wiki 机器人账号，返回启用或停用的结果。
 
 <ChatExample
   :log="[
@@ -529,7 +527,9 @@ hero:
 
 <CommandUsage usage="ab [--legacy]" permission="public" :options="[{flag: '--legacy', desc: '强制使用文本模式。'}]" />
 
-此命令获取默认 Wiki 的最近滥用日志。QQ 平台具备合并转发或渲染能力时，此命令优先返回合并转发消息或渲染结果，否则返回普通消息。若获取失败或日志受到查看权限限制，此命令将返回错误提示。
+此命令获取默认 Wiki 的最近滥用日志。在 QQ 平台具备合并转发或渲染能力时，此命令优先返回合并转发消息或渲染图片，否则返回纯文本消息。
+
+若获取失败或日志受到查看权限限制，此命令将返回错误提示。
 
 <ChatExample
   :log="[
@@ -542,7 +542,7 @@ hero:
 
 <CommandUsage usage="rc [--legacy]" permission="public" :options="[{flag: '--legacy', desc: '强制使用文本模式。'}]" />
 
-此命令获取默认 Wiki 的最近更改。QQ 平台具备合并转发或渲染能力时，此命令优先返回合并转发消息或渲染结果，否则返回普通消息。若获取失败或日志受到查看权限限制，此命令将返回错误提示。
+此命令获取默认 Wiki 的最近更改。在 QQ 平台具备合并转发或渲染能力时，此命令优先返回合并转发消息或渲染图片，否则返回纯文本消息。若获取失败或日志受到查看权限限制，此命令将返回错误提示。
 
 <ChatExample
   :log="[
@@ -568,7 +568,7 @@ hero:
 
 <CommandUsage usage="user <username>" :params="['username=用户名，可带 InterWiki 前缀']" permission="public" />
 
-此命令用于查询 MediaWiki 用户信息。`username` 可以包含 InterWiki 前缀。前缀必须为已配置的 InterWiki，否则此命令将按照原名查询。
+此命令用于查询 MediaWiki 用户信息。`<username>` 可以包含 InterWiki 前缀。前缀必须为已配置的 InterWiki，否则此命令会将完整输入作为用户名查询。
 
 <ChatExample
   :log="[
@@ -583,7 +583,7 @@ hero:
 
 <CommandUsage usage="wikilog add wiki <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于将指定的 Wiki 添加至监控列表。若地址无法解析，此命令将返回失败原因。若该 Wiki 已包含在列表中，此命令将返回操作失败。
+此命令用于将指定的 Wiki 添加至监控列表。若地址无法解析，此命令将返回失败原因。若该 Wiki 已包含在列表中，此命令将返回操作失败的提示。
 
 <ChatExample
   :log="[
@@ -609,7 +609,7 @@ hero:
 
 <CommandUsage usage="wikilog remove wiki <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令从监控列表移除指定的 Wiki。若地址未包含在列表中，此命令将返回操作失败。
+此命令从监控列表移除指定的 Wiki。若地址未包含在列表中，此命令将返回操作失败的提示。
 
 <ChatExample
   :log="[
@@ -622,7 +622,7 @@ hero:
 
 <CommandUsage usage="wikilog enable <apilink> <logtype>" :params="['apilink=页面、站点或 API 地址', 'logtype=日志类型，ab、rc 或全名']" permission="superuser" />
 
-此命令用于启用一种类型的日志监控，`logtype` 可以选取 `ab`、`rc` 或对应全名。若取值无效或 Wiki 未加入监控列表，此命令将返回失败提示。
+此命令用于启用指定类型的日志监控，`<logtype>` 可选 `ab`、`rc` 或对应全称。若参数取值无效或目标 Wiki 未加入监控列表，此命令将返回失败提示。
 
 <ChatExample
   :log="[
@@ -635,7 +635,7 @@ hero:
 
 <CommandUsage usage="wikilog disable <apilink> <logtype>" :params="['apilink=页面、站点或 API 地址', 'logtype=日志类型，ab、rc 或全名']" permission="superuser" />
 
-此命令用于禁用一种类型的日志监控。
+此命令用于停用指定类型的日志监控。
 
 <ChatExample
   :log="[
@@ -648,7 +648,7 @@ hero:
 
 <CommandUsage usage="wikilog filter set <apilink> <logtype> ..." :params="['apilink=页面、站点或 API 地址', 'logtype=日志类型，ab、rc 或全名']" permission="superuser" />
 
-此命令为某一类型的日志设置条件过滤器，`...` 处填写多条正则表达式。若未指定条件，此命令将提示条件为空。
+此命令用于为指定类型的日志设置条件过滤器，`...` 处可填写一条或多条正则表达式。若未指定条件，此命令将提示条件为空。
 
 <ChatExample
   :log="[
@@ -662,7 +662,7 @@ hero:
 
 <CommandUsage usage="wikilog filter reset <apilink> <logtype>" :params="['apilink=页面、站点或 API 地址', 'logtype=日志类型，ab、rc 或全名']" permission="superuser" />
 
-此命令用于重置某一类型日志的条件过滤器。
+此命令用于重置指定类型日志的条件过滤器。
 
 <ChatExample
   :log="[
@@ -676,7 +676,7 @@ hero:
 
 <CommandUsage usage="wikilog filter test <filters> <example>" :params="['filters=匹配样本的正则表达式', 'example=用于匹配的样例文本']" permission="superuser" />
 
-此命令用于测试条件过滤器能否匹配给定样例，返回匹配位置。若表达式存在错误，此命令将提示匹配失败。
+此命令用于测试条件过滤器能否匹配输入的示例文本，并返回匹配位置。若正则表达式存在语法错误，此命令将提示匹配失败。
 
 <ChatExample
   :log="[
@@ -689,7 +689,7 @@ hero:
 
 <CommandUsage usage="wikilog filter example <example>" :params="['example=待转换的 JSON 数据']" permission="superuser" />
 
-此命令将数据转换为条件过滤器能够识别的样例。若样例不属于有效 JSON，此命令将提示格式无效。
+此命令将输入的 JSON 数据转换为条件过滤器所使用的待匹配文本格式。若输入内容不是有效的 JSON，此命令将提示格式无效。
 
 <ChatExample
   :log="[
@@ -715,7 +715,7 @@ hero:
 
 <CommandUsage usage="wikilog rcshow set <apilink> ..." :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令为最近更改日志设置筛选条件，取值参见下文列表。若条件无效，此命令将返回提示。
+此命令用于为最近更改日志设置筛选条件，可选取值参见下文 `wikilog list` 小节。若条件无效，此命令将返回错误提示。
 
 <ChatExample
   :log="[
@@ -730,7 +730,7 @@ hero:
 
 <CommandUsage usage="wikilog rcshow reset <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于重置最近更改日志设置的筛选条件。
+此命令用于重置最近更改日志的筛选条件。
 
 <ChatExample
   :log="[
@@ -743,7 +743,7 @@ hero:
 
 <CommandUsage usage="wikilog bot enable <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于启用机器人获取日志。
+此命令用于启用通过 Wiki 机器人账号获取日志。
 
 <ChatExample
   :log="[
@@ -756,7 +756,7 @@ hero:
 
 <CommandUsage usage="wikilog bot disable <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于禁用机器人获取日志。
+此命令用于停用通过 Wiki 机器人账号获取日志。
 
 <ChatExample
   :log="[
@@ -769,7 +769,7 @@ hero:
 
 <CommandUsage usage="wikilog keepalive enable <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于启用机器人登录状态检查。
+此命令用于启用 Wiki 机器人账号的登录状态检查。
 
 <ChatExample
   :log="[
@@ -782,7 +782,7 @@ hero:
 
 <CommandUsage usage="wikilog keepalive disable <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于禁用机器人登录状态检查。
+此命令用于停用 Wiki 机器人账号的登录状态检查。
 
 <ChatExample
   :log="[
@@ -795,7 +795,7 @@ hero:
 
 <CommandUsage usage="wikilog note set <apilink> ..." :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于设置指定 Wiki 的备注，监控消息将使用该备注代替 Wiki 名称。若 Wiki 未加入监控列表，此命令将返回失败。
+此命令用于设置指定 Wiki 的备注，监控消息将使用该备注代替 Wiki 名称。若该 Wiki 未加入监控列表，此命令将返回失败提示。
 
 <ChatExample
   :log="[
@@ -826,7 +826,7 @@ hero:
 上述各命令的参数取值如下：
 
 - **`logtype`**：`ab` / `abuselog` / `AbuseLog`（滥用日志），或 `rc` / `recentchanges` / `RecentChanges`（最近更改）。
-- **最近更改筛选条件（`rcshow`）**：正向条件支持 `anon`、`autopatrolled`、`bot`、`minor`、`patrolled`、`redirect`、`unpatrolled`，前六项均可加 `!` 前缀表示排除（如 `!bot`、`!minor`）。
+- **最近更改筛选条件（`rcshow`）**：正向条件支持 `anon`、`autopatrolled`、`bot`、`minor`、`patrolled`、`redirect`、`unpatrolled`，前六项均可以添加 `!` 前缀表示排除（如 `!bot`、`!minor`）。
 
 <ChatExample
   :log="[
@@ -841,7 +841,7 @@ hero:
 
 <CommandUsage usage="weekly" permission="public" />
 
-此命令获取中文 Minecraft Wiki 的每周页面，QQ 平台会附带图片。
+此命令获取中文 Minecraft Wiki 的每周页面，在 QQ 平台中还会附带条目配图。
 
 <ChatExample
   :log="[
@@ -884,7 +884,7 @@ hero:
 
 ## RSS
 
-`weekly-rss` 与 `teahouse-weekly-rss` 不提供命令，仅提供 RSS 订阅。前者在每周一 9:00 推送中文 Minecraft Wiki 的每周页面，后者在每周一 9:30 推送茶馆周报。推送同时提供简体中文与繁体中文文本，QQ 平台使用图片版本。
+`weekly-rss` 与 `teahouse-weekly-rss` 不提供聊天命令，仅提供定时订阅推送。`weekly-rss` 在每周一 9:00 推送中文 Minecraft Wiki 的每周页面，`teahouse-weekly-rss` 在每周一 9:30 推送茶馆周报。机器人会按目标会话的语言设置发送简体中文或繁体中文版本，在 QQ 平台中以图片形式发送。
 
 ### 每周页面订阅
 
@@ -902,7 +902,7 @@ hero:
   ]"
 />
 
-QQ 平台发送整条消息的图片，其他平台发送文字与链接。
+在 QQ 平台中，机器人会将整条推送内容渲染为图片发送。在其他平台中，机器人直接发送文字与链接。
 
 ### 茶馆周报订阅
 

@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-nbnhhsh
 
 ## 权限与平台能力
 
-此模块的命令对普通用户开放，不要求管理员或超级用户权限。模块声明支持的语言仅包含简体中文。模块没有声明平台限制，所有已接入的平台均可以使用。
+此模块的命令对普通用户开放，不要求管理员或超级用户权限。模块声明支持的语言仅包含简体中文。模块未声明平台限制，所有已接入的平台均可以使用。
 
 ## 数据表
 
@@ -28,4 +28,6 @@ akaribot module add akari-bot-module-nbnhhsh
 
 ## 依赖与外部服务
 
-此模块依赖 `akari-bot-core` 与 `orjson`。外部服务为 `https://lab.magiconch.com/api/nbnhhsh/guess`，请求以 JSON 格式提交待查询文本。
+<PackageDependencies package="akari-bot-module-nbnhhsh" />
+
+外部服务为 `https://lab.magiconch.com/api/nbnhhsh/guess`，请求以 JSON 格式提交待查询文本。

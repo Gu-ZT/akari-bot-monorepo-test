@@ -32,7 +32,7 @@ akaribot module add akari-bot-module-mcmod
 
 <PackageDependencies package="akari-bot-module-mcmod" />
 
-外部服务为 `search.mcmod.cn`（页面经 WebRender 获取后交给 BeautifulSoup 解析）：
+外部服务为 `search.mcmod.cn`（页面通过 WebRender 获取后由 BeautifulSoup 解析）：
 
 - **名称搜索**：`https://search.mcmod.cn/s?key=`
 - **内容搜索**：`https://search.mcmod.cn/s?filter=3&key=`

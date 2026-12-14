@@ -1,6 +1,6 @@
 # akari-bot-module-emojimix
 
-将两个 Emoji 合成为一张图片，参数留空时随机组合。
+将两个 Emoji 合成为一张图片，支持随机组合。
 
 ## 安装
 

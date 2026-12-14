@@ -150,7 +150,14 @@ async def _test_bundled_generated_components_take_text_from_labels():
     defaults = default_labels()
     keys: set[str] = set()
     offenders: list[str] = []
-    for name in ("ModuleConfigFields.vue", "AdapterCapabilities.vue", "CliCommandOptions.vue"):
+    for name in (
+        "ModuleConfig.vue",
+        "ModuleData.vue",
+        "ModuleAlias.vue",
+        "ModuleConfigFields.vue",
+        "AdapterCapabilities.vue",
+        "CliCommandOptions.vue",
+    ):
         text = (components / name).read_text(encoding="utf-8")
         if "<template>" not in text:
             offenders.append(name)

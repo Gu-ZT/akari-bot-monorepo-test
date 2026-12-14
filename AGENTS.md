@@ -1,33 +1,28 @@
 # AGENTS.md
 
-本文件是开发流程大纲，写明工作顺序与每一步参考的文档。仓库约定按主题分列在 `docs/agents/`，
-领域手册是各包的 `docs/` 页面，路由表在 `.agents/skills/akaribot-dev/SKILL.md`。
+本文件是开发流程大纲，写明工作顺序与每一步参考的文档。仓库约定按主题分列在 `docs/agents/`，领域手册是各成员包的 `docs/` 页面，路由表在 `.agents/skills/akaribot-dev/SKILL.md`。
 
 ## 工作流程
 
 ### 一、读技能
 
-先读 `.agents/skills/akaribot-dev/SKILL.md`。路由表把任务映射到对应文档页，强制规则列出必须遵守的约束。
-任务涉及多个领域时逐个查阅，不要凭记忆写接口。
+先阅读 `.agents/skills/akaribot-dev/SKILL.md`。路由表将任务映射至对应文档页，强制规则列出必须遵守的约束。任务涉及多个领域时逐个查阅，不要凭记忆写接口。
 
 ### 二、确定作用范围
 
-列清楚这次会改动哪些包、哪些源码文件、哪些文档页、哪些用例与 fixture，是否需要新增 locale 条目与
-配置注释。跨包改动先确认依赖方向，即模块与适配器仅导入 `akaribot.core.api`，CLI 与 core 仅通过子进程
-通信（参见 `docs/agents/architecture.md`）。
+列清楚这次会改动哪些包、哪些源码文件、哪些文档页、哪些用例与 fixture，是否需要新增 locale 条目与配置注释。跨包改动先确认依赖方向，即模块与适配器仅导入 `akaribot.core.api`，CLI 与 core 仅通过子进程通信（参见 `docs/agents/architecture.md`）。
 
-范围里有不确定的文件时先搜索确认，不要根据文件名推断。
+范围中有不确定的文件时先搜索确认，不要根据文件名推断。
 
 ### 三、规划内容方案
 
-- 行为改动：先用 `grep` 查现有用例，已覆盖就扩展原用例，未覆盖才新增（参见 `docs/agents/testing.md`）。
-- 文档改动：确认内容写入哪个页面，包内 `docs/` 与 `docs/agents/` 分工不同，仅写当前状态。
-- 方案写到可以直接执行的程度，写明改动哪些文件、按什么顺序修改、用哪些命令验证。涉及多个包或多种文件类型时先说明
-  先后顺序，避免中途返工。
+- 行为改动：先使用 `grep` 查找现有用例，已覆盖就扩展原用例，未覆盖才新增（参见 `docs/agents/testing.md`）。
+- 文档改动：确认内容写入哪个页面，包内 `docs/` 与 `docs/agents/` 分工不同，仅描述当前状态。
+- 方案写到可以直接执行的程度，写明改动哪些文件、按什么顺序修改、用哪些命令验证。涉及多个包或多种文件类型时先说明先后顺序，避免中途返工。
 
 ### 四、编写内容
 
-开始写之前读同目录的既有写法，保持术语与结构一致。遵守 `docs/agents/conventions.md`：
+编写前先阅读同目录的既有写法，保持术语与结构一致。遵守 `docs/agents/conventions.md`：
 
 - 注释解释为什么，不为含义清楚的代码写注释。docstring 仅用于公开接口。
 - 文档、注释与配置说明仅描述当前状态，不写“原本是 X，现在改为 Y”这一类对照。
@@ -38,9 +33,9 @@
 
 ### 五、文风审核
 
-正文改完以后派发一个子代理专门审文风。它读压缩风格卡，对本次改动的语句逐句核对，仅报告，不修改文件。
+正文修改完成后，派发子代理专门审查文风。子代理读取压缩风格卡，对本次改动的语句逐句核对，仅报告，不修改文件。
 
-派发时按下面的提示词交代：
+派发时使用以下提示词：
 
 ```text
 任务：审核本次改动的中文文风，只报告，不修改文件。
@@ -63,7 +58,7 @@
 同一处问题只报一次，按文件分组。末尾一行写结论：无问题，或需改 N 处。
 ```
 
-收到报告后逐条判断，采纳的改完仅对改过的行再核对一次，不采纳的写明理由。
+收到报告后逐条判断。采纳的修改项完成后，仅对已修改的行再次核对。不采纳的修改项需要写明理由。
 
 ### 六、提交前验证
 
@@ -76,16 +71,13 @@
 
 - 五道检查均覆盖整个仓库，任何一项未通过都不提交。
 - 全量用例的失败清单与 `tools/test_baseline.txt` 按名称一一对应。
-- 包内有源码改动即升级该包 `version`，或在提交信息最后一段写 `Skip-Version: true`、
-  `Skip-Version: <包名>[, <包名>]`。
-- 修改 `pyproject.toml` 中的 `version` 后必须执行 `uv lock`，让 `uv.lock` 记录的成员版本同步。
-- 不擅自提交，改动保留在工作区，等用户检视（参见 `docs/agents/release.md`）。
+- 包内有源码改动即升级该包 `version`，或在提交信息最后一段写 `Skip-Version: true`、`Skip-Version: <包名>[, <包名>]`。
+- 修改 `pyproject.toml` 中的 `version` 后必须执行 `uv lock`，使 `uv.lock` 记录的成员包版本保持同步。
+- 不擅自提交，改动保留在工作区，等待用户检视（参见 `docs/agents/release.md`）。
 
 ## 注释书写提示词
 
-写行注释、docstring 与配置注释时，默认按下面的提示词约束草稿。提示词按
-`docs/style-cards/akaribot-stylecard.compact.md` 的 S2、S3、S8、S8.1、S9、S11、S13、S17 与词表整理。
-细节以该文件为准，其余注释约定参见 `docs/agents/conventions.md`。
+写行注释、docstring 与配置注释时，默认按下面的提示词约束草稿。提示词按 `docs/style-cards/akaribot-stylecard.compact.md` 的 S2、S3、S8、S8.1、S9、S11、S13、S17 与词表整理。细节以该文件为准，其余注释约定参见 `docs/agents/conventions.md`。
 
 ```text
 任务：为本次改动编写或修改注释。只改注释行，不改代码逻辑、字符串字面量与测试断言。
@@ -124,8 +116,7 @@
 不写比喻、拟人、感叹号与表情符号。
 ```
 
-写完后运行 `.venv/bin/python tools/lint_comments.py`，该脚本检查新增与修改的行。机械项由脚本拦截，
-语义项在第五步“文风审核”中按压缩风格卡复核。
+写完后运行 `.venv/bin/python tools/lint_comments.py`，该脚本检查新增与修改的行。机械项由脚本拦截，语义项在第五步“文风审核”中按压缩风格卡复核。
 
 ## 常用命令
 
@@ -155,4 +146,4 @@ CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akar
 | 页面结构卡 | `docs/style-cards/akaribot-structure.md` |
 | 包文档规范 | `docs/package-docs.md` |
 | 从旧版迁移 | `docs/migrating-to-packages.md` |
-| 各包领域手册 | `packages/*/akaribot/**/docs/` |
+| 各成员包领域手册 | `packages/*/akaribot/**/docs/` |

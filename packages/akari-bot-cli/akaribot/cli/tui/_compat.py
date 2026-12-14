@@ -59,6 +59,7 @@ __all__ = [
     "Label",
     "ListItem",
     "ListView",
+    "LogToggle",
     "NoMatches",
     "Pilot",
     "ProgressBar",
@@ -813,6 +814,15 @@ class ChoiceScreen(Screen[str | None]):
             if 0 <= index < len(self.options):
                 self.dismiss(self.options[index][0])
 
+    def on_key(self, event: events.Key) -> None:
+        """按数字键 1–9 直接选择对应选项。"""
+        if len(event.key) == 1 and "1" <= event.key <= "9":
+            index = int(event.key) - 1
+            if 0 <= index < len(self.options):
+                event.stop()
+                event.prevent_default()
+                self.dismiss(self.options[index][0])
+
     def key_escape(self) -> None:
         """按 Esc 键取消。"""
         self.dismiss(None)
@@ -1210,11 +1220,13 @@ class ButtonFlow(Grid):
     :param breaks: 优先断行位置，各项为分组末尾按钮的标识。
     """
 
+    _COL_GUTTER = 1
+
     DEFAULT_CSS = """
     ButtonFlow {
         grid-columns: auto;
         grid-rows: auto;
-        grid-gutter: 0;
+        grid-gutter: 0 1;
         height: auto;
         width: 100%;
     }
@@ -1233,6 +1245,7 @@ class ButtonFlow(Grid):
         # 重新排列时保留按钮实例，避免丢失标签、禁用状态或焦点。
         self._buttons: dict[str, Button] = {}
         self._columns = 0
+        self._last_width = 0
 
     def compose(self) -> ComposeResult:
         """按声明顺序创建按钮。"""
@@ -1247,24 +1260,51 @@ class ButtonFlow(Grid):
         """宽度变化后重新计算列数。"""
         self.relayout()
 
+    def pre_layout(self, layout: Any) -> None:
+        """布局前检查可用内容宽度变化（如 padding 变动），必要时重新计算列数。"""
+        if self.is_mounted and self.size.width > 0:
+            available = self.size.width - self.styles.gutter.width
+            if available > 0 and available != self._last_width:
+                self.relayout(available)
+
+    def on_key(self, event: events.Key) -> None:
+        """在按钮流内用左右方向键切换焦点。"""
+        if event.key not in ("left", "right"):
+            return
+        buttons = [button for button in self.query(Button) if button.display is not False and not button.disabled]
+        if len(buttons) < 2:
+            return
+        focused = self.screen.focused
+        if focused not in buttons:
+            return
+        index = buttons.index(focused)
+        delta = -1 if event.key == "left" else 1
+        focus_now(buttons[(index + delta) % len(buttons)])
+        event.stop()
+        event.prevent_default()
+
     def relayout(self, width: int | None = None) -> None:
         """按 ``width`` 重新计算列数与列宽。
 
-        :param width: 可用列数。默认取当前控件宽度。
+        :param width: 可用列数。默认取当前控件内容区宽度。
         """
-        available = self.size.width if width is None else width
+        if width is None:
+            available = (self.size.width - self.styles.gutter.width) if self.size.width > 0 else self.content_size.width
+        else:
+            available = width
         if available <= 0:
             return
+        self._last_width = available
         columns = self._columns_for(available)
         self._columns = columns
         self.styles.grid_size_columns = columns
         self.styles.grid_columns = " ".join(str(min(value, available)) for value in self._column_widths(columns))
 
     def _columns_for(self, width: int) -> int:
-        # 网格按列对齐，必须复核每列最大宽度之和，避免长短标签混排时溢出。
+        # 网格按列对齐，必须复核每列最大宽度与列间距之和，避免长短标签混排时溢出。
         rows = self._pack(width)
         columns = max((len(row) for row in rows), default=1)
-        while columns > 1 and sum(self._column_widths(columns)) > width:
+        while columns > 1 and sum(self._column_widths(columns)) + self._COL_GUTTER * (columns - 1) > width:
             columns -= 1
         return max(1, columns)
 
@@ -1281,19 +1321,23 @@ class ButtonFlow(Grid):
         rows: list[list[str]] = []
         current: list[str] = []
         used = 0
+        gutter = self._COL_GUTTER
         for group in self._groups():
-            need = sum(self._natural_width(spec[0]) for spec in group)
-            if current and used + need > width:
+            group_need = sum(self._natural_width(spec[0]) for spec in group) + gutter * max(len(group) - 1, 0)
+            prefix = gutter if current else 0
+            if current and used + prefix + group_need > width:
                 rows.append(current)
                 current, used = [], 0
             for spec in group:
                 button_id = spec[0]
                 item = self._natural_width(button_id)
-                if current and used + item > width:
+                sep = gutter if current else 0
+                if current and used + sep + item > width:
                     rows.append(current)
                     current, used = [], 0
+                    sep = 0
                 current.append(button_id)
-                used += item
+                used += sep + item
         if current:
             rows.append(current)
         return tuple(tuple(row) for row in rows)
@@ -1334,7 +1378,7 @@ class ButtonFlow(Grid):
 
 
 class HelpScreen(Screen[None]):
-    """快捷键帮助浮层，列出当前页面与全局快捷键，按 Esc / q / ? 关闭。
+    """快捷键帮助浮层，列出当前页面与全局快捷键，按 Esc / q / ? / F1 关闭。
 
     :param title: 标题。
     :param hint: 说明文字。
@@ -1427,6 +1471,12 @@ class HelpScreen(Screen[None]):
 
     def key_question_mark(self) -> None:
         """再次按 ? 键关闭。"""
+        self.dismiss(None)
+
+    BINDINGS = [Binding("f1", "close_help", show=False)]
+
+    def action_close_help(self) -> None:
+        """再次按 F1 键关闭。"""
         self.dismiss(None)
 
 
@@ -1553,10 +1603,58 @@ def status_log_css(page_name: str, *, status_id: str = "status") -> str:
         width: auto;
         height: 1;
         padding: 0 1;
+        background: $panel;
         color: $primary;
         text-wrap: nowrap;
     }}
+    {page_name} #log-toggle:hover {{
+        background: $primary 25%;
+        color: $text;
+    }}
+    {page_name} #log-toggle:focus {{
+        background: $primary;
+        color: $background;
+        text-style: bold;
+    }}
     """
+
+
+class LogToggle(Static):
+    """可聚焦、支持回车与空格切换的底部日志展开按钮。"""
+
+    can_focus = True
+
+    DEFAULT_CSS = """
+    LogToggle {
+        width: auto;
+        height: 1;
+        padding: 0 1;
+        background: $panel;
+        color: $primary;
+        text-wrap: nowrap;
+    }
+    LogToggle:hover {
+        background: $primary 25%;
+        color: $text;
+    }
+    LogToggle:focus {
+        background: $primary;
+        color: $background;
+        text-style: bold;
+    }
+    """
+
+    def on_key(self, event: events.Key) -> None:
+        """聚焦时按回车或空格展开/收起日志面板。"""
+        if event.key not in ("enter", "space"):
+            return
+        for ancestor in self.ancestors:
+            toggle = getattr(ancestor, "toggle_log", None)
+            if callable(toggle):
+                toggle()
+                event.stop()
+                event.prevent_default()
+                return
 
 
 class StatusLogMixin:
@@ -1574,7 +1672,7 @@ class StatusLogMixin:
             yield Static("", id="log", markup=False)
         with Horizontal(id="status-row"):
             yield Static(initial_status, id=status_id, markup=False)
-            yield Static("", id="log-toggle", markup=False)
+            yield LogToggle("", id="log-toggle", markup=False)
 
     def _mount_status_log(self, *, title_key: str = "cli.tui.common.log_title") -> None:
         self.query_one("#log-pane", VerticalScroll).border_title = i18n.t(title_key)

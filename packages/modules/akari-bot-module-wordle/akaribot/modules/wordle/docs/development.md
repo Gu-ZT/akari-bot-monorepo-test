@@ -20,16 +20,18 @@ akaribot module add akari-bot-module-wordle
 
 ## 权限与平台能力
 
-命令对普通用户开放，不要求管理员或超级用户权限。模块未声明平台限制，所有已接入平台均可以使用。
+此模块的命令对普通用户开放，不要求管理员或超级用户权限。模块未声明平台限制，所有已接入的平台均可以使用。
 
-图片模式依赖 `akari-bot-assets-fonts` 提供的字体。会话不支持图片时，每次提交与对局结束都以文本棋盘回复。花瓣奖励仅在实例启用花瓣系统时生效。
+图片模式依赖 `akari-bot-assets-fonts` 提供的字体。目标平台不支持发送图片时，每次提交与对局结束均以文本棋盘形式回复。花瓣奖励仅在实例启用花瓣系统时生效。
 
 ## 数据表
 
 <ModuleData />
 
-对局状态与冷却均保存在进程内。
+对局状态与冷却时间均保存在进程内存中。
 
 ## 依赖与外部服务
 
-依赖 `akari-bot-core`、`akari-bot-assets-fonts`、`Pillow` 与 `attrs`。模块不使用外部数据接口。答案与可提交词表随包分发，位于 `assets/answers.txt` 与 `assets/words.txt`。词典链接指向剑桥词典网站。
+<PackageDependencies package="akari-bot-module-wordle" />
+
+此模块不调用外部数据接口。答案与可提交词表随模块安装包分发，位于 `assets/answers.txt` 与 `assets/words.txt`。结果中的词典链接指向剑桥词典网站。

@@ -1,17 +1,17 @@
 # 适配器开发
 
-本文介绍平台适配器的包结构、能力声明、`ContextManager` 实现、入口注册与多实例配置。阅读前建议先通过[架构](architecture.md)了解平台进程与 Server 之间的消息收发链路。
+本文介绍平台适配器的包结构、能力声明、`ContextManager` 实现、入口注册与多实例配置。阅读前建议先通过[架构](architecture.md)了解平台进程与 Server 之间的消息收发流程。
 
 适配器负责连接第三方聊天平台与 `core`。
 
-入站时将平台 SDK 收到的消息转为 `SessionInfo` 提交给 Server，出站时将 Server 下发的消息与管理操作交由平台 SDK 执行。
+入站时，适配器将平台 SDK 收到的消息转换为 `SessionInfo` 并提交给 Server。出站时，适配器将 Server 传递的消息与管理操作交由平台 SDK 执行。
 
 开发新适配器按以下四步推进：
 
 1. 建立包结构与 `info.py`，声明平台标识、ID 前缀与 `akaribot.adapters` 入口点。
 2. 在 `features.py` 中声明平台能力，并按需返回机器人权限快照 `BotState`。
 3. 在 `context.py` 中继承 `ContextManager`，实现收发、撤回与管理操作。
-4. 在 `bot.py` 中注册上下文管理器、初始化客户端并将平台事件转交给 `Bot.process_message()`。
+4. 在 `bot.py` 中注册上下文管理器、初始化客户端，并将平台事件交由 `Bot.process_message()` 处理。
 
 ## 包结构与平台身份
 
@@ -37,7 +37,7 @@ telegram = "akaribot.adapters.telegram"
 在 `manifest.toml` 中声明配置表与登录字段，供守护进程在启动前执行多实例冲突检查：
 
 - `config_table = "bot_telegram"`：指向 `config.py` 中声明的配置表。
-- `credential_fields = ["telegram_token"]`：列出用于查重的登录信息字段。
+- `credential_fields = ["telegram_token"]`：列出用于检查重复的登录信息字段。
 
 在 `info.py` 中声明平台名称与会话 ID 前缀：
 
@@ -83,14 +83,14 @@ features = Features(support_image=True, support_delete=True, support_private_msg
 
 说明：
 
-- **平台级能力判断**：`client_init()` 注册节点时会同步上报 `capabilities`，框架据此判断正则、事件（需 `read_all_messages`）与 RSS（需 `support_rss`）模块是否可用。
+- **平台级能力判断**：`client_init()` 注册节点时会同步上报 `capabilities`，框架据此判断正则、事件（需要 `read_all_messages`）与 RSS（需要 `support_rss`）模块是否可用。
 - **场景级权限判断**：`check_bot_state()` 返回当前场景的 `BotState` 快照，框架据此校验模块声明的 `required_bot_permissions`。
 
 ## 实现 `ContextManager`
 
 `ContextManager` 通过类属性维护 `session_id` 到平台上下文的映射，并提供三组生命周期方法：
 
-- `add_context()` / `del_context()`：登记与移除上下文。
+- `add_context()` / `del_context()`：记录与移除上下文。
 - `activate_context()` / `deactivate_context()`：标记入站消息处理区间，区间内不释放上下文。
 - `hold_context()` / `release_context()`：跨消息保持上下文，支持多层嵌套。
 
@@ -100,7 +100,7 @@ features = Features(support_image=True, support_delete=True, support_private_msg
 | --- | --- |
 | `check_native_permission()`、`check_bot_state()` | 查询平台原生管理员与机器人权限快照 |
 | `send_message()`、`send_private_msg()` | 发送频道消息与私聊消息 |
-| `delete_message()`、`restrict_member()`、`unrestrict_member()`、`kick_member()` | 撤回消息、禁言、解除禁言与移除成员 |
+| `delete_message()`、`restrict_member()`、`unrestrict_member()`、`kick_member()` | 撤回消息、禁止发言、解除禁止发言与移除成员 |
 | `ban_member()`、`unban_member()`、`grant_permission_group()`、`revoke_permission_group()` | 封禁、解封与权限组管理 |
 | `add_reaction()`、`remove_reaction()`、`error_signal()`、`start_typing()`、`end_typing()` | 表情回应、错误提示与输入状态 |
 
@@ -133,8 +133,8 @@ async def on_shutdown():
 说明：
 
 - **注册与初始化**：`Bot.register_bot()` 初始化 `PrivateData` 目录与 `Info.client_name`。`client_init()` 负责初始化数据库（可选 `load_module_db=True`）、连接语言快照并注册节点。退出时调用 `client_cleanup()` 释放资源。
-- **上下文槽位**：`register_context_manager()` 返回 `ctx_slot`，构造 `SessionInfo` 时必须带上该值。带 `fetch_session=True` 的管理器专用于主动获取会话。
-- **消息入站**：收到平台消息时，将场景、发送者、`message_id`、`reply_id`、`messages`、`ctx_slot` 与 `bot_id` 组装为 `SessionInfo`，再调用 `Bot.process_message(session, ctx)`。
+- **上下文槽位**：`register_context_manager()` 返回 `ctx_slot`，构造 `SessionInfo` 时必须包含该值。设置 `fetch_session=True` 的管理器专用于主动获取会话。
+- **消息入站**：收到平台消息时，适配器将场景、发送者、`message_id`、`reply_id`、`messages`、`ctx_slot` 与 `bot_id` 组装为 `SessionInfo`，再调用 `Bot.process_message(session, ctx)`。
 - **事件入站**：非消息类的平台事件通过 `EventInfo.assign(...)` 构造，再调用 `Bot.process_event()` 投递。
 
 ## 进阶：多实例、配置与本地化
@@ -150,12 +150,12 @@ async def on_shutdown():
 ### 配置与本地化
 
 - 适配器配置通过 `@on_bot_config("<平台>")` 声明，公开表名为 `bot_<平台>`，密钥表名为 `bot_<平台>_secret`。
-- 配置注释键为 `config.comments.bot_<平台>.<字段名>`（密钥表附带 `_secret` 后缀）。
+- 配置注释在语言文件中的键名为 `config.comments.bot_<平台>.<字段名>`（密钥表附带 `_secret` 后缀）。
 - 面向用户的文案仅在适配器包的 `locales/zh_cn.json` 中维护。
 
 ## 相关文档
 
-- 了解跨进程 RPC 与信号机制参见 [JobQueue](queue.md)。
-- 了解配置分层与只读约束参见[配置](config.md)。
-- 了解本地化文案与插值规则参见[本地化](i18n.md)。
-- 查阅适配器专用导出接口参见[公开 API](public-api.md#适配器接口)。
+- 跨进程 RPC 与信号机制说明，参见 [JobQueue](queue.md)。
+- 配置分层与只读约束，参见[配置](config.md)。
+- 本地化文案与插值规则，参见[本地化](i18n.md)。
+- 适配器专用导出接口，参见[公开 API](public-api.md#适配器接口)。

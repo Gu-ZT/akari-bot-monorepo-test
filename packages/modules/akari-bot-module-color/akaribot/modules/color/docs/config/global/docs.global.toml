@@ -1,6 +1,6 @@
 schema = 1
 title = "color"
-summary = "解析颜色代码并输出色值与最接近的颜色名。"
+summary = "解析颜色代码并输出色值与最接近的颜色名称。"
 order = 500
 category = "实用工具"
 category_order = 400

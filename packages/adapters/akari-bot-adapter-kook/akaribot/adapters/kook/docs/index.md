@@ -16,26 +16,15 @@ KOOK 适配器以机器人身份连接 KOOK 开放平台，接入服务器频道
 akaribot module add akari-bot-adapter-kook
 ```
 
-安装完成后，守护进程按配置启动适配器。当 `bot_kook.enable = true` 时启动服务。
+安装完成后，守护进程按配置加载该适配器，并在 `bot_kook.enable = true` 时启动服务。
 
 ## 配置
 
-配置表为 `bot_kook`，密钥表为 `bot_kook_secret`。两张表均保存在 `config/bot_kook.toml` 中。
+<ModuleConfig table="bot_kook" secret instance="kook" />
 
-需要多个机器人账号时，可使用 `akaribot adapter instance add kook <实例 ID>` 新增实例：
+<ModuleConfigFields table="bot_kook" />
 
-- 配置文件：`config/bot_kook-<实例 ID>.toml`
-- 配置表与密钥表：`bot_kook-<实例 ID>`、`bot_kook-<实例 ID>_secret`
-
-| 字段 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `enable` | bool | `false` | 是否启动 KOOK 客户端。 |
-
-密钥表字段：
-
-| 字段 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `kook_token` | str | `""` | KOOK 机器人令牌。 |
+<ModuleConfigFields table="bot_kook_secret" />
 
 写入示例：
 
@@ -51,32 +40,22 @@ akaribot config set kook_token <令牌> --table bot_kook_secret
 
 ## 平台能力
 
-| 能力 | 状态 | 说明 |
-| --- | --- | --- |
-| 图片、音频、视频 | 支持 | 发送支持三类媒体，入站处理文本与图片。 |
-| Markdown | 支持 | 使用 KMD 渲染，链接按 Markdown 格式发送。 |
-| 按钮与动作文本 | 不支持 | — |
-| 表情回应 | 支持 | 频道与私聊的回应事件均可触发命令处理。 |
-| 引用回复 | 支持 | — |
-| 输入状态 | 不支持 | — |
-| 消息撤回 | 支持 | — |
-| 群组管理 | 不支持 | — |
-| 权限组 | 支持 | — |
-| 消息节点 | 不支持 | — |
-| 私信 | 支持 | 私聊会话标记为私密。 |
-| RSS 推送 | 支持 | — |
+<AdapterCapabilities adapter="kook" />
 
-发送前的内容审核由 core 配置 `config.enable_dirty_check` 控制。
+- 出站支持发送图片、音频与视频，入站仅处理文本与图片。
+- 消息按 KOOK Markdown（KMD）渲染，链接按 Markdown 格式发送。
+- 频道与私聊的表情回应事件均可触发命令处理。
+- 发送前的内容审核由 core 配置 `config.enable_dirty_check` 控制。
 
 ## 私信与群聊
 
 - 服务器频道的目标前缀是 `KOOK|Group`。
 - 私聊的目标前缀是 `KOOK|Person`。
 - 服务器事件的目标前缀是 `KOOK|Guild`。
-- 私聊不需要 @机器人。频道消息是否必须 @机器人由 core 的 `config.mention_required` 控制。
-- 频道消息仅处理文本和图片。
+- 私聊不需要 `@` 机器人。频道消息是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
+- 适配器对频道消息仅处理文本和图片。
 
 ## 外部依赖
 
 - KOOK 开放平台 API 与 Gateway。
-- 出站连接读取 core 的 `secret.proxy` 与 `config.proxy_disable_ssl` 设置。
+<!-- @include: @/_snippets/adapter-proxy.md -->

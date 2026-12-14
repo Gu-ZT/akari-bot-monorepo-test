@@ -1,6 +1,6 @@
 schema = 1
 title = "convert"
-summary = "基于 pint 的单位换算。"
+summary = "基于 pint 换算各类物理量单位。"
 order = 500
 category = "实用工具"
 category_order = 400

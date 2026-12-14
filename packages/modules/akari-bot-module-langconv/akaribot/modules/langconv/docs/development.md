@@ -12,7 +12,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-langconv
 ```
 
-模块名称为 `langconv`，命令首词为 `langconv`，别名为 `lc`。
+安装后，管理员需要在会话中执行 `module enable langconv` 启用模块。
 
 ## 配置项
 
@@ -20,9 +20,9 @@ akaribot module add akari-bot-module-langconv
 
 ## 权限与平台能力
 
-命令对普通用户开放，不要求管理员或超级用户权限。模块未声明平台限制，所有已接入平台均可以正常使用。
+命令对普通用户开放。此模块无平台限制，所有已接入平台均可以正常使用。
 
-模块未声明支持的语言，转换目标取决于命令参数，与会话语言无关。三个转换器在首次使用时加载，后续在进程内复用。
+此模块未限制会话语言。转换目标完全由命令参数指定，与当前会话语言无关。三个转换器在首次调用时按需加载，并在进程内复用。
 
 ## 数据表
 
@@ -30,4 +30,6 @@ akaribot module add akari-bot-module-langconv
 
 ## 依赖与外部服务
 
-运行依赖 `akari-bot-core` 与 `langconv==0.4.0`。转换在进程内完成，不访问外部服务。
+<PackageDependencies package="akari-bot-module-langconv" />
+
+转换在进程内完成，此模块不使用外部网络服务。

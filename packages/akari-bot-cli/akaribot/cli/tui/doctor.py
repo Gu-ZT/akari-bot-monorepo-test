@@ -466,6 +466,7 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
     BINDINGS = compat.bindings(
         ("r", "refresh", i18n.t("cli.tui.doctor.bind_refresh")),
         ("enter", "open_conflict", i18n.t("cli.tui.doctor.bind_open")),
+        ("s", "toggle_strict", i18n.t("cli.tui.doctor.strict_option"), False),
         ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
     )
 
@@ -499,16 +500,23 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
+    DoctorPage #controls {
+        height: auto;
+        padding: 0 1;
+    }
+    DoctorPage #strict {
+        width: auto;
+    }
     DoctorPage #actions {
         height: 3;
         padding: 0 0 0 1;
     }
     DoctorPage #actions Button {
         min-width: 0;
+        margin: 0 1 0 0;
     }
-    DoctorPage #strict {
-        width: auto;
-        margin: 0 0 0 2;
+    DoctorPage #actions Button:last-child {
+        margin: 0;
     }
     DoctorPage #detail {
         height: 1fr;
@@ -543,14 +551,15 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
 
         yield compat.Static(i18n.t("cli.tui.doctor.summary_pending"), id="summary", markup=False)
         yield compat.Static(i18n.t("cli.tui.doctor.verdict_pending"), id="verdict", markup=False)
+        with compat.Horizontal(id="controls"):
+            yield compat.Checkbox(i18n.t("cli.tui.doctor.strict_option"), id="strict")
         yield _ConflictListView(id="conflict-list")
+        yield compat.Static(i18n.t("cli.tui.doctor.detail_placeholder"), id="detail", markup=False)
         with compat.Horizontal(id="actions"):
             yield compat.Button(
                 compat.key_hint(i18n.t("cli.tui.doctor.action_open"), "enter"), id="open-conflict", variant="primary"
             )
             yield compat.Button(compat.key_hint(i18n.t("cli.tui.doctor.action_refresh"), "r"), id="refresh")
-            yield compat.Checkbox(i18n.t("cli.tui.doctor.strict_option"), id="strict")
-        yield compat.Static(i18n.t("cli.tui.doctor.detail_placeholder"), id="detail", markup=False)
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:
@@ -568,6 +577,11 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
     def focus_primary(self) -> None:
         """聚焦冲突列表。列表为空时聚焦页面容器。"""
         compat.focus_first(self, "#conflict-list")
+
+    def action_toggle_strict(self) -> None:
+        """切换严格模式复选框。"""
+        checkbox = self.query_one("#strict", compat.Checkbox)
+        checkbox.value = not checkbox.value
 
     @property
     def snapshot(self) -> DoctorSnapshot:

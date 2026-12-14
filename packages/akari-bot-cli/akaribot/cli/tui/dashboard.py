@@ -59,6 +59,7 @@ CLI_WRITE_TIMEOUT_SECONDS = 60.0
 SETUP_TIMEOUT_SECONDS = 60.0
 
 SETUP_BUTTONS: tuple[tuple[str, str], ...] = (
+    ("adapters", "goto-adapters"),
     ("config", "goto-config"),
     ("run", "goto-run"),
     ("doctor", "goto-doctor"),
@@ -1074,6 +1075,16 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
+    DashboardPage #setup-guide {
+        height: 1;
+        padding: 0 1;
+        color: $text-muted;
+        text-wrap: nowrap;
+        text-overflow: ellipsis;
+    }
+    DashboardPage.compact #setup-guide {
+        display: none;
+    }
     DashboardPage #setup-actions {
         height: auto;
         padding: 0 0 0 1;
@@ -1084,8 +1095,19 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         max-width: 100%;
         border: none;
         padding: 0 1;
+        background: $panel;
+        color: $text;
         text-wrap: nowrap;
         text-overflow: ellipsis;
+    }
+    DashboardPage #setup-actions Button:hover, DashboardPage.compact #actions Button:hover {
+        background: $primary 30%;
+        color: $text;
+    }
+    DashboardPage #setup-actions Button:focus, DashboardPage.compact #actions Button:focus {
+        background: $primary;
+        color: $background;
+        text-style: bold;
     }
     DashboardPage #fields-pane {
         height: 1fr;
@@ -1108,6 +1130,10 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         ("n", "add_menu", i18n.t("cli.tui.dashboard.button_add_menu")),
         ("ctrl+d", "remove_instance", i18n.t("cli.tui.dashboard.bind_remove_instance"), False),
         ("m", "service_menu", i18n.t("cli.tui.dashboard.button_service_menu"), False),
+        ("1", "setup_adapters", i18n.t("cli.tui.dashboard.setup_button_adapters"), False),
+        ("2", "setup_config", i18n.t("cli.tui.dashboard.setup_button_config"), False),
+        ("3", "setup_run", i18n.t("cli.tui.dashboard.setup_button_run"), False),
+        ("4", "setup_doctor", i18n.t("cli.tui.dashboard.setup_button_doctor"), False),
         ("l", "toggle_log", i18n.t("cli.tui.common.bind_toggle_log"), False),
     )
 
@@ -1163,10 +1189,12 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         yield compat.Static("", id="service", markup=False)
         yield compat.ListView(id="instance-list")
         yield compat.Static("", id="setup", markup=False)
+        yield compat.Static(i18n.t("cli.tui.dashboard.setup_guide"), id="setup-guide", markup=False)
         yield compat.ButtonFlow(
-            ("goto-config", i18n.t("cli.tui.dashboard.setup_button_config")),
-            ("goto-run", i18n.t("cli.tui.dashboard.setup_button_run")),
-            ("goto-doctor", i18n.t("cli.tui.dashboard.setup_button_doctor")),
+            ("goto-adapters", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_adapters"), "1")),
+            ("goto-config", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_config"), "2")),
+            ("goto-run", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_run"), "3")),
+            ("goto-doctor", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_doctor"), "4")),
             id="setup-actions",
         )
         with compat.VerticalScroll(id="fields-pane"):
@@ -1440,7 +1468,10 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     def _sync_actions(self) -> None:
         row = self.selected_instance()
         registered = row is not None and row.registered
-        self.query_one("#switch", compat.Button).disabled = self._busy or row is None or self._is_active_instance(row)
+        switch_button = self.query_one("#switch", compat.Button)
+        switch_disabled = self._busy or row is None or self._is_active_instance(row)
+        switch_button.disabled = switch_disabled
+        switch_button.variant = "default" if switch_disabled else "primary"
         for button_id in ("add-menu", "refresh"):
             self.query_one(f"#{button_id}", compat.Button).disabled = self._busy
         self.query_one("#remove-instance", compat.Button).disabled = self._busy or not registered
@@ -2009,12 +2040,6 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         lines.append(i18n.t("cli.tui.dashboard.update_source_line", source=snapshot.update_source))
         if snapshot.error:
             lines.append(i18n.t("cli.tui.dashboard.warning_line", error=snapshot.error))
-        lines.append(
-            i18n.t(
-                "cli.tui.dashboard.fields_hint",
-                refresh=i18n.t("cli.tui.dashboard.bind_refresh"),
-            )
-        )
         width = self._inner_width()
         if width > 0:
             lines = [compat.truncate_cells(line, width) for line in lines]
@@ -2096,12 +2121,28 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
             if page_key:
                 self.open_setup_page(page_key)
 
+    def action_setup_adapters(self) -> None:
+        """快捷跳转到适配器页。"""
+        self.open_setup_page("adapters")
+
+    def action_setup_config(self) -> None:
+        """快捷跳转到配置页。"""
+        self.open_setup_page("config")
+
+    def action_setup_run(self) -> None:
+        """快捷跳转到运行页。"""
+        self.open_setup_page("run")
+
+    def action_setup_doctor(self) -> None:
+        """快捷跳转到诊断页。"""
+        self.open_setup_page("doctor")
+
     def _sync_setup_actions(self) -> None:
-        for page_key, button_id in SETUP_BUTTONS:
+        for index, (page_key, button_id) in enumerate(SETUP_BUTTONS, start=1):
             label_key, reason = self._setup_button_state(page_key)
             button = self.query_one(f"#{button_id}", compat.Button)
             button.disabled = bool(reason)
-            button.label = i18n.t(label_key)
+            button.label = compat.key_hint(i18n.t(label_key), str(index))
         # 禁用状态可能改变标签宽度，必须重新计算布局。
         self.query_one("#setup-actions", compat.ButtonFlow).relayout()
 

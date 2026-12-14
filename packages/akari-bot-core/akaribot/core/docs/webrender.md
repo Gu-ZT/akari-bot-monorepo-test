@@ -18,22 +18,15 @@ WebRender 通过 `akari-bot-webrender` 客户端将 HTML、网页或页面元素
 | --- | --- |
 | `enable=false` | 不初始化浏览器，状态检查返回不可用 |
 | `enable=true`、`remote_only=false`、URL 为空 | 仅使用本地 Playwright 浏览器 |
-| `enable=true`、`remote_only=false`、URL 非空 | 优先本地，本地不可用或渲染失败时回退至远程 |
-| `enable=true`、`remote_only=true`、URL 非空 | 不启动本地浏览器，全部请求（含状态查询）转发至远程 |
-| `enable=true`、`remote_only=true`、URL 为空 | 远程未配置，渲染不可用 |
+| `enable=true`、`remote_only=false`、URL 非空 | 优先使用本地浏览器，本地不可用或渲染失败时回退至远程服务 |
+| `enable=true`、`remote_only=true`、URL 非空 | 不启动本地浏览器，全部请求（包含状态查询）转发至远程服务 |
+| `enable=true`、`remote_only=true`、URL 为空 | 未配置远程服务，渲染不可用 |
 
 ## 配置与启用
 
-配置文件为 `config/webrender.toml`（表名 `[webrender]`，模板声明在 `akaribot/core/config/webrender.py`）：
+<ModuleConfig table="webrender" />
 
-| 配置项 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `enable` | `bool` | `false` | 是否启用 WebRender |
-| `browser_type` | `str` | `"chrome"` | 浏览器类型，支持 `chrome` 与 `firefox` |
-| `browser_executable_path` | `str` | `""` | 自定义浏览器可执行文件路径，留空时使用 Playwright 内置浏览器 |
-| `headless` | `bool` | `true` | 是否以无界面模式（headless）运行 |
-| `remote_only` | `bool` | `false` | 是否跳过本地浏览器，仅使用远程服务 |
-| `remote_web_render_url` | `str` | `""` | 远程渲染服务地址（HTTP/HTTPS，不得带查询参数或锚点） |
+<ModuleConfigFields table="webrender" />
 
 可通过 CLI 修改配置：
 
@@ -43,7 +36,7 @@ akaribot config set enable true --table webrender
 akaribot config set browser_type firefox --table webrender
 ```
 
-修改配置后需要重启实例生效，`~webrender reload` 仅重启浏览器实例。
+修改配置后需要重启实例才能生效，`~webrender reload` 仅重启浏览器实例。
 
 远程渲染服务的部署方式参见独立项目 [`akari-bot-webrender`](https://github.com/Teahouse-Studios/akari-bot-webrender)。
 
@@ -92,7 +85,7 @@ if await check_web_render_status():
 
 Server 启动时在后台任务中调用 `init_web_render()`，并将 `check_web_render_status()` 的结果写入 `Bot.Info.web_render_status`。
 
-初始化失败仅记录日志并标记不可用。进程退出时由 `close_web_render()` 关闭本地浏览器。
+初始化失败时，系统仅记录日志并将服务状态标记为不可用。进程退出时由 `close_web_render()` 关闭本地浏览器。
 
 内置基础模块 `webrender` 提供以下超级用户管理命令：
 
@@ -105,6 +98,6 @@ Server 启动时在后台任务中调用 `init_web_render()`，并将 `check_web
 
 ## 相关文档
 
-- 查阅 `~webrender` 命令权限与示例参见[内置工具](../../modules/core/docs/webrender.md)。
-- 查阅 `web_render` 与图像辅助完整导出参见[公开 API](public-api.md)。
-- 了解配置分层与修改方式参见[配置](config.md)。
+- `~webrender` 命令的权限与示例，参见[内置工具](../../modules/core/docs/webrender.md)。
+- `web_render` 与图像辅助接口的完整导出，参见[公开 API](public-api.md)。
+- 配置分层与修改方式，参见[配置](config.md)。

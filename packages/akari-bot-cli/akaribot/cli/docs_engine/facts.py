@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-MAX_PATH_DEPTH = 2
+MAX_PATH_DEPTH = 3
 
 
 def collect_cli_commands() -> dict[str, dict[str, Any]]:
@@ -75,8 +75,10 @@ def _argument_entry(param: Any) -> dict[str, Any]:
 
 
 def _option_entry(param: Any) -> dict[str, Any]:
+    primary = [str(name) for name in getattr(param, "opts", ()) or ()]
+    secondary = [str(name) for name in getattr(param, "secondary_opts", ()) or ()]
     return {
-        "names": [str(name) for name in getattr(param, "opts", ()) or ()],
+        "names": [*primary, *(name for name in secondary if name not in primary)],
         "metavar": _metavar(param),
         "help": str(getattr(param, "help", "") or ""),
         "isFlag": bool(getattr(param, "is_flag", False)),
@@ -118,6 +120,9 @@ def _usage(command: Any, path: str) -> str:
         try:
             rendered = str(context_class(command, info_name=path).get_usage())
             body = rendered.removeprefix("Usage: ").strip()
+            if not getattr(command, "commands", None):
+                # 仅通过 callback 注册的单命令子应用没有下级命令，需要移除 click 默认拼接的子命令占位符。
+                body = body.removesuffix("COMMAND [ARGS]...").strip()
             return f"akaribot {body}" if body else f"akaribot {path}"
         except Exception:
             pass

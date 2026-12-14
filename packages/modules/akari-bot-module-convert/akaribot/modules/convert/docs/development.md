@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-convert
 
 ## 权限与平台能力
 
-此模块无平台限制与权限要求，不发起网络请求。`UnitRegistry` 使用 `Decimal` 作为数值类型，避免二进制浮点运算的误差。
+此模块无平台限制与特殊权限要求。`UnitRegistry` 使用 `Decimal` 作为数值类型，避免二进制浮点运算误差。
 
 模块声明支持的语言为 `en_us`。启用模块时，若会话语言未包含在支持列表中，回复中会附带提示，说明当前语言不受支持。
 
@@ -30,4 +30,6 @@ akaribot module add akari-bot-module-convert
 
 ## 依赖与外部服务
 
-仅依赖 `pint` 与 `akari-bot-core`，不使用外部服务。
+<PackageDependencies package="akari-bot-module-convert" />
+
+此模块不使用外部网络服务。

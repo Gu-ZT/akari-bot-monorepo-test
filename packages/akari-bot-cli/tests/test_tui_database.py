@@ -1012,12 +1012,14 @@ GEOMETRY_CASES = {
 
 
 def _overflow(page, app) -> list[str]:
-    # 隐藏控件不占布局空间，不计入边界检查。
+    # 隐藏控件及其后代不占布局空间，不计入边界检查。
     offenders: list[str] = []
     for widget in page.walk_children():
         if not (widget.display and widget.visible):
             continue
         region = widget.region
+        if not region:
+            continue
         if region.right > app.size.width or region.x < page.region.x:
             offenders.append(widget.id or type(widget).__name__)
     return offenders

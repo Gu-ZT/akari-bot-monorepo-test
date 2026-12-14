@@ -2,14 +2,14 @@
 
 本文汇总日常使用、部署更新与参与贡献中的常见问题。权限模型、模块开发与 CLI 运维详情分别参见[权限](permissions.md)、[模块开发](module-development.md)与 [CLI 文档](../../../../akari-bot-cli/akaribot/cli/docs/index.md)。
 
-## 使用与排错
+## 使用与故障排查
 
 ### 查看帮助与文档
 
 在会话中发送 `~help` 查看模块列表，发送 `~help <module>` 查看指定模块的命令语法与权限要求：
 
 - `--legacy`：显式输出纯文本或表格版本。
-- `--img`：显式输出图片渲染版本（平台不支持图片时自动降级为纯文本）。
+- `--img`：显式输出图片渲染版本（平台不支持图片时自动回退至纯文本）。
 
 本地预览或构建文档站点可执行：
 
@@ -23,9 +23,9 @@ akaribot docs serve
 
 `~help` 面板底部的在线链接读取自 `config.toml` 的 `help_url` 与 `help_page_url`。
 
-### 模块没有反应或未启用
+### 模块无响应或未启用
 
-模块是否生效由三项独立状态共同决定，请按表逐项确认：
+模块是否生效取决于以下三项独立状态，请按表逐项确认：
 
 | 状态 | 检查命令 | 修改命令 |
 | --- | --- | --- |
@@ -35,17 +35,17 @@ akaribot docs serve
 
 说明：
 
-- 声明 `base=True` 的基础模块始终启用，普通模块需要由场景管理员执行 `~module enable`。声明 `required_superuser` 的模块仅允许超级用户启用，`~module enable all` 会跳过此类模块。
-- 若已启用仍无响应，请核对平台能力与机器人权限：`rss` 需要 `support_rss`，`regex` 与 `event` 需要 `read_all_messages`。缺少 `required_bot_permissions` 时，`~module enable` 会提示缺失项。
+- 声明 `base=True` 的基础模块始终启用，常规模块需要由场景管理员执行 `~module enable`。声明 `required_superuser` 的模块仅允许超级用户启用，`~module enable all` 会跳过此类模块。
+- 若模块已启用仍无响应，请核对平台能力与机器人权限。其中 `rss` 模块需要 `support_rss`，`regex` 与 `event` 模块需要 `read_all_messages`。缺少 `required_bot_permissions` 时，`~module enable` 会提示缺失项。
 - 机器人被禁止发言或发送者处于封禁状态时，模块会静默拒绝响应。
 
 ### 提示权限不足
 
 权限分为普通用户、场景管理员、超级用户与基础超级用户四层（参见[权限](permissions.md)）：
 
-- 场景管理命令被拒绝：由现有场景管理员执行 `~admin add <用户 ID>`，或由平台原生管理员操作。
-- 超级用户命令被拒绝：由现有超级用户执行 `~superuser add <用户 ID>`。
-- 仅单个 `required_superuser` 模块被拒绝：由超级用户执行 `~auth add <用户 ID> <模块>` 授予单模块权限。
+- 场景管理命令被拒绝时，可由现有场景管理员执行 `~admin add <用户 ID>`，或由平台原生管理员操作。
+- 超级用户命令被拒绝时，可由现有超级用户执行 `~superuser add <用户 ID>`。
+- 仅单个 `required_superuser` 模块被拒绝时，可由超级用户执行 `~auth add <用户 ID> <模块>` 授予单模块权限。
 - `base_superuser` 仅能通过 `config.toml` 维护。
 
 ## 部署与更新
@@ -65,7 +65,7 @@ akaribot run
 
 说明：
 
-- `akaribot init` 默认安装品牌资产、表情与常规可选依赖。添加 `--minimal` 仅安装最小核心依赖。
+- `akaribot init` 默认安装品牌资产、表情与常规可选依赖。指定 `--minimal` 时仅安装最小核心依赖。
 - 按 `config schema` 输出填写适配器登录信息，通过 `akaribot config set <字段> <值> --table <表名称>` 写入的值会自动按模板类型转换。
 - 模块通过 `akaribot module add <名>` 安装。历史部署迁移参见[命令参考中的 migrate](../../../../akari-bot-cli/akaribot/cli/docs/commands.md#migrate)。
 
@@ -88,7 +88,7 @@ akaribot module update --all
 
 - 提交 Issue 前请先检索同类记录。缺陷报告请附带简要描述、复现步骤、预期结果、实际表现与日志。功能建议请说明应用场景与思路，模板参见 [CONTRIBUTING.md](https://github.com/Teahouse-Studios/akari-bot/blob/master/CONTRIBUTING.md)。
 - 代码贡献请 Fork 仓库并创建英文分支（新功能 `dev/`，修复 `fix/`），提交前完成 Ruff、注释检查、边界检查与版本一致性检查，具体命令参见[开发流程](development-workflow.md)。
-- 多语言翻译通过 Weblate 提交，简体中文以外的翻译讨论请勿发至 GitHub Issue。
+- 多语言翻译通过 Weblate 提交，简体中文以外的翻译讨论请勿提交至 GitHub Issue。
 
 <NoticeBox type="warning" title="安全问题不要公开">
 
@@ -109,6 +109,6 @@ akaribot module update --all
 
 ## 相关文档
 
-- 返回核心文档总入口参见[核心运行时](index.md)。
-- 了解本地开发与提交流程参见[开发流程](development-workflow.md)。
-- 了解权限分层与授权命令参见[权限](permissions.md)。
+- 核心文档总入口，参见[核心运行时](index.md)。
+- 本地开发与提交流程，参见[开发流程](development-workflow.md)。
+- 权限分层与授权命令，参见[权限](permissions.md)。

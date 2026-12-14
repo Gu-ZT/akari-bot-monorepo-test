@@ -82,10 +82,65 @@ async def _test_prompt_keeps_input_and_cancel_visible():
         return results == [None]
 
 
+async def _test_choice_digit_shortcut():
+    # 选择弹窗支持按 1-9 数字键直接选中对应选项。
+    app = compat.App()
+    results = []
+    async with compat.app_test(app, size=(80, 24)) as pilot:
+        compat.ask_choice(
+            app,
+            title="选择方式",
+            options=(("first", "第一项"), ("second", "第二项")),
+            cancel_label="取消",
+            callback=results.append,
+        )
+        await pilot.pause()
+        await pilot.press("2")
+        await pilot.pause()
+        return results == ["second"] and len(app.screen_stack) == 1
+
+
+async def _test_help_screen_closes_on_f1():
+    # 帮助弹窗按 F1 可直接关闭。
+    app = compat.App()
+    async with compat.app_test(app, size=(80, 24)) as pilot:
+        app.push_screen(compat.HelpScreen(title="快捷键帮助", rows=(("F1", "帮助"),), close_label="关闭"))
+        await pilot.pause()
+        opened = len(app.screen_stack) == 2
+        await pilot.press("f1")
+        await pilot.pause()
+        return opened and len(app.screen_stack) == 1
+
+
+async def _test_log_toggle_keyboard_activation():
+    # 日志折叠条可聚焦并响应 Enter/Space 触发切换。
+    toggled = []
+
+    class _App(compat.App):
+        def compose(self):
+            yield compat.LogToggle("展开日志", id="log-toggle")
+
+        def toggle_log(self):
+            toggled.append("toggled")
+
+    app = _App()
+    async with compat.app_test(app, size=(80, 24)) as pilot:
+        toggle = app.query_one("#log-toggle", compat.LogToggle)
+        toggle.focus()
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.press("space")
+        await pilot.pause()
+        return toggle.can_focus and len(toggled) == 2
+
+
 @func_case
 async def test_tui_dialogs(tester: Tester):
     i18n.t("cli.tui.common.status_ready")
     await tester.test(_test_choice_buttons_fit_after_resize, "长说明确认框缩放后选项与取消均可见")
     await tester.test(_test_short_choice_stays_compact, "简短确认框按内容收缩")
     await tester.test(_test_prompt_keeps_input_and_cancel_visible, "长说明输入框仍可输入和取消")
+    await tester.test(_test_choice_digit_shortcut, "选择弹窗支持数字键直接选中")
+    await tester.test(_test_help_screen_closes_on_f1, "帮助弹窗按 F1 可关闭")
+    await tester.test(_test_log_toggle_keyboard_activation, "日志折叠条支持聚焦并用 Enter/Space 切换")
     return tester

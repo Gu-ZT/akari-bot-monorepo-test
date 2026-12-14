@@ -488,8 +488,8 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
             yield compat.Static(i18n.t("cli.tui.run.table_loading"), id="table", markup=False)
         yield compat.ButtonFlow(
             ("start", compat.key_hint(i18n.t("cli.tui.run.label_start"), "s"), "primary"),
-            ("stop", compat.key_hint(i18n.t("cli.tui.run.label_stop"), "x"), "error"),
             ("restart", compat.key_hint(i18n.t("cli.tui.run.label_restart"), "ctrl+r"), "warning"),
+            ("stop", compat.key_hint(i18n.t("cli.tui.run.label_stop"), "x"), "error"),
             ("more", compat.key_hint(i18n.t("cli.tui.run.label_more"), "m")),
             ("refresh", compat.key_hint(i18n.t("cli.tui.run.label_refresh"), "r")),
             id="actions",
@@ -768,6 +768,9 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
             for row in rows:
                 line = "  ".join(compat.fit_cells(row[index], widths[index]) for index in range(keep)).rstrip()
                 lines.append(line)
+        if not self.running and not self.last_error:
+            lines.append("")
+            lines.append(i18n.t("cli.tui.run.idle_guide"))
         width = self._inner_width()
         if width > 0:
             lines = [compat.truncate_cells(line, width) for line in lines]

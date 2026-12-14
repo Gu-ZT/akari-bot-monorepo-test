@@ -16,11 +16,13 @@
 - `wiiu`：Wii U
 - `switch`：Nintendo Switch
 
+其余参数说明如下：
+
 - `month` 取值范围为 1 到 12，`day` 取值范围为 1 到 31，取值越界时返回对应的错误提示。
 - `inquiry_num` 为 6、8 或 10 位十进制确认代码，长度不符时返回错误提示。
-- `switch` 必须提供 `device_id`，该参数按 16 位十六进制字符串解析。缺少 `device_id` 时单独提示。
+- 选择 `switch` 时必须提供 `device_id`，该参数按 16 位十六进制字符串解析。缺少 `device_id` 时返回缺少主机 ID 的提示。
 
-8 位确认代码适用于 3DS、DSi、Wii 与 Wii U，计算得出 5 位密码。10 位确认代码在 3DS 与 Wii U 上计算得出 5 位密码，在 Switch 上计算得出 8 位密码。Wii 与 DSi 不支持 10 位。6 位确认代码仅适用于 Switch，计算得出 8 位密码。
+8 位确认代码适用于 3DS、DSi、Wii 与 Wii U，计算得出 5 位密码。10 位确认代码在 3DS 与 Wii U 上计算得出 5 位密码，在 Switch 上计算得出 8 位密码。Wii 与 DSi 不支持 10 位确认代码。6 位确认代码仅适用于 Switch，计算得出 8 位密码。
 
 <ChatExample
   :log="[

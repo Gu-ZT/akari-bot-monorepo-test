@@ -4,7 +4,9 @@ order: 16
 
 # set
 
-此模块可以直接修改目标场景或用户的数据。模块级权限为超级用户。参数中的 ID 必须包含平台前缀。若目标场景不存在，机器人会先请求确认，确认通过后再执行创建。
+此模块可以直接修改目标场景或用户的数据。模块级权限为超级用户。
+
+参数中的 ID 必须包含平台前缀。若目标场景不存在，机器人会先请求确认，确认通过后再创建记录。
 
 ## 场景模块管理
 
@@ -54,7 +56,7 @@ order: 16
 
 <CommandUsage usage="set target data get <target> [<k>]" :params="['target=带平台前缀的场景完整 ID', 'k=场景数据键名，省略时列出全部']" permission="superuser" />
 
-此命令读取场景数据。省略键名称时列出全部键值对，指定键名称时仅返回对应键的值。常见的场景数据键包括 `command_prefix` 与 `cooldown_time`。
+此命令读取场景数据。省略键名时列出全部键值对，指定键名时仅返回对应键的值。常见的场景数据键包括 `command_prefix` 与 `cooldown_time`。
 
 <ChatExample
   :log="[
@@ -95,7 +97,7 @@ order: 16
 
 <CommandUsage usage="set sender data get <user> [<k>]" :params="['user=带平台前缀的用户完整 ID', 'k=用户数据键名，省略时列出全部']" permission="superuser" />
 
-此命令读取用户数据。省略键名称时列出全部键值对，指定键名称时仅返回对应键的值。常见的用户数据键包括 `typing_prompt` 与 `module_auth`。
+此命令读取用户数据。省略键名时列出全部键值对，指定键名时仅返回对应键的值。常见的用户数据键包括 `typing_prompt` 与 `module_auth`。
 
 <ChatExample
   :log="[
@@ -108,7 +110,7 @@ order: 16
 
 <CommandUsage usage="set sender data edit <user> <k> <v>" :params="['user=带平台前缀的用户完整 ID', 'k=用户数据键名', 'v=新值，JSON、布尔值或字符串']" permission="superuser" />
 
-此命令写入用户数据，值的解析规则与 `set target data edit` 保持一致。
+此命令写入用户数据，值的解析规则与 `~set target data edit` 保持一致。
 
 <ChatExample
   :log="[

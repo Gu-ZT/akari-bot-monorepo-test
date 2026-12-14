@@ -4,6 +4,8 @@
 
 ## QQ
 
+扫描下方二维码可访问小可 QQ 频道与 QQ 群。
+
 ![QQ 频道二维码](./assets/qqbot_qr_guild.png)
 
 ![QQ 群二维码](./assets/qqbot_qr_group.png)

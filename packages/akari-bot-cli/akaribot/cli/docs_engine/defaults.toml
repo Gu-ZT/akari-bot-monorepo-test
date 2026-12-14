@@ -1,5 +1,5 @@
 # 站点标题、输出位置、构建开关、界面文案与侧边栏导航的内置默认值。
-# 实例的 docs.toml 可以逐键覆盖这里的取值，未覆盖的键沿用本文件。
+# 实例的 docs.toml 可以逐键覆盖此处的取值，未覆盖的键沿用该文件。
 
 [site]
 title = "小可（AkariBot） · 文档"
@@ -8,7 +8,7 @@ base = "/"
 out_dir = "cache/docs/site"
 
 [build]
-# 构建时把页面引用的位图转成 WebP，并保留原图，供脚本文本里写死的路径继续使用。
+# 构建时将页面引用的位图转换为 WebP，并保留原图，供脚本文本中固定写入的路径继续使用。
 webp = true
 webp_keep_original = true
 
@@ -20,7 +20,7 @@ development = "安装与开发"
 index_intro = "本页汇总当前实例中已安装包的文档。"
 footer = "由 AkariBot 文档引擎生成"
 generated_header = "// 由 akaribot docs 生成，请勿手工修改。"
-# gen_ 开头的键交给生成组件：构建期写入 themeConfig.akari.generated.labels。
+# gen_ 开头的键供生成组件读取，在构建阶段写入 themeConfig.akari.generated.labels。
 gen_field = "字段"
 gen_type = "类型"
 gen_default = "默认值"
@@ -48,18 +48,44 @@ gen_missing_command = "未找到命令 {command} 的生成数据。"
 gen_aria_config_fields = "配置字段"
 gen_aria_capabilities = "适配器能力"
 gen_aria_command_options = "命令选项"
+gen_config_none = "模块没有配置项。"
+gen_config_public = "配置表为 `{table}`。只读默认值位于 `{global_file}`，用户覆盖项保存在 `{file}` 中。"
+gen_config_public_no_global = "配置表为 `{table}`，配置文件位于 `{file}`。"
+gen_config_public_secret = "配置表为 `{table}`，密钥表为 `{secret}`。只读默认值位于 `{global_file}`，用户覆盖项与密钥保存在 `{file}` 中。"
+gen_config_secret_only = "密钥表为 `{secret}`。只读默认值位于 `{global_file}`，密钥保存在 `{file}` 中。"
+gen_config_secret_no_global = "密钥表为 `{secret}`，配置文件位于 `{file}`。"
+gen_config_instance = "需要运行多个实例时，可执行 `akaribot adapter instance add {instance} <实例 ID>` 新增实例。对应配置文件为 `config/{base}-<实例 ID>.toml`，配置表与密钥表分别为 `{base}-<实例 ID>` 与 `{base}-<实例 ID>_secret`。"
+gen_data_none = "模块不保存数据。"
+gen_data_count = "模块共有 {count} 张数据表，表结构位于 `{model}`。"
+gen_data_list = "模块的数据表为 `{declaration}`，表结构位于 `{model}`。"
+gen_alias_label = "别名："
 gen_feature_image = "图片"
 gen_feature_audio = "音频"
 gen_feature_video = "视频"
 gen_feature_mention = "提及"
+gen_feature_markdown = "Markdown"
+gen_feature_markdown_extension = "Markdown 扩展"
+gen_feature_markdown_toggle = "Markdown 切换"
+gen_feature_button = "按钮交互"
+gen_feature_action_text = "动作文本"
+gen_feature_embed = "嵌入卡片"
+gen_feature_card = "卡片消息"
+gen_feature_handle_message_nodes = "消息节点"
 gen_feature_reaction = "表情回应"
 gen_feature_quote = "引用回复"
 gen_feature_typing = "输入状态"
+gen_feature_wait = "会话等待"
 gen_feature_delete = "消息撤回"
 gen_feature_manage = "群组管理"
 gen_feature_permission_group = "权限组"
 gen_feature_private_msg = "私信"
 gen_feature_rss = "RSS 推送"
+gen_feature_use_url_md_format = "Markdown 链接格式"
+gen_feature_use_url_manager = "链接管理"
+gen_feature_use_running_mention = "处理中提及"
+gen_feature_require_check_dirty_words = "内容审核"
+gen_feature_require_enable_modules = "按会话启用模块"
+gen_feature_read_all_messages = "读取全部消息"
 
 [group_titles]
 core = "核心"
@@ -102,18 +128,18 @@ Minecraft = "view_in_ar"
 "开发与 AI" = "smart_toy"
 
 # 站点素材的文件名相对随包的 assets/ 目录，缺失时按无素材处理。
-# 实例 docs.toml 的 [site] favicon 与 logo 优先于这里的默认值。
+# 实例 docs.toml 的 [site] favicon 与 logo 优先于此处的默认值。
 # favicon.ico 与仓库根目录的 assets/favicon.ico 保持一致。
 [assets]
 favicon = "favicon.ico"
 
-# 语言清单中键为语言标签，值为语言选择器里的显示名称。
+# 语言清单中键为语言标签，值为语言选择器中的显示名称。
 # 默认语言由 [site] lang 指定，实例在 docs.toml 的 [site] locales 列出更多语言，
-# 并在 [locales.<标签>] 中给出各自的名称与文案覆盖。
+# 并在 [locales.<标签>] 中声明各自的名称与文案覆盖。
 [locales.zh-CN]
 label = "简体中文"
 
-# 页脚关于区块的配图默认使用品牌立绘，按钮图标可用内置名 afdian、github。
+# 页脚关于区块的配图默认使用品牌立绘，按钮图标可使用内置名称 afdian、github。
 # 实例 docs.toml 中配置 [footer] 可覆盖文字，配置 [[footer.links]] 可覆盖按钮。
 # text 与 links 设为空数组表示不显示该部分。
 [footer]

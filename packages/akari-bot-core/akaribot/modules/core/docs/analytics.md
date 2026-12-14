@@ -52,7 +52,7 @@ order: 61
 
 <CommandUsage usage="analytics modules [<rank>]" :params="['rank=列出的模块数，默认为 30']" permission="superuser" :aliases="['ana modules']" />
 
-此命令以横向条形图展示模块命令调用排行，`<rank>` 默认为 30。
+此命令以横向条形图展示各模块的命令调用排行榜，`<rank>` 默认为 30。
 
 <ChatExample
   :log="[
@@ -63,4 +63,4 @@ order: 61
 
 统计功能停用时，机器人提示该功能已停用。缺少 `matplotlib` 时，机器人提示安装 `image` 可选依赖组（extra），不生成图表。
 
-统计数据通过 `telemetry` 写入，参见[telemetry](telemetry.md)。
+统计数据通过 `telemetry` 写入，参见 [telemetry](telemetry.md)。

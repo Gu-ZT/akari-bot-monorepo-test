@@ -6,7 +6,7 @@ order: 21
 
 此模块用于查看与修改机器人的设置。
 
-这些命令分别作用于**场景域**与**个人域**。场景域设置影响当前群聊或频道的所有成员，通常需要场景管理员权限。个人域设置仅影响你本人，所有用户均可自行调整。
+模块内的命令分别作用于**场景域**与**个人域**。场景域设置影响当前群聊或频道的所有成员，通常需要场景管理员权限。个人域设置仅影响你本人，所有用户均可自行调整。
 
 发送 `~setup list` 可以直接查看当前全部设置项与可修改入口。
 
@@ -42,7 +42,7 @@ order: 21
 
 <CommandUsage usage="setup markdown" permission="public" :aliases="['toggle markdown']" />
 
-切换 Markdown 渲染开关，设置保存在个人域。若平台不支持 Markdown，机器人会返回提示信息，原设置保持不变。
+切换 Markdown 渲染开关。该设置保存在个人域。若平台不支持 Markdown，机器人会返回提示信息，原有设置保持不变。
 
 <ChatExample
   :log="[
@@ -55,7 +55,7 @@ order: 21
 
 <CommandUsage usage="setup dark" permission="public" :aliases="['toggle dark']" />
 
-切换深色模式开关，设置保存在个人域。
+切换深色模式开关。该设置保存在个人域。
 
 <ChatExample
   :log="[
@@ -112,7 +112,7 @@ order: 21
 
 <CommandUsage usage="setup prefix remove <prefix>" :params="['prefix=要移除的命令前缀']" permission="admin" :aliases="['prefix remove', 'toggle prefix remove']" />
 
-移除当前场景的命令前缀。若前缀不存在，机器人会返回未找到提示信息。
+移除当前场景的命令前缀。若前缀不存在，机器人会返回未找到该前缀的提示。
 
 <ChatExample
   :log="[
@@ -138,7 +138,9 @@ order: 21
 
 <CommandUsage :usage="['setup locale', 'setup locale [<lang>]']" :params="['lang=语言代码，如 zh_cn']" permission="public" :aliases="['locale', 'lang', 'toggle locale']" />
 
-若省略语言代码，则列出可用语言及其各自的翻译进度。若指定语言代码，命令会设置场景的语言，该操作需要场景管理员权限。若语言代码未包含在可用列表中，机器人会返回提示信息并列出可选值。
+省略语言代码时，此命令列出可用语言及其各自的翻译进度。指定语言代码时，此命令设置当前场景的语言。
+
+修改场景语言需要场景管理员权限。若语言代码未包含在可用列表中，机器人会返回提示信息并列出可选值。
 
 <ChatExample
   :log="[
@@ -166,7 +168,7 @@ order: 21
 
 <CommandUsage usage="setup alias list [--legacy]" permission="public" :options="[{flag: '--legacy', desc: '强制使用文本模式'}]" :aliases="['alias list', 'toggle alias list']" />
 
-列出场景自定义命令别名。结果默认渲染为图片表格，加 `--legacy` 时改用文本表格。
+列出场景自定义命令别名。结果默认渲染为图片表格，指定 `--legacy` 时以文本表格输出。
 
 <ChatExample
   :log="[
@@ -182,7 +184,7 @@ order: 21
 
 为当前场景添加命令别名。替换文本必须以命令前缀开头。
 
-别名与替换文本均不能仅由占位符构成，且必须包含占位符之外的正文字符，占位符写作 `${名称}`。若不满足上述条件，机器人会返回对应提示信息。若别名重复，则返回已存在提示信息。
+别名与替换文本均必须包含占位符之外的正文字符。占位符写作 `${名称}`。若不满足该条件，机器人会返回提示信息。若别名已存在，机器人也会返回重复提示信息。
 
 <ChatExample
   :log="[
@@ -221,9 +223,9 @@ order: 21
 
 <CommandUsage usage="setup timeoffset <offset>" :params="['offset=时区偏移，如 8、-5:30，reset 恢复默认值']" permission="admin" :aliases="['toggle timeoffset']" />
 
-设置场景的时区偏移，支持 `8`、`-5:30` 等格式，总偏移范围为 -12 到 +14 小时。分钟达到 60 或超出范围时返回格式错误。
+设置场景的时区偏移，支持 `8`、`-5:30` 等格式。总偏移取值范围为 -12 到 +14 小时。分钟达到 60 或总偏移超出范围时，此命令返回格式错误提示。
 
-写入时统一规范为 `+8`、`-5:30` 形式，传入 `reset` 将清除场景偏移并恢复默认。
+偏移值写入时统一规范化为 `+8`、`-5:30` 形式。传入 `reset` 时，此命令清除场景偏移并恢复默认值。
 
 <ChatExample
   :log="[
@@ -243,7 +245,7 @@ order: 21
 
 <CommandUsage usage="setup timezone <offset>" :params="['offset=显示时区偏移，如 8、-5:30，reset 跟随场景时区']" permission="public" :aliases="['toggle timezone']" />
 
-设置个人显示时区偏移，该设置会覆盖场景时区，格式与 `setup timeoffset` 保持一致。传入参数为 `reset` 时将清除个人偏移，恢复为跟随场景时区。
+设置个人显示时区偏移。该设置会覆盖场景时区，格式与 `setup timeoffset` 一致。传入 `reset` 时，此命令清除个人偏移，恢复为跟随场景时区。
 
 <ChatExample
   :log="[

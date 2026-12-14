@@ -10,21 +10,19 @@
 | `[@author@]` | 作者名称 |
 | `[@license@]` | 许可证标识 |
 
-本目录沿用 `templates/module/` 的五个占位符名称，`tools/render_templates.py` 的样例渲染无需修改即可覆盖。脚本仅识别上述
-五个名称，其余取值由 Jinja 变量传入并带 `default`，样例渲染不会因缺少字段失败。
+本目录沿用 `templates/module/` 的五个占位符名称，`tools/render_templates.py` 的样例渲染无需修改即可覆盖。该脚本仅识别这五个占位符名称，其余取值通过 Jinja2 变量传入并带有 `default` 过滤器，样例渲染不会因缺少字段而失败。
 
 ## 目录与正文的分工
 
 - **路径**：`akaribot/adapters/[@module_name@]/` 的目录名在复制时替换。
-- **正文**：Jinja 变量负责能力清单、配置字段等结构化取值，占位符负责名称与文案。
+- **正文**：Jinja2 变量负责能力清单、配置字段等结构化取值，占位符负责名称与文案。
 
 ## 维护工具
 
-`TEMPLATE.md` 与 `selfcheck.py` 由生成器跳过，不随生成产物分发。修改模板后执行一次自检：
+`TEMPLATE.md` 与 `selfcheck.py` 由生成器跳过，不随生成产物分发。修改模板后请执行一次自检：
 
 ```sh
 .venv/bin/python packages/akari-bot-cli/akaribot/cli/templates/adapter/selfcheck.py <生成目录>
 ```
 
-脚本对该目录下的每个 `akari-bot-adapter-*` 运行 ruff check 与 ruff format（仓库配置与 ruff 默认配置
-各执行一次）、tomllib 解析、entry point 名称与 core 约束检查，以及导入边界检查。
+该脚本会对目标目录下的每个 `akari-bot-adapter-*` 包依次执行 `ruff check` 与 `ruff format`（分别按仓库配置与 `ruff` 默认配置各执行一次）、`tomllib` 解析校验、entry point 名称与 core 约束检查，以及导入边界检查。

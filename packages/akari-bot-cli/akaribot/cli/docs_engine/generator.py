@@ -1848,13 +1848,21 @@ def _write_home(source: Path, theme: ThemeSpec) -> None:
 
 
 def home_digest() -> str:
+    return _directory_digest(HOME_DIR)
+
+
+def snippets_digest() -> str:
+    return _directory_digest(SNIPPETS_DIR)
+
+
+def _directory_digest(directory: Path) -> str:
     digest = hashlib.sha256()
-    if not HOME_DIR.is_dir():
+    if not directory.is_dir():
         return digest.hexdigest()
-    for path in sorted(HOME_DIR.rglob("*")):
+    for path in sorted(directory.rglob("*")):
         if not path.is_file():
             continue
-        digest.update(f"{path.relative_to(HOME_DIR).as_posix()}\0".encode("utf-8"))
+        digest.update(f"{path.relative_to(directory).as_posix()}\0".encode("utf-8"))
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
 

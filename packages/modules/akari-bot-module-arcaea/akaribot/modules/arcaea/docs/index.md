@@ -16,7 +16,7 @@ hero:
 
 <CommandUsage usage="arcaea download" permission="public" :aliases="['arc download']" />
 
-此命令用于查询游戏 APK 的最新版本编号与下载地址。查询失败时返回错误提示。
+此命令用于查询游戏 APK 的最新版本号与下载地址。查询失败时返回错误提示。
 
 <ChatExample
   :log="[

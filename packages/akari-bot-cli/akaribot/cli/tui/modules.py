@@ -734,6 +734,7 @@ class ModulesPage(compat.Vertical):
         ("shift+down", "extend_down", i18n.t("cli.tui.modules.bind_extend"), False),
         ("a", "select_all", i18n.t("cli.tui.modules.bind_select_all"), False),
         ("c", "clear_selection", i18n.t("cli.tui.modules.bind_clear_selection"), False),
+        ("f", "toggle_installed_only", i18n.t("cli.tui.modules.installed_only"), False),
         ("l", "toggle_log", i18n.t("cli.tui.modules.bind_toggle_log"), False),
         ("escape", "clear_search", i18n.t("cli.tui.modules.bind_clear_search"), False),
     )
@@ -837,8 +838,18 @@ class ModulesPage(compat.Vertical):
         width: auto;
         height: 1;
         padding: 0 1;
+        background: $panel;
         color: $primary;
         text-wrap: nowrap;
+    }
+    ModulesPage #log-toggle:hover {
+        background: $primary 25%;
+        color: $text;
+    }
+    ModulesPage #log-toggle:focus {
+        background: $primary;
+        color: $background;
+        text-style: bold;
     }
     """
 
@@ -892,9 +903,9 @@ class ModulesPage(compat.Vertical):
                 yield compat.Static(i18n.t("cli.tui.modules.detail_placeholder"), id="detail", markup=False)
         yield compat.ButtonFlow(
             ("install", compat.key_hint(i18n.t("cli.tui.modules.action_install"), "i"), "primary"),
-            ("uninstall", compat.key_hint(i18n.t("cli.tui.modules.action_uninstall"), "u"), "error"),
             ("update", compat.key_hint(i18n.t("cli.tui.modules.action_update"), "U")),
             ("toggle-load", compat.key_hint(i18n.t("cli.tui.modules.button_load"), "e")),
+            ("uninstall", compat.key_hint(i18n.t("cli.tui.modules.action_uninstall"), "u"), "error"),
             ("refresh", compat.key_hint(i18n.t("cli.tui.modules.action_refresh"), "r")),
             id="actions",
         )
@@ -903,7 +914,7 @@ class ModulesPage(compat.Vertical):
             yield compat.Static("", id="log", markup=False)
         with compat.Horizontal(id="status-row"):
             yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
-            yield compat.Static("", id="log-toggle", markup=False)
+            yield compat.LogToggle("", id="log-toggle", markup=False)
 
     def on_mount(self) -> None:
         """挂载后仅装配控件。读取数据推迟至首次显示。"""
@@ -1254,7 +1265,11 @@ class ModulesPage(compat.Vertical):
             )
         if record.origin:
             rows.append((i18n.t("cli.tui.modules.field_origin"), record.origin))
-        text = "\n".join(compat.align_rows(rows, gap=2))
+        lines = compat.align_rows(rows, gap=2)
+        if record.provides_modules:
+            lines.append("")
+            lines.append(i18n.t("cli.tui.modules.load_guide"))
+        text = "\n".join(lines)
         self._detail_rendered = text
         self.query_one("#detail", compat.Static).update(compat.plain_text(text))
 
@@ -1738,14 +1753,19 @@ class ModulesPage(compat.Vertical):
             self._render_log()
         self._sync_log_toggle()
 
+    def action_toggle_installed_only(self) -> None:
+        """切换“仅看已安装”筛选复选框。"""
+        checkbox = self.query_one("#installed-only", compat.Checkbox)
+        checkbox.value = not checkbox.value
+
     def _sync_log_toggle(self) -> None:
         count = len(self._log_lines)
         if self._log_visible:
-            label = i18n.t("cli.tui.modules.log_toggle_hide", count=count)
+            label = i18n.t("cli.tui.common.log_toggle_hide", count=count)
         elif count:
-            label = i18n.t("cli.tui.modules.log_toggle_show", count=count)
+            label = i18n.t("cli.tui.common.log_toggle_show", count=count)
         else:
-            label = i18n.t("cli.tui.modules.log_toggle_show_empty")
+            label = i18n.t("cli.tui.common.log_toggle_show_empty")
         self.query_one("#log-toggle", compat.Static).update(compat.plain_text(label))
 
     def _render_log(self) -> None:

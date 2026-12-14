@@ -200,6 +200,7 @@ class TuiApp(compat.App[int]):
         ("q", "quit", i18n.t("cli.tui.app.bind_quit")),
         ("ctrl+q", "quit", i18n.t("cli.tui.app.bind_quit")),
         ("question_mark", "show_help", i18n.t("cli.tui.app.bind_help")),
+        ("f1", "show_help", i18n.t("cli.tui.app.bind_help")),
         ("ctrl+t", "toggle_theme", i18n.t("cli.tui.app.bind_toggle_theme"), False),
         # 页脚空间有限，页面切换快捷键仅在帮助界面中展示。
         ("ctrl+right", "next_page", i18n.t("cli.tui.app.bind_next_page"), False),
@@ -407,11 +408,21 @@ class TuiApp(compat.App[int]):
         """记录启动耗时、显示初始页面并设置焦点。"""
         self.startup_ms = (time.monotonic() - self._boot_started_at) * 1000.0
         self._sync_subtitle()
+        self._collapse_default_groups()
         self.show_page(self.initial_page)
         self._announce_boot_note()
         self.call_after_refresh(self._mark_first_paint)
         # Textual 的默认聚焦发生在挂载后，页面焦点需要在首帧之后设置。
         self.call_after_refresh(self.focus_active_page)
+
+    def _collapse_default_groups(self) -> None:
+        # 开发与迁移分组面向进阶用户，默认折叠以降低普通用户的导航密度。
+        for position, (kind, value) in enumerate(NAV_PLAN):
+            if kind != "group" or value != "cli.tui.nav.group.dev":
+                continue
+            members = {NAV_PLAN[index][1] for index in _group_members(position)}
+            if self.initial_page not in members:
+                self.set_nav_group(position, collapsed=True)
 
     def _announce_boot_note(self) -> None:
         # 启动信息通过应用通知展示，以支持任意初始页面。
@@ -472,14 +483,18 @@ class TuiApp(compat.App[int]):
                 self.query_one(f"#page-{page_key}").display = False
         self._sync_nav(key)
 
+    def nav_highlight_position(self, key: str) -> int:
+        """返回页面在侧边栏中应高亮的位置，所属分组折叠时落在分组标题。"""
+        index = _nav_position(key)
+        header = _group_position(index)
+        if NAV_PLAN[header][1] in self._collapsed_groups:
+            return header
+        return index
+
     def _sync_nav(self, key: str) -> None:
         # 仅在索引变化时更新，避免侧边栏事件重复触发页面同步。
         nav = self.query_one("#nav", compat.ListView)
-        index = _nav_position(key)
-        header = _group_position(index)
-        # 当前页面所在分组已折叠时高亮分组标题，不主动展开已被折叠的分组。
-        if NAV_PLAN[header][1] in self._collapsed_groups:
-            index = header
+        index = self.nav_highlight_position(key)
         if compat.highlighted_index(nav) != index:
             nav.index = index
 

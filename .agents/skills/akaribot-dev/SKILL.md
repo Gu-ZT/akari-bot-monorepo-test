@@ -5,13 +5,11 @@ description: AkariBot 开发指南。用于修改核心框架、消息与会话�
 
 # AkariBot 开发
 
-完整手册是随源码维护的文档页（`packages/*/akaribot/**/docs/`），也是文档站点的内容来源。本技能仅提供
-入口与必须遵守的规则，不复制页面内容。
+完整手册是随源码维护的文档页（`packages/*/akaribot/**/docs/`），也是文档站点的内容来源。本技能仅提供入口与必须遵守的规则，不复制页面内容。
 
 ## 开始工作
 
-1. 阅读仓库根目录 `AGENTS.md`（流程大纲与文档索引），按需查阅 `docs/agents/` 下的架构、文档与注释、
-   测试、陷阱、提交与版本约定。
+1. 阅读仓库根目录 `AGENTS.md`（流程大纲与文档索引），按需查阅 `docs/agents/` 下的架构、文档与注释、测试、陷阱、提交与版本约定。
 2. 按照下表查找对应的文档页。涉及多个领域时请查阅对应页面。
 3. 修改代码前先检查 `tests/` 与包内 `tests/` 是否已覆盖该行为。
 4. 提交前运行五道检查，参见下方“高频命令”与开发流程页。
@@ -20,7 +18,7 @@ description: AkariBot 开发指南。用于修改核心框架、消息与会话�
 
 | 任务 | 文档页 |
 | --- | --- |
-| 代码结构、进程拓扑、启动、退出码、消息链路 | `packages/akari-bot-core/akaribot/core/docs/architecture.md` |
+| 代码结构、进程模型、启动、退出码、消息链路 | `packages/akari-bot-core/akaribot/core/docs/architecture.md` |
 | 配置表、模板、只读约束、配置版本 | `packages/akari-bot-core/akaribot/core/docs/config.md` |
 | 数据库、union 数据、迁移、热重载 | `packages/akari-bot-core/akaribot/core/docs/database.md` |
 | JobQueue 后端、节点、RPC 与信号 | `packages/akari-bot-core/akaribot/core/docs/queue.md` |
@@ -32,17 +30,14 @@ description: AkariBot 开发指南。用于修改核心框架、消息与会话�
 | i18n 与占位符 | `packages/akari-bot-core/akaribot/core/docs/i18n.md`、`packages/akari-bot-core/akaribot/core/docs/placeholders.md` |
 | 测试框架与用例写法 | `packages/akari-bot-testing/akaribot/testing/docs/index.md`、`packages/akari-bot-testing/akaribot/testing/docs/writing-tests.md` |
 | 环境、检查、基准、分支与提交、文档工具链 | `packages/akari-bot-core/akaribot/core/docs/development-workflow.md` |
-| 文档内容的构建阶段生成与组件 | `docs/agents/generated-content.md` |
+| 构建阶段生成的文档内容与组件 | `docs/agents/generated-content.md` |
 
 ## 强制规则
 
-- 面向用户的固定文案一律使用 `I18NContext("key", **参数)`，且仅在所属包的 `locales/zh_cn.json` 中创建条目。
-  其他语言由 Weblate 提交，不得改动或补充翻译。
+- 面向用户的固定文案一律使用 `I18NContext("key", **参数)`，且仅在所属包的 `locales/zh_cn.json` 中创建条目。其他语言由 Weblate 提交，不得改动或补充翻译。
 - 新增配置字段必须在模板类中声明，并在 `config.comments.<表名>.<字段名>` 中补充注释。
-- 模块与适配器仅导入 `akaribot.core.api`（适配器额外导入 `akaribot.core.api.adapters`）。
-  核心内部出现循环依赖时通过 `akaribot.core.exports` 处理。
-- union 数据按 `union_id` 分组，模型必须声明 `union_scope`。跨表写入同一 union 时使用 `union_mutation()` 与
-  `select_for_update()` 包裹事务。
+- 模块与适配器仅导入 `akaribot.core.api`（适配器额外导入 `akaribot.core.api.adapters`）。核心内部出现循环依赖时通过 `akaribot.core.exports` 处理。
+- union 数据按 `union_id` 分组，模型必须声明 `union_scope`。跨表写入同一 union 时使用 `union_mutation()` 与 `select_for_update()` 包裹事务。
 - `Features(...)` 在 `features.py` 创建实例，不在 `ContextManager` 中子类化。
 - `SessionInfo` 必须可序列化，仅包含基础类型。构造时传入 `ctx_slot`、`message_id`、`reply_id` 等字段。
 - 跨进程通信仅通过 JobQueue 完成。CLI 与 core 之间仅通过子进程交互。
@@ -65,7 +60,7 @@ uv run python tests/run_one.py packages/akari-bot-core/tests/test_registry.py
 
 ## 维护
 
-文档页是唯一来源。改动行为后应先更新对应页面，再核对本页路由表是否仍然准确。不要在本技能内重复页面内容。修改本文件后运行：
+文档页是唯一来源。修改代码行为后应先更新对应页面，再核对本页路由表是否仍然准确。不要在本技能内重复页面内容。修改本文件后运行：
 
 ```bash
 uv run python .agents/skills/akaribot-dev/scripts/validate_skill.py

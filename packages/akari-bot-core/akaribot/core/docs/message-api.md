@@ -17,7 +17,7 @@
 | 字段或属性 | 说明 |
 | --- | --- |
 | `session_info` | `SessionInfo` 快照，包含目标、发送者、平台能力、语言与权限 |
-| `sent` / `trigger_msg` | 已发送消息链列表（默认空）/ 解析器处理后的触发文本 |
+| `sent` / `trigger_msg` | 已发送消息链列表（默认为空列表） / 解析器处理后的触发文本 |
 | `matched_msg` / `parsed_msg` | 正则或事件匹配结果 / 命令参数解析结果（无模板时可能为 `None`） |
 | `t` / `t_str` / `target` | 按会话语言翻译键或文本（`target` 已弃用，等价于 `session_info`） |
 
@@ -38,7 +38,7 @@
 | 方法 | 关键参数（默认值） | 说明 |
 | --- | --- | --- |
 | `send_message()` | `message_chain`、`quote=True`、`disable_secret_check=False`、`callback=None`、`callback_id=None`、`callback_timeout=1800`、`callback_once=False` | 发送消息并返回 `FinishedSession` |
-| `finish()` | 参数同 `send_message()`，`message_chain` 可省略 | 发送后抛出 `SessionFinished`，不传消息链时仅结束会话 |
+| `finish()` | 参数同 `send_message()`，`message_chain` 可省略 | 发送后抛出 `SessionFinished`，未传入消息链时仅结束会话 |
 | `send_direct_message()` | `message_chain`、`disable_secret_check=False` | 提交后立即返回 `None` |
 | `send_private_message()` | `message_chain`、`user_id=None`、`disable_secret_check=False` | 私聊发送，返回消息 ID 列表（空列表表示失败） |
 
@@ -56,7 +56,7 @@ async def show(msg: Bot.MessageSession):
 说明：
 
 - `FinishedSession.message_id` 记录已发送的消息 ID 列表（平台未返回时为空列表），调用 `await sent.delete()` 可撤回该消息。
-- `callback` 在用户引用回复或点击交互按钮时触发，入参为响应的 `MessageSession`。`callback_timeout` 默认 1800 秒（传 `None` 不限时），`callback_once=True` 表示仅触发一次。
+- `callback` 在用户引用回复或点击交互按钮时触发，输入参数为响应的 `MessageSession`。`callback_timeout` 默认 1800 秒（传入 `None` 时不限制有效时间），`callback_once=True` 表示仅触发一次。
 - 省略 `callback_id` 时，框架会为无 `reply_id` 的按钮生成虚拟 ID。消息无按钮时按实际消息 ID 绑定。
 
 <NoticeBox type="warning">
@@ -90,10 +90,10 @@ async def choose(msg: Bot.MessageSession):
 
 说明：
 
-- **超时与锁**：默认超时 120 秒（传 `None` 不限时），等待期间释放执行锁并在返回前重新获取。超时、取消或重新获取锁失败时抛出 `WaitCancelException`。
+- **超时与锁**：默认超时 120 秒（传入 `None` 时不限制等待时间），等待期间释放执行锁并在返回前重新获取。超时、取消或重新获取锁失败时抛出 `WaitCancelException`。
 - **确认模式（`wait_confirm`）**：传入 `confirm_token` 时要求原样回复口令，否则接受常规确认词（发送 `no` 返回 `False`）。若启用全局 `no_confirm` 则直接返回 `no_confirm_action`，设置 `consume_any_message=True` 时任意消息都会结束等待。
 - **引用回复回退（`wait_reply`）**：平台不支持引用回复时，自动转为 `wait_next_message()`（`all_=True` 时转为 `wait_anyone()`），并以 `quote=False` 发送提示。
-- **消息消费行为**：`wait_confirm()` 与 `wait_reply()` 会直接取走匹配消息。`wait_next_message()` 与 `wait_anyone()` 命中的消息仍会经过常规解析器，命令消息不会结束等待。
+- **匹配消息的处理方式**：`wait_confirm()` 与 `wait_reply()` 会直接取走匹配消息。`wait_next_message()` 与 `wait_anyone()` 命中的消息仍会经过常规解析器，命令消息不会结束等待。
 
 <NoticeBox type="warning">
 
@@ -124,12 +124,12 @@ async def manage(msg: Bot.MessageSession):
 
 | 方法 | 关键参数（默认值） | 说明 |
 | --- | --- | --- |
-| `as_display()` | `text_only=False`、`element_filter=None`、`connector="\n"` | 将触发消息转为文本，`text_only=True` 仅保留纯文本（主动会话调用前需检查 `messages` 是否为空） |
+| `as_display()` | `text_only=False`、`element_filter=None`、`connector="\n"` | 将触发消息转换为文本，`text_only=True` 仅保留纯文本（主动会话调用前需要检查 `messages` 是否为空） |
 | `delete()` | `reason=None` | 删除触发消息 |
 | `sleep()` / `hold()` / `release()` / `start_typing()` / `end_typing()` | `s` / 无 | 暂停并释放执行锁 / 保持或释放平台上下文 / 切换输入状态 |
-| `format_time()` / `format_num()` | `timestamp`、`date=True`、`simple=False`、`time=True`、`seconds=True`、`timezone=True` / `number`、`precision=0` | 按会话时区与语言格式化时间或缩放数值 |
+| `format_time()` / `format_num()` | `timestamp`、`date=True`、`simple=False`、`time=True`、`seconds=True`、`timezone=True` / `number`、`precision=0` | 按会话时区与语言格式化时间或格式化数值 |
 | `now()` / `today()` | 无 | 按场景时区返回当前时间与日期 |
-| `restrict_member()` / `unrestrict_member()` | `user_id`、`duration=None`、`reason=None`、`wait=False` | 禁言（`duration=None` 为永久）或解除禁言 |
+| `restrict_member()` / `unrestrict_member()` | `user_id`、`duration=None`、`reason=None`、`wait=False` | 禁止成员发言（`duration=None` 为永久）或解除禁止发言 |
 | `kick_member()` / `ban_member()` / `unban_member()` | `user_id`、`reason=None`（`unban` 无 `reason`） | 移除、封禁或解除封禁成员 |
 | `add_reaction()` / `remove_reaction()` | 表情参数 | 对触发消息添加或移除回应表情 |
 | `grant_permission_group()` / `revoke_permission_group()` | 成员与权限组参数 | 管理平台权限组 |
@@ -143,11 +143,11 @@ async def manage(msg: Bot.MessageSession):
 
 | 方法或运算 | 参数 | 说明 |
 | --- | --- | --- |
-| `MessageChain.assign(elements)` | 字符串、元素、列表或消息链 | 构造消息链，传入已有消息链时原样返回，需独立副本请调用 `copy()` |
-| `append()` / `insert()` / `remove()` | 元素或纯字符串（`insert` 需 `index`） | 追加、插入（字符串自动转 `PlainElement`）或删除元素 |
-| `extend()` / `copy()` | 另一条链或元素列表 / 无 | 原地拼接或复制 |
+| `MessageChain.assign(elements)` | 字符串、元素、列表或消息链 | 构造消息链，传入已有消息链时原样返回，需要独立副本时请调用 `copy()` |
+| `append()` / `insert()` / `remove()` | 元素或纯字符串（`insert` 需要 `index`） | 追加、插入（字符串自动转换为 `PlainElement`）或删除元素 |
+| `extend()` / `copy()` | 另一条消息链或元素列表 / 无 | 原地拼接或复制 |
 | `contains()` / `only()` / `in` | 元素类型或类型元组 | 检查包含或唯一类型（`in` 仅接受元素类型，传入实例抛出 `TypeError`） |
-| `+` / `+=` | `MessageChain`、元素列表或单元素 | 返回深拷贝新链或原地追加（不支持纯字符串） |
+| `+` / `+=` | `MessageChain`、元素列表或单个元素 | 返回深拷贝的新消息链或原地追加（不支持纯字符串） |
 | `to_str(text_only=True)` | `text_only`、`element_filter`、`connector` | 序列化为文本（默认 `text_only=True`，而 `as_display()` 默认 `False`） |
 
 ```python
@@ -160,7 +160,7 @@ text = chain.to_str(text_only=True)
 
 多平台与多语言消息链会在发送阶段自动匹配：
 
-- `PlatformMessageChain.assign(mapping)`：按 `session_info.target_from` 匹配，未命中回退至 `default`。
+- `PlatformMessageChain.assign(mapping)`：按 `session_info.target_from` 匹配，未匹配时回退至 `default`。
 - `I18NMessageChain.assign(mapping)`：按 `session_info.locale.locale` 匹配，必须包含 `default` 项，否则抛出 `ValueError`。
 
 ### 消息元素
@@ -181,11 +181,11 @@ text = chain.to_str(text_only=True)
 
 `Plain`、`Image`、`Embed` 等名称绑定的是对应元素的 `assign` 类方法。
 
-做类型判断时请使用 `PlainElement`、`ImageElement`、`EmbedElement` 等真实类。
+判断元素类型时请使用 `PlainElement`、`ImageElement`、`EmbedElement` 等真实类。
 
 </NoticeBox>
 
-### 消息节点与自动降级
+### 消息节点与自动回退
 
 `MessageNodes.assign(values, name=None)` 将多条 `MessageChain` 组合为转发消息节点，支持直接传入 `send_message()`：
 
@@ -199,13 +199,13 @@ nodes = MessageNodes.assign([
 await msg.send_message(nodes)
 ```
 
-发送阶段框架会按目标平台能力自动降级：
+发送阶段框架会按目标平台能力自动回退：
 
-| 元素 | 所需平台能力 | 不支持时的降级行为 |
+| 元素 | 所需平台能力 | 不支持时的回退行为 |
 | --- | --- | --- |
-| `Markdown` | `support_markdown` | 转为纯文本 |
-| `Embed` | `support_embed` | 转为图文混排 |
-| `ActionText` | `support_action_text` | 转为纯文本 |
+| `Markdown` | `support_markdown` | 转换为纯文本 |
+| `Embed` | `support_embed` | 转换为图文混排 |
+| `ActionText` | `support_action_text` | 转换为纯文本 |
 | `Button` / `ButtonFrame` | `support_button` | 过滤移除 |
 | `MessageNodes` | `support_handle_message_nodes` | 合成渲染为图片 |
 
@@ -213,7 +213,7 @@ await msg.send_message(nodes)
 
 ## 相关文档
 
-- 了解模块注册与命令模板参见[模块开发](module-development.md)。
-- 在纯文本中嵌入 KE 码、I18N 标记与 AT 码参见[占位符](placeholders.md)。
-- 了解本地化键与插值规则参见[本地化](i18n.md)。
-- 查阅核心全部公开导出参见[公开 API](public-api.md)。
+- 模块注册与命令模板说明，参见[模块开发](module-development.md)。
+- 纯文本嵌入 KE 码、I18N 标记与 AT 码的用法，参见[占位符](placeholders.md)。
+- 本地化键名与插值规则，参见[本地化](i18n.md)。
+- 核心全部公开导出清单，参见[公开 API](public-api.md)。

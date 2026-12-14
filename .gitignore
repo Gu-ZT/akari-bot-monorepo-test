@@ -151,3 +151,4 @@ registry.json
 /bundle/
 /.dsh-tmp
 /generated-images
+/node_modules

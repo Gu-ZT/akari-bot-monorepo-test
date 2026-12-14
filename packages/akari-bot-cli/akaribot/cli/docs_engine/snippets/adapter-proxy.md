@@ -1,0 +1,1 @@
+- 出站连接遵循 core 的 `secret.proxy` 与 `config.proxy_disable_ssl` 设置。

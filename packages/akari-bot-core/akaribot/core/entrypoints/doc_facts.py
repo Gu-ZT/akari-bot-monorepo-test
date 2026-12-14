@@ -12,13 +12,18 @@ from pathlib import Path
 from typing import Any
 
 _COMMENT_PREFIX = "config.comments."
+_BOT_ENABLE_COMMENT_KEY = "config.comments.bot.enable"
 _CONFIG_FILE = "config.py"
+_CONFIG_DIR = "config"
+_CORE_CONFIG_TABLE = "config"
+_CORE_SECRET_TABLE = "secret"
 _FEATURES_FILE = "features.py"
 _FEATURES_NAME = "features"
 _SECRET_SUFFIX = "_secret"
 _ADAPTER_DIR = "adapters"
-# 适配器以 on_bot_config 声明平台表，表名规则与模块表一致，两者都从装饰器的首个位置参数取基础名。
-_CONFIG_DECORATORS = ("on_module_config", "on_bot_config")
+_CORE_LOCALES_FILE = Path(__file__).resolve().parents[1] / "locales" / "zh_cn.json"
+# 配置模板分别由核心、模块与适配器三类装饰器声明，基础表名均位于装饰器的首个位置参数。
+_CONFIG_DECORATORS = ("on_config", "on_module_config", "on_bot_config")
 
 
 def collect_package_facts(package_dir: Path, warnings: list[str]) -> dict[str, Any]:
@@ -47,39 +52,60 @@ def collect_package_facts(package_dir: Path, warnings: list[str]) -> dict[str, A
 
 
 def _collect_config(package_dir: Path, warnings: list[str]) -> list[dict[str, Any]]:
-    tree = _parse_module(package_dir / _CONFIG_FILE, package_dir, warnings)
-    if tree is None:
+    trees = _parse_config_modules(package_dir, warnings)
+    if not trees:
         return []
     comments = _read_comments(package_dir, warnings)
+    bot_enable_comment = _read_bot_enable_comment()
     tables: list[dict[str, Any]] = []
-    for node in tree.body:
-        if not isinstance(node, ast.ClassDef):
-            continue
-        call = _config_decorator(node)
-        if call is None:
-            continue
-        base = _decorator_base(call, node, package_dir, warnings)
-        if base is None:
-            continue
-        secret = _decorator_secret(call)
-        fields = _config_fields(node)
-        if not fields:
-            continue
-        names = [field["name"] for field in fields]
-        table = _match_table(names, comments, secret) or _fallback_table(package_dir, base, secret)
-        table_secret = secret or table.endswith(_SECRET_SUFFIX)
-        for field in fields:
-            field["secret"] = table_secret
-            field["comment"] = comments.get(table, {}).get(field["name"], "")
-        tables.append(
-            {
-                "table": table,
-                "file": f"config/{_public_table(table)}.toml",
-                "secret": table_secret,
-                "fields": fields,
-            }
-        )
+    for tree in trees:
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            call = _config_decorator(node)
+            if call is None:
+                continue
+            base = _decorator_base(call, node, package_dir, warnings)
+            if base is None:
+                continue
+            secret = _decorator_secret(call)
+            fields = _config_fields(node)
+            if not fields:
+                continue
+            names = [field["name"] for field in fields]
+            table, cfg_name = _resolve_table(call, package_dir, base, secret, names, comments)
+            table_secret = secret or table == _CORE_SECRET_TABLE or table.endswith(_SECRET_SUFFIX)
+            for field in fields:
+                field["secret"] = table_secret
+                comment = comments.get(table, {}).get(field["name"], "")
+                if not comment and table.startswith("bot_") and not table_secret and field["name"] == "enable":
+                    comment = bot_enable_comment
+                field["comment"] = comment
+            tables.append(
+                {
+                    "table": table,
+                    "file": f"config/{cfg_name}.toml",
+                    "secret": table_secret,
+                    "fields": fields,
+                }
+            )
     return sorted(tables, key=lambda item: item["table"])
+
+
+def _parse_config_modules(package_dir: Path, warnings: list[str]) -> list[ast.Module]:
+    single = package_dir / _CONFIG_FILE
+    if single.is_file():
+        tree = _parse_module(single, package_dir, warnings)
+        return [tree] if tree is not None else []
+    config_dir = package_dir / _CONFIG_DIR
+    if not config_dir.is_dir():
+        return []
+    trees: list[ast.Module] = []
+    for path in sorted(config_dir.glob("*.py")):
+        tree = _parse_module(path, package_dir, warnings)
+        if tree is not None:
+            trees.append(tree)
+    return trees
 
 
 def _parse_module(path: Path, package_dir: Path, warnings: list[str]) -> ast.Module | None:
@@ -121,6 +147,57 @@ def _decorator_secret(call: ast.Call) -> bool:
         if keyword.arg == "secret" and isinstance(keyword.value, ast.Constant):
             return keyword.value.value is True
     return False
+
+
+def _decorator_table_type(call: ast.Call) -> str:
+    name = _symbol_name(call.func)
+    if name == "on_bot_config":
+        return "bot"
+    if name == "on_module_config":
+        return "module"
+    if len(call.args) >= 2:
+        second = call.args[1]
+        if isinstance(second, ast.Constant) and isinstance(second.value, str):
+            return second.value
+    for keyword in call.keywords:
+        if keyword.arg == "table_type" and isinstance(keyword.value, ast.Constant):
+            if isinstance(keyword.value.value, str):
+                return keyword.value.value
+    return ""
+
+
+def _resolve_table(
+    call: ast.Call,
+    package_dir: Path,
+    base: str,
+    secret: bool,
+    names: list[str],
+    comments: dict[str, dict[str, str]],
+) -> tuple[str, str]:
+    if _symbol_name(call.func) == "on_config":
+        table_type = _decorator_table_type(call)
+        table_name = f"{table_type}_{base}" if table_type else base
+        if table_name == _CORE_CONFIG_TABLE:
+            # 核心密钥保存在 config.toml 的 [secret] 表内，不能拼接 _secret 后缀。
+            return (_CORE_SECRET_TABLE if secret else _CORE_CONFIG_TABLE), _CORE_CONFIG_TABLE
+        target = f"{table_name}{_SECRET_SUFFIX}" if secret else table_name
+        return target, table_name
+    matched = _match_table(names, comments, secret)
+    table = matched or _fallback_table(package_dir, base, secret)
+    return table, _public_table(table)
+
+
+def _read_bot_enable_comment() -> str:
+    if not _CORE_LOCALES_FILE.is_file():
+        return ""
+    try:
+        payload = json.loads(_CORE_LOCALES_FILE.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    value = payload.get(_BOT_ENABLE_COMMENT_KEY, "")
+    return value if isinstance(value, str) else ""
 
 
 def _config_fields(node: ast.ClassDef) -> list[dict[str, Any]]:

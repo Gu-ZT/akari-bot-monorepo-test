@@ -4,11 +4,11 @@ order: 12
 
 # module
 
-此模块用于查看模块清单，以及控制模块的场景启停与全局加载。
+此模块用于查看模块清单，以及控制模块的场景内启用、停用与全局加载。
 
-权限按子命令区分：`list` 对所有人开放，`enable` 与 `disable` 要求场景管理员权限，`load`、`reload`、`unload` 要求超级用户权限。
+权限按子命令区分，其中 `list` 对所有用户开放，`enable` 与 `disable` 需要场景管理员权限，`load`、`reload` 与 `unload` 需要超级用户权限。
 
-## 查看与场景启停
+## 查看与场景启用管理
 
 ### `module list`
 
@@ -102,7 +102,7 @@ order: 12
 
 <CommandUsage usage="module reload <module>..." :params="['module=要重载的模块名，可给出多个']" permission="superuser" :aliases="['reload']" />
 
-此命令重新加载指定模块。依赖该模块的其他模块会一并重载。重载范围超出给定模块时，命令在执行前列出范围并要求确认。
+此命令用于重新加载指定模块，依赖该模块的其他模块会一并重新加载。重新加载范围超出指定模块时，此命令会在执行前列出范围并请求确认。
 
 <ChatExample
   :log="[

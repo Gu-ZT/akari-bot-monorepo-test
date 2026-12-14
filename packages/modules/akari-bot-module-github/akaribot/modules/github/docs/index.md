@@ -8,7 +8,7 @@
 
 <CommandUsage usage="github <name>" :params="['name=仓库全名或用户名']" permission="public" :aliases="['gh']" />
 
-此命令按照名称自动识别对象类型。名称包含 `/` 时查询仓库，否则查询用户或组织。
+此命令按照参数格式自动识别对象类型。参数包含 `/` 时查询仓库，未包含 `/` 时查询用户或组织。
 
 <ChatExample
   :log="[
@@ -23,7 +23,7 @@
 
 <CommandUsage usage="github repo <name>" :params="['name=仓库全名，格式为所有者/名称']" permission="public" :aliases="['gh repo']" />
 
-查询仓库的 Star 数、Fork 数、语言与许可证，并附带 OpenGraph 预览图。仓库不存在时返回未找到提示。
+此命令用于查询仓库的 Star 数、Fork 数、语言与许可证，并附带 OpenGraph 预览图。仓库不存在时返回未找到仓库的提示。
 
 <ChatExample
   :log="[
@@ -39,7 +39,7 @@
 
 <CommandUsage usage="github user <name>" :params="['name=用户名或组织名']" permission="public" :aliases="['gh user']" />
 
-查询用户或组织的关注数、公开仓库数与最近活跃时间。名称不存在时返回未找到提示。
+此命令用于查询用户或组织的关注数、公开仓库数与最近活跃时间。目标用户或组织不存在时，命令返回未找到用户的提示。
 
 <ChatExample
   :log="[
@@ -54,7 +54,7 @@
 
 <CommandUsage usage="github search <keyword>" :params="['keyword=仓库搜索关键词']" permission="public" :aliases="['gh search']" />
 
-按照关键词搜索仓库，最多列出 5 条结果。未检索到匹配项时返回未找到提示。
+此命令用于按照关键词搜索仓库，最多列出 5 条结果。未检索到匹配项时返回未找到仓库的提示。
 
 <ChatExample
   :log="[

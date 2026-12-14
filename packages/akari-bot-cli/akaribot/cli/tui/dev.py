@@ -51,19 +51,18 @@ ACTION_NEW = "new"
 TARGET_MODULE = "module"
 TARGET_ADAPTER = "adapter"
 
-# editable 列使用数据字段名称，其余列标题按当前语言解析。
-_COLUMN_KEYS: tuple[str | None, ...] = (
+_COLUMN_KEYS: tuple[str, ...] = (
     "cli.tui.dev.col_package",
     "cli.tui.dev.col_kind",
     "cli.tui.dev.col_version",
-    None,
+    "cli.tui.dev.column_editable",
     "cli.tui.dev.col_source",
     "cli.tui.dev.col_path",
 )
 
 
 def _column_titles() -> tuple[str, ...]:
-    return tuple(i18n.t(key) if key else "editable" for key in _COLUMN_KEYS)
+    return tuple(i18n.t(key) for key in _COLUMN_KEYS)
 
 
 def _canonical_dist(name: str) -> str:
@@ -762,7 +761,7 @@ class NewPackageScreen(compat.Screen):
     NewPackageScreen #new-title {
         text-style: bold;
     }
-    NewPackageScreen #new-fields, NewPackageScreen #new-switches {
+    NewPackageScreen #new-fields, NewPackageScreen #new-dir-row, NewPackageScreen #new-switches {
         height: 3;
     }
     NewPackageScreen #new-name, NewPackageScreen #new-dir {
@@ -770,7 +769,7 @@ class NewPackageScreen(compat.Screen):
     }
     NewPackageScreen #new-kind {
         width: auto;
-        margin: 0 1;
+        margin: 0 0 0 1;
     }
     NewPackageScreen #new-config, NewPackageScreen #new-database, NewPackageScreen #new-tests {
         width: auto;
@@ -798,6 +797,7 @@ class NewPackageScreen(compat.Screen):
             with compat.Horizontal(id="new-fields"):
                 yield compat.Input(placeholder=i18n.t("cli.tui.dev.new_name_placeholder"), id="new-name")
                 yield compat.Button(self._kind_label(), id="new-kind")
+            with compat.Horizontal(id="new-dir-row"):
                 yield compat.Input(placeholder=i18n.t("cli.tui.dev.new_dir_placeholder"), id="new-dir")
             with compat.Horizontal(id="new-switches"):
                 yield compat.Checkbox(i18n.t("cli.tui.dev.new_config"), id="new-config")
@@ -826,11 +826,14 @@ class NewPackageScreen(compat.Screen):
         for selector in ("#new-database", "#new-tests"):
             self.query_one(selector, compat.Checkbox).disabled = adapter
 
+    def _toggle_kind(self) -> None:
+        self.kind = TARGET_ADAPTER if self.kind == TARGET_MODULE else TARGET_MODULE
+        self._sync_kind()
+
     def on_button_pressed(self, event: compat.Button.Pressed) -> None:
         """切换类型、提交或关闭。"""
         if event.button.id == "new-kind":
-            self.kind = TARGET_ADAPTER if self.kind == TARGET_MODULE else TARGET_MODULE
-            self._sync_kind()
+            self._toggle_kind()
         elif event.button.id == "new-confirm":
             self.submit()
         elif event.button.id == "new-close":
@@ -839,6 +842,10 @@ class NewPackageScreen(compat.Screen):
     def on_input_submitted(self, event: compat.Input.Submitted) -> None:
         """任一输入框按 Enter 键即提交。"""
         self.submit()
+
+    def key_ctrl_k(self) -> None:
+        """按 Ctrl+K 切换包类型。"""
+        self._toggle_kind()
 
     def key_escape(self) -> None:
         """Esc 关闭对话框，放弃输入。"""
@@ -918,8 +925,17 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         height: auto;
         padding: 0 0 0 1;
     }
+    DevPage #test-path-row {
+        height: 3;
+        padding: 0 0 0 1;
+    }
+    DevPage #test-path-label {
+        width: auto;
+        padding: 1 1 0 0;
+        color: $text-muted;
+    }
     DevPage #test-path {
-        margin: 0 0 0 1;
+        width: 1fr;
     }
     DevPage #action-panel {
         height: auto;
@@ -991,7 +1007,10 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
             yield compat.Static("", id="action-output-title", markup=False)
             with compat.VerticalScroll(id="action-output"):
                 yield compat.Static(i18n.t("cli.tui.dev.output_empty"), id="action-output-text", markup=False)
-        yield compat.Input(placeholder=i18n.t("cli.tui.dev.test_path_placeholder"), id="test-path")
+        yield compat.Static(i18n.t("cli.tui.dev.detail_placeholder"), id="detail", markup=False)
+        with compat.Horizontal(id="test-path-row"):
+            yield compat.Static(i18n.t("cli.tui.dev.test_path_label"), id="test-path-label", markup=False)
+            yield compat.Input(placeholder=i18n.t("cli.tui.dev.test_path_placeholder"), id="test-path")
         yield compat.ButtonFlow(
             ("run-tests", compat.key_hint(i18n.t("cli.tui.dev.action_run_tests"), "t"), "primary"),
             ("new-package", compat.key_hint(i18n.t("cli.tui.dev.action_new_package"), "n")),
@@ -1000,7 +1019,6 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
             ("refresh", compat.key_hint(i18n.t("cli.tui.dev.action_refresh"), "r")),
             id="actions",
         )
-        yield compat.Static(i18n.t("cli.tui.dev.detail_placeholder"), id="detail", markup=False)
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
 
     def on_mount(self) -> None:

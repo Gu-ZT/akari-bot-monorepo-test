@@ -201,6 +201,30 @@ async def _test_navigation_still_reports_all_pages():
     ]
 
 
+async def _test_arrow_keys_move_focus_between_buttons():
+    # 左右方向键在可见且未禁用的按钮间切换焦点，自动跳过禁用与隐藏项。
+    async def body(app, page, pilot):
+        flow = page.query_one("#flow", compat.ButtonFlow)
+        b0 = flow.query_one("#b0", compat.Button)
+        b1 = flow.query_one("#b1", compat.Button)
+        b2 = flow.query_one("#b2", compat.Button)
+        b1.disabled = True
+        b2.display = False
+        b0.focus()
+        await pilot.pause()
+        await pilot.press("right")
+        await pilot.pause()
+        after_right = app.focused.id if app.focused else None
+        await pilot.press("left")
+        await pilot.pause()
+        after_left = app.focused.id if app.focused else None
+        await pilot.press("q")
+        return after_right, after_left
+
+    after_right, after_left = await _measure(body, size=(140, 30), specs=MIXED_SPECS, breaks=())
+    return after_right == "b3" and after_left == "b0"
+
+
 @func_case
 async def test_tui_button_flow(tester: Tester):
     """cli.tui._compat 按钮区按宽度折行测试"""
@@ -212,6 +236,7 @@ async def test_tui_button_flow(tester: Tester):
     await tester.test(_test_mixed_labels_fit_after_resize, "长短标签在窄宽往返缩放时无越界或重叠")
     await tester.test(_test_hidden_mixed_buttons_repack, "隐藏与恢复按钮后按可见按钮重排")
     await tester.test(_test_dynamic_mixed_labels_keep_controls_visible, "动态长标签与超宽标签不挤出控件")
+    await tester.test(_test_arrow_keys_move_focus_between_buttons, "左右方向键在可用按钮间移动焦点")
     await tester.test(_test_navigation_still_reports_all_pages, "页面清单不变")
 
     return tester

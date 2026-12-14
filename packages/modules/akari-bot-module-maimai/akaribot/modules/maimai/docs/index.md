@@ -8,17 +8,17 @@ hero:
 
 # maimai
 
-此模块用于查询舞萌 DX 与 CHUNITHM 的曲目资料、谱面成绩、B50/B30、名牌板、段位与评级进度。它也支持绑定水鱼查分器与落雪咖啡屋账号。
+此模块用于查询舞萌 DX 与 CHUNITHM 的曲目资料、谱面成绩、B50/B30、名牌板、段位与评级进度。此模块同时支持绑定水鱼查分器与落雪咖啡屋账号。
 
 除特别标注外，命令对普通用户开放。曲目类命令不要求登录。成绩类命令按照玩家当前选择的数据源访问水鱼或落雪，使用前需要先绑定对应账号。
 
-难度参数接受全称、三字母缩写与中文名（绿、黄、红、紫、白），大小写不敏感。
+难度参数接受全称、三字母缩写与中文名称（绿、黄、红、紫、白），不区分大小写。
 
 首次使用可按以下路径快速开始：
 
 1. 查询曲目、谱面、定数与分段无需绑定账号，可直接使用 `~maimai song`、`~maimai base` 或 `~maimai level`。
 2. 查询 B50、单曲成绩与名牌板进度前，先通过 `~maimai bind df`（水鱼）或 `~maimai bind lx`（落雪）绑定查分器账号。
-3. 习惯自然语言提问时，可以直接发送“是什么歌”“有什么分”等句式，完整规则参见 [正则句式](regex.md)。
+3. 若习惯使用自然语言提问，你可以直接发送“是什么歌”“有什么分”等句式。完整规则参见[正则句式](regex.md)。
 
 ## 查询
 
@@ -72,7 +72,7 @@ hero:
 
 <CommandUsage usage="maimai search <keyword> [-p <page>]" :params="['keyword=歌名或其中的一部分', 'page=页码，默认为 1']" permission="public" :options="[{flag: '-p', desc: '指定页数，默认为 1。'}]" :aliases="['mai search']" />
 
-按照歌名搜索曲目，`<keyword>` 可以仅提供歌名的一部分。搜索仅匹配歌名，不查询别名。若结果超过一页，以图片形式输出。
+按照歌曲名称搜索曲目。`<keyword>` 可以仅提供歌曲名称的一部分。搜索仅匹配歌曲名称，不查询别名。若结果超过一页，则以图片形式输出。
 
 <ChatExample
   :log="[
@@ -102,7 +102,7 @@ hero:
 
 <CommandUsage usage="maimai song <id_or_alias>" :params="['id_or_alias=歌曲 ID 或歌名、别名']" permission="public" :aliases="['mai song']" />
 
-按照 ID 或别名查询歌曲信息与各难度的谱面。`<id_or_alias>` 携带 `id` 前缀时按照 ID 直接查询，否则按照歌名或别名解析。命中多首歌曲时列出候选列表，并提示在命令后补充 ID 重新查询。
+按照 ID 或别名查询歌曲信息与各难度的谱面。`<id_or_alias>` 携带 `id` 前缀时按照 ID 直接查询，否则按照歌曲名称或别名解析。匹配到多首歌曲时返回候选列表，并提示在命令后补充 ID 重新查询。
 
 <ChatExample
   :log="[
@@ -117,9 +117,9 @@ hero:
 
 <CommandUsage usage="maimai chart <id_or_alias>" :params="['id_or_alias=歌曲 ID 或歌名、别名']" permission="public" :aliases="['mai chart']" />
 
-查询各难度谱面的物量、定数与谱师。`<id_or_alias>` 的解析方式同 `maimai song`。宴谱输出宴会场信息与左右谱面的物量。
+查询各难度谱面的物量、定数与谱师。`<id_or_alias>` 的解析方式与 `maimai song` 相同。宴谱输出宴会场信息与左右谱面的物量。
 
-命中多首歌曲时列出候选列表，并提示在命令后补充 ID 重新查询。
+匹配到多首歌曲时返回候选列表，并提示在命令后补充 ID 重新查询。
 
 <ChatExample
   :log="[
@@ -134,13 +134,13 @@ hero:
 
 <CommandUsage usage="maimai alias <sid>" :params="['sid=歌曲 ID，可加 id 前缀']" permission="public" :aliases="['mai alias']" />
 
-查询歌曲的别名。`<sid>` 为歌曲 ID，可以加 `id` 前缀。别名达到 20 条时以图片形式输出。
+查询歌曲的别名。`<sid>` 为歌曲 ID，可以添加 `id` 前缀。别名达到 20 条时以图片形式输出。
 
 ### `maimai random`
 
 <CommandUsage usage="maimai random" permission="public" :aliases="['mai random']" />
 
-从全部曲目中随机抽取一首，返回歌曲信息与各难度的定数。
+从全部曲目中随机抽取一首歌曲，返回歌曲信息与各难度的定数。
 
 <ChatExample
   :log="[
@@ -170,7 +170,7 @@ hero:
 
 <CommandUsage usage="maimai scoreline <id_or_alias> <diff>" :params="['id_or_alias=歌曲 ID 或歌名、别名', 'diff=谱面难度全称、缩写或中文']" permission="public" :aliases="['mai scoreline']" />
 
-查询谱面分数线，输出 101% 的目标分表，以及单个 BREAK 取值为 2550 与 2000 时的换算关系。`<diff>` 接受难度全称、三字母缩写与中文。谱面不存在时返回未找到提示。
+查询谱面分数线，输出 101% 的目标分数表，以及单个 BREAK 取值为 2550 与 2000 时的换算关系。`<diff>` 接受难度全称、三字母缩写与中文名称。谱面不存在时返回未找到谱面的提示。
 
 <ChatExample
   :log="[
@@ -217,21 +217,21 @@ hero:
 
 查询玩家的 B50 列表并生成图片。
 
-数据源为水鱼时，`<user>` 为查分器用户名，留空时查询绑定的账号。在 QQ 平台未绑定账号时，按照 QQ 号查询。
+数据源为水鱼时，`<user>` 为查分器用户名。省略该参数时，命令查询已绑定的账号。在 QQ 平台未绑定账号时，命令按照 QQ 号查询。
 
-数据源为落雪时，`<user>` 为好友码，留空时使用绑定账号的令牌。
+数据源为落雪时，`<user>` 为好友码。省略该参数时，命令使用已绑定账号的令牌。
 
 ### `maimai score`
 
 <CommandUsage usage="maimai score <id_or_alias>" :params="['id_or_alias=歌曲 ID 或歌名、别名']" permission="public" :aliases="['mai score']" />
 
-查询绑定账号在该曲目各难度的成绩，`<id_or_alias>` 的解析方式同 `maimai song`。
+查询已绑定账号在该曲目各难度的成绩。`<id_or_alias>` 的解析方式与 `maimai song` 相同。
 
 ### `maimai plate`
 
 <CommandUsage usage="maimai plate <plate> [-l]" :params="['plate=名牌板名称，如舞神']" permission="public" :options="[{flag: '-l', desc: '输出完成表图片。'}]" :aliases="['mai plate']" />
 
-查看绑定账号的名牌板完成进度。`<plate>` 按照游戏内的名牌板名称填写，例如“舞神”。`-l` 输出完成表图片。
+查看已绑定账号的名牌板完成进度。`<plate>` 按照游戏内的名牌板名称填写，例如“舞神”。指定 `-l` 时输出完成表图片。
 
 真将以及除“霸者”与“覇者”以外的“者”类名牌板均不支持查询。
 
@@ -239,7 +239,7 @@ hero:
 
 <CommandUsage usage="maimai process <level> <goal> [-l]" :params="['level=等级，如 13+ 或 15', 'goal=目标评价，如 AP 或 FDX+']" permission="public" :options="[{flag: '-l', desc: '输出完成表图片。'}]" :aliases="['mai process']" />
 
-查看玩家在指定等级的目标评价完成进度。`<level>` 可选 `1` 至 `15`（带加号为 `7+` 至 `14+`），`<goal>` 支持评级（`A` 至 `SSS+`）、连击标记（`FC`/`FC+`/`AP`/`AP+`）或同步标记（`SYNC`/`FS`/`FS+`/`FDX`/`FDX+`）。`-l` 输出完成表图片。
+查看玩家在指定等级的目标评价完成进度。`<level>` 可选 `1` 至 `15`（带加号为 `7+` 至 `14+`）。`<goal>` 支持评级（`A` 至 `SSS+`）、连击标记（`FC`/`FC+`/`AP`/`AP+`）或同步标记（`SYNC`/`FS`/`FS+`/`FDX`/`FDX+`）。指定 `-l` 时输出完成表图片。
 
 ### `maimai scorelist`
 
@@ -257,7 +257,7 @@ hero:
 
 <CommandUsage usage="maimai bind df" permission="public" :aliases="['mai bind df']" />
 
-绑定 Diving-Fish（水鱼）查分器账号，使用设备码流程。机器人发送授权链接后，等待你在浏览器中完成授权。该绑定同时适用于 CHUNITHM。
+通过设备码流程绑定水鱼（Diving-Fish）查分器账号。机器人发送授权链接后，会等待你在浏览器中完成授权。该绑定同时适用于 CHUNITHM。
 
 ### `maimai unbind df`
 
@@ -269,7 +269,7 @@ hero:
 
 <CommandUsage usage="maimai bind lx [<auth_code>]" :params="['auth_code=落雪授权码或回调地址']" permission="public" :aliases="['mai bind lx']" />
 
-绑定落雪咖啡屋查分器账号，使用授权码流程。不带参数时返回授权链接。你在浏览器中完成授权后，将授权码或回调地址作为 `<auth_code>` 再次发送。
+通过授权码流程绑定落雪咖啡屋查分器账号。未提供参数时，命令返回授权链接。你在浏览器中完成授权后，请将授权码或回调地址作为 `<auth_code>` 再次执行此命令。
 
 ### `maimai unbind lx`
 
@@ -283,13 +283,13 @@ hero:
 
 <CommandUsage usage="maimai switch" permission="superuser" :aliases="['mai switch']" />
 
-切换当前用户的数据源，在水鱼与落雪之间二选一。目标数据源未绑定时返回对应的绑定命令。
+此命令用于在水鱼与落雪之间切换当前用户的数据源。目标数据源未绑定时返回对应的绑定命令。
 
 ### `maimai update`
 
 <CommandUsage usage="maimai update [--no-cover]" permission="superuser" :options="[{flag: '--no-cover', desc: '跳过曲绘下载。'}]" :aliases="['mai update']" />
 
-更新曲目库与别名库，默认同时下载曲绘。`--no-cover` 跳过曲绘。失败时返回更新失败提示。每日 0 点的定时任务仅更新别名。
+更新曲目库与别名库，默认同时下载曲绘。指定 `--no-cover` 时跳过曲绘下载。失败时返回更新失败提示。每日 0 点的定时任务仅更新别名。
 
 <ChatExample
   :log="[
@@ -300,10 +300,10 @@ hero:
 
 ## 正则句式
 
-以“是什么歌”结尾的句子，机器人会自动识别并查询。`<ID 或别名>是什么歌` 按照 ID 或别名查询歌曲信息，ID 需要添加 `id` 前缀。
+机器人会自动识别并查询以“是什么歌”结尾的消息。`<ID 或别名>是什么歌` 按照 ID 或别名查询歌曲信息，其中 ID 需要添加 `id` 前缀。
 
-同类句式还包括“有什么别名”“有什么分”“段位表”“进度”与“完成表”。完整句式参见 [正则句式](regex.md)。
+同类句式还包括“有什么别名”“有什么分”“段位表”“进度”与“完成表”。完整句式参见[正则句式](regex.md)。
 
 ## CHUNITHM
 
-CHUNITHM 的命令、数据源，以及它与舞萌 DX 的差异，参见 [CHUNITHM](chunithm.md)。
+关于 CHUNITHM 的命令、数据源及其与舞萌 DX 的差异，请参见 [CHUNITHM](chunithm.md)。

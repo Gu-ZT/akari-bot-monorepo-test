@@ -20,7 +20,9 @@ akaribot module add akari-bot-module-cytoid
 
 ## 权限与平台能力
 
-绑定信息按照发送者的 Union ID 保存，不随平台或群聊变动。成绩图使用包内字体与难度图标渲染，曲绘根据需要下载至实例缓存目录，重复查询时复用已下载的文件。成绩图中的简体中文使用资源包中的 Noto Sans CJK DemiLight 字体。
+绑定信息按照发送者的 Union ID 保存，不随平台或群聊变动。
+
+成绩图使用包内字体与难度图标渲染，其中的简体中文采用资源包中的 Noto Sans CJK DemiLight 字体。曲绘按需下载至实例缓存目录，重复查询时直接复用已缓存的文件。
 
 ## 数据表
 
@@ -30,7 +32,7 @@ akaribot module add akari-bot-module-cytoid
 | --- | --- |
 | `module_cytoid_bind_info` | 发送者 Union ID（主键）与绑定的 Cytoid 用户名记录 |
 
-版本迁移 `0002_union_id` 将绑定表的主键列重命名为 `union_id`，保留原平台 ID 的取值。manifest 声明了 `migrations` 目录，升级时自动执行其中的迁移。
+版本迁移 `0002_union_id` 将绑定数据表的主键列重命名为 `union_id`，并保留原平台 ID 的取值。`manifest.toml` 声明了 `migrations` 目录，升级模块时会自动执行其中的迁移脚本。
 
 ## 依赖与外部服务
 

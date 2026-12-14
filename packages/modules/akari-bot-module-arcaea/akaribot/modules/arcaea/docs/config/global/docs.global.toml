@@ -1,6 +1,6 @@
 schema = 1
 title = "arcaea"
-summary = "查询 Arcaea 版本、曲目排行与谱面潜力值。"
+summary = "查询 Arcaea 版本、曲目排行榜与谱面潜力值。"
 order = 500
 category = "音游查询"
 category_order = 100

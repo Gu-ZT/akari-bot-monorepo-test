@@ -9,8 +9,8 @@
 | 角色层级 | 适用场景 | 获得方式 | 代码声明参数 |
 | --- | --- | --- | --- |
 | 普通用户 | 面向所有聊天成员开放 | 默认角色，无需授予 | 无需声明 |
-| 场景管理员 | 管理当前群组或频道行为（如启停模块） | 平台原生管理员、场景自定义管理员或超级用户 | `required_admin=True` |
-| 超级用户 | 控制机器人自身状态（如改配置、重启） | 数据库 `SenderUnionInfo.superuser` 标志，或 `~auth` 单模块授权 | `required_superuser=True` |
+| 场景管理员 | 管理当前群组或频道行为（如启用与停用模块） | 平台原生管理员、场景自定义管理员或超级用户 | `required_admin=True` |
+| 超级用户 | 控制机器人自身状态（如修改配置、重启） | 数据库 `SenderUnionInfo.superuser` 标志，或 `~auth` 单模块授权 | `required_superuser=True` |
 | 基础超级用户 | 最高级别敏感操作 | `config.toml` 中 `[config].base_superuser` 名单精确匹配 | `required_base_superuser=True` |
 
 框架按 `required_base_superuser` → `required_superuser` → `required_admin` 的顺序执行校验，任一项未通过即拒绝执行。
@@ -60,11 +60,11 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 | --- | --- | --- |
 | 身份与基础 | `available` / `joined` | 机器人是否可用、是否已加入当前场景 |
 | 身份与基础 | `is_owner` / `is_admin` | 机器人是否为当前场景群主或管理员 |
-| 消息能力 | `can_read_messages` / `can_read_all_messages` | 能否读取普通消息，或读取群内全部消息（不限于 @ 机器人） |
+| 消息能力 | `can_read_messages` / `can_read_all_messages` | 能否读取常规消息，或读取当前场景内的全部消息（不限于 @ 机器人） |
 | 消息能力 | `can_send_messages` / `can_send_proactive_messages` | 能否回复当前消息，或主动推送消息（如定时与 RSS） |
 | 消息能力 | `can_send_private_messages` / `can_react` | 能否发送私聊消息，或对消息添加表情回应 |
 | 管理能力 | `can_manage_messages` | 能否撤回或管理场景消息 |
-| 管理能力 | `can_manage_members` / `can_restrict_members` | 能否踢出/封禁成员，或禁言成员 |
+| 管理能力 | `can_manage_members` / `can_restrict_members` | 能否移除、封禁成员，或禁止成员发言 |
 | 平台扩展 | `permissions.<名称>` | 校验特定平台的原生权限标识 |
 
 说明：
@@ -82,7 +82,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 | 命令 | 说明 |
 | --- | --- |
-| `~admin add <user>` | 添加场景自定义管理员（需与发送者同平台，已是原生管理员时拒绝） |
+| `~admin add <user>` | 添加场景自定义管理员（需要与发送者处于同一平台，已是原生管理员时拒绝） |
 | `~admin remove <user>` | 移除场景自定义管理员（移除自己时要求确认） |
 | `~admin list` | 列出当前场景的自定义管理员 |
 
@@ -92,7 +92,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 | 命令 | 说明 |
 | --- | --- |
-| `~superuser add <user>` | 标记为超级用户（尚未建档时先交互确认并初始化 Union） |
+| `~superuser add <user>` | 标记为超级用户（数据库中尚无记录时先交互确认并初始化 Union） |
 | `~superuser remove <user>` | 撤销超级用户标志（移除自己时要求确认） |
 
 `base_superuser` 仅能通过 `config.toml` 的 `[config]` 表维护（支持列表或单个字符串）。
@@ -103,7 +103,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 超级用户可以执行 `~config`、`~eval`、`~restart`、`~module unload` 等高危命令，也可以通过 `~auth` 转授模块权限。
 
-该权限仅应授予具备机器人后端与配置合法访问权限的人员。
+该权限仅应授予具备机器人后端与配置文件访问权限的人员。
 
 </NoticeBox>
 
@@ -121,7 +121,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 ## 相关文档
 
-- 了解模块声明与命令模板参见[模块开发](module-development.md)。
-- 了解 `check_bot_state()` 与平台原生权限实现参见[适配器开发](adapter-development.md)。
-- 排查权限不足问题参见[常见问题](faq.md#提示权限不足)。
-- 查阅内置管理命令完整示例参见[内置模块](../../modules/core/docs/module.md)。
+- 模块声明与命令模板说明，参见[模块开发](module-development.md)。
+- `check_bot_state()` 与平台原生权限实现，参见[适配器开发](adapter-development.md)。
+- 权限不足问题的排查步骤，参见[常见问题](faq.md#提示权限不足)。
+- 内置管理命令的完整示例，参见[内置模块](../../modules/core/docs/module.md)。

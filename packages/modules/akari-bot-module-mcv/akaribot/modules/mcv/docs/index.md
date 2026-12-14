@@ -1,6 +1,6 @@
 # mcv
 
-此模块可以查询 Minecraft：Java 版启动器最新正式版与快照。基岩版则取 Google Play 商店与 Microsoft Store 的最新正式版。
+此模块可以查询 Minecraft：Java 版启动器最新正式版与快照，以及基岩版在 Google Play 商店与 Microsoft Store 的最新正式版。
 
 ## 命令
 
@@ -25,7 +25,7 @@
 
 <CommandUsage usage="mcv mcbv" permission="public" :aliases="['mcbv']" />
 
-此命令用于查询基岩版在 Google Play 与 Microsoft Store 的最新正式版。若某一数据源请求失败，该数据源展示为获取失败，另一数据源的结果不受影响。
+此命令用于查询基岩版在 Google Play 与 Microsoft Store 的最新正式版。若某一数据源请求失败，该数据源对应的条目展示为获取失败，另一数据源的结果不受影响。
 
 示例：
 

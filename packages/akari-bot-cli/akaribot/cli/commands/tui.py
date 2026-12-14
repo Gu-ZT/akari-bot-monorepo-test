@@ -356,7 +356,7 @@ def _check_multi_select() -> CheckResult:
 
 def _check_page_navigation(sources: dict[str, Any] | None = None) -> CheckResult:
     from akaribot.cli.tui import _compat as compat
-    from akaribot.cli.tui.app import PAGES, TuiApp, _nav_position
+    from akaribot.cli.tui.app import PAGES, TuiApp
     from akaribot.cli.tui.modules import ModuleRecord, StaticModuleSource
 
     source = StaticModuleSource(
@@ -383,10 +383,10 @@ def _check_page_navigation(sources: dict[str, Any] | None = None) -> CheckResult
                     broken.append(f"{i18n.t(title_key)}：{failure}")
                 nav = app_instance.query_one("#nav", compat.ListView)
                 visible = app_instance.query_one(f"#page-{key}").display
-                # 侧边栏包含分组标题，高亮下标需要按应用的导航位置映射计算。
+                # 侧边栏包含分组标题，且默认折叠的分组高亮落在标题行上。
                 if (
                     app_instance.active_page != key
-                    or compat.highlighted_index(nav) != _nav_position(key)
+                    or compat.highlighted_index(nav) != app_instance.nav_highlight_position(key)
                     or not visible
                 ):
                     mismatched.append(key)

@@ -26,7 +26,7 @@ akaribot module add akari-bot-module-mcplayer
 
 <ModuleData />
 
-披风图的缓存文件保存在 core 的缓存目录下，文件名为 `<uuid>_fixed.png`。
+披风图片的缓存文件保存在 core 的缓存目录下，文件名为 `<uuid>_fixed.png`。
 
 ## 依赖与外部服务
 
@@ -34,7 +34,7 @@ akaribot module add akari-bot-module-mcplayer
 
 外部服务接口如下：
 
-- **`api.mojang.com`**：用于 UUID 查询（`user/profile`）与玩家名查询（`users/profiles/minecraft`）。
+- **`api.mojang.com`**：用于 UUID 查询（`user/profile`）与玩家名称查询（`users/profiles/minecraft`）。
 - **`crafatar.com`**：提供渲染图、皮肤与披风资源。
 
 结果中的 NameMC 链接指向 `namemc.com`，模块仅输出链接，不向该站点发送网络请求。

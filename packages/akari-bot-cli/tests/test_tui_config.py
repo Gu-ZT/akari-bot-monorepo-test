@@ -362,7 +362,7 @@ async def _test_low_frequency_bindings_stay_out_of_footer():
         and width <= 80
         and "open-editor" in buttons
         and visible == ("ctrl+s",)
-        and hidden == ("o", "f", "t", "r", "l", "escape")
+        and hidden == ("slash", "p", "o", "f", "t", "r", "l", "escape")
     )
 
 

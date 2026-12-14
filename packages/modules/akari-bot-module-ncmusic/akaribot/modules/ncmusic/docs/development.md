@@ -16,15 +16,13 @@ akaribot module add akari-bot-module-ncmusic
 
 ## 配置项
 
-<ModuleConfig table="module_ncmusic" />
+<ModuleConfig table="module_ncmusic" secret />
 
 <ModuleConfigFields table="module_ncmusic" />
 
-`ncmusic_api` 声明为敏感项，实际写入同一文件的 `module_ncmusic_secret` 表。
-
 <ModuleConfigFields table="module_ncmusic_secret" />
 
-`ncmusic_api` 为空时，所有需要访问接口的命令都会返回配置缺失错误（`manifest.toml` 同时将其列为多实例查重字段）：
+`ncmusic_api` 为空时，所有需要访问接口的命令都会返回配置缺失错误。`manifest.toml` 同时将该字段列入 `credential_fields` 以检查多实例重复配置。模块调用的外部接口如下：
 
 - **搜索接口**：`<ncmusic_api>/search?keywords=<keyword>`
 - **详情接口**：`<ncmusic_api>/song/detail?ids=<sid>`
@@ -41,4 +39,6 @@ akaribot module add akari-bot-module-ncmusic
 
 ## 依赖与外部服务
 
-此模块依赖 `akari-bot-core`。外部服务是 `ncmusic_api` 指定的网易云音乐 API 服务。
+<PackageDependencies package="akari-bot-module-ncmusic" />
+
+外部服务为 `ncmusic_api` 指定的网易云音乐 API 服务。

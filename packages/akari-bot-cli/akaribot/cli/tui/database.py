@@ -706,6 +706,10 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     DatabasePage #pager Button {
         width: 1fr;
         min-width: 0;
+        margin: 0 1 0 0;
+    }
+    DatabasePage #pager Button:last-child {
+        margin: 0;
     }
     DatabasePage #row-list > ListItem {
         padding: 0 1;
@@ -761,7 +765,20 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     }
     DatabasePage.compact #actions Button {
         height: 1;
+        min-height: 1;
         border: none;
+        padding: 0 1;
+        background: $panel;
+        color: $text;
+    }
+    DatabasePage.compact #actions Button:hover {
+        background: $primary 30%;
+        color: $text;
+    }
+    DatabasePage.compact #actions Button:focus {
+        background: $primary;
+        color: $background;
+        text-style: bold;
     }
     DatabasePage #database-body.narrow {
         layout: grid;
@@ -793,7 +810,20 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     }
     DatabasePage #database-body.narrow #pager Button {
         height: 1;
+        min-height: 1;
         border: none;
+        padding: 0 1;
+        background: $panel;
+        color: $text;
+    }
+    DatabasePage #database-body.narrow #pager Button:hover {
+        background: $primary 30%;
+        color: $text;
+    }
+    DatabasePage #database-body.narrow #pager Button:focus {
+        background: $primary;
+        color: $background;
+        text-style: bold;
     }
     /* 窄屏保留前后翻页按钮；首末页通过 g / G 跳转。 */
     DatabasePage #database-body.narrow #db-first-page, DatabasePage #database-body.narrow #db-last-page {
@@ -870,10 +900,10 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
                 yield compat.ListView(id="row-list")
                 with compat.Horizontal(id="pager"):
                     for button_id, label_key, key in (
-                        ("db-first-page", "button_first_page", "g"),
-                        ("db-previous-page", "button_previous_page", "left_square_bracket"),
-                        ("db-next-page", "button_next_page", "right_square_bracket"),
-                        ("db-last-page", "button_last_page", "G"),
+                        ("db-first-page", "button_first_compact", "g"),
+                        ("db-previous-page", "button_previous_compact", "left_square_bracket"),
+                        ("db-next-page", "button_next_compact", "right_square_bracket"),
+                        ("db-last-page", "button_last_compact", "G"),
                     ):
                         yield compat.Button(compat.key_hint(i18n.t(f"cli.tui.database.{label_key}"), key), id=button_id)
             with compat.Vertical(id="editor-pane"):
@@ -894,8 +924,8 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         yield compat.ButtonFlow(
             ("db-save", compat.key_hint(i18n.t("cli.tui.database.button_save"), "ctrl+s"), "primary"),
             ("db-insert", compat.key_hint(i18n.t("cli.tui.database.button_insert"), "n")),
-            ("db-delete", compat.key_hint(i18n.t("cli.tui.database.button_delete"), "ctrl+d"), "error"),
             ("db-filter", compat.key_hint(i18n.t("cli.tui.database.button_filter"), "f")),
+            ("db-delete", compat.key_hint(i18n.t("cli.tui.database.button_delete"), "ctrl+d"), "error"),
             ("db-more", compat.key_hint(i18n.t("cli.tui.database.button_more"), "m")),
             ("db-refresh", compat.key_hint(i18n.t("cli.tui.database.button_refresh"), "r")),
             id="actions",
@@ -907,6 +937,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         compat.set_text_selection(self, False)
         self._mount_status_log()
         self._sync_layout(self.size.width)
+        self._sync_compact(self.size.height)
         # 数据加载前禁用不可用的分页操作，避免首帧渲染无效按钮。
         self._sync_pager()
 
@@ -914,8 +945,21 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         # 切换的是容器上的类，三栏的构成与控件 id 均保持不变。并排所需宽度见 SIDE_BY_SIDE_MIN_WIDTH。
         if width <= 0:
             return
+        narrow = width < SIDE_BY_SIDE_MIN_WIDTH
         body = self.query_one("#database-body", compat.Horizontal)
-        body.set_class(width < SIDE_BY_SIDE_MIN_WIDTH, "narrow")
+        body.set_class(narrow, "narrow")
+        line_pad = 0 if narrow else 1
+        for button in self.query("#pager Button"):
+            button.styles.line_pad = line_pad
+
+    def _sync_compact(self, height: int) -> None:
+        if height <= 0:
+            return
+        compact = height < COMPACT_MAX_HEIGHT
+        self.set_class(compact, "compact")
+        line_pad = 0 if compact else 1
+        for button in self.query("#actions Button"):
+            button.styles.line_pad = line_pad
 
     def activate(self) -> None:
         """首次显示时读取表清单。"""
@@ -1514,7 +1558,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         """终端尺寸变化时切换布局并按缓存重新排列，不重新读取数据。"""
         self._sync_layout(event.size.width)
         # 短屏按钮改为单行，为表格与编辑区保留高度。
-        self.set_class(event.size.height < COMPACT_MAX_HEIGHT, "compact")
+        self._sync_compact(event.size.height)
         if self._tables:
             self._render_tables()
         if self._page.rows:

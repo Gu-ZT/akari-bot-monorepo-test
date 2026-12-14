@@ -1,6 +1,6 @@
 schema = 1
 title = "mcplayer"
-summary = "通过玩家名或 UUID 查询 Minecraft：Java 版玩家的皮肤与披风。"
+summary = "通过玩家名称或 UUID 查询 Minecraft：Java 版玩家的皮肤与披风。"
 order = 500
 category = "Minecraft"
 category_order = 200

@@ -4,7 +4,7 @@ order: 15
 
 # abuse
 
-此模块用于管理用户的警告次数、临时封禁与黑白名单，也可以屏蔽指定的场景。模块级权限为超级用户。
+此模块用于管理用户的警告次数、临时封禁、黑白名单与场景屏蔽。模块级权限为超级用户。
 
 ## 警告管理
 
@@ -26,9 +26,9 @@ order: 15
 
 <CommandUsage usage="abuse warn <user> [<count>]" :params="['user=带平台前缀的用户完整 ID', 'count=增加的警告次数，默认为 1']" permission="superuser" :aliases="['ae warn']" />
 
-此命令用于增加警告次数，`<count>` 默认为 1。累计次数超过 `tos_warning_counts` 且用户不在白名单中时，机器人将其转入黑名单。
+此命令用于增加警告次数，`<count>` 默认为 1。累计次数超过 `tos_warning_counts` 且用户不在白名单中时，机器人将其加入黑名单。
 
-临时封禁时长由 `tos_temp_ban_time` 控制，封禁操作通过 `tos` Hook 执行（参见[tos](tos.md)）。
+临时封禁时长由 `tos_temp_ban_time` 控制，封禁操作通过 `tos` Hook 执行（参见 [tos](tos.md)）。
 
 <ChatExample
   :log="[
@@ -67,7 +67,7 @@ order: 15
 
 <CommandUsage usage="abuse untempban <user>" :params="['user=带平台前缀的用户完整 ID']" permission="superuser" :aliases="['ae untempban']" />
 
-此命令用于解除临时封禁，具体处理转由 `tos.remove_temp_ban` Hook 执行。
+此命令用于解除临时封禁，具体处理交由 `tos.remove_temp_ban` Hook 执行。
 
 <ChatExample
   :log="[

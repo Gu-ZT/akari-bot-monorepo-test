@@ -23,12 +23,12 @@ task_id = await PlatformAPI.post_message.submit(session_info, message, module_na
 
 说明：
 
-- **调用方式**：直接 `await` 会等待远程执行结果，调用 `.submit()` 仅等待后端接收任务。`ContextManager` 上的平台方法由 `context_method()` 自动绑定，参数签名与原方法一致。
+- **调用方式**：直接 `await` 会等待远端执行结果，调用 `.submit()` 仅等待后端接收任务。`ContextManager` 上的平台方法由 `context_method()` 自动绑定，参数签名与原方法一致。
 - **默认超时**：常规调用 120 秒，信号 30 秒，消息处理与发送最长 7200 秒，每个请求独立计时。
-- **投递与多跳**：RPC 保证至少投递一次，带副作用的操作（如发送消息、禁言）超时后由调用方决定是否重试。`PlatformAPI.post_message` 在目标通道失败时会沿 `SessionInfo.next_hops` 依次尝试下一跳，全部不可用时返回空列表。
-- **异常类型**：远程业务异常会在调用端重新抛出，通信或协议层失败则抛出以下 `RpcError` 子类：
+- **投递与多跳**：RPC 保证至少投递一次，会产生外部副作用的操作（如发送消息、禁止发言）超时后由调用方控制是否重试。`PlatformAPI.post_message` 在目标通道失败时会沿 `SessionInfo.next_hops` 依次尝试下一跳，全部不可用时返回空列表。
+- **异常类型**：远端业务异常会在调用端重新抛出，通信或协议层失败则抛出以下 `RpcError` 子类：
   - `RpcUnavailableError`：目标服务离线或连接不可用。
-  - `RpcTimeoutError`：等待远程响应超时。
+  - `RpcTimeoutError`：等待远端响应超时。
   - `RpcCancelledError`：请求在执行前或执行中被取消。
   - `RpcMethodNotFoundError`：远端未注册对应的 RPC 方法。
   - `RpcProtocolError`：载荷格式或协议帧非法。
@@ -61,9 +61,9 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 
 ## 后端选型与配置
 
-配置文件为 `config/jobqueue.toml`，通过 `[jobqueue].jobqueue_backend` 选择 `websocket` 或 `database`。
+<ModuleConfig table="jobqueue" secret />
 
-同一集群内所有进程必须使用相同后端，切换后需要重启进程。
+通过 `jobqueue_backend` 选择 `websocket` 或 `database`。同一集群内所有进程必须使用相同后端，切换后需要重启进程。
 
 | 比较项 | `websocket`（默认） | `database` |
 | --- | --- | --- |
@@ -72,11 +72,15 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 | 额外组件 | 内置或外部 Hub | 无 |
 | 适用场景 | SQLite 与高频 RPC | 支持并发写入的共享数据库 |
 
+<ModuleConfigFields table="jobqueue" />
+
+<ModuleConfigFields table="jobqueue_secret" />
+
 配置要点：
 
 - **内置模式（`embedded`）**：通过 `jobqueue_websocket_mode` 启用，从 `jobqueue_websocket_url` 解析监听地址，仅接受回环地址的 `ws` 连接。
 - **外部模式（`external`）**：连接独立部署的 Hub，必须使用 `wss` 并配置共享令牌。
-- **自动生成字段**：`jobqueue_node_id` 与 `jobqueue_websocket_token` 留空时，pre-init 启动前会自动生成并写回配置。
+- **自动生成字段**：`jobqueue_node_id` 与 `jobqueue_websocket_token` 留空时，`pre_init` 阶段系统会自动生成并写回配置文件。
 
 ## 底层机制
 
@@ -85,21 +89,21 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 每个进程同时拥有两个身份标识：
 
 - `peer_id`：启动时生成，用于将请求定向发送至指定进程。
-- `service`：固定服务组名（如 `Server`、`QQ`），同组节点竞争认领常规 RPC 请求，单次请求仅由一个节点处理。
+- `service`：固定服务组名称（如 `Server`、`QQ`），同组节点竞争认领常规 RPC 请求，单次请求仅由一个节点处理。
 
 节点生命周期状态依次为 `starting` → `ready` → `maintenance` → `draining` → `stopped`：
 
 - `check_job_queue()` 注册实例并切换至 `ready`。节点每 15 秒刷新注册信息、每 10 秒核对注册表，超过 45 秒未刷新判定为离线。
-- `core.alive.Alive` 为进程内路由缓存，仅复用注册表确认的记录。需将同一业务键固定路由至同一实例时，可通过 `ServiceRoute` 按 Rendezvous Hash 从 `ready` 实例中选取目标。
+- `core.alive.Alive` 为进程内路由缓存，仅复用注册表确认的记录。需要将同一业务键固定路由至同一实例时，可通过 `ServiceRoute` 按 Rendezvous Hash 从 `ready` 实例中选取目标。
 
 ### 数据表
 
 | 表名 | 用途 |
 | --- | --- |
-| `job_queues` | 任务记录（目标、来源、动作、参数、状态、认领者与结果） |
+| `job_queues` | 任务记录（目标、来源、操作、参数、状态、认领者与结果） |
 | `job_queue_peers` | 节点注册表（角色、service、状态、能力、元数据与有效期） |
 
-`database` 后端以 `pending` 条件原子认领任务（每轮上限 100 条），终态记录在调用方读取后删除，遗漏记录由每小时后台任务清理。
+`database` 后端以 `pending` 条件原子认领任务（每轮上限 100 条），已完成任务的记录在调用方读取后删除，遗漏记录由后台定时任务每小时清理一次。
 
 `websocket` 后端不持久化任务记录。
 
@@ -111,6 +115,6 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 
 ## 相关文档
 
-- 了解 JobQueue 在整体启动与关闭流程中的位置参见[架构](architecture.md)。
-- 了解适配器如何绑定 `PlatformAPI` 方法参见[适配器开发](adapter-development.md)。
-- 了解维护窗口与数据库热重载配合参见[数据库](database.md#迁移与热重载)。
+- JobQueue 在整体启动与关闭流程中的位置，参见[架构](architecture.md)。
+- 适配器绑定 `PlatformAPI` 方法的实现方式，参见[适配器开发](adapter-development.md)。
+- 维护窗口与数据库热重载的配合方式，参见[数据库](database.md#迁移与热重载)。

@@ -16,17 +16,17 @@ akaribot module add akari-bot-module-wolframalpha
 
 ## 配置项
 
-<ModuleConfig table="module_wolframalpha_secret" file="config/module_wolframalpha.toml" />
-
-该模块唯一的配置字段 `wolfram_alpha_appid` 声明为敏感配置项，取值写入同一配置文件中的 `module_wolframalpha_secret` 配置表。
+<ModuleConfig table="module_wolframalpha_secret" />
 
 <ModuleConfigFields table="module_wolframalpha_secret" />
 
-`manifest.toml` 将该字段列为需要检查重复的登录信息字段。未填写时，两条命令均会提示配置缺失错误。
+`manifest.toml` 将该字段列入 `credential_fields`，框架在启动时据此检查密钥是否重复。未填写时，两条命令均会返回配置缺失错误。
 
 ## 权限与平台能力
 
-命令对普通用户开放，不要求管理员或超级用户权限。模块声明支持的语言为英语（`en_us`），未声明平台限制，所有已接入平台可用。`query` 的结果以图片消息发送。
+此模块的命令对普通用户开放，不要求管理员或超级用户权限。模块未声明平台限制，所有已接入的平台均可以使用。
+
+此模块声明支持的语言为英语（`en_us`）。`wolframalpha` 主命令的结果以图片消息发送，目标平台需要支持发送图片。
 
 ## 数据表
 
@@ -34,4 +34,6 @@ akaribot module add akari-bot-module-wolframalpha
 
 ## 依赖与外部服务
 
-依赖 `akari-bot-core` 与 `Pillow`。外部服务为 `http://api.wolframalpha.com/v1/simple` 与 `http://api.wolframalpha.com/v1/result`。
+<PackageDependencies package="akari-bot-module-wolframalpha" />
+
+外部服务为 `http://api.wolframalpha.com/v1/simple` 与 `http://api.wolframalpha.com/v1/result`。

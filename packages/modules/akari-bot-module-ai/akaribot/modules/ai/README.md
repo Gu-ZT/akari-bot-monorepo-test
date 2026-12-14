@@ -1,12 +1,12 @@
-使用该模块前，请先在实例目录的 `data/module/ai/` 下创建 `llm_api_list.yaml`，否则模块无法正常运行。
+使用该模块前，请先在实例目录的 `data/module/ai/` 下创建 `llm_api_list.yaml`。缺少该文件时，模块无法正常运行。
 
 - 实例目录由环境变量 `AKARI_INSTANCE_DIR` 指定，未设置时使用进程当前工作目录。
 - 需要启用图片生成与编辑功能时，在同一目录下创建 `image_api.yaml`。
 
-最小可用配置通常只需两步：
+最小可用配置通常仅需两步：
 
 1. 在 `data/module/ai/llm_api_list.yaml` 中填写模型的 `api_key`、`api_url`、`model_name` 与 `endpoint`。
-2. 按服务商定价填写顶层 `price_in`、`price_out`、`price_cache_read`、`price_cache_write`（单位为花瓣 / 1M Token），需要按次、阶梯或时段计费时再改用 `billing` 结构。
+2. 按服务商定价填写顶层 `price_in`、`price_out`、`price_cache_read` 与 `price_cache_write`（单位为花瓣 / 1M Token）。需要按次、阶梯或时段计费时，请使用 `billing` 结构。
 
 ---
 
@@ -16,7 +16,7 @@
 
 ### 基础配置示例
 
-仅按 Token 数量计费的模型，价格字段直接配置在模型配置的顶层。
+对于仅按 Token 数量计费的模型，价格字段直接填写在模型配置项顶层。
 
 ```yaml
 llm_api_list:
@@ -34,7 +34,7 @@ llm_api_list:
 
 ### 计费配置示例
 
-按次计费、混合计费、阶梯计费或峰谷计费的模型，价格字段配置在 `billing` 中。
+对于采用按次计费、混合计费、阶梯计费或峰谷计费的模型，价格字段填写在 `billing` 中。
 
 ```yaml
 llm_api_list:
@@ -91,8 +91,8 @@ llm_api_list:
 
 * `name`：向用户展示的名称。
 
-* 若留空，默认与 `model_name` 相同。
-* 若多个配置项的 `name` 重复，则相关配置均不会被加载。
+  * 若留空，默认与 `model_name` 相同。
+  * 多个配置项的 `name` 重复时，模块不加载这些配置项。
 
 * `superuser`：是否仅限超级用户使用。
 
@@ -103,10 +103,10 @@ llm_api_list:
 
 以下参数用于覆盖模块配置中的同名默认值，未设置时沿用模块配置：
 
-* `temperature`：模型的温度采样。
-* `top_p`：模型的核采样。
+* `temperature`：模型的采样温度参数。
+* `top_p`：模型的核采样概率阈值。
 * `top_logprobs`：模型返回对数概率的候选 Token 数量，取值范围为 0 到 20。
-* `reasoning_effort`：模型的思考强度，若为 `none` 则不启用思维链。
+* `reasoning_effort`：模型的思考强度。取值为 `none` 时不启用思维链。
 
 `temperature`、`top_p` 与 `top_logprobs` 可明确设置为 `null`，表示不向模型传递该参数，适用于不支持相应参数的模型。
 
@@ -195,7 +195,7 @@ billing:
 
 ## Token 价格参数
 
-以下参数的单位均为 **花瓣 / 1M token**：
+以下参数的单位均为 **花瓣 / 1M Token**：
 
 * `price_in`：百万输入 Token 所需的花瓣数量。
 * `price_cache_read`：百万输入缓存命中 Token 所需的花瓣数量。
@@ -257,22 +257,15 @@ tiers:
 context_threshold: 131072
 ```
 
-表示超过 128K Token 后适用该阶梯价格。
+上述配置表示上下文超过 128K Token 后适用该阶梯价格。
 
-阶梯规则中的：
-
-* `price_in`
-* `price_cache_read`
-* `price_cache_write`
-* `price_out`
-
-分别覆盖该阶梯对应的输入、缓存命中、缓存写入和输出 Token 单价。
+阶梯规则中的 `price_in`、`price_cache_read`、`price_cache_write` 与 `price_out` 分别覆盖该阶梯对应的输入、缓存命中、缓存写入和输出 Token 单价。
 
 若某项价格未设置，则使用基础价格。
 
 ---
 
-## 峰谷/时段计费
+## 峰谷与时段计费
 
 `time_rules` 按实例时区的时间与星期设置不同的 Token 单价。
 
@@ -296,7 +289,7 @@ time_rules:
 time_range: "00:00-08:30"
 ```
 
-表示在实例时区 00:00 至 08:30 期间使用该价格。
+上述配置表示在实例时区 00:00 至 08:30 期间使用该价格。
 
 ### `week`
 
@@ -374,15 +367,15 @@ billing:
 
 例如 `deepseek-v4-pro` 模型的价格如下：
 
-* **输入：¥9 / 1M token**
-* **缓存输入：¥0.3 / 1M token**
-* **输出：¥27 / 1M token**
+* **输入**：¥9 / 1M Token
+* **缓存输入**：¥0.3 / 1M Token
+* **输出**：¥27 / 1M Token
 
 计算方法：
 
-* **输入成本：** ¥9 / 1M token = 900 花瓣 / 1M token
-* **缓存成本：** ¥0.3 / 1M token = 30 花瓣 / 1M token
-* **输出成本：** ¥27 / 1M token = 2700 花瓣 / 1M token
+* **输入成本**：¥9 / 1M Token = 900 花瓣 / 1M Token
+* **缓存成本**：¥0.3 / 1M Token = 30 花瓣 / 1M Token
+* **输出成本**：¥27 / 1M Token = 2700 花瓣 / 1M Token
 
 据此设置：
 
@@ -400,7 +393,7 @@ billing:
 
 ## 图片生成与编辑
 
-`image_api.yaml` 同样放置在实例目录下的 `data/module/ai/` 目录中。当配置存在且 `model_name` 非空时，模型会获得 `generate_image` 与 `edit_image` 工具。
+`image_api.yaml` 同样放在实例目录的 `data/module/ai/` 下。该文件存在且 `model_name` 非空时，模块会向模型注册 `generate_image` 与 `edit_image` 工具。
 
 ```yaml
 image_api:
@@ -416,22 +409,30 @@ image_api:
 ```
 
 * `base_url`、`api_key` 留空时沿用当前对话模型的地址与密钥。
-* `costs` 以调用费用为单位，使用固定数值或按参数查找的对照表。查找顺序为 `尺寸:品质` → 品质 → 尺寸 → `default` → `auto` → 第一个数值。
+* `costs` 以花瓣为单位表示单次调用费用，可填写固定数值或按参数查找的对照表。查找顺序为 `尺寸:品质` → 品质 → 尺寸 → `default` → `auto` → 第一个数值。
 * 修改配置后需要重启机器人或重新加载 `ai` 模块。
 
 ---
 
-Before using this module, please make sure to create the `llm_api_list.yaml` configuration file in the `data/module/ai/` directory under the instance directory. The instance directory is set by the `AKARI_INSTANCE_DIR` environment variable and defaults to the process working directory. To enable image generation and editing, also create `image_api.yaml`.
+Before using this module, create `llm_api_list.yaml` in `data/module/ai/` under the instance directory. Without this file, the module cannot run properly.
+
+- The instance directory is specified by the `AKARI_INSTANCE_DIR` environment variable and defaults to the current working directory of the process.
+- To enable image generation and editing, create `image_api.yaml` in the same directory.
+
+A minimal working configuration typically takes two steps:
+
+1. Fill in `api_key`, `api_url`, `model_name`, and `endpoint` for the model in `data/module/ai/llm_api_list.yaml`.
+2. Set the top-level `price_in`, `price_out`, `price_cache_read`, and `price_cache_write` fields (in petals per 1M tokens) based on the provider's pricing. For per-call, tiered, or time-based pricing, use the `billing` structure instead.
 
 ---
 
 ## `llm_api_list.yaml` File Structure
 
-The YAML file should contain an `llm_api_list` array, where each element represents an LLM API configuration.
+The YAML file contains an `llm_api_list` list, where each element represents an LLM API configuration.
 
 ### Basic Configuration Example
 
-For models that only require token-based billing, the legacy configuration format can still be used.
+For models billed solely by token count, price fields are placed directly at the top level of the model entry.
 
 ```yaml
 llm_api_list:
@@ -439,6 +440,7 @@ llm_api_list:
     api_url: https://api.examplellm.com/v1
     model_name: llm-v1
     name: example-llm
+    endpoint: openai
     price_in: 50
     price_out: 50
     price_cache_read: 20
@@ -446,16 +448,17 @@ llm_api_list:
     superuser: false
 ```
 
-### Advanced Billing Configuration Example
+### Billing Configuration Example
 
-For models that require per-call billing, hybrid billing, tiered pricing, or time-based pricing, the `billing` configuration can be used.
+For models using per-call, hybrid, tiered, or time-based billing, price fields are configured inside `billing`.
 
 ```yaml
 llm_api_list:
   - api_key: sk-1145141919810
     api_url: https://api.examplellm.com/v1
     model_name: new-model
-    name: new-model
+    name: example-llm
+    endpoint: openai
     superuser: false
 
     billing:
@@ -464,24 +467,21 @@ llm_api_list:
       price_out: 50
       price_cache_read: 20
       price_cache_write: 40
-
       # Optional
       call_price: 10
-
       # Optional
       tiers:
         - context_threshold: 131072
           price_in: 100
           price_out: 100
-          price_cache_read: 40
+          price_cache_read: 50
           price_cache_write: 80
-
       # Optional
       time_rules:
         - time_range: "00:00-08:30"
           week: [1, 2, 3, 4, 5, 6, 7]
-          price_in: 25
-          price_out: 25
+          price_in: 20
+          price_out: 20
           price_cache_read: 10
           price_cache_write: 20
 ```
@@ -549,7 +549,7 @@ llm_api_list:
 
 ## Billing Configuration
 
-The new configuration uses `billing` to specify the billing method:
+`billing` specifies the billing method for the model:
 
 ```yaml
 billing:
@@ -712,7 +712,7 @@ For example:
 time_range: "00:00-08:30"
 ```
 
-This means that the specified prices apply from 00:00 to 08:30 server time.
+This means that the specified prices apply from 00:00 to 08:30 in the instance timezone.
 
 ### `week`
 
@@ -742,15 +742,15 @@ Therefore, if you want to use tiered pricing, do not configure `time_rules` at t
 
 ---
 
-## Backward Compatibility
+## Top-Level Price Fields
 
-For backward compatibility, the following legacy parameters can still be placed directly in the model configuration:
+Price fields can also be placed directly at the top level of a model entry:
 
 ```yaml
 price_in: 50
-price_out: 50
 price_cache_read: 20
 price_cache_write: 40
+price_out: 50
 ```
 
 For example:
@@ -778,7 +778,7 @@ billing:
   price_cache_write: 40
 ```
 
-When using the new `billing` configuration, the new structure is recommended to support additional billing methods and pricing rules.
+`billing` supports all billing methods and pricing rules.
 
 ---
 
@@ -832,5 +832,5 @@ image_api:
 ```
 
 * If `base_url` or `api_key` is empty, the current chat model's URL or key is used.
-* `costs` are measured in call-cost units and may be a fixed number or a lookup table keyed by parameters. Lookup order: `size:quality`, `quality`, `size`, `default`, `auto`, then the first numeric value.
+* `costs` specifies the per-call fee in petals, using either a fixed number or a lookup table keyed by parameters. Lookup order: `size:quality`, `quality`, `size`, `default`, `auto`, then the first numeric value.
 * Restart the bot or reload the `ai` module after changing the file.

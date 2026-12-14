@@ -81,7 +81,7 @@
 
 多语言内容由 Weblate 托管，翻译改进请前往 [Weblate](https://hosted.weblate.org/engage/akaribot)。
 
-除简体中文外，翻译问题请在 Weblate 讨论，不提交到 Issue。
+除简体中文外，翻译问题请在 Weblate 讨论，请勿提交至 Issue。
 
 若无 Weblate 账号，可在平台注册。
 
@@ -101,10 +101,9 @@
 
 ### 开发环境
 
-本项目使用 Python，最低版本要求参见 [README](/README.md)。推荐使用 [PyCharm](https://www.jetbrains.com/pycharm) 或
-[VS Code](https://code.visualstudio.com)。
+本项目使用 Python，最低版本要求参见 [README](/README.md)。推荐使用 [PyCharm](https://www.jetbrains.com/pycharm) 或 [VS Code](https://code.visualstudio.com)。
 
-本项目使用 [uv](https://docs.astral.sh/uv) 管理依赖，安装依赖：
+本项目使用 [uv](https://docs.astral.sh/uv) 管理依赖。安装依赖：
 
 ```sh
 uv sync
@@ -141,13 +140,13 @@ uv lock
 
 CI 在 PR 阶段执行 `uv sync --locked`（参见 [`.github/workflows/run-builtin-tester.yml`](/.github/workflows/run-builtin-tester.yml)）。若依赖无解或锁文件过期，该命令会直接失败，从而在 PR 阶段暴露第三方依赖冲突。
 
-多仓库布局下不会执行此类联合求解，这是 monorepo 的固有机制保证。
+联合求解由单仓库（monorepo）共享锁文件的机制保证，多仓库布局不具备这一检查。
 
 这条检查有两处边界。
 
-其一，仅覆盖 workspace 内成员包之间的**第三方**依赖互斥，不覆盖**内部**版本约束不一致。例如某个包声明 `akari-bot-core>=2.0,<3.0`，而 core 的当前版本不在该区间内，此时 `uv lock` 仍然通过，约束却会原样写入发布的 wheel。内部版本约束由 `uv run python tools/lint_versions.py` 检查。
+其一，该检查仅覆盖 workspace 内成员包之间的**第三方**依赖互斥，不覆盖**内部**版本约束不一致。例如某个包声明 `akari-bot-core>=2.0,<3.0`，而 core 的当前版本不在该区间内，此时 `uv lock` 仍然通过，约束却会原样写入发布的 wheel。内部版本约束由 `uv run python tools/lint_versions.py` 检查。
 
-其二，各成员包分别使用独立 workspace，依赖关系不会联合求解，互斥仅能通过干净环境安装验证发现。
+其二，若包使用独立 workspace，依赖关系不会参与联合求解，互斥仅能通过干净环境安装验证发现。
 
 `uv lock` 失败时应调整 `pyproject.toml` 中的约束，使冲突双方的区间重新相容并说明原因。不得以 `--no-verify` 绕过检查、手动编辑 `uv.lock` 或放宽约束来通过检查，此类处理仅会将冲突推迟至用户安装时暴露。
 
@@ -161,8 +160,7 @@ pre-commit install
 
 ### 分支命名
 
-新功能与改动分支使用 `dev/` 前缀，缺陷修复分支使用 `fix/` 前缀。分支名必须使用英文，建议使用简短描述或
-Issue 编号。
+新功能与改动分支使用 `dev/` 前缀，缺陷修复分支使用 `fix/` 前缀。分支名必须使用英文，建议使用简短描述或 Issue 编号。
 
 ### 提交规范
 
@@ -172,8 +170,7 @@ Issue 编号。
 
 提交 PR 时请按模板填写。描述中可以使用 `#<编号>` 关联相关 Issue。
 
-PR 必须通过全部 CI 检查，并获得至少 1 名开发者的同意（Looks Good To Me，LGTM）后才能合并。重大更改必须提交 PR 审查，不得直接
-推送到 `master`。
+PR 必须通过全部 CI 检查，并获得至少 1 名开发者的同意（Looks Good To Me，LGTM）后才能合并。重大更改必须提交 PR 审查，不得直接推送至 `master`。
 
 ### 代码风格
 
@@ -188,19 +185,23 @@ VS Code 用户可安装 Ruff 扩展。
 
 ### 新增模块包
 
-仓库已按包拆分，官方模块各自占用一个 workspace 成员（`packages/modules/akari-bot-module-<名>/`）。
-新增模块可使用脚手架生成后再按需修改：
+仓库已按包拆分，官方模块各自占用一个 workspace 成员（`packages/modules/akari-bot-module-<名>/`）。新增模块可使用脚手架生成后再按需修改：
 
 ```sh
 akaribot new module <名>          # 交互问卷；也可用 --non-interactive 配合逐项参数
 akaribot module add -e .          # 在生成的包目录内执行；脚手架 --add 默认已代跑
 ```
 
-脚手架生成 `<--dir>/akari-bot-module-<名>/`，与 `packages/modules/akari-bot-module-<名>/` 目录结构一致。基础文件为 `pyproject.toml`、`manifest.toml`、`README.md` 与 `akaribot/modules/<名>/`。`config.py` 由 `--config` 控制，`database/models.py` 与 `migrations/` 由 `--database` 控制，`assets/` 由 `--assets` 控制，`tests/test_<名>.py` 由 `--tests` 控制。`--config`、`--database`、`--assets` 默认关闭，`--tests` 默认开启，未勾选 `command` 组件时不生成测试文件。
-`--add` 默认开启，生成后会在该目录内执行 `akaribot module add -e .`。若要手动执行，先进入包目录。
+脚手架生成 `<--dir>/akari-bot-module-<名>/`，与 `packages/modules/akari-bot-module-<名>/` 目录结构一致。基础文件为 `pyproject.toml`、`manifest.toml`、`README.md` 与 `akaribot/modules/<名>/`，可选文件由以下开关控制：
 
-`manifest.toml` 放在导入包目录内，字段与 `akaribot/core/registry.py` 的 `PackageManifest` 一一对应，
-未启用的配置项可整行省略：
+- `--config`：生成 `config.py`，默认停用。
+- `--database`：生成 `database/models.py` 与 `migrations/`，默认停用。
+- `--assets`：生成 `assets/`，默认停用。
+- `--tests`：生成 `tests/test_<名>.py`，默认启用。未勾选 `command` 组件时不生成测试文件。
+
+`--add` 默认启用，生成后会在该目录内执行 `akaribot module add -e .`。若需要手动执行，请先进入包目录。
+
+`manifest.toml` 放在导入包目录内，字段与 `akaribot/core/registry.py` 的 `PackageManifest` 一一对应，未启用的配置项可整行省略：
 
 | 字段 | 用途 |
 | --- | --- |
@@ -208,18 +209,16 @@ akaribot module add -e .          # 在生成的包目录内执行；脚手架 -
 | `requires_core_api` | 兼容的 core 公开 API 区间，当前填写 `">=1,<2"` |
 | `locales` / `assets` / `migrations` / `config_migrations` | 各目录相对包根目录的路径，未使用的配置项可省略 |
 | `config_table` / `config_schema_version` | `config.py` 中 `on_module_config("<名>")` 声明的表名与配置版本 |
-| `provides_modules` | 本包 `module()` 注册的全部模块名 |
-| `owned_tables` | 本包拥有的数据库表，供 `akaribot module remove --purge-data` 使用 |
+| `provides_modules` | 该包 `module()` 注册的全部模块名称 |
+| `owned_tables` | 该包拥有的数据表，供 `akaribot module remove --purge-data` 使用 |
 
-清单中**不包含版本号与依赖清单**，两者的来源是包元数据（distribution metadata）。生成后请核对几条硬性约定：
+清单中**不包含版本号与依赖清单**，两者的来源是包元数据（distribution metadata）。生成后请核对以下约定：
 
 - 代码一律使用 `from akaribot.core.api import ...`，不要引用 `akaribot.core.builtins.*` 这类内部路径。
 - `locales/zh_cn.json` **仅提交 zh_cn**，其余语言交由 Weblate 处理。键名前缀必须与模块名称一致。
-- 对 core 的约束统一填写 `akari-bot-core>=0.1.0,<1.0`，全部官方包的这一版本约束必须**完全一致**，
-  `python tools/lint_versions.py` 会检查。
-- 模块之间不要互相依赖，官方模块包之间**不得存在任何依赖**（`tools/lint_boundaries.py` 的 B10）。
-- 若模块要创建数据表，迁移文件放在 `migrations/`，并保证可重复执行（判断某条迁移记录（revision）是否已应用仅查询
-  `schema_migrations` 表）。
+- 对 core 的约束统一填写 `akari-bot-core>=0.1.0,<1.0`，全部官方包的这一版本约束必须**完全一致**，由 `uv run python tools/lint_versions.py` 检查。
+- 官方模块包之间**不得存在任何依赖**（`tools/lint_boundaries.py` 的 B10）。
+- 若模块需要创建数据表，迁移文件应放在 `migrations/` 中并保证可重复执行。某条迁移记录（revision）是否已应用，仅通过查询 `schema_migrations` 表判断。
 - 包内不要出现 `akaribot/__init__.py`，因为 `akaribot` 是命名空间包（B7）。
 
 提交前运行全部检查：

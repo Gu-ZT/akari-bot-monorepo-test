@@ -865,7 +865,7 @@ async def _test_columns_header_aligns_with_rows():
         compat.display_width(row[: row.index(version)]) == version_col
         for row, version in zip(rows, ("1.0.0", "1.0.0", "0.3.0"), strict=False)
     )
-    load_positions = [compat.display_width(row[: row.index("装载")]) for row in rows if "装载" in row]
+    load_positions = [compat.display_width(row[: row.index("已加载")]) for row in rows if "已加载" in row]
     return version_ok and len(load_positions) == 2 and all(position == load_col for position in load_positions)
 
 
@@ -1015,6 +1015,7 @@ def _test_low_frequency_bindings_stay_out_of_footer():
         "u",
         "U",
         "e",
+        "f",
         "l",
         "shift+up",
         "shift+down",
@@ -1029,7 +1030,7 @@ async def _test_log_pane_toggles_and_shows_stream_lines():
         pane = page.query_one("#log-pane", compat.VerticalScroll)
         initial_hidden = page.log_visible is False and pane.display is False
         await _uninstall_confirmed(app, page, pilot)
-        await pilot.click("#log-toggle")
+        await pilot.click("#page-modules #log-toggle")
         await pilot.pause()
         after_click = (
             page.log_visible,
@@ -1040,7 +1041,7 @@ async def _test_log_pane_toggles_and_shows_stream_lines():
         await pilot.press("l")
         await pilot.pause()
         after_key_close = (page.log_visible, pane.display)
-        await pilot.click("#status")
+        await pilot.click("#page-modules #status")
         await pilot.pause()
         after_status_click = (page.log_visible, pane.display)
         await pilot.press("q")

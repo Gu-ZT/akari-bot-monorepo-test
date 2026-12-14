@@ -772,7 +772,7 @@ class LogsPage(compat.Vertical):
             parts.append(i18n.t("cli.tui.logs.status_filter", keyword=self._filter, hits=self.filter_hits))
         if followed is not None:
             parts.append(followed.name)
-        parts.append(f"offset {self._offset}")
+        parts.append(i18n.t("cli.tui.logs.status_offset", offset=self._offset))
         parts.append(i18n.t("cli.tui.logs.status_buffer", buffered=len(self._buffer), limit=self.buffer_limit))
         if self._buffer.dropped:
             parts.append(i18n.t("cli.tui.logs.status_dropped", dropped=self._buffer.dropped))

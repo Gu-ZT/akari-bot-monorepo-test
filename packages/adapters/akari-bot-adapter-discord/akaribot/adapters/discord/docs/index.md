@@ -16,26 +16,15 @@ Discord 适配器以机器人身份连接 Discord，接收服务器频道消息�
 akaribot module add akari-bot-adapter-discord
 ```
 
-安装完成后由守护进程按配置加载。当 `bot_discord.enable = true` 时启动服务。
+安装完成后，守护进程按配置加载该适配器，并在 `bot_discord.enable = true` 时启动服务。
 
 ## 配置
 
-配置表为 `bot_discord`，密钥表为 `bot_discord_secret`。两张表均保存在 `config/bot_discord.toml` 中。
+<ModuleConfig table="bot_discord" secret instance="discord" />
 
-需要多个机器人账号时，可使用 `akaribot adapter instance add discord <实例 ID>` 新增实例：
+<ModuleConfigFields table="bot_discord" />
 
-- 配置文件：`config/bot_discord-<实例 ID>.toml`
-- 配置表与密钥表：`bot_discord-<实例 ID>`、`bot_discord-<实例 ID>_secret`
-
-| 字段 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `enable` | bool | `false` | 是否启动 Discord 客户端。 |
-
-密钥表字段：
-
-| 字段 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `discord_token` | str | `""` | Discord 机器人令牌。 |
+<ModuleConfigFields table="bot_discord_secret" />
 
 写入示例：
 
@@ -52,30 +41,21 @@ akaribot config set discord_token <令牌> --table bot_discord_secret
 
 ## 平台能力
 
-| 能力 | 状态 | 说明 |
-| --- | --- | --- |
-| 图片、音频、视频 | 支持 | 附件按类型转换为对应消息元素。 |
-| Markdown | 支持 | 不支持表格、代码块等扩展。 |
-| 按钮与动作文本 | 支持 | 通过消息组件交互。 |
-| 表情回应 | 支持 | 用户添加回应可触发命令处理。 |
-| 引用回复 | 支持 | 保留被回复消息的 ID。 |
-| 输入状态 | 支持 | 处理期间显示正在输入。 |
-| 消息撤回 | 支持 | 按消息 ID 删除。 |
-| 群组管理 | 支持 | 包含禁言、踢出与封禁。 |
-| 权限组 | 支持 | — |
-| 消息节点 | 不支持 | — |
-| 私信 | 支持 | 私信会话标记为私密。 |
-| RSS 推送 | 支持 | — |
+<AdapterCapabilities adapter="discord" />
+
+- 入站与出站附件按媒体类型转换为图片、音频或视频元素。
+- 用户添加表情回应可触发命令处理。
+- 群组管理覆盖禁止发言、踢出与封禁。
 
 ## 私信与群聊
 
 - 服务器频道的目标前缀是 `Discord|Channel`。
 - 私信的目标前缀是 `Discord|DM|Channel`。
 - 服务器事件的目标前缀是 `Discord|Guild`。
-- 私信不需要 @机器人。频道消息是否必须 @机器人由 core 的 `mention_required` 控制。
+- 私信不需要 `@` 机器人。频道消息是否必须 `@` 机器人由 core 的 `mention_required` 控制。
 - 机器人忽略自身和其他机器人发送的消息。
 
 ## 外部依赖
 
 - Discord API 与 Gateway。
-- 出站连接遵循 core 的 `secret.proxy` 与 `config.proxy_disable_ssl` 设置。
+<!-- @include: @/_snippets/adapter-proxy.md -->

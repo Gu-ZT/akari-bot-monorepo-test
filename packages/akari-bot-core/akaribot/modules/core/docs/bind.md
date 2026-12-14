@@ -4,11 +4,11 @@ order: 40
 
 # bind
 
-此模块将不同平台上的同一用户、同一现实场景归入同一 union（用户组或场景组）。
+此模块用于将不同平台上的同一用户、同一现实场景归入同一 union（用户组或场景组）。
 
 日常使用通常对应三种场景：
 
-- **跨平台合并个人数据**：在私聊中执行 `~bind start` 生成绑定码，再到另一个平台的私聊中执行 `~bind token <绑定码>`。
+- **跨平台合并个人数据**：在私聊中执行 `~bind start` 生成绑定码，再前往另一个平台的私聊执行 `~bind token <绑定码>`。
 - **多机器人同群去重**：先合并场景组，再通过 `~bind channel set <编号>` 将同一现实群聊归入相同消息通道，使命令与推送仅执行一次。
 - **查看当前 ID 与身份**：执行 `~bind whoami` 查看完整用户 ID、场景 ID 与权限角色。
 
@@ -33,7 +33,7 @@ order: 40
 
 <CommandUsage usage="bind whoami" permission="public" :aliases="['whoami']" />
 
-此命令显示发送者的平台 ID、union ID 与权限身份，同时列出当前场景的平台 ID 与 union ID。场景管理员、平台原生管理员与超级用户身份分别标注。
+此命令显示发送者的平台 ID、union ID 与权限身份，同时列出当前场景的平台 ID 与 union ID。输出结果会分别标注场景管理员、平台原生管理员与超级用户身份。
 
 <ChatExample
   :log="[
@@ -65,7 +65,7 @@ order: 40
 
 <CommandUsage usage="bind start" permission="public" />
 
-此命令用于生成绑定码。在群聊中执行需要场景管理员权限。私聊中生成的绑定码同时包含发送者与私聊场景，核销后两者一并绑定。在群聊中生成的绑定码仅合并场景组。
+此命令用于生成绑定码。在群聊中执行此命令需要具备场景管理员权限。私聊中生成的绑定码同时包含发送者与私聊场景，核销后两者一并绑定。在群聊中生成的绑定码仅合并场景组。
 
 <ChatExample
   :log="[
@@ -78,7 +78,7 @@ order: 40
 
 <CommandUsage usage="bind token <code>" :params="['code=另一处生成的绑定码']" permission="public" />
 
-此命令使用绑定码完成绑定。在群聊中执行需要场景管理员权限。绑定码仅可在同类场景中使用，跨类型使用会被拒绝。绑定码失效时会返回提示。
+此命令使用绑定码完成绑定。在群聊中执行此命令需要具备场景管理员权限。绑定码仅可在同类场景中使用，跨类型使用会被拒绝。绑定码失效时会返回提示。
 
 <ChatExample
   :log="[
@@ -211,7 +211,7 @@ order: 40
 
 <CommandUsage usage="bind auto" permission="admin" :aliases="['connect']" />
 
-仅当 `enable_bind_auto` 启用时才注册此命令，用于与同一场景内的其他机器人实例自动配对。
+此命令仅在 `enable_bind_auto` 启用时注册，用于与同一场景内的其他机器人实例自动配对。
 
 配对完成后，两个实例合并场景组、统一消息通道编号，并相互记录对方账号以屏蔽互发消息。
 
@@ -219,13 +219,13 @@ order: 40
 
 <CommandUsage usage="bind channel probe <token>" :params="['token=一次性握手口令']" permission="public" />
 
-这是内部命令，不需要手动执行。它通过 `bind auto` 自动发送，用于响应握手请求。口令仅可使用一次，使用后失效。
+此命令为内部命令，无需手动执行，由 `~bind auto` 自动触发以响应握手请求。口令仅可使用一次，使用后失效。
 
 ### `bind channel confirm`
 
 <CommandUsage usage="bind channel confirm <token>" :params="['token=一次性握手口令']" permission="public" />
 
-这是内部命令，不需要手动执行。它通过 `bind auto` 自动发送，用于结束握手。双方确认处于同一场景后，机器人将两个场景合并至同一条消息通道。
+此命令为内部命令，无需手动执行，由 `~bind auto` 自动触发以结束握手。双方确认处于同一场景后，机器人将两个场景合并至同一条消息通道。
 
 ## 绑定码与数据规则
 

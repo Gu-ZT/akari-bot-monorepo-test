@@ -1,13 +1,13 @@
 # minecraft-news
 
-本包提供两个推送模块，分别推送 Minecraft 官网新闻与 Minecraft Feedback 更新记录。
+此模块用于定时推送 Minecraft 官网新闻与 Minecraft Feedback 更新记录。此包提供 `minecraft-news` 与 `feedback-news` 两个推送模块。
 
 ## 推送
 
-消息全部通过定时任务触发，不提供聊天命令：
+两个模块均不提供聊天命令，推送消息全部通过定时任务触发：
 
-- `minecraft-news` 推送官网文章的标题、摘要、链接与封面图。
-- `feedback-news` 推送 Feedback 的 beta 与 article 两个分区的文章名称与链接。
+- `minecraft-news` 推送官网文章的标题、摘要、链接与封面图片。
+- `feedback-news` 推送 Feedback 的 `beta` 与 `article` 两个分区的文章名称与链接。
 
 ## 推送示例
 

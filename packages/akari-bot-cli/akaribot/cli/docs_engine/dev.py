@@ -30,7 +30,7 @@ import psutil
 
 from .catalog import load_catalog
 from .config import CONFIG_FILENAME, DocsConfig, load_config, site_asset_path
-from .generator import HOME_DIR, generate
+from .generator import HOME_DIR, SNIPPETS_DIR, generate
 from .model import DocCatalog, DocsError
 from .theme import THEME_FILENAME, ThemeSpec, resolve_theme
 from .toolchain import VITEPRESS_BIN, LogSink, detect, ensure_toolchain
@@ -325,6 +325,7 @@ class DevSession:
         targets.append(WatchTarget(path=theme.root / THEME_FILENAME, kind=MANIFEST, recursive=False))
         targets.append(WatchTarget(path=config.root / CONFIG_FILENAME, kind=CONFIG, recursive=False))
         targets.append(WatchTarget(path=HOME_DIR, kind=CONFIG))
+        targets.append(WatchTarget(path=SNIPPETS_DIR, kind=DOCS))
         targets.append(WatchTarget(path=ASSETS_DIR, kind=CONFIG))
         for asset in _site_assets(config):
             targets.append(WatchTarget(path=asset, kind=CONFIG, recursive=False))

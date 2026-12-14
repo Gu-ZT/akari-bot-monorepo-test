@@ -4,7 +4,7 @@ order: 42
 
 # petal
 
-花瓣属于跨平台积分。此模块仅在 `enable_petal` 为 `true` 时加载。
+此模块用于管理跨平台积分“花瓣”的查询、每日签到、转账与红包发放，仅在 `enable_petal` 为 `true` 时加载。
 
 ## 签到与查询
 
@@ -12,7 +12,7 @@ order: 42
 
 <CommandUsage :usage="['petal', 'petal [<user>]']" :params="['user=带平台前缀的用户完整 ID']" permission="public" :aliases="['petals']" />
 
-此命令用于查询花瓣数量。不指定用户时，查询发送者自身。指定用户时要求具备超级用户权限。目标用户尚未初始化时，先确认再创建。
+此命令用于查询花瓣数量。不指定用户时，查询发送者自身的花瓣数量。指定用户时要求具备超级用户权限。目标用户尚无记录时，机器人先请求确认，确认后再创建记录。
 
 <ChatExample
   :log="[
@@ -25,7 +25,7 @@ order: 42
 
 <CommandUsage usage="petal sign" permission="public" :aliases="['sign', 'petals sign']" />
 
-此命令用于每日签到，签到后获取花瓣。场景可以通过 `setup sign` 关闭签到。签到关闭时返回停用提示，当日已签到则返回已签到提示。
+此命令用于每日签到，签到后获取花瓣。场景管理员可以通过 `~setup sign` 停用签到功能。签到功能停用时返回停用提示，当日已签到则返回已签到提示。
 
 <ChatExample
   :log="[
@@ -41,7 +41,7 @@ order: 42
 
 <CommandUsage usage="petal give <petal> <user>" :params="['petal=转账的花瓣数量', 'user=带平台前缀的用户完整 ID']" permission="public" :aliases="['petals give']" />
 
-此命令用于向同一实例内的用户转账花瓣，执行前要求确认。目标必须为带前缀的完整 ID，且前缀与当前会话的 `client_name` 一致。
+此命令用于向同一实例内的用户转账花瓣，执行前要求确认。目标用户 ID 必须为包含平台前缀的完整 ID，且前缀与当前会话的 `client_name` 一致。
 
 目标不可为发送者自身，花瓣数量小于或等于 0 时返回提示。
 
@@ -58,7 +58,7 @@ order: 42
 
 <CommandUsage usage="petal modify <petal> [<user>]" :params="['petal=增减的花瓣数量，负数表示扣除', 'user=带平台前缀的用户完整 ID']" permission="superuser" :aliases="['petals modify']" />
 
-此命令用于增减指定用户的花瓣，负数表示扣除。不指定用户时，修改发送者自身。目标用户尚未初始化时，先确认再创建。
+此命令用于增减指定用户的花瓣数量，负数表示扣除。不指定用户时，修改发送者自身的花瓣数量。目标用户尚无记录时，机器人先请求确认，确认后再创建记录。
 
 <ChatExample
   :log="[
@@ -86,7 +86,7 @@ order: 42
 
 <CommandUsage usage="petal bud send <petal> <count> <passcode>" :params="['petal=红包的花瓣总额', 'count=红包份数', 'passcode=领取口令']" permission="public" :aliases="['petals bud send']" />
 
-此命令用于发放花瓣红包，执行前要求确认。
+此命令用于发放花瓣红包（机器人消息中称为“花苞”），执行前要求确认。
 
 - `<petal>` 为总额。
 - `<count>` 为份数。
@@ -136,7 +136,7 @@ order: 42
 
 <CommandUsage usage="petal bud release" permission="superuser" :aliases="['petals bud release']" />
 
-此命令用于强制释放所有过期花苞，返回释放数量。无可释放的花苞时返回提示。
+此命令用于强制释放所有过期的花瓣红包（花苞），返回释放数量。无可释放的过期红包时返回提示。
 
 <ChatExample
   :log="[
@@ -147,7 +147,9 @@ order: 42
 
 ## 配置与结算
 
-相关配置位于核心配置表中，按用途分为三组：
+<ModuleConfig table="config" />
+
+花瓣相关配置项按用途分为三组：
 
 - **开关与限额**：`enable_get_petal` 控制是否允许获取花瓣，`petal_gained_limit` 与 `petal_lost_limit` 限制单次增减上限。
 - **签到奖励**：`petal_sign_min`、`petal_sign_max` 与 `petal_sign_rate` 控制每日签到的花瓣范围与倍率。

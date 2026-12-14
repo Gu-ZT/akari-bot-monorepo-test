@@ -1,6 +1,6 @@
 schema = 1
 title = "nintendo-err"
-summary = "解析任天堂 3DS、Wii U 与 Switch 的报错码并给出原因。"
+summary = "解析任天堂 3DS、Wii U 与 Switch 的错误代码并提供原因分析。"
 order = 500
 category = "任天堂与主机"
 category_order = 300
