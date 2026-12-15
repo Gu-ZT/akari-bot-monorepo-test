@@ -1,6 +1,8 @@
 # akari-bot-assets-brand
 
-提供 AkariBot 品牌资源包，包含角色立绘、标志与制作人员名单。
+本包提供 AkariBot 的角色立绘、像素动画、标志与制作人员名单。
+
+小可的正面像素图、动画和预览工具参见[像素人物使用说明](akaribot/assets/brand/pixel/README.md)。
 
 ## 安装
 

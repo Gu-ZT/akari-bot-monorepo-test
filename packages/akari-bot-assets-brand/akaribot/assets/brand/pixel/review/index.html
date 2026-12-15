@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小可 · 像素动画预览</title>
+  <link rel="icon" href="front/50.png">
+  <link rel="stylesheet" href="preview.css?live">
+  <script defer src="preview.js?live"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.4 4.6-3.2M14 9c1.3-2.1 2.5-3 4-3h3m-3-3 3 3-3 3"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="repeat" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M5 5v14m13-14-10 7 10 7Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="start" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
+</svg>
+<main>
+  <header>
+    <h1><img src="front/50.png" alt="" width="46" height="46">小可<span>像素动画预览</span></h1>
+    <nav aria-label="预览模式"><button id="animate" aria-pressed="true">动作回放</button><button id="static" aria-pressed="false">逐像素检查</button></nav>
+    <div class="status"><span id="connection">正在连接</span><a id="download" class="button" download><svg><use href="#save"/></svg><span>导出动画</span></a></div>
+  </header>
+  <div id="offline" hidden>离线预览使用本地预制片段。启动 <code>preview.py</code> 后，<a href="http://127.0.0.1:8765/">打开动态预览</a> 以搭配表情和随机动作。</div>
+  <div class="workspace">
+    <section class="player panel" aria-label="预览舞台">
+      <div class="toolbar">
+        <div class="title"><h2 id="title">翻书</h2><span id="info" class="mono"></span></div>
+        <div class="tools">
+          <label><input id="ground" type="checkbox">脚底线</label>
+          <select id="zoom" aria-label="放大倍数"><option value="0">自动放大</option><option value="1">原尺寸</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option><option value="12">12×</option></select>
+          <button id="theme" aria-label="切换舞台底色" title="切换舞台底色" aria-pressed="false"><svg><use href="#sun"/></svg></button>
+        </div>
+      </div>
+      <div id="stage" class="stage">
+        <canvas id="hero" aria-label="小可当前帧"></canvas>
+        <div id="loading" role="status">正在加载画面…</div>
+        <div id="error" role="alert" hidden>无法读取画面，请检查预览服务。<button id="retry">重试</button></div>
+      </div>
+      <div class="playbar">
+        <div class="controls">
+          <button id="prev" aria-label="上一步" title="上一步（←）"><svg><use href="#back"/></svg></button>
+          <button id="play" aria-label="暂停" title="播放或暂停（空格）"><svg><use href="#pause"/></svg></button>
+          <button id="next" aria-label="下一步" title="下一步（→）"><svg><use href="#back"/></svg></button>
+          <input type="range" id="range" min="0" max="100" value="0" aria-label="帧时间或画布尺寸">
+          <output id="clock" class="mono"></output>
+          <select id="speed" aria-label="速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+          <select id="step" aria-label="像素步长" hidden><option value="1">步长 1 px</option><option value="2">步长 2 px</option></select>
+        </div>
+        <div class="details"><span id="note"></span><span id="counter" class="mono"></span></div>
+      </div>
+    </section>
+    <section class="settings panel">
+      <div id="motionTools">
+        <div class="row"><h2>动作与表情</h2><button id="random"><svg><use href="#shuffle"/></svg>随机动作</button></div>
+        <div class="selectors">
+          <label>动作<select id="clip"></select></label>
+          <label id="faceLabel">表情<select id="face"><option value="auto">跟随动作</option></select></label>
+        </div>
+      </div>
+      <div class="sizing">
+        <div class="row"><h2>画布边长</h2><label class="number"><input id="pixels" aria-label="画布边长" type="number" min="25" max="100" value="50">px</label></div>
+        <label id="resolutionControl" class="mono">25<input id="resolution" aria-label="分辨率" type="range" min="25" max="100" step="1" value="50">100</label>
+        <div id="sizes" class="segments"><button>25</button><button>32</button><button>50</button><button>100</button></div>
+      </div>
+    </section>
+    <section class="inspect panel">
+      <div class="row"><h2>原尺寸对照</h2><span id="actualSize" class="mono"></span></div>
+      <div class="swatches"><div><canvas id="actual" aria-label="原尺寸浅色背景"></canvas></div><div><canvas id="inverse" aria-label="原尺寸深色背景"></canvas></div></div>
+      <div class="row"><h2>三档同步</h2><span class="mono">25 / 50 / 100 px</span></div>
+      <canvas id="trio" width="266" height="128" aria-label="25、50 和 100 像素同步回放"></canvas>
+    </section>
+  </div>
+  <section id="sequence" class="panel below" hidden>
+    <div class="row">
+      <div class="title"><h2>随机组合</h2><span class="mono" id="progress"></span></div>
+      <div class="tools">
+        <label>种子<input id="seed" type="number" min="0" max="4294967295" value="7"></label>
+        <button id="replay"><svg><use href="#repeat"/></svg>重播</button>
+        <button id="shuffleAgain"><svg><use href="#shuffle"/></svg>换一组</button>
+        <label><input id="autoNext" type="checkbox" checked>连续换组</label>
+      </div>
+    </div>
+    <div id="markers"></div>
+  </section>
+  <section class="panel below">
+    <div class="row"><div class="title"><h2>八向造型</h2><span class="mono" id="stripSize"></span></div><span class="hint">点击人物逐像素检查</span></div>
+    <div id="angles"></div>
+  </section>
+  <footer><a href="stories.gif">大动作对照</a><a href="expressions.png">表情对照</a><a href="directions.png">八向对照</a><a href="adjacent.png">相邻尺寸</a><a href="zoom.apng">缩放往返</a><a href="terminal.png">终端配色</a><a href="25/compact_jump.apng">紧凑跳跃</a></footer>
+</main>
+</body>
+</html>

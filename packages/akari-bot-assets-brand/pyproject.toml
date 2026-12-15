@@ -4,15 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-assets-brand"
-version = "0.1.0"
+version = "0.2.0"
 readme = "README.md"
-description = "AkariBot 品牌资源包：角色立绘、标志、制作人员名单"
+description = "AkariBot 品牌资源包，包含角色立绘、像素动画、标志与制作人员名单"
 requires-python = ">=3.12,<4.0"
 # 立绘与标志由第三方画师提供并保留全部权利，与仓库主体的 AGPL-3.0 不同，分发时必须原样携带
 # LICENSE，不得套用仓库根目录许可证。
 license = "LicenseRef-Proprietary"
 license-files = ["akaribot/assets/brand/LICENSE"]
-# 纯资源包，包内仅包含图片、名单、许可证与一个定位函数，不依赖任何包。
 dependencies = []
 
 [project.entry-points."akaribot.docs"]

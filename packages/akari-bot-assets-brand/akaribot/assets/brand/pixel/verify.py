@@ -1,0 +1,604 @@
+import argparse
+import base64
+import json
+from dataclasses import asdict, replace
+from io import BytesIO
+from math import dist
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image, ImageChops, ImageFilter, ImageSequence
+
+from characters.akari import _figure, akari
+from characters.akari.features import eye
+from characters.akari.gestures import book, gesture_pose
+from characters.akari.ink import Ink
+from characters.akari.scenes import SCENES, clips, compact_jump, preview_scene
+from characters.akari.stories import STORIES, Stage
+from draw import COLORS
+from pixel_actor.export import bounds, stage
+from pixel_actor.layout import layout, pixel
+from pixel_actor.model import DIRECTIONS, Face, Pose
+from pixel_actor.motion import Animator
+from pixel_actor.playback import Library, Player
+from pixel_actor.render import Renderer
+from pixel_actor.terminal import XTERM, blocks
+from preview import render_request
+
+
+BASE = Path(__file__).parent
+OUTPUT = BASE / "review"
+RENDERER = Renderer(akari)
+PALETTE = {(*color, 255) for color in COLORS.values()} | {(0, 0, 0, 0)}
+IRIS = {COLORS[key] for key in "ijk"}
+BOW = {COLORS[key] for key in "pPrR"}
+BAND = {COLORS[key] for key in "UVvlL"}
+NEIGHBORS = ImageFilter.Kernel((3, 3), (1, 1, 1, 1, 0, 1, 1, 1, 1), scale=1)
+
+
+def _same(first, second, context):
+    assert first.size == second.size and first.convert("RGBA").tobytes() == second.convert("RGBA").tobytes(), context
+
+
+def _static():
+    atlas = Image.open(OUTPUT / "sizes.png")
+    zoom = [image.copy() for image in ImageSequence.Iterator(Image.open(OUTPUT / "zoom.apng"))]
+    assert len(zoom) == 150
+    previous = ()
+    for size in range(25, 101):
+        grid = layout(size)
+        profiles = []
+        for index, angle in enumerate(DIRECTIONS):
+            frame = RENDERER.render(Pose.standing(angle), size)
+            image = frame.image
+            assert image.size == (size, size) and frame.pivot2 == (size - 1, grid.ground * 2)
+            assert not frame.overflow and image.getbbox()[1::2] == (grid.crown, grid.ground + 1), (size, angle)
+            assert set(image.get_flattened_data()) <= PALETTE
+            assert set(image.getchannel("A").get_flattened_data()) == {0, 255}
+            left, top = index * 100, sum(range(25, size))
+            _same(image, atlas.crop((left, top, left + size, top + size)), (size, angle))
+            view = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if angle.endswith("left") else image
+            if size == 100:
+                flowers = [col for col in range(size) if view.getpixel((col, grid.ground - 3))[:3] == COLORS["Y"]]
+                assert len(flowers) == (2, 2, 1, 0, 0, 0, 1, 2)[index], (angle, "shoe flowers")
+                if index in (1, 2, 6, 7):
+                    assert sum(flowers) / len(flowers) > grid.axis2 / 2, (angle, "shoe direction")
+            if angle in ("right", "left", "front_right", "front_left"):
+                setback = grid.at(1, 1, 2 if angle.startswith("front") else 3)
+                lip = grid.at(12, 26, 52)
+                level = grid.at(11, 26, 52)
+                edge = next(col for col in range(size // 3, size) if view.getpixel((col, level))[:3] == COLORS["f"])
+                anchor = pixel(size * (0.48 if angle.startswith("front") else 0.59)) - setback
+                assert edge in (anchor, anchor + 1) and view.getpixel((edge - 1, level))[:3] in (
+                    COLORS["c"],
+                    COLORS["d"],
+                ), (size, angle, "temple")
+            if angle in ("left", "right"):
+                bottom = grid.eye_bottom
+                assert any(view.getpixel((col, bottom))[:3] in IRIS for col in range(size // 2, size)), (size, angle)
+                edges = [
+                    view.crop((0, row, size, row + 1)).getbbox()[2]
+                    for row in range(grid.eye_top - pixel(size / 50), bottom + 3)
+                ]
+                fringe = view.crop((0, grid.crown, size, grid.eye_top))
+                assert fringe.getbbox()[2] - edges[0] >= pixel(size * 0.04), (size, angle, "fringe volume")
+                part = view.crop(
+                    (pixel(size * 0.60) - setback, grid.at(5, 12, 25), pixel(size * 0.70) - setback, grid.eye_top - 1)
+                )
+                assert any(color[:3] == COLORS["f"] for color in part.get_flattened_data()), (size, angle, "parting")
+                assert max(edges[:-3]) - min(edges[:-3]) <= 1, (size, angle, "bridge")
+                assert edges[-4] + 1 == edges[-3] == edges[-2] == edges[-1] + 1, (size, angle, "nose")
+                edge = view.crop((0, lip, size, lip + 1)).getbbox()[2] - 2
+                corner = edge - grid.at(2, 3, 4) + 1
+                assert view.getpixel((edge, lip))[:3] == COLORS["m"], (size, angle, "lip")
+                assert view.getpixel((corner, lip - 1))[:3] == COLORS["x"], (size, angle, "smile")
+                profiles.append(edges)
+            if angle in ("front_left", "front_right"):
+                center = pixel(grid.axis2 / 2 + pixel(0.11 * size)) - setback
+                assert view.getpixel((center, lip))[:3] in (COLORS["x"], COLORS["m"]), (size, angle, "lip")
+                eyes = [
+                    max(
+                        row
+                        for row in range(grid.eye_top - 2, grid.chin)
+                        if any(
+                            view.getpixel((col, row))[:3] in IRIS
+                            for col in range(pixel(start * size) - setback, pixel(end * size) - setback)
+                        )
+                    )
+                    for start, end in ((0.4, 0.6), (0.6, 0.8))
+                ]
+                assert eyes == [grid.eye_bottom, grid.eye_bottom - (pixel(size / 50) if size >= 30 else 0)], (
+                    size,
+                    angle,
+                )
+            if angle == "back_right":
+                bow = [
+                    col
+                    for col in range(size // 2, size)
+                    for row in range(grid.eye_top)
+                    if image.getpixel((col, row))[:3] in BOW
+                ]
+                assert bow and min(bow) >= size * 2 // 3, (size, angle, "bow")
+            if index in (3, 4, 5):
+                assert all(
+                    any(view.getpixel((column, row))[:3] in BAND for row in range(grid.crown, grid.eye_top // 2))
+                    for column in range(pixel(0.32 * size), pixel(0.68 * size))
+                ), (size, angle, "headband")
+                other = RENDERER.render(replace(Pose.standing(angle), face=Face(right=0, left=0, jaw=1)), size)
+                _same(image, other.image, (size, angle, "face"))
+            if index:
+                continue
+            gem = [
+                (column, row)
+                for row in range(grid.crown, grid.eye_top)
+                for column in range(size)
+                if image.getpixel((column, row))[:3] in BAND
+            ]
+            assert any(abs(2 * column - grid.axis2) <= 1 for column, row in gem) and all(
+                abs(2 * column - grid.axis2) <= size * 0.25 and row <= grid.crown + grid.at(2, 4, 6)
+                for column, row in gem
+            ), (size, "headband")
+            strand = grid.at(8, 17, 37)
+            tip = (0, strand, size // 5, strand + 1)
+            _same(image.crop(tip), image.transpose(Image.Transpose.FLIP_LEFT_RIGHT).crop(tip), (size, "sidelocks"))
+            _same(image, Image.open(OUTPUT / "front" / f"{size}.png"), size)
+            if size in (25, 50, 100):
+                _same(image, Image.open(BASE / f"akari_{size}.png"), size)
+            for step in {size - 25, (175 - size) % 150}:
+                left = 50 - size // 2
+                top = 98 - grid.ground
+                _same(image, zoom[step].crop((left, top, left + size, top + size)), (size, step))
+            edges = []
+            for side, start in enumerate(grid.pair(grid.eye, grid.eye_width)):
+                half = (size + 1) // 2 * side
+                iris = [
+                    (column, row)
+                    for row in range(grid.eye_top - 3, grid.eye_bottom + 1)
+                    for column in range(half, half + size // 2)
+                    if image.getpixel((column, row))[:3] in IRIS
+                ]
+                edges.extend((min(iris)[0], max(iris)[0]))
+                assert edges[-2:] == [start, start + grid.eye_width - 1], (size, side)
+                rows = [row for column, row in iris]
+                assert (min(rows), max(rows)) == (grid.eye_top, grid.eye_bottom)
+            assert all(current - last in (0, 1) for current, last in zip(edges, previous))
+            previous = edges
+        assert profiles[0] == profiles[1], (size, "profile symmetry")
+    for size in reversed(range(25, 101)):
+        _same(RENDERER.render(Pose(), size).image, Image.open(OUTPUT / "front" / f"{size}.png"), size)
+
+
+def _time():
+    for name, scene in SCENES.items():
+        reference = None
+        for rate in (20, 25, 50):
+            poses, events = [], []
+            for pose, _, emitted in scene.poses(1000 // rate):
+                events.extend(emitted)
+                if pose.time_ms % 200 == 0:
+                    poses.append((pose, tuple(events)))
+            if reference is not None:
+                assert (poses, events) == reference, (name, rate)
+            reference = poses, events
+    sequence = list(SCENES["walk_jump"].poses())
+    assert [(event.kind, event.time_ms) for _, _, emitted in sequence for event in emitted] == [
+        ("contact", 320),
+        ("takeoff", 760),
+        ("apex", 960),
+        ("land", 1160),
+        ("recovered", 1360),
+    ]
+    assert all(pose.head == 0 for pose, _, _ in sequence if pose.action == "jump")
+    actor = Animator(akari)
+    actor.jump()
+    initial = actor.advance_to(120)[0]
+    actor.jump()
+    actor.jump()
+    actor.move("left")
+    assert initial == actor.advance_to(120)[0]
+    apex = actor.advance_to(320)[0]
+    actor.express("surprise")
+    assert actor.advance_to(320)[0].face == apex.face
+    assert actor.advance_to(720)[0].action == "jump"
+    actor.stop()
+    actor.move("right")
+    pose, events = actor.advance_to(1700)
+    assert pose.action == "walk" and pose.head == 2
+    assert [event.kind for event in events] == ["takeoff", "apex", "land", "recovered"]
+    assert not actor.advance_to(1700)[1]
+    for name in akari.expressions:
+        actor = Animator(akari, seed=17)
+        actor.express(name, 3400)
+        actor.advance_to(2700)
+        current = actor.advance_to(2780)[0].face
+        actor.express("angry")
+        assert actor.advance_to(2780)[0].face == current
+    actors = [Animator(akari, seed=7) for _ in range(2)]
+    for actor in actors:
+        actor.express("happy", 3900)
+    for moment in range(0, 5200, 20):
+        actors[0].advance_to(moment)
+    assert actors[0].advance_to(5200) == actors[1].advance_to(5200)
+    actor = Animator(akari, automatic=False)
+    actor.turn("back")
+    assert [actor.advance_to(moment)[0].head for moment in (0, 100, 200, 300, 400)] == [0, 1, 2, 3, 4]
+    actor.jump()
+    assert actor.advance_to(800)[0].action == "jump"
+    actor = Animator(akari)
+    actor.move("left")
+    actor.advance_to(70)
+    actor.move("right")
+    assert actor.advance_to(400)[0].action == "walk"
+
+
+def _body_seams(grid, image, context, still=None):
+    mask = image.getchannel("A")
+    body = mask.crop((0, grid.chin - 1, grid.size, grid.size))
+    assert not ImageChops.subtract(body, body.filter(NEIGHBORS)).getbbox(), (context, "isolated pixel")
+    inset = grid.at(10, 22, 45)
+    trunk = (inset, grid.chin - 1, grid.size - inset, grid.hem)
+    assert mask.crop(trunk).getextrema()[0] == 255, (context, "torso")
+    if still is None:
+        return
+    for top, margin in (
+        (grid.waist, grid.at(8, 19, 40)),
+        (grid.at(17, 35, 70), grid.at(7, 18, 36)),
+        (grid.at(18, 36, 74), grid.at(6, 16, 30)),
+    ):
+        assert mask.crop((margin, top, grid.size - margin, grid.hem)).getextrema()[0] == 255, (context, "skirt")
+    margin = grid.at(6, 14, 28)
+    lower = (margin, grid.hem - grid.at(2, 3, 7), grid.size - margin, grid.size)
+    _same(image.crop(lower), still.crop(lower), (context, "stationary hem"))
+
+
+def _motion():
+    for size in range(25, 101):
+        for direction in ("right", "left"):
+            actor = Animator(akari, automatic=False, direction=direction, walking=True)
+            first = RENDERER.render(actor.advance_to(0)[0], size)
+            for moment in range(0, 641, 20):
+                pose, _ = actor.advance_to(moment)
+                frame = RENDERER.render(pose, size)
+                assert not frame.overflow, (size, direction, moment)
+                foot = frame.soles[0 if pose.support == "right" else 1]
+                assert frame.image.getpixel(foot)[3] == 255 and foot[1] * 2 == frame.pivot2[1]
+                world = foot[0] + frame.offset[0]
+                if moment % 320 == 0:
+                    planted = world
+                assert abs(world - planted) <= 1, (size, moment)
+            _same(first.image, frame.image, (size, direction))
+        actor = Animator(akari, automatic=False)
+        first = RENDERER.render(actor.advance_to(0)[0], size)
+        inhale = RENDERER.render(actor.advance_to(1300)[0], size)
+        assert first.image.tobytes() != inhale.image.tobytes() and first.soles == inhale.soles
+        _body_seams(layout(size), inhale.image, (size, "inhale"), first.image)
+        _same(first.image, RENDERER.render(actor.advance_to(3200)[0], size).image, size)
+        actor.blink()
+        closed = RENDERER.render(actor.advance_to(3280)[0], size)
+        assert not any(color[:3] in IRIS for color in closed.image.get_flattened_data())
+        actor = Animator(akari, automatic=False)
+        actor.jump()
+        for moment in range(0, 721, 20):
+            pose, _ = actor.advance_to(moment)
+            frame = RENDERER.render(pose, size)
+            assert not frame.overflow, (size, moment)
+            if moment in (120, 320, 520):
+                assert frame.offset == (0, -pixel(size * 0.12) if moment == 320 else 0)
+            assert frame.image.getbbox()[3] == layout(size).ground + 1
+
+
+def _replay(size):
+    folder = OUTPUT / str(size)
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    atlas = Image.open(folder / manifest["atlas"])
+    library = Library(folder)
+    for name, clip in clips(size).items():
+        box = bounds(clip.samples)
+        assert list(box) == library.clips[name]["stage"]
+        assert list(bounds(clip.samples, True)) == library.clips[name]["bounds"]
+        animated = Image.open(folder / f"{name}.apng")
+        if name in ("mirror_in", "mirror_out"):
+            entering = name == "mirror_in"
+            assert animated.info["loop"] == 1
+            assert (clip.entry, clip.exit) == (("front", "empty") if entering else ("empty", "front"))
+            start = library.at(name, 0)
+            end = library.at(name, library.clips[name]["duration_ms"])
+            assert any(start.pixels) == entering and any(end.pixels) != entering
+            assert end.next_ms is None
+        player = Player(library, name)
+        elapsed = 0
+        deadline = animated.info["duration"]
+        for sample in clip.samples:
+            frame = sample.frame
+            assert not frame.overflow
+            data, events = player.advance_to(elapsed)
+            assert [asdict(event) for event in sample.events] == list(events), (size, name, elapsed)
+            assert data.offset == frame.offset and data.pivot2 == frame.pivot2
+            assert data.next_ms > elapsed
+            left, top, width, height = manifest["rectangles"][data.reference]
+            crop = atlas.crop((left, top, left + width, top + height))
+            _same(frame.image, crop, (size, name, elapsed, "atlas"))
+            decoded = b"".join(library.palette[index] for index in data.pixels)
+            assert frame.image.tobytes() == decoded, (size, name, elapsed, "idx")
+            while deadline <= elapsed:
+                animated.seek(animated.tell() + 1)
+                deadline += animated.info["duration"]
+            _same(stage(frame, box), animated, (size, name, elapsed, "apng"))
+            elapsed += sample.duration_ms
+        assert elapsed == deadline == library.clips[name]["duration_ms"]
+        if clip.loop:
+            assert library.at(name, elapsed).pixels == library.at(name, 0).pixels
+    player = Player(library)
+    for name in ("blink", "jump", "idle"):
+        player.queue(name)
+    frame, events = player.advance_to(4000)
+    assert frame == replace(library.at("jump", 320), next_ms=frame.next_ms)
+    assert [event["kind"] for event in events] == ["takeoff", "apex"]
+    assert [event["kind"] for event in player.advance_to(6500)[1]] == ["land", "recovered"]
+    assert not player.advance_to(6500)[1]
+    player = Player(library, "walk_right")
+    player.queue("walk_jump")
+    player.queue("idle")
+    frame, events = player.advance_to(640)
+    assert frame.offset == (pixel(size * akari.stride), 0)
+    assert [event["time_ms"] for event in events] == [0, 320]
+    before, _ = player.advance_to(2200)
+    after, _ = player.advance_to(2240)
+    assert before.offset == after.offset and player.name == "idle"
+    _terminal(library)
+
+
+def _terminal(library):
+    assert len(XTERM) == len(library.palette) and len({XTERM[index] for index in (1, 6, 8, 19, 22)}) == 5
+    size = library.size
+    frame = library.at("idle", 0)
+    height = pixel(size * 0.12)
+    left, top, right, bottom = library.clips["idle"]["stage"]
+    for offset in range(height + 1):
+        shifted = replace(frame, offset=(0, -offset))
+        cells = list(blocks(shifted, size, (left, top - height, right, bottom)))
+        assert len(cells) == (size + height + 1) // 2
+        decoded = bytearray()
+        for line in cells:
+            decoded.extend(fore if key == "▀" else back for key, fore, back in line)
+            decoded.extend(fore if key == "▄" else back for key, fore, back in line)
+        expected = bytes((height - offset) * size) + frame.pixels + bytes((offset + (height + size) % 2) * size)
+        assert decoded == expected
+
+
+def _preview():
+    scene, markers = preview_scene("random", seed=0)
+    assert (scene, markers) == preview_scene("random", seed=0)
+    assert markers != preview_scene("random", seed=8)[1]
+    moves = set(SCENES) - set(akari.expressions) - {"expressions"}
+    combinations = set()
+    orders = set()
+    for seed in range(len(akari.expressions)):
+        _, group = preview_scene("random", seed=seed)
+        assert {face for _, _, face in group} == set(akari.expressions)
+        assert {move for _, move, _ in group} == moves
+        orders.add(tuple(move for _, move, _ in group if move in ("mirror_in", "mirror_out")))
+        combinations.update((move, face) for _, move, face in group)
+    assert len(orders) == 2
+    assert combinations == {(move, face) for move in moves for face in akari.expressions}
+    poses = list(scene.poses())
+    assert all(abs(pose.position) < 0.001 and pose.head == 0 for pose, _, _ in (poses[0], poses[-1]))
+    for start, move, face in markers:
+        if move in STORIES:
+            local = min(3200, SCENES[move].duration - 400)
+            moment = start + local
+            random_pose = poses[moment // 40][0]
+            assert random_pose.gesture == move and random_pose.gesture_ms == local
+            expected = next(preview_scene(move, face)[0].poses(start_ms=local))[0]
+            assert random_pose.face.smile == expected.face.smile and random_pose.face.curve == expected.face.curve
+    events = [event for _, _, emitted in poses for event in emitted]
+    for moment, size in ((0, 50), (scene.duration - 40, 25), (events[0].time_ms, 37), (960, 100), (960, 51)):
+        params = {"clip": "random", "seed": "0", "size": str(size), "time_ms": str(moment)}
+        sizes = {size, 25, 50, 100}
+        with patch.object(Renderer, "render", wraps=RENDERER.render) as render:
+            mime, response = render_request("/api/frame", params)
+            assert render.call_count == len(sizes)
+        data = json.loads(response)
+        assert mime == "application/json" and data["size"] == size and data["time_ms"] == moment
+        assert data["duration_ms"] == scene.duration and data["markers"] == [list(marker) for marker in markers]
+        assert data["events"] == [asdict(event) for event in events if moment - 180 < event.time_ms <= moment]
+        strip = Image.open(BytesIO(base64.b64decode(data["atlas"].split(",")[1])))
+        assert strip.size == (sum(sizes), 100)
+        for number in sizes:
+            sample = data["samples"][str(number)]
+            left, top, width, height = sample["rect"]
+            expected = RENDERER.render(poses[moment // 40][0], number)
+            assert sample["ground"] == layout(number).ground and tuple(sample["offset"]) == expected.offset
+            assert sample["travel_x"] == pixel(poses[moment // 40][0].position * number)
+            _same(strip.crop((left, top, left + width, top + height)), expected.image, (moment, number, "live"))
+    for moment in (-1, scene.duration):
+        try:
+            render_request("/api/frame", {"clip": "random", "seed": "0", "time_ms": str(moment)})
+        except ValueError:
+            continue
+        raise AssertionError(moment)
+    for size in (25, 32, 50, 100):
+        grid = layout(size)
+        for pose, _, _ in poses:
+            frame = RENDERER.render(pose, size)
+            assert not frame.overflow, (size, pose.time_ms, "random")
+            if pose.gesture in STORIES or pose.gesture in ("appear", "vanish"):
+                box = frame.image.getbbox()
+                assert box is None or box[3] <= grid.ground + 1, (size, pose.time_ms, pose.gesture)
+            elif pose.gesture != "peek":
+                _body_seams(grid, frame.image, (size, pose.time_ms, "random"))
+    for name in ("read", "peek", "walk_jump", *STORIES):
+        size = 32 if name == "walk_jump" else 37
+        params = {"clip": name, "face": "love", "size": str(size)}
+        mime, response = render_request("/api/frames", params)
+        data = json.loads(response)
+        atlas = Image.open(BytesIO(base64.b64decode(data["atlas"].split(",")[1])))
+        assert mime == "application/json" and data["size"] == size
+        assert sum(frame["duration_ms"] for frame in data["clip"]["frames"]) == SCENES[name].duration
+        samples = preview_scene(name, "love")[0].clip(size).samples
+        elapsed = 0
+        for frame in data["clip"]["frames"]:
+            left, top, width, height = data["rectangles"][frame["image"]]
+            image = atlas.crop((left, top, left + width, top + height))
+            _same(image, samples[elapsed // 40].frame.image, (name, elapsed, "dynamic"))
+            if name != "peek" and name not in STORIES:
+                _body_seams(layout(size), image, (name, elapsed, "dynamic"))
+            elapsed += frame["duration_ms"]
+
+
+def _symbol_eyes(grid):
+    def measure(ink, face, side, start, top, width, height, *args):
+        layer = Ink(grid.size)
+        eye(layer, face, side, start, top, width, height, *args)
+        image = layer.finish()[0]
+        left, upper, right, lower = image.getbbox()
+        shift = left + right - (2 * start + width)
+        assert shift in (0, 1 if side else -1), (context, side, "eye center")
+        stamps[side] = image.crop((left, upper, right, lower))
+
+    with patch("characters.akari.features.eye", measure), patch("characters.akari.views.eye", measure):
+        for direction in ("front", "front_right", "front_left"):
+            for name in ("love", "sparkle", "dizzy"):
+                context = grid.size, direction, name
+                stamps = {}
+                face = replace(akari.expressions[name], blush=0)
+                _figure(grid, replace(Pose.standing(direction), face=face))
+                _same(stamps[0], stamps[1], (context, "eye symbols"))
+
+
+def _page_turn(grid):
+    def draw_book(moment):
+        ink = Ink(grid.size)
+        book(ink, grid, Pose(gesture="read", gesture_ms=moment, gesture_weight=1), 0)
+        return ink.image
+
+    still = draw_book(960)
+    fixed = still.point(lambda color: 0 if color in (0, ord("#")) else 255)
+    moving = False
+    for moment in range(1000, 1480, 40):
+        change = ImageChops.difference(still, draw_book(moment))
+        assert not ImageChops.multiply(change, fixed).getbbox(), (grid.size, moment, "page overlap")
+        moving |= bool(change.getbbox())
+    assert moving, (grid.size, "page turn")
+
+
+def _checked_sleeve(stage, shoulder, wrist, sign, scale=1, folded=False):
+    assert dist(shoulder, wrist) <= 18 * scale, (stage.grid.size, shoulder, wrist, "arm reach")
+    _sleeve(stage, shoulder, wrist, sign, scale, folded)
+
+
+_sleeve = Stage.sleeve
+
+
+def _story(grid, pose, frame):
+    size, name, moment = grid.size, pose.gesture, pose.gesture_ms
+    context = size, name, moment
+    image = frame.image
+    assert image.size == (size, size), context
+    if (name == "mirror_in" and moment >= 2000) or (name == "mirror_out" and moment == 0):
+        assert image.getbbox() is None and not frame.soles and frame.offset == (0, 0), context
+        return
+    assert image.getbbox() and image.getbbox()[3] <= grid.ground + 1, context
+    colors = image.getcolors(len(PALETTE))
+    assert colors and all(color in PALETTE for _, color in colors), context
+    if name == "water" and moment == 1480:
+        assert any(color[:3] in IRIS for _, color in colors), (context, "eyes")
+        assert any(color[:3] in (COLORS["g"], COLORS["u"]) for _, color in colors), (context, "drops")
+    if name == "water" and moment == 3200:
+        flower = image.crop((size * 2 // 3, size // 4, size, size * 2 // 3))
+        assert (*COLORS["G"], 255) in flower.get_flattened_data(), (context, "bloom")
+    if (name == "mirror_in" and moment >= 1120) or (name == "mirror_out" and moment <= 720):
+        assert not any(color[:3] in IRIS for _, color in colors), (context, "empty mirror")
+        left, _, right, _ = image.getbbox()
+        if moment in (640, 1360):
+            assert right - left > size * 0.8, (context, "open mirror")
+        if moment in (80, 1920):
+            assert right - left < size * 0.4, (context, "glint")
+    if name == "mirror_out" and moment == 1240:
+        eyes = [index // size for index, color in enumerate(image.get_flattened_data()) if color[:3] in IRIS]
+        assert eyes and min(eyes) > size / 2 and image.getbbox()[3] <= grid.ground, (context, "peek")
+    if name == "mirror_out" and moment == 2680:
+        assert image.getbbox()[3] == grid.ground + 1 and frame.offset == (0, 0), (context, "landing")
+    if name == "mirror_out" and moment == 2120:
+        assert frame.offset[1] < 0 and not frame.soles, (context, "leap")
+    if name == "mirror_out" and moment >= 3400:
+        standing = RENDERER.render(replace(pose, gesture=""), size)
+        _same(image, standing.image, (context, "resting arms"))
+    if name == "swing" and moment in (960, 1880):
+        eyes = [index % size for index, color in enumerate(image.get_flattened_data()) if color[:3] in IRIS]
+        sign = 1 if moment == 960 else -1
+        assert eyes and sign * (sum(eyes) / len(eyes) + frame.offset[0] - grid.axis2 / 2) > size * 0.07, (
+            context,
+            "swing",
+        )
+
+
+@patch.object(Stage, "sleeve", _checked_sleeve)
+def _all_sizes():
+    def checked_figure(local, pose):
+        image, overflow, soles = _figure(local, pose)
+        if pose.gesture in STORIES:
+            context = size, pose.gesture, pose.gesture_ms
+            if pose.gesture != "mirror_out" or pose.gesture_ms >= 2120:
+                assert local.size == size, (context, "figure size")
+            _body_seams(local, image, context)
+        return image, overflow, soles
+
+    with patch("characters.akari._figure", checked_figure):
+        for size in range(25, 101):
+            _check_size(size)
+
+
+def _check_size(size):
+    grid = layout(size)
+    _symbol_eyes(grid)
+    _page_turn(grid)
+    still = RENDERER.render(Pose(), size).image
+    for direction in DIRECTIONS:
+        for name, face in akari.expressions.items():
+            pose = replace(Pose.standing(direction), face=face, breath=1, inhale=1)
+            frame = RENDERER.render(pose, size)
+            assert not frame.overflow, (size, direction, name)
+            _body_seams(grid, frame.image, (size, direction, name), still if direction == "front" else None)
+    for name, scene in SCENES.items():
+        reference = still if name in ("idle", "blink", "breathe_blink", "smile", "interrupt", "expressions") else None
+        for pose, _, _ in scene.poses():
+            frame = RENDERER.render(pose, size)
+            assert not frame.overflow, (size, name, pose.time_ms)
+            if pose.gesture in STORIES:
+                _story(grid, pose, frame)
+                continue
+            assert frame.image.getbbox()[3] == grid.ground + 1, (size, name, pose.time_ms)
+            body = frame.image
+            if pose.gesture == "peek":
+                body = RENDERER.render(replace(gesture_pose(pose), gesture=""), size).image
+                if pose.gesture_weight == 1:
+                    assert frame.image.getpixel((size - 1, grid.waist))[3] == 255, (size, "wall")
+                edge = size - pixel(size * 0.36)
+                if pose.gesture_ms == 360:
+                    assert frame.image.getbbox()[0] == edge, (size, "behind wall")
+                if pose.gesture_ms == 880:
+                    for level in (0.55, 0.71):
+                        hand = frame.image.getpixel((edge, pixel(size * level)))
+                        assert hand[:3] == COLORS["f"], (size, level, "grip")
+                    lower = frame.image.crop((0, grid.hem, edge, size)).getbbox()
+                    assert lower and lower[0] > frame.image.getbbox()[0], (size, "lean")
+            _body_seams(grid, body, (size, name, pose.time_ms), reference)
+    jump = list(compact_jump(size))
+    assert all(image.size == (size, size) for image, _ in jump)
+    assert jump[0][0].getbbox()[3] - jump[8][0].getbbox()[3] == pixel(size * akari.peak)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--all-sizes", action="store_true")
+    args = parser.parse_args()
+    _static()
+    _time()
+    _motion()
+    _preview()
+    for resolution in (25, 32, 50, 100):
+        _replay(resolution)
+    if args.all_sizes:
+        _all_sizes()
+    print(f"76 x 8 poses, 20/25/50 fps, 4 x {len(SCENES)} clips, dynamic preview: OK")

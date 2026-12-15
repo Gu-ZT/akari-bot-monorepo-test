@@ -1,9 +1,4 @@
-"""品牌资产包的内容与保真度校验。
-
-相关文件是画师提供的原件，不是可重新导出的构建产物，降采样或转换调色板都会明显降低画面
-清晰度。文件体积应由使用方（如展示宽度、是否内嵌）控制，不能靠修改这些原件实现。因此此处
-校验尺寸、色彩模式与体积下限，允许画师替换原图，但拦截任何静默重新编码。
-"""
+"""品牌资源包的内容与立绘保真度测试。"""
 
 from pathlib import Path
 
@@ -18,6 +13,7 @@ CHARACTER_MIN_BYTES = 2 * 1024 * 1024
 
 REQUIRED_FILES = (
     "character_marked.png",
+    "character_dress_detail.png",
     "akaribot_logo.png",
     "akaribot_logo_dark.png",
     "akaribot_avatar.jpg",
@@ -28,7 +24,12 @@ REQUIRED_FILES = (
 
 def _test_brand_dir_holds_every_asset():
     directory = brand_dir()
-    return directory.is_dir() and all((directory / name).is_file() for name in REQUIRED_FILES)
+    pixel = directory / "pixel"
+    return (
+        all((directory / name).is_file() for name in REQUIRED_FILES)
+        and all((pixel / f"akari_{size}.png").is_file() for size in (25, 50, 100))
+        and all((pixel / name).is_file() for name in ("preview.py", "review/index.html", "review/data.js"))
+    )
 
 
 def _test_character_artwork_keeps_original_fidelity():
@@ -74,7 +75,7 @@ def _test_license_is_bundled_with_the_artwork():
 def _test_no_stray_build_artifacts_beside_the_assets():
     directory = Path(brand_dir())
     # `.DS_Store` 由访达写入，不属于打包产物，其存在不应导致测试用例失败。
-    allowed = {*REQUIRED_FILES, "__init__.py", "manifest.toml", "__pycache__", "docs", ".DS_Store"}
+    allowed = {*REQUIRED_FILES, "__init__.py", "manifest.toml", "__pycache__", "docs", "pixel", ".DS_Store"}
     return all(child.name in allowed for child in directory.iterdir())
 
 

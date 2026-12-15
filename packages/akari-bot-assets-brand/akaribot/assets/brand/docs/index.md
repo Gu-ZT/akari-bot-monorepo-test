@@ -2,13 +2,15 @@
 
 本文介绍品牌资源包的内容、安装方式、文档站点插槽与维护要求。
 
-`akari-bot-assets-brand` 提供 AkariBot 的角色立绘、标志与制作人员名单。相关文件由画师提供，属于不可再生成的原始品牌资产。
+`akari-bot-assets-brand` 提供 AkariBot 的角色立绘、像素动画、标志与制作人员名单。立绘与标志由画师提供，请保留原件。
 
 ## 内容物
 
 | 文件 | 用途 |
 | --- | --- |
 | `character_marked.png` | 角色立绘，用于 `~about` 等展示场景 |
+| `character_dress_detail.png` | 角色服装正面参考图 |
+| `pixel/` | 小可的正面像素图、预制动画、渲染脚本与预览工具 |
 | `akaribot_logo.png` | 日间标志，用于邮件报告、界面配图与文档站点 |
 | `akaribot_logo_dark.png` | 夜间标志，用于深色模式的文档站点 |
 | `akaribot_avatar.jpg` | 机器人头像，用于文档站点的命令对话示例 |
@@ -35,6 +37,12 @@ path = brand_dir() / "character_marked.png"
 `brand_dir()` 返回本包资源的根目录。core 的 `find_brand_asset(name)` 按先资源包、后实例 `assets/` 目录的顺序查找，均缺失时返回 `None`。
 
 调用方会对缺失资源执行自动回退处理。例如 `~about` 缺少图片时仍正常回复文字，SMTP 报告缺少标志时也正常发送。
+
+## 像素人物
+
+请通过 `brand_dir() / "pixel"` 定位像素人物资源。正面图的文件名为 `akari_25.png`、`akari_50.png` 和 `akari_100.png`，数字表示画布边长，单位为像素。
+
+打开 `pixel/review/index.html` 可离线查看八个朝向和预制动画。安装 Pillow 后，运行 `pixel/preview.py` 可实时预览动作与表情的组合。生成命令与终端播放示例参见 `pixel/README.md`。
 
 ## 文档站点的品牌插槽
 
