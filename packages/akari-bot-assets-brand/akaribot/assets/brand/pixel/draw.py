@@ -33,6 +33,8 @@ PALETTE = {
     "w": "c4f5ff",
     "O": "e69451",
     "G": "ffdf75",
+    "M": "6db88c",
+    "C": "b6edd0",
 }
 COLORS = {key: ImageColor.getrgb("#" + value) for keys, value in PALETTE.items() for key in keys}
 

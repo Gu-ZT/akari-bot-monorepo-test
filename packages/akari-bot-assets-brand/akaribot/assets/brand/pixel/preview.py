@@ -11,13 +11,14 @@ from PIL import Image
 
 from characters.akari import akari
 from characters.akari.scenes import SCENES, preview_scene
-from pixel_actor.export import animation, pack_library
+from pixel_actor.export import animation, gif_animation, pack_library
 from pixel_actor.layout import layout, pixel
 from pixel_actor.model import DIRECTIONS, Pose
 from pixel_actor.render import Renderer
 
 
 ROOT = Path(__file__).parent / "review"
+ICON = Path(__file__).parent / "akari_50.png"
 
 
 def _json(data):
@@ -89,8 +90,12 @@ def render_request(path, params):
     if path == "/api/frame":
         return _frame(scene, markers, size, int(params.get("time_ms", "0")))
     clip = scene.clip(size)
+    one_shot = "empty" in (clip.entry, clip.exit)
+    if path == "/api/animation.gif":
+        gif_animation(output, akari, clip.samples, loop=not one_shot)
+        return "image/gif", output.getvalue()
     if path == "/api/animation.apng":
-        animation(output, clip.samples, plays=1 if "empty" in (clip.entry, clip.exit) else 0)
+        animation(output, clip.samples, plays=1 if one_shot else 0)
         return "image/apng", output.getvalue()
     data, atlas, _ = pack_library(akari, {name: clip})
     return _json(
@@ -120,19 +125,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store" if self.path.startswith("/api/") else "no-cache")
         super().end_headers()
 
-    def do_GET(self):
-        url = urlsplit(self.path)
-        if not url.path.startswith("/api/"):
-            return super().do_GET()
-        if url.path not in ("/api/catalog", "/api/frame", "/api/frames", "/api/angles.png", "/api/animation.apng"):
-            self.send_error(404)
-            return
-        try:
-            params = {key: values[0] for key, values in parse_qs(url.query, keep_blank_values=True).items()}
-            content_type, data = render_request(url.path, params)
-        except ValueError:
-            self.send_error(400, "Invalid preview parameters")
-            return
+    def _send_bytes(self, content_type, data):
         try:
             self.send_response(200)
             self.send_header("Content-Type", content_type)
@@ -141,6 +134,31 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             self.wfile.write(data)
         except (BrokenPipeError, ConnectionResetError):
             return
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path == "/icon.png":
+            self._send_bytes("image/png", ICON.read_bytes())
+            return
+        if not url.path.startswith("/api/"):
+            return super().do_GET()
+        if url.path not in (
+            "/api/catalog",
+            "/api/frame",
+            "/api/frames",
+            "/api/angles.png",
+            "/api/animation.apng",
+            "/api/animation.gif",
+        ):
+            self.send_error(404)
+            return
+        try:
+            params = {key: values[0] for key, values in parse_qs(url.query, keep_blank_values=True).items()}
+            content_type, data = render_request(url.path, params)
+        except ValueError:
+            self.send_error(400, "Invalid preview parameters")
+            return
+        self._send_bytes(content_type, data)
 
 
 if __name__ == "__main__":

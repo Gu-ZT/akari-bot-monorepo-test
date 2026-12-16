@@ -5,28 +5,32 @@ const directions = ['front', 'front_right', 'right', 'back_right', 'back', 'back
 const labels = ['正面', '右前', '右侧', '右后', '背面', '左后', '左侧', '左前'];
 const faces = {
   smile:'微笑', happy:'开心', laugh:'大笑', surprise:'惊讶', shy:'害羞', puzzled:'疑惑', sad:'委屈',
-  angry:'生气', sleepy:'困倦', wink:'单眼眨眼', question:'疑问', cry:'哭哭', love:'心动', sparkle:'星星眼', dizzy:'晕乎乎'
+  angry:'生气', sleepy:'困倦', wink:'单眼眨眼', question:'疑问', cry:'哭哭', love:'心动', sparkle:'星星眼',
+  dizzy:'晕乎乎', think:'知识检索', eureka:'魔书灵感', glitch:'人偶故障', revive:'修复重启',
+  proud:'猫嘴小得意', flustered:'羞窘冒烟', bloom:'花瓣绽放', panic:'笨拙慌张', hum:'哼歌律动'
 };
 const captions = {
   water:'给花浇水', mirror_in:'进入魔镜', mirror_out:'跃出魔镜', swing:'紫藤秋千',
-  read:'翻书', peek:'墙后探头', question:'疑问', cry:'哭哭', love:'心动', sparkle:'星星眼', dizzy:'晕乎乎',
+  summon:'魔书传送', sip_tea:'茶馆品茶', cheer:'花瓣应援', reminisce:'记忆沙漏',
+  read:'翻书', peek:'墙后探头',
+  angry:'生气', sleepy:'困倦', question:'疑问', cry:'哭哭', love:'心动', sparkle:'星星眼', dizzy:'晕乎乎',
+  think:'知识检索', eureka:'魔书灵感', glitch:'人偶故障', revive:'修复重启',
+  proud:'猫嘴小得意', flustered:'羞窘冒烟', bloom:'花瓣绽放', panic:'笨拙慌张', hum:'哼歌律动',
   walk_jump:'右走接跳', breathe_blink:'呼吸与眨眼', turn:'八向转身', reverse:'起步与反向', jump:'正面蹦跳',
   double_jump:'连续蹦跳', redirect:'空中改向', expressions:'全部表情', interrupt:'表情中断', walk_right:'向右走',
   walk_left:'向左走', back:'转背与回正', idle:'呼吸', blink:'眨眼', smile:'微笑', random:'随机动作'
 };
 const events = {contact:'脚落地', takeoff:'起跳', apex:'最高点', land:'双脚着地', recovered:'站稳'};
-const presets = [25, 32, 50, 100];
 const oneShot = new Set(['mirror_in', 'mirror_out']);
 const trio = [25, 50, 100];
 const strips = new Map();
-const offlineAtlases = new Map();
 const clipSelect = byId('clip');
 const faceSelect = byId('face');
 const slider = byId('range');
 const resolution = byId('resolution');
 let motion = true, playing = !reduceMotion.matches, ready = false;
 let size = 50, angle = 0, time = 0, last = 0, step = 40, seed = 7;
-let catalog, offlineSizes, active, stripTimer, currentMarker = -1;
+let catalog, active, stripTimer, currentMarker = -1;
 
 async function imageAt(source) {
   const image = new Image();
@@ -43,31 +47,17 @@ async function jsonAt(url, signal) {
 
 async function loadStrip(number) {
   if (strips.has(number)) return;
-  const image = offline ? offlineSizes : await imageAt(`/api/angles.png?size=${number}`);
+  const image = await imageAt(`/api/angles.png?size=${number}`);
   strips.set(number, image);
 }
 
 function still(number, index) {
-  const top = offline ? (number - 25) * (24 + number) / 2 : 0;
-  const sprite = [strips.get(number), (offline ? 100 : number) * index, top, number, number];
+  const sprite = [strips.get(number), number * index, 0, number, number];
   return {sprite, offset:[0,0], ground:groundRow(number)};
 }
 
 function params(number, choice) {
   return new URLSearchParams({size:number, clip:choice.name, face:choice.face, seed:choice.seed});
-}
-
-async function offlineClip(number, name) {
-  const library = libraries[number], clip = library.clips[name];
-  if (!offlineAtlases.has(number)) offlineAtlases.set(number, await imageAt(`${number}/atlas.png`));
-  const atlas = offlineAtlases.get(number);
-  const samples = [];
-  for (const frame of clip.frames) {
-    const sample = {sprite:[atlas, ...library.rectangles[frame.image]], offset:frame.offset, ground:frame.pivot2[1] / 2,
-      travel_x:name === 'swing' ? 0 : frame.offset[0]};
-    for (let elapsed = 0; elapsed < frame.duration_ms; elapsed += step) samples.push(sample);
-  }
-  return {...clip, samples, markers:[], events:clip.frames.flatMap(frame => frame.events)};
 }
 
 function frameTime() {
@@ -115,7 +105,7 @@ function setPlaying(value) {
 function updateOptions() {
   const random = clipSelect.value === 'random';
   const specified = random || clipSelect.value in faces || ['expressions','interrupt'].includes(clipSelect.value);
-  faceSelect.disabled = specified || offline;
+  faceSelect.disabled = specified;
   if (faceSelect.disabled) faceSelect.value = 'auto';
   byId('sequence').hidden = !motion || !random;
   byId('motionTools').hidden = !motion;
@@ -124,20 +114,30 @@ function updateOptions() {
   byId('play').hidden = byId('speed').hidden = !motion;
   byId('step').hidden = motion;
   byId('pixels').value = size;
-  byId('pixels').disabled = motion && offline;
   resolution.value = size;
   resolution.setAttribute('aria-valuetext', `${size} × ${size} px`);
-  byId('resolutionControl').hidden = motion && offline;
   byId('seed').value = seed;
   for (const button of byId('sizes').children) button.setAttribute('aria-pressed', Number(button.textContent) === size);
   byId('random').setAttribute('aria-pressed', random);
   if (!ready || !random || !motion) byId('title').textContent = motion ? captions[clipSelect.value] : labels[angle];
-  byId('download').querySelector('span').textContent = motion ? '导出动画' : '导出图片';
-  const href = motion ? `/api/animation.apng?${params(size, selection())}` : `/api/angles.png?size=${size}&direction=${directions[angle]}`;
   const link = byId('download');
-  link.href = offline ? (motion ? `${size}/${clipSelect.value}.apng` : `front/${size}.png`) : href;
-  link.download = `akari_${motion ? clipSelect.value : directions[angle]}_${size}${random && motion ? '_' + seed : ''}.${motion ? 'apng' : 'png'}`;
-  if (offline && !motion) link.querySelector('span').textContent = '导出正面图';
+  const gif = byId('downloadGif');
+  link.hidden = false;
+  gif.hidden = !motion;
+  link.querySelector('span').textContent = motion ? 'APNG' : '导出图片';
+  if (motion) {
+    const query = params(size, selection());
+    const filename = `akari_${clipSelect.value}_${size}${random ? '_' + seed : ''}`;
+    for (const [button, format] of [[link, 'apng'], [gif, 'gif']]) {
+      button.href = `/api/animation.${format}?${query}`;
+      button.download = `${filename}.${format}`;
+      button.setAttribute('aria-label', `导出动画 ${format.toUpperCase()}`);
+    }
+  } else {
+    link.href = `/api/angles.png?size=${size}&direction=${directions[angle]}`;
+    link.download = `akari_${directions[angle]}_${size}.png`;
+    link.removeAttribute('aria-label');
+  }
 }
 
 function showMarkers(markers) {
@@ -187,7 +187,7 @@ async function refresh() {
   active?.controller.abort();
   clearTimeout(stripTimer);
   updateOptions();
-  const state = {choice:selection(), controller:new AbortController(), clips:{}, revision:0};
+  const state = {choice:selection(), controller:new AbortController(), revision:0};
   active = state;
   byId('loading').hidden = byId('error').hidden = true;
   byId('stage').setAttribute('aria-busy', true);
@@ -197,14 +197,10 @@ async function refresh() {
   byId('progress').textContent = '';
   const delay = setTimeout(() => {if (active === state) byId('loading').hidden = false}, 160);
   try {
-    if (motion && !offline) {
+    if (motion) {
       state.clip = await liveFrame(state);
     } else {
-      await Promise.all([...new Set([size, ...trio])].map(async number => {
-        await loadStrip(number);
-        if (motion && offline) state.clips[number] = await offlineClip(number, state.choice.name);
-      }));
-      state.clip = state.clips[size];
+      await Promise.all([...new Set([size, ...trio])].map(loadStrip));
     }
     if (active !== state) return;
     const clip = state.clip;
@@ -233,12 +229,11 @@ function showError(error) {
   console.error(error);
   byId('error').hidden = false;
   byId('loading').hidden = true;
-  byId('note').textContent = offline ? '请检查本地预览资源。' : '请确认 Python 预览服务正在运行。';
+  byId('note').textContent = '请确认 Python 预览服务正在运行。';
 }
 
 function sample(number) {
   if (!motion) return still(number, angle);
-  if (offline) return active.clips[number].samples[Math.floor(time / step)];
   return active.clip.samples[number];
 }
 
@@ -266,7 +261,7 @@ function draw(canvas, frame, bodyHeight, width, height, baseline, margin, guide 
 function paint() {
   if (!ready) return;
   const moment = frameTime();
-  if (motion && !offline && (active.clip.time_ms !== moment || active.clip.size !== size)) {
+  if (motion && (active.clip.time_ms !== moment || active.clip.size !== size)) {
     requestFrame(active);
     return;
   }
@@ -322,8 +317,7 @@ function display(moment) {
     }
   }
   byId('note').textContent = [name, face, ...cues].filter(Boolean).join(' · ');
-  const source = offline ? `${clip.frames.length} 个关键帧` : '实时渲染';
-  byId('counter').textContent = `${source} · ${1000 / step} fps`;
+  byId('counter').textContent = `实时渲染 · ${1000 / step} fps`;
 }
 
 function changeSize(number) {
@@ -333,7 +327,7 @@ function changeSize(number) {
   }
   if (size === number) return;
   size = number;
-  if (!motion || offline || !ready) return refresh();
+  if (!motion || !ready) return refresh();
   updateOptions();
   updateStrip();
   paint();
@@ -342,7 +336,6 @@ function changeSize(number) {
 function mode(value) {
   motion = value;
   time = 0;
-  if (motion && offline && !presets.includes(size)) size = presets.reduce((best, next) => Math.abs(next-size) < Math.abs(best-size) ? next : best);
   setPlaying(motion && !reduceMotion.matches);
   refresh();
 }
@@ -412,25 +405,33 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
+function setupOffline() {
+  byId('connection').textContent = '离线模式';
+  byId('connection').classList.remove('live');
+  byId('offline').hidden = false;
+  byId('loading').hidden = true;
+  byId('error').hidden = true;
+  byId('title').textContent = '静态预览';
+  byId('note').textContent = '请启动 preview.py 交互查看动作与表情，或查看页面底部的静态一览图。';
+  byId('counter').textContent = '未连接预览服务';
+  byId('clock').textContent = '';
+  const icon = document.querySelector('h1 img');
+  if (icon) icon.src = '../akari_50.png';
+  for (const control of document.querySelectorAll('main button, main select, main input')) {
+    control.disabled = true;
+  }
+}
+
 async function setup() {
   if (offline) {
-    await new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'data.js';
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    });
-    offlineSizes = await imageAt('sizes.png');
-    catalog = {clips:Object.keys(libraries[50].clips), faces:Object.keys(faces), step_ms:40};
-  } else {
-    catalog = await jsonAt('/api/catalog');
+    setupOffline();
+    return;
   }
+  catalog = await jsonAt('/api/catalog');
   step = catalog.step_ms;
-  byId('connection').textContent = offline ? '离线预览' : 'Python 已连接';
-  byId('connection').classList.toggle('live', !offline);
-  byId('offline').hidden = !offline;
-  byId('random').hidden = byId('faceLabel').hidden = offline;
+  byId('connection').textContent = 'Python 已连接';
+  byId('connection').classList.add('live');
+  byId('offline').hidden = true;
   for (const [value, label] of Object.entries(captions)) {
     if (catalog.clips.includes(value)) clipSelect.add(new Option(label, value));
   }

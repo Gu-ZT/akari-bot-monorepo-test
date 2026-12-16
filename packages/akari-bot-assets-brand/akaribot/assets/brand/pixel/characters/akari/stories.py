@@ -1,112 +1,14 @@
 from dataclasses import replace
-from math import cos, hypot, pi, sin, sqrt, tau
+from functools import partial
+from math import cos, hypot, pi, sin, tau
 
 from PIL import Image
 
 from pixel_actor.face import smooth
-from pixel_actor.layout import layout, pixel
+from pixel_actor.layout import pixel
 
-from .costume import Brush
-from .gestures import _hand, _spark
-from .ink import PAD, Ink
-
-
-def _miniature(sprite, side, angle):
-    if side < 17:
-        return sprite.resize((side, side), Image.Resampling.NEAREST)
-    columns = (1, 21, 5, 8, 13, 19, 23, 3) if angle else (1, 23, 5, 19, 10, 14, 3, 21)
-    rows = (4, 18, 2, 16, 6, 20, 14, 15)
-    across = [column for column in range(25) if column not in columns[: 25 - side]]
-    down = [row for row in range(25) if row not in rows[: 25 - side]]
-    source = sprite.load()
-    result = Image.new("RGBA", (side, side))
-    result.putdata([source[column, row] for row in down for column in across])
-    return result
-
-
-class Stage(Brush):
-    def __init__(self, grid):
-        super().__init__(Ink(grid.size), grid, 0)
-        self.scale = grid.ground / 100
-
-    def point(self, column, row):
-        return pixel(self.axis + (column - 50) * self.scale), pixel(row * self.scale)
-
-    def oval(self, key, column, row, width, height):
-        left, top = self.point(column - width, row - height)
-        right, bottom = self.point(column + width, row + height)
-        self.ink.draw.ellipse((left + PAD, top + PAD, right + PAD, bottom + PAD), fill=ord(key))
-
-    def spark(self, column, row, radius):
-        _spark(self.ink, *self.point(column, row), max(1, pixel(radius * self.scale)))
-
-    def hand(self, point, sign, scale=1):
-        size = self.grid.size * scale
-        if size < 80:
-            _hand(self.ink, *self.point(*point), pixel(size * 0.85), sign)
-            return
-        palm = (".xxx.", "xfffx", "xfWfx", "xhffx", "xhhfx", ".xxx.")
-        column, row = self.point(*point)
-        self.ink.stamp(column - 2, row - 3, [line[::sign] for line in palm])
-
-    def sleeve(self, shoulder, wrist, sign, scale=1, folded=False):
-        across, down = wrist[0] - shoulder[0], wrist[1] - shoulder[1]
-        span = hypot(across, down)
-        bend = min(5 * scale, sqrt(max(0, (9 * scale) ** 2 - (span / 2) ** 2)))
-        bend *= (-sign if folded else sign) / span
-        elbow = shoulder[0] + across / 2 - bend * down, shoulder[1] + down / 2 + bend * across
-
-        def section(origin, end, ratio, width):
-            horizontal, vertical = end[0] - origin[0], end[1] - origin[1]
-            offset = width * scale / hypot(horizontal, vertical)
-            return (
-                origin[0] + horizontal * ratio - vertical * offset,
-                origin[1] + vertical * ratio + horizontal * offset,
-            )
-
-        def upper(along, width):
-            return section(shoulder, elbow, along, width)
-
-        def lower(along, width):
-            return section(elbow, wrist, along, width)
-
-        for key, inset in (("#", 0), ("P", 1.1), ("h", 2.2)):
-            neck, joint, cuff = 3.4 - inset, 2.8 - inset, 6.3 - inset
-            self.fill(key, upper(-0.29, -neck), upper(-0.29, neck), upper(1.22, joint), upper(1.22, -joint))
-            self.fill(
-                key,
-                lower(-0.35, -joint),
-                lower(-0.35, joint),
-                lower(0.7, cuff),
-                lower(0.82, 0),
-                lower(0.7, -cuff),
-            )
-        if self.grid.size * scale >= 40:
-            self.line("U" if sign < 0 else "r", upper(0.53, -3.2), upper(0.61, 3.2), weight=2.5 * scale)
-            self.line("r", lower(0.42, -5), lower(0.59, 0), lower(0.42, 5), weight=2 * scale)
-            self.line("W", lower(0.62, -5), lower(0.74, 0), lower(0.62, 5))
-
-    def image(self):
-        return self.ink.finish()[0]
-
-    def actor(self, paint, pose, center=50, bottom=100, scale=1):
-        side = pixel(self.grid.size * scale)
-        local = layout(max(25, side))
-        if local.eye_width <= 3:
-            pose = replace(pose, face=replace(pose.face, gaze=0))
-        sprite, overflow, soles = paint(local, pose)
-        if side < local.size:
-            sprite = _miniature(sprite, side, pose.head)
-        level = pixel(bottom * self.scale)
-        left = pixel(self.axis + (center - 50) * self.scale - (side - 1) / 2)
-        if left < 0 or left + side > self.grid.size:
-            start, _, end, _ = sprite.getbbox()
-            left = min(self.grid.size - end, max(-start, left))
-        top = level - min(side - 1, local.ground)
-        picture = Image.new("RGBA", (self.grid.size,) * 2)
-        picture.paste(sprite, (left, top))
-        contacts = tuple((left + column, row) for column, row in soles if bottom == 100 and row == local.ground)
-        return picture, overflow, contacts
+from .arms import Stage
+from .views import CHIN_UP_DEGREES
 
 
 def _window(time, start, rise, end, fall):
@@ -253,6 +155,12 @@ def _water(grid, pose, paint):
     move = _window(time, 0, 640, 4080, 640)
     grip = _window(time, 360, 400, 3880, 480)
     tilt = _window(time, 840, 520, 2420, 520)
+    look = _window(time, 600, 480, 2180, 620)
+    nod = _window(time, 760, 560, 2300, 600)
+    upright = _window(time, 200, 240, 640, 240) + _window(time, 2760, 240, 4240, 240)
+    steps = grid.at(1, 3, 6)
+    pitch = 9 * pixel(nod * steps) / steps - pixel(CHIN_UP_DEGREES * upright)
+    lift = _window(time, 200, 200, 4280, 200) - _window(time, 2810, 250, 3860, 250)
     hop = _arc(time, 3000, 480) + 0.55 * _arc(time, 3520, 360)
     dip = _arc(time, 2800, 200) + 0.6 * _arc(time, 3440, 160) + 0.5 * _arc(time, 3880, 240)
     angle = int(240 <= time < 4480)
@@ -263,21 +171,24 @@ def _water(grid, pose, paint):
         skirt=angle,
         feet=angle,
         gesture="water" if grip else "",
-        face=replace(pose.face, gaze=move * 0.45, down=tilt, lean=0.5 * tilt),
+        face=replace(pose.face, gaze=0 if grid.size < 35 else move * 0.45 + 0.15 * look, down=look, lean=0),
         hair_lift=hop,
         ribbon_lift=hop,
-        crouch=tilt * 0.55 + dip,
+        crouch=tilt * 0.55 + dip - 0.32 * nod,
         bob=hop,
         right_step=-0.055 * hop,
         right_lift=0.05 * hop,
         left_lift=0.024 * hop,
-        hair_swing=-tilt,
+        hair_swing=-0.22 * nod,
     )
     props = Stage(grid)
-    picture, overflow, soles = props.actor(paint, pose, center=50 - 5 * move)
+    travel = grid.at(0, 1, 4) * move
+    painter = partial(paint, pitch=pitch, head_lift=lift, left_margin=-pixel(-travel))
+    picture, overflow, soles = props.actor(painter, pose, center=50 - travel / props.scale)
     _plant(props, time, _window(time, 160, 480, 3960, 520))
     if grip:
-        _watering_can(props, time, grip, tilt, 3 * (hop - dip))
+        separation = grid.at(1, 2, 3) / props.scale * (0.38 + 0.62 * tilt)
+        _watering_can(props, time, grip, tilt, 3 * (hop - dip) - separation)
     picture.alpha_composite(props.image())
     return picture, overflow, soles, (0, 0)
 
@@ -625,4 +536,967 @@ def _swing(grid, pose, paint):
     return rider, overflow, (), (shift, -lift)
 
 
-STORIES = {"water": _water, "mirror_in": _mirror_in, "mirror_out": _mirror_out, "swing": _swing}
+def _blend(base, target, amount):
+    return base + (target - base) * amount
+
+
+def _grimoire(stage, row, mount, glow, time):
+    if mount < 0.08:
+        return
+    spread = 15.5 * mount
+    top = row - 4.4 * mount
+    bottom = row + 5.6 * mount
+    arch = 2.6 * mount
+    depth = 2.6 * mount
+    ribbon = 50 - spread * 0.36 + 0.8 * sin(time * tau / 1200)
+    stage.line("#", (ribbon, bottom - 1), (ribbon, bottom + 3.0 * mount), weight=3.4 * mount)
+    stage.line("r", (ribbon, bottom - 1), (ribbon, bottom + 2.6 * mount), weight=1.8 * mount)
+    if stage.grid.size >= 48:
+        stage.line("p", (ribbon, bottom - 0.5), (ribbon, bottom + 2.2 * mount))
+    for side in (-1, 1):
+        end = 50 + side * spread
+        outer_top = top - arch
+        outer_base = bottom - arch
+        stage.fill(
+            "#",
+            (50, top - 1),
+            (end + side * 1.1, outer_top - 1),
+            (end + side * 1.1, outer_base + 1),
+            (50, bottom + 1.2),
+        )
+        stage.fill("U", (50, top), (end, outer_top), (end, outer_base), (50, bottom))
+        inset = 50 + side * 2.2 * mount
+        lip = end - side * 1.1
+        stage.fill("V", (inset, top + 0.5), (lip, outer_top + 0.5), (lip, outer_base - 1), (inset, bottom - 1))
+        outer = 50 + side * (spread - depth)
+        crest = (50 + side * spread * 0.52, top - arch - depth)
+        corner = (outer, top - arch - depth * 0.85)
+        stage.line(
+            "#",
+            (50, top - 1),
+            (crest[0], crest[1] - 0.8),
+            (corner[0], corner[1] - 0.8),
+            (outer, top),
+            weight=2 * mount,
+        )
+        stage.fill("Y", (50, top), crest, corner, (outer, top))
+        stage.line("W", (50, top - 0.4), crest, corner, weight=1.5 * mount)
+        if glow > 0.15:
+            stage.line("G" if glow > 0.55 else "l", (50, top - 0.6), crest, weight=2 * glow)
+        if stage.grid.size >= 48 and mount > 0.55:
+            stage.line("v", (inset, top + 0.6), (lip, outer_top + 0.6))
+            stage.line("l", (inset, top + 1.2), (inset, bottom - 1.6))
+            mark = end - side * depth
+            stage.line("Y", (mark, outer_top + depth), (lip, outer_top + 0.8), (mark, outer_top + 0.8))
+            stage.line("G", (mark, outer_base - depth), (lip, outer_base - 0.8), (mark, outer_base - 0.8))
+    stage.line("U", (50, top), (50, bottom), weight=3 * mount)
+    stage.line("G", (50, top + depth), (50, top + depth), weight=2.4 * mount)
+    stage.line("G", (50, bottom - depth), (50, bottom - depth), weight=2.4 * mount)
+    if stage.grid.size >= 45 and mount > 0.55:
+        badge_x = 50 + spread * 0.52
+        badge_y = (top + bottom - arch) / 2
+        stage.line("G", (badge_x - 2, badge_y), (badge_x + 2, badge_y), weight=1.5)
+        stage.line("G", (badge_x, badge_y - 2), (badge_x, badge_y + 2), weight=1.5)
+        stage.line("W", (badge_x, badge_y), (badge_x, badge_y))
+
+
+def _portal_ring(stage, center, row, width, height, phase, strength):
+    if strength < 0.08 or width < 1 or height < 0.8:
+        return
+    outer = [(center + width * cos(tau * step / 20), row + height * sin(tau * step / 20)) for step in range(21)]
+    inner = [
+        (center + width * 0.72 * cos(tau * step / 16), row + height * 0.68 * sin(tau * step / 16)) for step in range(17)
+    ]
+    stage.line("U", *outer, weight=3.0 * strength)
+    stage.line("V", *outer, weight=1.8 * strength)
+    stage.line("G", *inner, weight=1.4 * strength)
+    if stage.grid.size >= 45:
+        for offset in (0, pi):
+            arc = [
+                (
+                    center + width * 0.86 * cos(phase + offset + step * 0.25),
+                    row + height * 0.84 * sin(phase + offset + step * 0.25),
+                )
+                for step in range(4)
+            ]
+            stage.line("l", *arc, weight=1.2 * strength)
+    count = 4 if stage.grid.size >= 38 else 2
+    for index in range(count):
+        angle = phase + index * tau / count
+        across = center + width * cos(angle)
+        level = row + height * sin(angle)
+        depth_scale = 0.78 + 0.22 * sin(angle)
+        stage.spark(across, level, (2.2 + 1.1 * depth_scale) * strength)
+
+
+def _summon(grid, pose, paint):
+    time = pose.gesture_ms
+    mount = _window(time, 80, 560, 4000, 560)
+    if not mount:
+        picture, overflow, soles = paint(grid, replace(pose, gesture=""))
+        return picture, overflow, soles, (0, 0)
+    focus = _window(time, 600, 320, 1880, 200)
+    cast = _window(time, 640, 320, 3680, 320)
+    burst = _arc(time, 1920, 680)
+    admire = _window(time, 2400, 320, 3760, 280)
+    hop = _arc(time, 2000, 560) + 0.65 * _arc(time, 3080, 440)
+    dip = 0.35 * _arc(time, 2520, 200) + 0.25 * _arc(time, 3480, 200)
+    crouch = 0.28 * focus + dip
+    bob = 0.55 * hop
+    body_shift = 3.8 * crouch - 2.0 * bob
+    lift = pixel(grid.size * 0.045 * hop)
+    sway = sin((time - 2480) * tau / 1800) * admire
+    pose = replace(
+        pose,
+        gesture="summon",
+        face=replace(
+            pose.face,
+            down=_blend(pose.face.down, 0.65, focus),
+            gaze=_blend(pose.face.gaze, 0.55 * cos((time - 2480) * tau / 2400), admire),
+            lift=_blend(pose.face.lift, 0.35 * admire + 0.3 * hop, max(admire, hop)),
+            lean=_blend(pose.face.lean, 0.22 * sway, admire),
+        ),
+        crouch=crouch,
+        bob=bob,
+        hair_lift=pose.hair_lift + 1.1 * hop,
+        ribbon_lift=hop,
+        hair_swing=-0.45 * sway,
+        ribbon_swing=-0.35 * sway,
+    )
+    props = Stage(grid)
+    picture, overflow, soles = props.actor(paint, pose)
+    book_row = 74.0 - 2.5 * mount - 3.0 * burst + body_shift
+    _grimoire(props, book_row, mount, max(0.35 * cast, burst), time)
+    for sign in (-1, 1):
+        shoulder = (50 + sign * 13, 63 + body_shift)
+        rest = (50 + sign * 19, 75 + body_shift)
+        hold = (50 + sign * 14.5, book_row + 1.4)
+        wrist = (rest[0] + mount * (hold[0] - rest[0]), rest[1] + mount * (hold[1] - rest[1]))
+        props.sleeve(shoulder, wrist, sign, folded=True)
+        props.hand(wrist, sign)
+    spin = (time - 640) * tau / 1480 + 1.8 * smooth((time - 1360) / 640)
+    pulse = 1 + 0.14 * burst + 0.05 * sin(time * tau / 720)
+    ring_row = book_row - 9.0
+    _portal_ring(props, 50, ring_row, 16.5 * cast * pulse, 5.2 * cast * pulse, spin, cast)
+    if 880 < time < 2040:
+        for index in range(3):
+            progress = ((time - 880) / 760 + index / 3) % 1
+            side = (-1, 0, 1)[index]
+            props.spark(50 + side * 6.5 + 1.5 * sin(tau * progress), ring_row - 14 * progress, 2.2 * sin(pi * progress))
+    if 1920 < time < 4040:
+        emerge = smooth((time - 1960) / 560)
+        fly = smooth((time - 2040) / 600)
+        orbit = smooth((time - 2560) / 360)
+        fade = 1 - smooth((time - 3680) / 360)
+        fx = 50 + 33 * emerge + 2.0 * sin((time - 2520) * tau / 1360) * emerge
+        fy = 62 - 43 * emerge - 5 * _arc(time, 1960, 640) + 2.0 * cos((time - 2520) * tau / 1120) * emerge
+        bx = 50 - 32 * fly + 6 * sin((time - 2560) * tau / 1760) * orbit
+        by = 60 - 41 * fly - 4 * _arc(time, 2040, 600) - 4.5 * cos((time - 2560) * tau / 1120) * orbit
+        if burst > 0.05:
+            shock = 16 + 15 * smooth((time - 1920) / 680)
+            wave = [
+                (50 + shock * cos(tau * step / 20), ring_row + shock * 0.34 * sin(tau * step / 20))
+                for step in range(21)
+            ]
+            props.line("l", *wave, weight=2.0 * burst)
+            for end in ((fx, fy), (bx, by)):
+                props.line("l", (50, ring_row), end, weight=2.4 * burst)
+                props.line("G", (50, ring_row), end, weight=1.2 * burst)
+            props.spark(50, ring_row, 8.5 * burst)
+        if emerge > 0 and fade > 0.05:
+            halo = 10.6 if grid.size < 36 else 7.8
+            props.spark(fx, fy, (halo + 1.4 * sin(time * tau / 480)) * emerge * fade)
+            props.flower(fx, fy, (1.8 + 5.2 * emerge) * fade, "#")
+        if fly > 0 and fade > 0.05:
+            _butterfly(props, bx, by, time, (0.62 + 0.68 * fly) * fade)
+        if 2400 < time < 3960:
+            for index, (col, row) in enumerate(((12, 42), (88, 42), (76, 36))):
+                twinkle = fade * (0.45 + 0.55 * sin(time * tau / 640 + index * 2.1))
+                if twinkle > 0.28:
+                    props.spark(col, row - 3 * sin(time * tau / 1280 + index), 2.6 * twinkle)
+        if 3680 < time < 4040:
+            poof = _arc(time, 3680, 360)
+            props.spark(fx, fy, 4.4 * poof)
+            props.spark(bx, by, 3.8 * poof)
+    picture.alpha_composite(props.image())
+    return picture, overflow, () if lift else soles, (0, -lift)
+
+
+def _safe_wrist(shoulder, wrist, max_reach=17.4):
+    dx, dy = wrist[0] - shoulder[0], wrist[1] - shoulder[1]
+    span = hypot(dx, dy)
+    if span < 2.0:
+        return shoulder[0], shoulder[1] + 2.0
+    if span > max_reach:
+        ratio = max_reach / span
+        return shoulder[0] + dx * ratio, shoulder[1] + dy * ratio
+    return wrist
+
+
+def _teacup(stage, row, grip, tilt=0.0, center=50.0):
+    if grip < 0.08:
+        return
+    angle = -0.42 * tilt
+    ca, sa = cos(angle), sin(angle)
+
+    def point(across, down):
+        return (
+            center + grip * (across * ca - down * sa),
+            row + grip * (across * sa + down * ca),
+        )
+
+    def ring(cx, cy, rx, ry, steps=16):
+        return [point(cx + rx * cos(tau * step / steps), cy + ry * sin(tau * step / steps)) for step in range(steps)]
+
+    width = 7.4
+    top = -4.3
+    bottom = 5.1
+    handle = (
+        point(width - 0.5, top + 2.1),
+        point(width + 3.6, top + 2.5),
+        point(width + 3.2, bottom - 2.1),
+        point(width - 1.0, bottom - 1.5),
+    )
+    stage.line("#", *handle, weight=3.6 * grip)
+    stage.line("v", *handle, weight=1.6 * grip)
+    stage.fill(
+        "#",
+        point(-width - 1.0, top - 0.6),
+        point(width + 1.0, top - 0.6),
+        point(width * 0.85 + 1.0, bottom - 1.8),
+        point(width * 0.55 + 1.0, bottom + 1.0),
+        point(-width * 0.55 - 1.0, bottom + 1.0),
+        point(-width * 0.85 - 1.0, bottom - 1.8),
+    )
+    stage.fill(
+        "v",
+        point(-width, top),
+        point(width, top),
+        point(width * 0.82, bottom - 1.8),
+        point(width * 0.52, bottom),
+        point(-width * 0.52, bottom),
+        point(-width * 0.82, bottom - 1.8),
+    )
+    stage.fill(
+        "l",
+        point(-width * 0.86, top + 0.6),
+        point(width * 0.25, top + 0.6),
+        point(width * 0.12, bottom - 0.8),
+        point(-width * 0.72, bottom - 1.8),
+    )
+    stage.fill(
+        "W",
+        point(-width * 0.78, top + 1.0),
+        point(-width * 0.22, top + 1.0),
+        point(-width * 0.3, bottom - 1.4),
+        point(-width * 0.64, bottom - 2.0),
+    )
+    stage.fill(
+        "V",
+        point(width * 0.35, top + 0.8),
+        point(width * 0.9, top + 0.8),
+        point(width * 0.78, bottom - 1.8),
+        point(width * 0.38, bottom - 0.4),
+    )
+    stage.line("U", point(-width * 0.54, bottom), point(width * 0.54, bottom), weight=1.8 * grip)
+    clamped_tilt = min(1.0, max(0.0, tilt))
+    rim_ry = 1.9 - 1.2 * clamped_tilt
+    stage.fill("O", *ring(0, top, width, rim_ry))
+    stage.fill("G", *ring(0, top, width * 0.88, max(0.45, rim_ry * 0.76)))
+    if clamped_tilt > 0.35:
+        stage.line("O", point(-width * 0.96, top), point(width * 0.96, top), weight=1.8 * grip)
+        stage.line("G", point(-width * 0.82, top), point(width * 0.82, top), weight=1.1 * grip)
+    if grip > 0.45 and clamped_tilt < 0.85:
+        tea_ry = max(0.35, rim_ry * 0.52)
+        stage.fill("M", *ring(0, top + 0.15, width * 0.68, tea_ry))
+        if stage.grid.size >= 45 and clamped_tilt < 0.55:
+            stage.fill("C", *ring(-width * 0.22, top + 0.05, width * 0.24, max(0.28, tea_ry * 0.48)))
+    elif grip > 0.45:
+        stage.line("M", point(-width * 0.55, top + 0.1), point(width * 0.55, top + 0.1), weight=1.1 * grip)
+    if stage.grid.size >= 45 and grip > 0.6:
+        stage.line("G", point(-width * 0.72, 0.5), point(width * 0.72, 0.5))
+        stage.fill("M", *ring(0, 0.5, 1.5, 1.5, 10))
+        stage.fill("C", *ring(-0.3, 0.3, 0.7, 0.7, 8))
+
+
+def _tea_steam(stage, top, time, strength, blow, center=50.0, height_scale=1.0):
+    if strength < 0.12:
+        return
+    for index in range(2):
+        base_x = center + (-2.4 if index == 0 else 2.6)
+        rise = (14.5 + 3.0 * index) * strength * height_scale
+        points = []
+        for step in range(7):
+            ratio = step / 6
+            drift = 10.0 * blow * ratio**1.3
+            phase = time * tau / (1160 - 240 * blow) - ratio * 4.2 + index * 2.4
+            wave = (1.7 + 1.3 * ratio) * sin(phase)
+            points.append((base_x + drift + wave, max(8.0, top - 1.8 - rise * ratio)))
+        stage.line("w", *points[:4], weight=2.0 * strength)
+        if stage.grid.size >= 45:
+            stage.line("W", *points[:3])
+        stage.line("u", *points[3:], weight=1.4 * strength)
+
+
+def _sip_tea(grid, pose, paint):
+    time = pose.gesture_ms
+    grip = _window(time, 80, 480, 3760, 400)
+    if not grip:
+        picture, overflow, soles = paint(grid, replace(pose, gesture=""))
+        return picture, overflow, soles, (0, 0)
+    lean_in = _window(time, 680, 260, 1280, 220)
+    blow = _window(time, 920, 160, 1240, 160)
+    sip = _window(time, 1440, 320, 2400, 280)
+    sip_bob = _arc(time, 1720, 360) + _arc(time, 2120, 360)
+    tilt = _window(time, 1520, 280, 2380, 260) + 0.15 * sip_bob
+    sigh = _arc(time, 2760, 480)
+    settle = _arc(time, 3440, 240)
+    after = _window(time, 2720, 240, 3560, 280)
+    crouch = 0.28 * lean_in + 0.10 * blow + 0.18 * settle
+    bob = 0.55 * sigh + 0.16 * sip_bob
+    body_shift = 3.8 * crouch - 2.0 * bob
+    sway = sin((time - 2760) * tau / 960) * after
+    close = smooth((sip - 0.2) / 0.55)
+    face = pose.face
+    mouth_style = "pout" if blow > 0.45 and not face.mouth_style else face.mouth_style
+    pose = replace(
+        pose,
+        gesture="sip_tea",
+        face=replace(
+            face,
+            right=face.right * (1 - close),
+            left=face.left * (1 - close),
+            curve=face.curve * (1 - close),
+            jaw=face.jaw * (1 - close),
+            mouth_style=mouth_style,
+            down=_blend(face.down, 0.65 * lean_in, lean_in),
+            lift=_blend(face.lift, 0.22 * sip + 0.26 * sip_bob + 0.30 * sigh, max(sip, sigh)),
+            lean=_blend(face.lean, 0.16 * sip + 0.28 * sway, max(sip, after)),
+        ),
+        crouch=crouch,
+        bob=bob,
+        hair_lift=pose.hair_lift + 0.55 * sigh + 0.14 * sip_bob,
+        ribbon_lift=0.5 * sigh + 0.12 * sip_bob,
+        hair_swing=-0.5 * sway,
+        ribbon_swing=-0.42 * sway,
+    )
+    props = Stage(grid)
+    picture, overflow, soles = props.actor(paint, pose)
+    cup_row = 71.0 - 14.6 * sip - 0.7 * sip_bob + 0.6 * body_shift
+    cup_x = 50.0 + 2.0 * min(1.0, tilt)
+    angle = -0.42 * tilt
+    ca, sa = cos(angle), sin(angle)
+    wrists = []
+    for sign, local_x, local_y in ((-1, -7.8, 2.0), (1, 9.0, 0.8)):
+        shoulder = (50 + sign * 13, 63 + body_shift)
+        rest = (50 + sign * 19, 75 + body_shift)
+        hold = (
+            cup_x + grip * (local_x * ca - local_y * sa),
+            cup_row + grip * (local_x * sa + local_y * ca),
+        )
+        wrist = _safe_wrist(
+            shoulder,
+            (rest[0] + grip * (hold[0] - rest[0]), rest[1] + grip * (hold[1] - rest[1])),
+        )
+        props.sleeve(shoulder, wrist, sign, folded=True)
+        wrists.append((wrist, sign))
+    _teacup(props, cup_row, grip, tilt, cup_x)
+    for wrist, sign in wrists:
+        props.hand(wrist, sign)
+    steam = _window(time, 480, 280, 3560, 280) * (1 - smooth((sip - 0.08) / 0.25))
+    _tea_steam(props, cup_row - 4.3 * grip, time, steam, blow + 0.18 * after, cup_x, 1.0 - 0.36 * after)
+    if 2760 < time < 3760:
+        for col, row, delay, radius in ((15, 36, 0, 3.0), (85, 32, 120, 3.4), (82, 52, 220, 2.6)):
+            glow = _window(time, 2760 + delay, 200, 3440 + delay // 2, 220)
+            if glow > 0.15:
+                rise = 3.8 * smooth((time - 2760 - delay) / 760)
+                props.spark(col, row - rise, radius * glow)
+    picture.alpha_composite(props.image())
+    return picture, overflow, soles, (0, 0)
+
+
+def _cheer_petals(stage, time, show, parallax):
+    if show < 0.08:
+        return
+    for sign in (-1, 1):
+        across = 50 + sign * (36 + 3.0 * sin(time * tau / 1360 + sign))
+        level = min(88.0, 22 + 5 * cos(time * tau / 1180 + sign) + parallax)
+        radius = (3.6 + 0.8 * sin(time * tau / 760 + sign)) * show
+        stage.flower(across, level, radius, "d" if sign < 0 else "U")
+        for index in range(3):
+            fall = ((time - 320) / 1680 + index / 3 + (0.16 if sign > 0 else 0)) % 1
+            alpha = show * min(1, fall * 5, (1 - fall) * 5)
+            if alpha <= 0.25:
+                continue
+            petal_x = 50 + sign * (35 + 7 * sin(tau * fall + index * 1.4))
+            petal_y = min(89.0, 11 + 75 * fall + parallax)
+            tilt = 1.5 * cos(tau * fall + index)
+            outer, inner = (("x", "p"), ("U", "v"), ("r", "h"))[index]
+            if sign > 0 and index == 2:
+                outer, inner = "U", "l"
+            stage.line(outer, (petal_x - 1.6, petal_y + tilt), (petal_x + 1.6, petal_y - tilt), weight=2.5 * alpha)
+            stage.line(inner, (petal_x - 1.0, petal_y + tilt * 0.6), (petal_x + 1.0, petal_y - tilt * 0.6))
+    for index, (col, row) in enumerate(((11, 43), (89, 41), (15, 13), (85, 14))):
+        twinkle = show * (0.45 + 0.55 * sin(time * tau / 540 + index * 1.6))
+        if twinkle > 0.28:
+            stage.spark(col, min(88.0, row + parallax), 2.9 * twinkle)
+
+
+def _cheer(grid, pose, paint):
+    time = pose.gesture_ms
+    mount = _window(time, 80, 400, 3360, 440)
+    if not mount:
+        picture, overflow, soles = paint(grid, replace(pose, gesture=""))
+        return picture, overflow, soles, (0, 0)
+    active = _window(time, 400, 240, 3200, 320)
+    prep = _arc(time, 120, 360)
+    h1 = _arc(time, 640, 560)
+    h2 = _arc(time, 1520, 600)
+    h3 = _arc(time, 2440, 560)
+    hop = 0.85 * h1 + h2 + 0.85 * h3
+    land = 0.42 * _arc(time, 1180, 220) + 0.48 * _arc(time, 2100, 220) + 0.42 * _arc(time, 2980, 240)
+    crouch = 0.48 * prep + land
+    bob = 0.55 * hop
+    body_shift = 3.8 * crouch - 2.0 * bob
+    lift = pixel(grid.size * 0.062 * hop)
+    wave = sin((time - 480) * tau / 900) * active
+    pose = replace(
+        pose,
+        gesture="cheer",
+        face=replace(
+            pose.face,
+            lean=_blend(pose.face.lean, 0.42 * wave, active),
+            gaze=_blend(pose.face.gaze, 0.35 * wave, active),
+            lift=_blend(pose.face.lift, 0.45 * hop, hop),
+        ),
+        crouch=crouch,
+        bob=bob,
+        hair_lift=pose.hair_lift + 1.25 * hop + 0.25 * active,
+        ribbon_lift=1.15 * hop + 0.2 * active,
+        hair_swing=-0.85 * wave,
+        ribbon_swing=-0.75 * wave,
+        hem_swing=0.75 * wave,
+        right_step=-0.042 * h1 + 0.025 * h2 - 0.042 * h3,
+        left_step=-0.025 * h1 + 0.045 * h2 - 0.025 * h3,
+        right_lift=0.036 * h1 + 0.018 * h2 + 0.036 * h3,
+        left_lift=0.018 * h1 + 0.038 * h2 + 0.018 * h3,
+    )
+    props = Stage(grid)
+    picture, overflow, soles = props.actor(paint, pose)
+    for sign in (-1, 1):
+        shoulder = (50 + sign * 13, 62 + body_shift)
+        rest = (50 + sign * 19, 75 + body_shift)
+        pump = sin((time - 440) * tau / 620 + (0 if sign < 0 else pi)) * active
+        target = (50 + sign * (17.5 + 2.5 * pump), 62 + body_shift - (12.0 + 2.5 * pump))
+        arc = sign * 2.8 * sin(pi * mount)
+        wrist = (rest[0] + mount * (target[0] - rest[0]) + arc, rest[1] + mount * (target[1] - rest[1]))
+        props.sleeve(shoulder, wrist, sign)
+        props.hand(wrist, sign)
+    _cheer_petals(props, time, _window(time, 320, 320, 3240, 480), 0.35 * lift / props.scale)
+    picture.alpha_composite(props.image())
+    return picture, overflow, () if lift else soles, (0, -lift)
+
+
+def _clock_gear(stage, cx, cy, radius, angle, show, teeth=8):
+    if show < 0.08:
+        return
+    r = radius * show
+    if r * stage.scale < 1.5:
+        return
+    count = teeth if stage.grid.size >= 45 else min(6, teeth)
+    half_base = 0.22 * tau / count
+    half_tip = 0.14 * tau / count
+
+    def tooth(index, inner, outer, extra=0.0):
+        theta = angle + tau * index / count
+        return (
+            (cx + inner * cos(theta - half_base - extra), cy + inner * sin(theta - half_base - extra)),
+            (cx + outer * cos(theta - half_tip - extra), cy + outer * sin(theta - half_tip - extra)),
+            (cx + outer * cos(theta + half_tip + extra), cy + outer * sin(theta + half_tip + extra)),
+            (cx + inner * cos(theta + half_base + extra), cy + inner * sin(theta + half_base + extra)),
+        )
+
+    for index in range(count):
+        stage.fill("#", *tooth(index, r * 0.72, r * 1.24, 0.03))
+    stage.oval("#", cx, cy, r * 0.98, r * 0.98)
+    for index in range(count):
+        stage.fill("U", *tooth(index, r * 0.75, r * 1.15))
+    stage.oval("U", cx, cy, r * 0.89, r * 0.89)
+    stage.oval("V", cx, cy, r * 0.76, r * 0.76)
+    if stage.grid.size >= 45:
+        stage.oval("v", cx, cy, r * 0.62, r * 0.62)
+        stage.oval("l", cx, cy, r * 0.50, r * 0.50)
+    else:
+        stage.oval("v", cx, cy, r * 0.55, r * 0.55)
+    for spoke in range(4):
+        theta = angle + spoke * tau / 4
+        end = (cx + r * 0.72 * cos(theta), cy + r * 0.72 * sin(theta))
+        stage.line("O", (cx, cy), end, weight=max(1.2, r * 0.16))
+        if stage.grid.size >= 50:
+            stage.line("G", (cx, cy), end, weight=max(0.8, r * 0.08))
+    stage.oval("O", cx, cy, r * 0.34, r * 0.34)
+    stage.oval("G", cx, cy, r * 0.24, r * 0.24)
+    if stage.grid.size >= 42:
+        stage.oval("W", cx, cy, max(0.8, r * 0.10), max(0.8, r * 0.10))
+
+
+_BULB_PROFILE = (
+    (0.0, 2.0),
+    (2.6, 3.2),
+    (6.2, 7.6),
+    (10.8, 10.6),
+    (15.6, 11.2),
+    (19.6, 10.6),
+)
+
+
+def _bulb_width(level):
+    level = min(19.6, max(0.0, level))
+    for index in range(1, len(_BULB_PROFILE)):
+        y0, w0 = _BULB_PROFILE[index - 1]
+        y1, w1 = _BULB_PROFILE[index]
+        if level <= y1:
+            ratio = (level - y0) / (y1 - y0)
+            return w0 + (w1 - w0) * ratio
+    return _BULB_PROFILE[-1][1]
+
+
+def _giant_hourglass(stage, cx, cy, scale, angle, sand_a, sand_b, show, stream=0.0, stream_dir=1, flash=0.0, time=0):
+    if show < 0.08:
+        return
+    s = scale * show * (1.0 - 0.12 * sin(2 * angle) ** 2)
+    ca, sa = cos(angle), sin(angle)
+    large = stage.grid.size >= 45
+
+    def pt(across, down):
+        return (
+            cx + s * (across * ca - down * sa),
+            cy + s * (across * sa + down * ca),
+        )
+
+    def bulb_outline(inflate):
+        right = [pt(w + inflate, -y) for y, w in reversed(_BULB_PROFILE)]
+        right.extend(pt(w + inflate, y) for y, w in _BULB_PROFILE[1:])
+        left = [pt(-w - inflate, y) for y, w in reversed(_BULB_PROFILE)]
+        left.extend(pt(-w - inflate, -y) for y, w in _BULB_PROFILE[1:])
+        return right + left
+
+    outline_pad = 1.4 if large else 1.0
+    stage.fill("#", *bulb_outline(outline_pad))
+    stage.fill("U", *bulb_outline(0.65 if large else 0.4))
+    stage.fill("V", *bulb_outline(0.0))
+    for side in (-1, 1):
+        sheen = [pt(-w * 0.85, side * y) for y, w in _BULB_PROFILE[1:]]
+        sheen.extend(pt(w * 0.25, side * y) for y, w in reversed(_BULB_PROFILE[1:]))
+        stage.fill("v", *sheen)
+        glow_band = [pt(-w * 0.78, side * y) for y, w in _BULB_PROFILE[2:]]
+        glow_band.extend(pt(-w * 0.30, side * y) for y, w in reversed(_BULB_PROFILE[2:]))
+        stage.fill("l", *glow_band)
+        if large:
+            glint = [pt(-w * 0.65, side * y) for y, w in _BULB_PROFILE[2:-1]]
+            stage.line("L", *glint, weight=max(1.0, 1.4 * s))
+
+    for side, amount in ((-1, sand_a), (1, sand_b)):
+        if amount <= 0.04:
+            continue
+        up_w = smooth(((-side * cos(angle)) + 0.5) / 1.0)
+        y_c_near = _blend(19.2 - 15.2 * amount, 1.8, up_w)
+        y_e_near = _blend(19.2 - 8.6 * amount, 3.2, up_w)
+        y_mid = _blend(19.2 - 4.2 * amount, 3.2 + 7.8 * amount, up_w)
+        y_far = _blend(19.2, 3.2 + 15.2 * amount, up_w)
+        y_c_far = _blend(19.2, y_far - 1.2 * amount, up_w)
+
+        def inner_w(level, margin):
+            return max(0.7, _bulb_width(level) - margin)
+
+        outer_poly = (
+            pt(0.0, side * y_c_near),
+            pt(inner_w(y_e_near, 1.0), side * y_e_near),
+            pt(inner_w(y_mid, 1.0), side * y_mid),
+            pt(inner_w(y_far, 1.0), side * y_far),
+            pt(0.0, side * y_c_far),
+            pt(-inner_w(y_far, 1.0), side * y_far),
+            pt(-inner_w(y_mid, 1.0), side * y_mid),
+            pt(-inner_w(y_e_near, 1.0), side * y_e_near),
+        )
+        stage.fill("O", *outer_poly)
+        gold_poly = (
+            pt(0.0, side * _blend(y_c_near + 0.6, y_c_near + 0.3, up_w)),
+            pt(inner_w(y_e_near, 1.9), side * y_e_near),
+            pt(inner_w(y_mid, 2.0), side * y_mid),
+            pt(inner_w(y_far, 2.0), side * (y_far - 0.4)),
+            pt(0.0, side * _blend(y_c_far - 0.6, y_c_far, up_w)),
+            pt(-inner_w(y_far, 1.5), side * (y_far - 0.4)),
+            pt(-inner_w(y_mid, 1.5), side * y_mid),
+            pt(-inner_w(y_e_near, 1.5), side * y_e_near),
+        )
+        stage.fill("G", *gold_poly)
+        if stage.grid.size >= 40:
+            bright_poly = (
+                pt(-inner_w(y_e_near, 2.2) * 0.25, side * (y_c_near + 0.7)),
+                pt(-inner_w(y_e_near, 2.0), side * y_e_near),
+                pt(-inner_w(y_mid, 2.0), side * y_mid),
+                pt(-inner_w(y_far, 2.3) * 0.2, side * (y_far - 0.8)),
+            )
+            stage.fill("Y", *bright_poly)
+
+    if stream > 0.08:
+        lower = sand_b if stream_dir > 0 else sand_a
+        y_end = stream_dir * max(3.0, 19.2 - 15.2 * lower)
+        stage.line("O", pt(0, -stream_dir * 1.4), pt(0, y_end), weight=max(1.0, 2.0 * s * stream))
+        stage.line("G", pt(0, -stream_dir * 1.0), pt(0, y_end), weight=max(0.8, 1.1 * s * stream))
+        if large:
+            for index in range(2):
+                drop = ((time / 440) + index * 0.5) % 1
+                dot_y = stream_dir * (1.4 + (abs(y_end) - 1.4) * drop)
+                stage.line("W", pt(0, dot_y - 0.5), pt(0, dot_y + 0.5))
+
+    for pillar_x in (-11.8, 11.8):
+        if large:
+            stage.line("#", pt(pillar_x, -20.0), pt(pillar_x, 20.0), weight=max(1.6, 3.2 * s))
+            stage.line("O", pt(pillar_x, -19.6), pt(pillar_x, 19.6), weight=max(1.0, 1.8 * s))
+            stage.line("G", pt(pillar_x - 0.3, -19.0), pt(pillar_x - 0.3, 19.0), weight=max(0.7, 0.9 * s))
+            mid = pt(pillar_x, 0)
+            stage.oval("#", *mid, max(1.0, 1.8 * s), max(1.0, 1.8 * s))
+            stage.oval("U", *mid, max(0.7, 1.2 * s), max(0.7, 1.2 * s))
+        else:
+            stage.line("O", pt(pillar_x, -19.6), pt(pillar_x, 19.6), weight=1.0)
+
+    for side in (-1, 1):
+        stage.fill(
+            "#",
+            pt(-13.8, side * 19.2),
+            pt(13.8, side * 19.2),
+            pt(13.8, side * 23.8),
+            pt(-13.8, side * 23.8),
+        )
+        stage.fill(
+            "O",
+            pt(-13.0, side * 19.8),
+            pt(13.0, side * 19.8),
+            pt(13.0, side * 23.1),
+            pt(-13.0, side * 23.1),
+        )
+        stage.fill(
+            "G",
+            pt(-12.0, side * 20.5),
+            pt(12.0, side * 20.5),
+            pt(12.0, side * 22.3),
+            pt(-12.0, side * 22.3),
+        )
+        if large:
+            stage.line("Y", pt(-10.5, side * 21.3), pt(10.5, side * 21.3), weight=max(0.8, 1.1 * s))
+            for corner in (-12.8, 12.8):
+                orb = pt(corner, side * 21.5)
+                stage.oval("#", *orb, max(1.0, 2.0 * s), max(1.0, 2.0 * s))
+                stage.oval("O", *orb, max(0.7, 1.4 * s), max(0.7, 1.4 * s))
+                stage.oval("G", *orb, max(0.4, 0.8 * s), max(0.4, 0.8 * s))
+            crest = (
+                pt(-5.6, side * 23.2),
+                pt(-2.5, side * 24.8),
+                pt(0.0, side * 25.5),
+                pt(2.5, side * 24.8),
+                pt(5.6, side * 23.2),
+            )
+            stage.fill("#", *crest)
+            stage.fill(
+                "O",
+                pt(-4.4, side * 23.2),
+                pt(-1.8, side * 24.3),
+                pt(0.0, side * 24.8),
+                pt(1.8, side * 24.3),
+                pt(4.4, side * 23.2),
+            )
+            gem = pt(0.0, side * 23.4)
+            stage.oval("U", *gem, max(0.9, 1.8 * s), max(0.8, 1.3 * s))
+            stage.oval("v", *gem, max(0.5, 1.0 * s), max(0.5, 0.8 * s))
+        else:
+            stage.oval("U", *pt(0.0, side * 22.6), 1.4 * s, 1.1 * s)
+
+    stage.line("#", pt(-4.2, 0.0), pt(4.2, 0.0), weight=max(1.2, 2.6 * s))
+    stage.line("O", pt(-3.4, 0.0), pt(3.4, 0.0), weight=max(0.9, 1.5 * s))
+    if large:
+        stage.line("G", pt(-2.4, 0.0), pt(2.4, 0.0), weight=max(0.7, 0.9 * s))
+    if flash > 0.12:
+        for side in (-1, 1):
+            rim = [pt(side * (w + 0.6), y) for y, w in _BULB_PROFILE]
+            stage.line("G" if flash < 0.55 else "W", *rim, weight=max(1.0, 1.6 * flash))
+        stage.oval("W" if flash > 0.45 else "G", *pt(0.0, 0.0), 2.8 * flash * s, 2.8 * flash * s)
+
+
+def _reminisce(grid, pose, paint):
+    time = pose.gesture_ms
+    appear = _window(time, 80, 640, 4240, 680)
+    if not appear:
+        picture, overflow, soles = paint(grid, replace(pose, gesture=""))
+        return picture, overflow, soles, (0, 0)
+    prep = _arc(time, 120, 320)
+    land = _arc(time, 4240, 280)
+    float_w = _window(time, 400, 560, 3800, 560)
+    reach = _window(time, 880, 440, 2240, 320)
+    conduct = _window(time, 2360, 320, 3560, 400)
+    cast = _window(time, 2360, 260, 3240, 280)
+    flip = smooth((time - 2480) / 880)
+    climax_hop = _arc(time, 2680, 920)
+    flash = _arc(time, 3120, 640)
+    crouch = 0.36 * prep + 0.38 * land
+    bob = 0.28 * climax_hop
+    body_shift = 3.8 * crouch - 2.0 * bob
+    lift = max(
+        0,
+        pixel(grid.size * (0.048 * float_w + 0.011 * sin((time - 960) * tau / 1600) * float_w + 0.022 * climax_hop)),
+    )
+    kick = sin((time - 600) * tau / 1400) * float_w
+    drift = sin((time - 800) * tau / 1720) * float_w
+    conduct_sway = sin((time - 2480) * tau / 1120) * conduct
+    face = pose.face
+    pose = replace(
+        pose,
+        gesture="reminisce",
+        face=replace(
+            face,
+            right=face.right * (1.0 - cast),
+            left=face.left * (1.0 - cast),
+            curve=face.curve * (1.0 - cast),
+            heart=face.heart * (1.0 - cast),
+            star=face.star * (1.0 - cast),
+            spiral=face.spiral * (1.0 - cast),
+            eye_style="" if cast > 0.35 else face.eye_style,
+            smile=_blend(face.smile, 0.72, cast),
+            jaw=face.jaw * (1.0 - cast),
+            blush=max(face.blush, 0.42 * cast),
+            gaze=_blend(face.gaze, -0.72 * reach + (-0.38 + 0.28 * conduct_sway) * conduct, max(reach, conduct)),
+            lean=_blend(face.lean, -0.34 * reach + (-0.14 + 0.16 * conduct_sway) * conduct, max(reach, conduct)),
+            lift=_blend(face.lift, 0.24 * float_w + 0.28 * cast + 0.30 * climax_hop, max(float_w, cast, climax_hop)),
+        ),
+        crouch=crouch,
+        bob=bob,
+        hair_lift=pose.hair_lift + 0.78 * float_w + 0.72 * climax_hop,
+        ribbon_lift=0.88 * float_w + 0.62 * climax_hop,
+        hair_swing=-0.45 * drift - 0.55 * conduct_sway,
+        ribbon_swing=-0.55 * drift - 0.45 * conduct_sway,
+        hem_swing=0.35 * drift + 0.42 * conduct_sway,
+        right_step=-0.028 * float_w + 0.028 * kick,
+        left_step=0.028 * float_w + 0.028 * kick,
+        right_lift=0.020 * float_w + 0.024 * max(0.0, kick) + 0.018 * climax_hop,
+        left_lift=0.020 * float_w + 0.024 * max(0.0, -kick) + 0.018 * climax_hop,
+    )
+
+    glide_out = _window(time, 160, 560, 4120, 640)
+    climax_tuck = _window(time, 2320, 360, 3560, 320)
+    desired_center = 50.0 + glide_out * (9.5 - 5.5 * climax_tuck)
+
+    backdrop = Stage(grid)
+    parallax = 0.30 * lift / backdrop.scale
+    gear_spin = (time - 80) * tau / 4800 - 2.6 * flip
+    _clock_gear(backdrop, 83.5, 24.0 + parallax, 11.0, gear_spin, appear, teeth=8)
+    _clock_gear(backdrop, 14.5, 29.0 + parallax, 8.2, -gear_spin * 1.2 + 0.3, appear, teeth=6)
+    if grid.size >= 42:
+        _clock_gear(backdrop, 86.5, 43.5 + parallax, 7.2, -gear_spin * 1.33 + 0.35, appear, teeth=6)
+        _clock_gear(backdrop, 83.0, 68.0 + parallax, 9.6, gear_spin * 0.9 + 0.15, appear, teeth=8)
+
+    base_cx = 20.5 if grid.size >= 40 else 18.0
+    hg_cx = base_cx + (10.0 if grid.size >= 40 else 11.0) * sin(pi * flip)
+    hg_cy = 55.0 + 10.0 * sin(pi * flip) + 1.8 * sin((time - 600) * tau / 1800) * appear + parallax
+    if cast > 0.12:
+        aura_cx = hg_cx + 4.0
+        aura_cy = hg_cy - 3.5
+        aura_r = (21.5 + 3.0 * climax_hop) * (0.82 + 0.18 * cast)
+        spin_a = pi * flip * 1.15
+
+        def aura_pt(theta, scale_r=1.0):
+            return (
+                min(95.0, max(4.0, aura_cx + aura_r * scale_r * cos(theta))),
+                min(90.0, max(8.0, aura_cy + aura_r * scale_r * sin(theta))),
+            )
+
+        if grid.size >= 40:
+            ring_pts = [aura_pt(tau * step / 24) for step in range(25)]
+            backdrop.line("v", *ring_pts, weight=max(1.1, 2.0 * cast))
+            backdrop.line("l", *ring_pts, weight=max(0.8, 1.0 * cast))
+            for offset in (0.0, pi):
+                gold_arc = [aura_pt(spin_a + offset + 0.85 * step / 8, 0.96) for step in range(9)]
+                backdrop.line("G", *gold_arc, weight=max(0.9, 1.4 * cast))
+        else:
+            crescent = [aura_pt(spin_a + 1.4 * step / 10) for step in range(11)]
+            backdrop.line("l", *crescent, weight=1.0)
+        if grid.size >= 42:
+            for index, (sx, sy) in enumerate(((16.0, 13.5), (86.5, 11.5))):
+                twinkle = cast * (0.65 + 0.35 * sin(time * tau / 560 + index * 2.1))
+                backdrop.spark(
+                    sx + 1.4 * sin(time * tau / 1120 + index),
+                    min(88.0, max(8.0, sy + 0.3 * parallax)),
+                    (2.2 + 0.5 * climax_hop) * twinkle,
+                )
+    if flash > 0.08:
+        ring_r = 14.0 + 18.0 * smooth((time - 3120) / 640)
+        ring_pts = [
+            (
+                min(95.0, max(3.0, hg_cx + ring_r * cos(tau * step / 24))),
+                min(92.0, max(5.0, hg_cy + ring_r * sin(tau * step / 24))),
+            )
+            for step in range(25)
+        ]
+        backdrop.line("G" if flash > 0.45 else "l", *ring_pts, weight=max(1.2, 2.4 * flash))
+        if grid.size >= 45:
+            backdrop.line("W", *ring_pts[::2], weight=max(0.8, 1.0 * flash))
+
+    picture = backdrop.image()
+    actor, overflow, soles = backdrop.actor(paint, pose, center=desired_center)
+    picture.alpha_composite(actor)
+
+    actor_left = soles[0][0] - grid.at(10, 22, 44) if soles else 0
+    center = 50.0 + actor_left / backdrop.scale
+
+    props = Stage(grid)
+    arm_show = appear
+    left_shoulder = (center - 11.5, 59.5 + body_shift)
+    right_shoulder = (center + 11.5, 59.5 + body_shift)
+    left_rest = (center - 19.0, 75.0 + body_shift)
+    right_rest = (center + 19.0, 75.0 + body_shift)
+
+    left_reach = (
+        center - 25.5 - 1.2 * sin((time - 960) * tau / 1360),
+        52.5 + 1.6 * cos((time - 960) * tau / 1200) + body_shift,
+    )
+    left_conduct = (center - 24.5, 50.5 - 2.0 * sin(pi * flip) + body_shift)
+    right_heart = (center + 5.0, 64.5 + body_shift)
+    right_conduct = (center + 24.5, 50.5 + 1.5 * sin(pi * flip) + body_shift)
+
+    left_target = (
+        _blend(left_rest[0], _blend(left_reach[0], left_conduct[0], conduct), max(reach, conduct)),
+        _blend(left_rest[1], _blend(left_reach[1], left_conduct[1], conduct), max(reach, conduct)),
+    )
+    right_target = (
+        _blend(right_rest[0], _blend(right_heart[0], right_conduct[0], conduct), max(reach, conduct)),
+        _blend(right_rest[1], _blend(right_heart[1], right_conduct[1], conduct), max(reach, conduct)),
+    )
+    left_wrist = _safe_wrist(
+        left_shoulder,
+        (_blend(left_rest[0], left_target[0], arm_show), _blend(left_rest[1], left_target[1], arm_show)),
+    )
+    right_wrist = _safe_wrist(
+        right_shoulder,
+        (_blend(right_rest[0], right_target[0], arm_show), _blend(right_rest[1], right_target[1], arm_show)),
+    )
+    right_folded = right_wrist[0] < right_shoulder[0]
+    props.sleeve(left_shoulder, left_wrist, -1, folded=False)
+    props.sleeve(right_shoulder, right_wrist, 1, folded=right_folded)
+    props.hand(left_wrist, -1)
+    props.hand(right_wrist, 1)
+
+    if time < 2480:
+        drain1 = smooth((time - 480) / 2000)
+        sand_a = 0.86 - 0.68 * drain1
+        sand_b = 1.0 - sand_a
+        stream_dir = 1
+        stream_w = appear * (1.0 - smooth((time - 2340) / 140))
+    elif time < 3360:
+        sand_a = 0.18
+        sand_b = 0.82
+        stream_dir = 1
+        stream_w = 0.0
+    else:
+        drain2 = smooth((time - 3360) / 1440)
+        sand_b = 0.82 - 0.36 * drain2
+        sand_a = 1.0 - sand_b
+        stream_dir = -1
+        stream_w = appear * smooth((time - 3280) / 160)
+
+    hg_scale = 1.0 if grid.size >= 40 else 0.92
+    _giant_hourglass(
+        props,
+        hg_cx,
+        hg_cy,
+        hg_scale,
+        pi * flip,
+        sand_a,
+        sand_b,
+        appear,
+        stream=stream_w,
+        stream_dir=stream_dir,
+        flash=flash,
+        time=time,
+    )
+
+    if reach > 0.35:
+        glow = reach * (0.75 + 0.25 * sin(time * tau / 520))
+        props.spark(max(6.0, left_wrist[0] - 3.5), max(10.0, left_wrist[1] - 4.0), 2.8 * glow)
+
+    if cast > 0.25:
+        lx = min(96.0, max(4.0, left_wrist[0] - 2.6 + 1.1 * cos(time * tau / 600)))
+        ly = min(90.0, max(8.0, left_wrist[1] - 4.2 + 1.1 * sin(time * tau / 600)))
+        rx = min(96.0, max(4.0, right_wrist[0] + 4.0 + 1.0 * sin(time * tau / 640)))
+        ry = min(90.0, max(8.0, right_wrist[1] - 4.8 + 1.0 * cos(time * tau / 640)))
+        pulse_l = cast * (0.72 + 0.28 * sin(time * tau / 460))
+        pulse_r = cast * (0.72 + 0.28 * cos(time * tau / 460))
+        props.spark(lx, ly, (2.5 + 0.6 * climax_hop) * pulse_l)
+        props.spark(rx, ry, (2.4 + 0.6 * climax_hop) * pulse_r)
+        if grid.size >= 45:
+            mx = min(96.0, max(4.0, _blend(lx, hg_cx, 0.42)))
+            my = min(90.0, max(8.0, _blend(ly, hg_cy - 5.0, 0.42) - 1.2 * sin(pi * flip)))
+            props.spark(mx, my, 1.8 * cast)
+
+    mote_w = _window(time, 760, 440, 3960, 560)
+    if mote_w > 0.08:
+        mote_count = 7 if grid.size >= 45 else 4
+        for index in range(mote_count):
+            progress = ((time - 760) / 1760 + index / mote_count) % 1
+            fade = mote_w * min(1.0, progress * 4.5, (1.0 - progress) * 4.5)
+            if fade <= 0.15:
+                continue
+            left_side = index % 3 != 2
+            base_x = (10.0 + (index % 3) * 9.5) if left_side else (86.0 + (index % 2) * 5.0)
+            mx = min(94.5, max(5.5, base_x + 3.4 * sin(tau * progress * 1.4 + index * 1.7)))
+            my = min(88.0, max(9.0, 82.0 - 68.0 * progress + parallax * 0.4))
+            if index % 2 == 0:
+                props.spark(mx, my, (1.8 + 1.2 * sin(pi * progress)) * fade)
+            else:
+                props.oval("O", mx, my, 1.3 * fade, 1.3 * fade)
+                props.oval("G", mx, my, 0.9 * fade, 0.9 * fade)
+                if grid.size >= 50:
+                    props.line("W", (mx, my - 0.4), (mx, my - 0.4))
+
+    if flash > 0.08:
+        for index in range(5):
+            theta = index * tau / 5 + time / 460
+            sx = min(94.0, max(5.0, hg_cx + (18.0 + 10.0 * flash) * cos(theta)))
+            sy = min(90.0, max(6.0, hg_cy + (22.0 + 8.0 * flash) * sin(theta)))
+            if sx < center - 16.0 or sy < 24.0 or sy > 76.0:
+                props.spark(sx, sy, 3.0 * flash)
+
+    if 3200 < time < 4640:
+        flight = (time - 3200) / 1440
+        bf_fade = _window(time, 3200, 200, 4380, 260)
+        if bf_fade > 0.12:
+            bf_x = max(8.0, 18.0 - 6.0 * flight + 2.5 * sin(tau * flight))
+            bf_y = max(8.0, 27.0 - 17.0 * smooth(flight) + 2.4 * sin(3 * pi * flight))
+            _butterfly(props, bf_x, bf_y, time, (0.86 + 0.28 * sin(pi * flight)) * bf_fade)
+            if grid.size >= 45:
+                props.spark(min(94.0, bf_x + 6.0), min(88.0, bf_y + 4.5), 2.1 * bf_fade)
+            if grid.size >= 42 and flight > 0.16:
+                leg = (flight - 0.16) / 0.84
+                rx = min(92.0, 86.0 + 5.0 * sin(pi * leg))
+                ry = max(12.0, 38.0 - 20.0 * smooth(leg) + 2.5 * sin(3 * pi * leg))
+                _butterfly(props, rx, ry, time + 60, (0.68 + 0.24 * sin(pi * leg)) * bf_fade)
+
+    if time < 760 or time > 4160:
+        dust = _arc(time, 80, 680) + _arc(time, 4200, 720)
+        if dust > 0.12:
+            for col, row, phase in ((14, 28, 0.0), (28, 72, 1.4), (84, 24, 2.7), (84, 72, 4.1)):
+                props.spark(col + 2.0 * sin(time / 240 + phase), row - 3.0 * dust, 2.6 * dust)
+
+    picture.alpha_composite(props.image())
+    return picture, overflow, () if lift else soles, (0, -lift)
+
+
+STORIES = {
+    "water": _water,
+    "mirror_in": _mirror_in,
+    "mirror_out": _mirror_out,
+    "swing": _swing,
+    "summon": _summon,
+    "sip_tea": _sip_tea,
+    "cheer": _cheer,
+    "reminisce": _reminisce,
+}

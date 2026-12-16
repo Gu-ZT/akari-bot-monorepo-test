@@ -2,16 +2,17 @@ from draw import PALETTE
 from pixel_actor.layout import pixel
 from pixel_actor.model import CharacterSpec, Frame
 
+from .arms import expression_arms, use_expression_arms
 from .costume import costume, direction, legs
-from .features import EXPRESSIONS, front_face
+from .features import EXPRESSIONS, FACE_DURATIONS, NO_BLINK_FACES, animate_face, front_face
 from .front import front_body, front_hair, front_ponies
 from .gestures import accents, behind_wall, book, gesture_pose
 from .ink import Ink
 from .stories import STORIES, stage_transition
-from .views import hair_roots, head
+from .views import CHIN_UP_DEGREES, head_layers
 
 
-def _figure(grid, pose):
+def _figure(grid, pose, *, pitch=-CHIN_UP_DEGREES, head_lift=1, left_margin=0):
     size = grid.size
     ink = Ink(size)
     if pose.gesture:
@@ -22,13 +23,16 @@ def _figure(grid, pose):
     shoulder = pixel(body - pose.breath * max(1, size * 0.02))
     drop = max(-grid.crown, pixel(body - pose.inhale * min(1, size * 0.02) - pose.face.lift * size * 0.018))
     shift = pixel(pose.face.lean * size * 0.021)
-    if pose.head in (1, 7):
-        shift -= direction(pose.head) * grid.at(1, 1, 2)
-    elif pose.head in (2, 6):
-        shift -= direction(pose.head) * grid.at(1, 1, 3)
-    offset = shift, drop
+    level = drop
+    if pose.head in (1, 2, 6, 7):
+        lift = grid.at(0, 1, 2)
+        shift -= direction(pose.head) * (grid.at(1, 1, 2) + lift)
+        level -= pixel(lift * head_lift)
+        if pose.head in (2, 6):
+            level = max(-grid.crown, level)
+    offset = shift, level
     if pose.head:
-        hair_roots(ink, grid, pose, offset)
+        head, offset = head_layers(ink, grid, pose, offset, pitch, left_margin)
     else:
         front_ponies(ink, grid, pose, offset)
     if not pose.feet:
@@ -41,12 +45,14 @@ def _figure(grid, pose):
     if pose.skirt:
         costume(ink, grid, pose, shoulder, waist, hem)
     if pose.head:
-        head(ink, grid, pose, offset)
+        ink.paste(head, offset, outline=True)
     else:
         front_hair(ink, grid, offset)
         front_face(ink, grid, pose.face, offset)
     if cuffs is not None:
         ink.paste(cuffs)
+    if use_expression_arms(pose):
+        expression_arms(ink, grid, pose, shoulder)
     if pose.gesture == "read":
         book(ink, grid, pose, shoulder)
     if pose.gesture != "peek" and pose.head in (0, 1, 2, 6, 7):
@@ -72,4 +78,11 @@ def _paint(grid, pose):
     return Frame(image, (grid.axis2, grid.ground * 2), (across, down), overflow, soles)
 
 
-akari = CharacterSpec(PALETTE, EXPRESSIONS, _paint)
+akari = CharacterSpec(
+    PALETTE,
+    EXPRESSIONS,
+    _paint,
+    animate_face=animate_face,
+    face_durations=FACE_DURATIONS,
+    no_blink_faces=NO_BLINK_FACES,
+)

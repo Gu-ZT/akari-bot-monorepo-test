@@ -6,28 +6,29 @@
 
 ## 预览
 
-直接打开[离线预览](review/index.html)可查看全部尺寸的静帧，以及 25、32、50 和 100 像素的预制动画。复制预览页时请保留整个 `review/` 目录。
-
-动态预览需要 Python 和 Pillow。Python 的版本要求参见品牌资源包的 `pyproject.toml`。
+`review/` 目录保存五张静态一览图与本机动态预览页面。你可以直接打开静态一览图，运行动态预览需要 Python 和 Pillow。Python 的版本要求参见品牌资源包的 `pyproject.toml`。
 
 请在仓库根目录运行以下命令，然后打开[动态预览](http://127.0.0.1:8765/)。预览服务仅监听本机地址。若要停止服务，请在终端按 `Ctrl+C`。
 
 ```sh
 actor=packages/akari-bot-assets-brand/akaribot/assets/brand/pixel
-.venv/bin/python -B "$actor/preview.py"
+uv run python -B "$actor/preview.py"
 ```
 
 拖动“画布边长”滑块可逐像素调整尺寸，取值范围为 25 到 100 像素。调整尺寸时，预览器保留播放进度和暂停状态。
 
 - 选择“自动放大”时，预览器按站立身高对齐主画面和八向造型，保持脚底线位置固定。
-- 选择“原尺寸”或固定倍数可检查实际像素。点击“导出动画”可将当前组合保存为动态 PNG（APNG）文件。
+- 选择“原尺寸”或固定倍数可检查实际像素。
+- 在右上角选择动态 PNG（APNG）或图形交换格式（GIF），即可按所选尺寸导出当前动作和表情。导出的动画保留透明背景，按原速播放。
 - 点击“随机动作”后，预览服务按当前播放时间绘制主画面和 25、50、100 像素对照图。
 
-每组的 19 个动作各出现一次，15 种表情各出现一到两次。勾选“连续换组”后，每轮的 15 组动作涵盖全部 285 种动作与表情组合。
+每组随机序列包含全部 23 个动作与 24 种表情。预览服务会重复净位移为零的动作，将每组补齐至 24 段，确保首尾回到原点。勾选“连续换组”后，每轮的 24 组动作涵盖全部 552 种动作与表情组合。
 
 取消勾选“连续换组”后，预览器会循环播放当前组。点击分段按钮可跳转至对应动作。
 
-输入之前记录的种子可复现对应的动作组。点击“重播”可从头播放当前组。
+- 输入之前记录的种子可复现对应的动作组。
+- 点击“重播”可从头播放当前组。
+- 导出随机动作时，预览器会保存当前种子对应的整组动画。
 
 ### 动作与尺寸对照
 
@@ -37,26 +38,25 @@ actor=packages/akari-bot-assets-brand/akaribot/assets/brand/pixel
 
 | 预览 | 检查内容 |
 | --- | --- |
-| [八向对照](review/directions.png)与[表情对照](review/expressions.png) | 八个朝向的遮挡关系与 15 种表情的眼位、嘴形 |
-| [相邻尺寸](review/adjacent.png)与[缩放往返](review/zoom.apng) | 轮廓、眼距与配饰在相邻尺寸下的变化 |
-| [动作回放](review/showcase.gif)与[大动作对照](review/stories.gif) | 转身、行走、蹦跳、浇花、进出魔镜和荡秋千 |
-| [翻书](review/100/read.apng)与[墙后探头](review/100/peek.apng) | 翻页时的纸边与侧倾时双手的位置 |
-| [进入魔镜](review/100/mirror_in.apng)与[跃出魔镜](review/100/mirror_out.apng) | 镜框的消失与出现、起跳高度和落地姿势 |
+| [八向对照](review/directions.png) | 八个朝向在 100、50 和 25 像素下的轮廓与遮挡关系 |
+| [表情一览](review/expressions.png) | 24 种表情在三种尺寸、深色与浅色背景下的眼位、嘴形、手臂姿态与装饰特效 |
+| [大动作一览](review/stories.png) | 翻书、墙后探头、浇花、进出魔镜、紫藤秋千、魔书传送、茶馆品茶、花瓣应援与记忆沙漏的关键帧 |
+| [相邻尺寸](review/adjacent.png) | 轮廓、眼距与配饰在 20 档代表性尺寸下的变化 |
 | [终端配色](review/terminal.png) | 深浅背景下的真彩色和 256 色效果 |
 
 ## 生成与验证
 
-请在仓库根目录执行以下命令。`build.py` 将静帧、动画、图集与播放清单写入 `review/`。三张正面图与 `preview.png` 由 `draw.py` 单独生成。
+请在仓库根目录执行以下命令。默认情况下，`build.py` 仅将五张静态一览图写入 `review/`。三张正面图与 `preview.png` 由 `draw.py` 单独生成。
 
 ```sh
 actor=packages/akari-bot-assets-brand/akaribot/assets/brand/pixel
-.venv/bin/python -B "$actor/build.py"
-.venv/bin/python -B "$actor/verify.py" --all-sizes
+uv run python -B "$actor/build.py"
+uv run python -B "$actor/verify.py" --all-sizes
 ```
 
-运行 `build.py --size 37` 可单独生成 `review/37/` 下的图集、索引帧、清单与 APNG。
+运行 `build.py --size 37` 可按需单独生成 `review/37/` 下的图集、索引帧、清单与 APNG。需要变更输出位置时，可通过 `--output` 指定目标目录。
 
-`verify.py` 核对八向静帧、三张正面图与缩放结果，检查动作事件、循环接缝和支撑脚的位置。脚本还会验证四组预制片段、动态关键帧和随机配对的覆盖范围。
+`verify.py` 核对八向静帧、三张正面图与五张静态一览图，检查动作事件、循环接缝和支撑脚的位置。脚本还会在临时目录中导出并验证四组预制片段，同时检查动态关键帧和随机配对的覆盖范围。
 
 指定 `--all-sizes` 时，脚本还会在每个尺寸下检查全部动作、各方向的表情与紧凑跳跃。逐帧检查包括躯干与袖口处的空隙、轮廓外的孤立像素、人物尺寸及肩到手的距离。
 
@@ -71,8 +71,9 @@ actor=packages/akari-bot-assets-brand/akaribot/assets/brand/pixel
 | 文件 | 用途 |
 | --- | --- |
 | `front.py`、`views.py`、`costume.py` | 正面图层、侧面与背面造型、服装和步态 |
-| `features.py` | 表情参数、五官与眼部图案 |
-| `gestures.py`、`stories.py` | 手势、道具、魔镜和秋千等场景 |
+| `features.py` | 24 种表情参数、五官、眼部图案与猫嘴等嘴形 |
+| `arms.py` | 表情手臂姿态、展开的魔书道具与共用袖口绘制 |
+| `gestures.py`、`stories.py` | 手势、道具及浇花、魔镜、秋千、喝茶、记忆沙漏等场景 |
 | `scenes.py` | 动作时长、带时间戳的指令、片段入口与出口 |
 
 ### 实时渲染
@@ -97,9 +98,19 @@ frames = [renderer.render(pose, size) for size in (25, 37, 38, 50, 75, 100)]
 
 - 调用 `turn("back")` 可转向背面。调用 `move("left")` 或 `move("right")` 可向左或向右行走。调用 `stop()` 可收步并回正。
 - 跳跃期间可更新方向，小可落地后按最近一次输入转身。
+- 调用 `express()` 可切换 24 种表情。正面待机时，除 `smile` 外的表情均配有手臂姿态，例如 `eureka` 托起展开的魔书、`proud` 呈现猫嘴。
 - 调用 `express("wink", side="left")` 时，小可眨左眼。创建 `Animator` 时指定 `automatic=False` 可停用随机眨眼。调用 `blink()` 可触发一次眨眼。
 
-正面站立时可调用 `gesture("read", 3120)` 翻书，或调用 `gesture("peek", 3280)` 从墙后探头。调用 `gesture("water", 4720)` 可浇花。调用 `gesture("swing", 4720)` 可荡秋千。
+正面站立时可通过 `gesture()` 触发以下动作：
+
+- `gesture("read", 3120)`：翻书
+- `gesture("peek", 3280)`：从墙后探头
+- `gesture("water", 4720)`：浇花
+- `gesture("swing", 4720)`：荡秋千
+- `gesture("summon", 4720)`：施展魔书传送
+- `gesture("sip_tea", 4320)`：端杯喝茶
+- `gesture("cheer", 3920)`：花瓣应援
+- `gesture("reminisce", 5120)`：翻转记忆沙漏
 
 手势可以搭配 `express()` 指定的表情。要按预览器的时间点自动切换表情和眨眼，可使用 `characters.akari.scenes` 中对应的 `SCENES` 片段。
 
@@ -115,13 +126,14 @@ frames = [renderer.render(pose, size) for size in (25, 37, 38, 50, 75, 100)]
 | `/api/frame?size=37&clip=random&seed=7&time_ms=960` | 指定时刻各尺寸的同帧图像、矩形、位移、地面高度和分段标记 |
 | `/api/frames?size=37&clip=read&face=sparkle` | 完整片段的 PNG 图集、帧矩形、时间清单和分段标记 |
 | `/api/animation.apng?size=37&clip=read&face=sparkle` | 指定动作和表情的 APNG 动画 |
+| `/api/animation.gif?size=37&clip=read&face=sparkle` | 指定动作和表情的 GIF 动画 |
 | `/api/angles.png?size=37` | 八向静帧，附加 `&direction=right` 可单独获取右侧视图 |
 
 `time_ms` 从 0 开始，必须小于该组的总时长。`travel_x` 是行走累计的水平位移。原尺寸预览从 `offset` 的横坐标中扣除这段位移，保留秋千的左右摆幅。
 
 ## 预制播放
 
-预制播放器仅依赖 Python 标准库。各尺寸的 `manifest.json` 均使用格式版本 1。离线预览页读取 PNG 图集和 `data.js` 中的清单副本。
+预制播放器仅依赖 Python 标准库。各尺寸的 `manifest.json` 均使用格式版本 1。可通过 `build.py --size 25 --output <目录>` 按需导出指定尺寸的图集、索引帧与清单。
 
 - `rectangles` 按图像编号给出 `atlas.png` 内各帧左上角的坐标与宽高。
 - 解压 `frames.idx.zlib` 后，各帧的像素数据按图像编号排列。每帧按行存储 `size × size` 个单字节调色板索引，索引 0 表示透明。
@@ -149,9 +161,11 @@ frame, events = player.advance_to(3520)
 
 ```sh
 actor=packages/akari-bot-assets-brand/akaribot/assets/brand/pixel
-.venv/bin/python -B -S "$actor/terminal_preview.py"
-.venv/bin/python -B -S "$actor/terminal_preview.py" --light --256
+uv run python -B "$actor/terminal_preview.py"
+uv run python -B "$actor/terminal_preview.py" --light --256
 ```
+
+默认目录下未预先导出预制库时，工具会在内存中实时渲染静帧。指定 `--library <目录>` 时，工具会直接读取该目录中的预制库。
 
 `pixel_actor.terminal.blocks()` 用半块字符 `▀` 和 `▄` 表示上下两个像素。舞台高度为奇数时，最后一个像素行的下方补透明像素。实际字形与行间缝隙取决于终端和字体。
 

@@ -10,7 +10,7 @@
 | --- | --- |
 | `character_marked.png` | 角色立绘，用于 `~about` 等展示场景 |
 | `character_dress_detail.png` | 角色服装正面参考图 |
-| `pixel/` | 小可的正面像素图、预制动画、渲染脚本与预览工具 |
+| `pixel/` | 小可的正面像素图、静态一览图、渲染脚本与预览工具 |
 | `akaribot_logo.png` | 日间标志，用于邮件报告、界面配图与文档站点 |
 | `akaribot_logo_dark.png` | 夜间标志，用于深色模式的文档站点 |
 | `akaribot_avatar.jpg` | 机器人头像，用于文档站点的命令对话示例 |
@@ -42,7 +42,11 @@ path = brand_dir() / "character_marked.png"
 
 请通过 `brand_dir() / "pixel"` 定位像素人物资源。正面图的文件名为 `akari_25.png`、`akari_50.png` 和 `akari_100.png`，数字表示画布边长，单位为像素。
 
-打开 `pixel/review/index.html` 可离线查看八个朝向和预制动画。安装 Pillow 后，运行 `pixel/preview.py` 可实时预览动作与表情的组合。生成命令与终端播放示例参见 `pixel/README.md`。
+`pixel/review/` 中包含八向对照、24 种表情、大动作关键帧、相邻尺寸与终端配色五张静态一览图。正面待机时，除 `smile` 外的表情均配有手臂姿态。
+
+大动作涵盖浇花、进入魔镜、跃出魔镜、紫藤秋千、魔书传送、喝茶、花瓣应援与记忆沙漏八组场景。
+
+安装 Pillow 后，运行 `pixel/preview.py` 可实时预览动作与表情的组合，并将动画导出为动态 PNG（APNG）或图形交换格式（GIF）。生成命令与终端播放示例参见 `pixel/README.md`。
 
 ## 文档站点的品牌插槽
 

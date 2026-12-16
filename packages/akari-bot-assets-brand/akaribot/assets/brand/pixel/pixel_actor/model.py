@@ -31,6 +31,19 @@ class Face:
     heart: float = 0
     star: float = 0
     spiral: float = 0
+    eye_style: str = ""
+    eye_phase: float = 0.0
+    mouth_style: str = ""
+    tint: float = 0.0
+    accent: str = ""
+    accent_level: float = 0.0
+    arm_weight: float = 0.0
+    arm_lx: float = 30.5
+    arm_ly: float = 72.0
+    arm_rx: float = 69.5
+    arm_ry: float = 72.0
+    arm_fold: str = ""
+    arm_prop: str = ""
 
 
 @dataclass(frozen=True)
@@ -91,3 +104,6 @@ class CharacterSpec:
     paint: Callable[[Layout, Pose], Frame]
     stride: float = 0.32
     peak: float = 0.12
+    animate_face: Callable[[str, Face, int, str], Face] | None = None
+    face_durations: Mapping[str, int] | None = None
+    no_blink_faces: frozenset[str] = frozenset()

@@ -234,6 +234,9 @@ class Animator:
             strength = 1 - smooth((now - self.depart) / 160)
         breath = _breath(now) * strength
         hair, hem, ribbon = (self._past(now - delay) for delay in (80, 40, 120))
+        face_80 = self.face.peek(now - 80)
+        head_swing = max(-0.45, min(0.45, (face_80.lean - face.lean) * 0.55))
+        head_lift = max(-0.8, min(0.8, (face.lift - face_80.lift) * 0.85))
 
         def swing(sample):
             stride = (sample.right_step - sample.left_step) * 5
@@ -248,8 +251,8 @@ class Animator:
             face=face,
             breath=breath + max(0, face.lift) * 0.48,
             inhale=_breath(now - 100) * strength,
-            hair_swing=swing(hair),
-            hair_lift=rise(hair) + _breath(now - 180) * strength * 0.3,
+            hair_swing=swing(hair) + head_swing,
+            hair_lift=rise(hair) + _breath(now - 180) * strength * 0.3 + head_lift,
             hem_swing=swing(hem) + rise(hem),
             ribbon_swing=swing(ribbon),
             ribbon_lift=rise(ribbon),

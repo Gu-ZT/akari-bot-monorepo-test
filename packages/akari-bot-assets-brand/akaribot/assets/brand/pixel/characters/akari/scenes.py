@@ -50,6 +50,25 @@ class Scene:
         return Clip(samples, entry, entry if self.loop else self.exit, self.loop, travel)
 
 
+_EXPRESSION_SCENES = {
+    "angry": 1920,
+    "sleepy": 2240,
+    "question": 1920,
+    "cry": 1920,
+    "love": 1920,
+    "sparkle": 1920,
+    "dizzy": 1920,
+    "think": 1920,
+    "eureka": 1920,
+    "glitch": 1920,
+    "revive": 2240,
+    "proud": 1920,
+    "flustered": 1920,
+    "bloom": 1920,
+    "panic": 1920,
+    "hum": 1920,
+}
+
 SCENES = {
     "walk_jump": Scene(1600, ((240, "stop"), (240, "jump")), "right"),
     "idle": Scene(3200, loop=True),
@@ -90,7 +109,49 @@ SCENES = {
             (4040, "blink"),
         ),
     ),
-    **{name: Scene(1920, ((80, "express", name, 1480),)) for name in ("question", "cry", "love", "sparkle", "dizzy")},
+    "summon": Scene(
+        4800,
+        (
+            (0, "gesture", "summon", 4720),
+            (760, "blink"),
+            (1960, "express", "surprise", 640),
+            (2640, "express", "sparkle", 1120),
+            (4080, "blink"),
+        ),
+    ),
+    "sip_tea": Scene(
+        4400,
+        (
+            (0, "gesture", "sip_tea", 4320),
+            (640, "blink"),
+            (2720, "express", "happy", 560),
+            (3280, "express", "bloom", 560),
+            (3960, "blink"),
+        ),
+    ),
+    "cheer": Scene(
+        4000,
+        (
+            (0, "gesture", "cheer", 3920),
+            (480, "express", "sparkle", 880),
+            (1360, "express", "laugh", 1000),
+            (2400, "express", "wink", 280),
+            (2720, "express", "happy", 640),
+            (3440, "blink"),
+        ),
+    ),
+    "reminisce": Scene(
+        5200,
+        (
+            (0, "gesture", "reminisce", 5120),
+            (920, "blink"),
+            (3600, "express", "bloom", 800),
+            (4560, "blink"),
+        ),
+    ),
+    **{
+        name: Scene(duration, ((80, "express", name, duration - 440),)) for name, duration in _EXPRESSION_SCENES.items()
+    },
     "jump": Scene(1040, ((0, "jump"),)),
     "double_jump": Scene(1720, ((0, "jump"), (360, "jump"))),
     "turn": Scene(
@@ -141,10 +202,16 @@ def preview_scene(name, face="auto", seed=0):
     random = Random(series)
     random.shuffle(moves)
     random.shuffle(faces)
-    pairs = [
-        (moves[index % len(moves)], faces[(index + rotation) % len(faces)])
-        for index in range(max(len(moves), len(faces)))
+    stationary = [
+        key
+        for key in moves
+        if not SCENES[key].walking and key not in ("reverse", "redirect", "mirror_in", "mirror_out")
     ]
+    total = max(len(moves), len(faces))
+    sequence = list(moves)
+    while len(sequence) < total:
+        sequence.append(stationary[(len(sequence) - len(moves)) % len(stationary)])
+    pairs = [(sequence[index], faces[(index + rotation) % len(faces)]) for index in range(total)]
     Random(seed).shuffle(pairs)
     commands = []
     markers = []

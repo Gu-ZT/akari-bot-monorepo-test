@@ -5,11 +5,16 @@ from itertools import groupby
 import draw
 from pixel_actor.layout import layout, pixel, project
 
+from .arms import use_expression_arms
 from .ink import PAD, RGB, Ink
 
 
 EYE_BOX = {25: (8, 8, 11), 50: (16, 18, 23), 100: (33, 37, 46)}
-MOUTH = {25: (12, 11, "x"), 50: draw.MEDIUM_SMILE, 100: draw.LARGE_SMILE}
+MOUTH = {
+    25: (12, 11, "x"),
+    50: draw.MEDIUM_SMILE,
+    100: (draw.LARGE_SMILE[0], draw.LARGE_SMILE[1] + 3, draw.LARGE_SMILE[2]),
+}
 SLEEVE_EDGES = {25: (7, 7, 9, 8, 7, 7), 50: (20, 20, 20, 20, 20, 19, 18, 17)}
 UNDERLAYS = {
     25: (
@@ -270,7 +275,7 @@ def front_body(ink, grid, pose, shoulder, waist, hem, drop):
             for left, right, sign in _split(grid, start, end):
                 shift = -sign * inward
                 lift = 0
-                if pose.gesture in ("swing", "mirror_out"):
+                if pose.gesture in ("swing", "mirror_out", "cheer", "reminisce"):
                     step, rise = (pose.right_step, pose.right_lift) if sign < 0 else (pose.left_step, pose.left_lift)
                     shift += pixel(step * size * progress)
                     lift = pixel(rise * size * progress)
@@ -297,7 +302,9 @@ def front_body(ink, grid, pose, shoulder, waist, hem, drop):
     cuffs = None
     for part in ("skirt", "arm", "collar"):
         if part == "arm" and (
-            pose.gesture in ("mirror_out", "swing") or (pose.gesture == "peek" and pose.gesture_weight == 1)
+            pose.gesture in ("mirror_out", "swing", "summon", "sip_tea", "cheer", "reminisce")
+            or (pose.gesture == "peek" and pose.gesture_weight == 1)
+            or use_expression_arms(pose)
         ):
             if pose.gesture == "mirror_out" and pose.gesture_weight:
                 cuffs = _raised_arms(ink, grid, shoulder, pose.gesture_weight)

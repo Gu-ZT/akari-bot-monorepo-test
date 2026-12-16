@@ -1,8 +1,55 @@
+from math import cos, radians, sin
+
 from pixel_actor.layout import pixel, project
 
-from .costume import Brush
+from .costume import Brush, direction
 from .features import eye, mouth, profile_mouth
 from .ink import PAD, Ink
+
+CHIN_UP_DEGREES = 2
+
+
+class _TiltedHead(Ink):
+    def __init__(self, grid, angle, pitch):
+        super().__init__(grid.size)
+        self.grid = grid
+        self.sign = direction(angle)
+        self.sine = sin(radians(pitch))
+        self.cosine = cos(radians(pitch))
+        self.swing = self.sine * grid.size
+        self.axis = grid.axis2 / 2 - (self.sign * self.size * 0.08 if pitch < 0 else 0)
+        self.level = grid.eye_top - self.size * 0.05
+
+    def point(self, column, row):
+        across = (column - self.axis) * self.sign
+        down = row - self.level
+        shift = across * self.cosine - down * self.sine
+        rise = across * self.sine + down * (self.cosine - 1)
+        if self.sine < 0 and rise < 0:
+            rise *= max(0, min(1, (row - self.grid.crown - 2) / (0.16 * self.size)))
+        elif self.sine > 0:
+            tuck = (row - self.grid.eye_bottom) / (self.grid.chin - self.grid.eye_bottom)
+            rise -= self.sine * max(0, min(1, tuck)) * self.size * 0.084
+        return self.axis + self.sign * shift, row + rise
+
+    def fill(self, key, *points):
+        super().fill(key, *(self.point(*point) for point in points))
+
+    def line(self, key, *points, width=1):
+        super().line(key, *(self.point(*point) for point in points), width=width)
+
+    def span(self, key, start, end, row):
+        self.line(key, (start, row), (end, row))
+
+    def anchor(self, left, top, width, height):
+        center = left + (width - 1) / 2
+        level = top + (height - 1) / 2
+        across, down = self.point(center, level)
+        return left + pixel(across - center), top + pixel(down - level)
+
+    def stamp(self, left, top, pattern):
+        left, top = self.anchor(left, top, len(pattern[0]), len(pattern))
+        super().stamp(left, max(1, top), pattern)
 
 
 def _motif(brush, column, row, pattern, flip=False):
@@ -87,9 +134,12 @@ def _pony(brush, pose, root, side, pink, far=False):
         strand("b" if far else "h", (13, 24), (11, 28), (8, 29))
     if far and brush.view == 2:
         return
+    rear = brush.view >= 3
     if brush.grid.size < 40:
         if brush.grid.size < 30:
-            pattern = ("xp...px", "pPWxWPp", "xrpWprx", "..p.r..")
+            pattern = ("xp...px", "pPWxWPp", "xrpPprx" if rear else "xrpWprx", "..p.r..")
+        elif rear:
+            pattern = (".x.....x.", "xPp...pPx", "pWWpxpWWp", "xrpxPxprx", "...pxr...")
         else:
             pattern = (".x.....x.", "xPp...pPx", "pWWpWpWWp", "xrpWYWprx", "...pWr...")
         if far or brush.view == 4:
@@ -99,37 +149,46 @@ def _pony(brush, pose, root, side, pink, far=False):
             pattern = tuple(line.translate(purple) for line in pattern)
         _motif(brush, root, 49, pattern, side > 0)
         return
+    edge, color, light = ("x", "p", "P") if pink else ("U", "v", "l")
     brush.fill(
-        "x" if pink else "U",
+        edge,
         (root, 46),
         (root + side * 7, 61),
         (root + side * 3, 59),
         (root - side, 62),
         (root - side * 3, 48),
     )
-    brush.line("p" if pink else "v", (root, 49), (root + side * 3, 58), weight=4)
+    brush.line(color, (root, 49), (root + side * 3, 58), weight=4)
     brush.line("W", (root, 50), (root + side * 2, 57))
     brush.wing(root, 49, side * (10 if far else 13), 8, pink)
     if not far and brush.view in (2, 3):
         brush.wing(root, 49, -side * (9 if brush.view == 2 else 11), 7, pink)
-    if brush.view < 3 or (brush.view == 3 and not far):
-        brush.flower(root, 49, 5.5, "x" if pink else "U")
+    if rear:
+        brush.line(edge, (root, 47), (root, 51), weight=6)
+        brush.line(color, (root, 48), (root, 50), weight=4)
+        brush.line(light, (root - 1, 48), (root - 1, 49))
+    else:
+        brush.flower(root, 49, 5.5, edge)
 
 
-def _pony_shift(layer, shift):
+def _pony_shift(layer, shift, left_margin=0):
     left, _, right, _ = layer.image.getbbox()
-    return max(PAD + 1 - left, min(shift, PAD + layer.size - 1 - right))
+    return max(PAD + 1 + left_margin - left, min(shift, PAD + layer.size - 1 - right))
 
 
-def hair_roots(ink, grid, pose, offset):
+def _hair_roots(ink, grid, pose, offset):
     layer = Ink(grid.size)
     brush = Brush(layer, grid, pose.head)
-    far = {1: 75 if grid.size < 40 else 73, 2: 22, 3: 23, 4: 23}[brush.view]
-    _pony(brush, pose, far, 1 if brush.view == 1 else -1, brush.sign < 0, brush.view != 4)
-    if brush.view == 2:
-        offset = _pony_shift(layer, offset[0]), offset[1]
     if brush.view == 4:
-        _pony(brush, pose, 77, 1, True)
+        for root, side, pink in ((23, -1, brush.sign < 0), (77, 1, True)):
+            pony = Ink(grid.size)
+            _pony(Brush(pony, grid, pose.head), pose, root, side, pink, False)
+            layer.paste(pony, (_pony_shift(pony, offset[0]) - offset[0], 0))
+        ink.paste(layer, offset, outline=True)
+        return
+    far = {1: 75 if grid.size < 40 else 73, 2: 22, 3: 23}[brush.view]
+    _pony(brush, pose, far, 1 if brush.view == 1 else -1, brush.sign < 0, True)
+    offset = _pony_shift(layer, offset[0]), offset[1]
     ink.paste(layer, offset, outline=True)
 
 
@@ -137,8 +196,11 @@ def _crown(brush):
     for side in (-1, 1):
 
         def points(*coords):
-            if side == 1 and brush.view <= 2:
-                edge = (31, 30, 26, 18, 9) if brush.view == 1 else (29, 23, 20, 14, 9)
+            if brush.view <= 2:
+                if side == 1:
+                    edge = (31, 30, 26, 18, 9) if brush.view == 1 else (29, 23, 20, 14, 9)
+                else:
+                    edge = (31, 31, 28, 15, 8) if brush.view == 1 else (31, 31, 28, 6, 2)
                 coords = [(min(across, project(level, (21, 36, 45, 53, 57), edge)), level) for across, level in coords]
             if brush.view == 1:
                 coords = [(across, level + max(0, 12 - level) * 0.25) for across, level in coords]
@@ -275,10 +337,14 @@ def _head_bow(brush, center, level, radius, slope):
         _motif(brush, center, level, pattern, slope > 0)
         return
     for side in (-1, 1):
+        vertical = side if brush.view >= 3 else 1
 
         def points(*coords):
             return [
-                (center + side * radius * (across - slope * rise) / 14, level + side * (rise + slope * across))
+                (
+                    center + radius * (side * across - slope * vertical * rise) / 14,
+                    level + vertical * rise + slope * side * across,
+                )
                 for across, rise in coords
             ]
 
@@ -398,7 +464,26 @@ def _features(brush, pose):
     grid = brush.grid
     profile = brush.view == 2
     near = int(brush.sign < 0)
+    if pose.face.tint > 0.2:
+        band_top = max(grid.crown + 2, grid.eye_top - max(2, grid.at(1, 2, 4)))
+        band_bottom = grid.eye_top - 1
+        if profile:
+            width = max(1, pixel(grid.eye_width * 0.94))
+            x0 = pixel((grid.size - width) * 0.5 + 14 * brush.scale)
+            x1 = x0 + width - 1
+            if near:
+                x0, x1 = grid.size - 1 - x1, grid.size - 1 - x0
+        else:
+            w0 = grid.eye_width
+            w1 = max(1, pixel(grid.eye_width * 0.68))
+            a0 = pixel((grid.size - w0) * 0.5)
+            a1 = pixel((grid.size - w1) * 0.5 + 18 * brush.scale) + w1 - 1
+            x0, x1 = (grid.size - 1 - a1, grid.size - 1 - a0) if near else (a0, a1)
+        for row in range(band_top, band_bottom + 1):
+            key = "V" if row == band_top and pose.face.tint > 0.35 else "v"
+            brush.ink.span(key, x0, x1, row)
     symbol_width = None if profile else pixel(grid.size / 10)
+    features = brush.ink if profile else Ink(grid.size)
     for side, anchor, ratio in [(near, 64, 0.94)] if profile else [(near, 50, 1), (1 - near, 68, 0.68)]:
         width = max(1, pixel(grid.eye_width * ratio))
         start = pixel((grid.size - width) * 0.5 + (anchor - 50) * brush.scale)
@@ -406,13 +491,18 @@ def _features(brush, pose):
             start = grid.size - start - width
         height = grid.eye_bottom - grid.eye_top + 1
         top = grid.eye_top - (pixel(2 * brush.scale) if side != near and grid.size >= 30 else 0)
-        eye(brush.ink, pose.face, side, start, top, width, height, symbol_width)
+        if not profile:
+            start, top = brush.ink.anchor(start, top, width, height)
+        eye(features, pose.face, side, start, top, width, height, symbol_width)
     lip = grid.at(12, 26, 52)
     if profile:
         profile_mouth(brush.ink, grid, pose.face, brush.sign, lip)
     else:
         center = brush.axis + brush.sign * pixel(11 * brush.scale)
-        mouth(brush.ink, grid, pose.face, center, lip - int(grid.center_width(1, 4, 6) > 2))
+        row = lip - int(grid.center_width(1, 4, 6) > 2)
+        center, row = brush.ink.anchor(center, row, 1, 1)
+        mouth(features, grid, pose.face, center, row)
+        brush.ink.paste(features)
 
 
 def _profile_fringe(brush):
@@ -609,8 +699,9 @@ def _temple(brush):
         brush.ink.line(key, *points(coords), width=max(1, pixel(weight * brush.scale)))
 
     if grid.size < 40:
-        fill("x", (23, 33), (39, 36), (42, 48), (50, 55), (37, 58), (28, 53), (23, 45))
-        fill("b", (24, 33), (38, 36), (40, 49), (46, 54), (36, 54), (28, 49))
+        tip = (33, 58) if brush.view == 2 else (39, 58)
+        fill("x", (25, 33), (39, 36), (42, 48), (50, 55), (42, 57), tip, (28, 50), (25, 42))
+        fill("b", (26, 33), (38, 36), (40, 49), (46, 54), (37, 54), (29, 47))
         fill(
             "d",
             (27, 18),
@@ -631,40 +722,21 @@ def _temple(brush):
         line("h", (29, 28), (39, 23))
         return
 
-    fill(
-        "x",
-        (23, 33),
-        (41, 35),
-        (43, 48),
-        (47, 53),
-        (52, 55),
-        (47, 57),
-        (39, 57),
-        (41, 60),
-        (35, 58),
-        (30, 55),
-        (26, 51),
-        (23, 45),
-    )
-    fill(
-        "c",
-        (24, 34),
-        (40, 35),
-        (42, 48),
-        (46, 53),
-        (50, 55),
-        (46, 56),
-        (37, 55),
-        (39, 59),
-        (32, 56),
-        (27, 51),
-        (24, 45),
-    )
-    fill("b", (25, 34), (39, 38), (42, 51), (48, 55), (40, 54), (34, 51), (36, 56), (30, 52), (26, 46))
-    fill("a", (27, 39), (38, 43), (41, 51), (45, 54), (37, 51), (32, 47), (33, 52), (29, 48))
+    if brush.view == 2:
+        tail = ((33, 52), (33, 58), (28, 53), (26, 47), (25, 40))
+        shadow = ((32, 50), (32, 56), (29, 52), (27, 46))
+        shine = ((27, 42), (28, 48), (30, 52))
+    else:
+        tail = ((35, 52), (40, 59), (35, 56), (30, 51), (27, 46), (25, 40))
+        shadow = ((33, 50), (38, 57), (34, 54), (30, 49), (26, 41))
+        shine = ((27, 42), (30, 48), (34, 53))
+    fill("x", (25, 33), (41, 35), (43, 48), (47, 53), (51, 55), (46, 57), (41, 57), (37, 55), *tail)
+    fill("c", (26, 34), (40, 35), (42, 48), (46, 53), (49, 55), (45, 56), (41, 56), (36, 53), *shadow)
+    fill("b", (26, 36), (39, 38), (42, 51), (48, 55), (41, 55), (36, 53), (31, 49), (28, 45))
+    fill("a", (28, 40), (38, 43), (41, 51), (46, 54), (40, 54), (35, 51), (30, 45))
     if grid.size >= 60:
-        line("d", (29, 43), (32, 49), (36, 53), (41, 56))
-        line("h", (26, 41), (28, 47), (32, 52), weight=2)
+        line("a", *shine)
+        line("d", (31, 48), (36, 53), (42, 56))
 
     fill("d", (26, 20), (23, 26), (21, 36), (17, 43), (22, 42), (28, 37), (32, 24))
     fill("b", (26, 21), (23, 28), (22, 36), (19, 42), (23, 40), (28, 34), (31, 24))
@@ -752,14 +824,15 @@ def _locks(brush):
         brush.line("c", (70, 19), (74, 27), (75, 35), (74, 40), (71, 44))
         brush.line("h", (71, 22), (73, 29), (73, 35), (71, 40), weight=2)
         return
-    brush.fill("x", (74, 28), (81, 33), (81, 39), (79, 44), (76, 48), (72, 51), (71, 39))
-    brush.fill("c", (74, 30), (80, 33), (80, 39), (78, 44), (74, 48), (72, 39))
-    brush.fill("b", (75, 31), (79, 34), (79, 40), (77, 44), (74, 46), (73, 39))
+    brush.fill("x", (74, 28), (81, 33), (81, 39), (79, 46), (76, 51), (72, 55), (67, 59), (68, 52), (71, 39))
+    brush.fill("c", (74, 30), (80, 33), (80, 39), (78, 46), (75, 51), (68, 57), (69, 51), (72, 39))
+    brush.fill("b", (75, 31), (79, 34), (79, 40), (77, 46), (74, 50), (70, 54), (73, 39))
     brush.line("a", (78, 34), (78, 39), (76, 44), weight=2)
+    brush.line("a", (78, 43), (76, 48), (72, 53))
 
 
-def head(ink, grid, pose, offset):
-    layer = Ink(grid.size)
+def head_layers(ink, grid, pose, offset, pitch, left_margin):
+    layer = _TiltedHead(grid, pose.head, pitch) if pose.head in (1, 7) else Ink(grid.size)
     brush = Brush(layer, grid, pose.head)
     if brush.view == 4 or (brush.view == 3 and brush.sign > 0):
         _ornament(brush)
@@ -770,12 +843,16 @@ def head(ink, grid, pose, offset):
             _locks(brush)
         _cheek(brush)
         if brush.view == 2:
-            _pony(brush, pose, 33 if grid.size < 40 else 32, -1, brush.sign > 0)
+            pony = Ink(grid.size)
+            _pony(Brush(pony, grid, pose.head), pose, 33 if grid.size < 40 else 32, -1, brush.sign > 0)
+            layer.paste(pony, (_pony_shift(pony, offset[0]) - offset[0], 0))
             _profile_fringe(brush)
         else:
             pony = Ink(grid.size)
             _pony(Brush(pony, grid, pose.head), pose, 22 if grid.size < 40 else 24, -1, brush.sign > 0)
-            layer.paste(pony, (_pony_shift(pony, offset[0]) - offset[0], 0))
+            shift = offset[0] - brush.sign * pixel(layer.swing * 0.09)
+            level = -pixel(layer.swing * (0.18 if pitch < 0 else 0.25))
+            layer.paste(pony, (_pony_shift(pony, shift, left_margin) - offset[0], level))
             _fringe(brush)
         _temple(brush)
         _features(brush, pose)
@@ -788,11 +865,22 @@ def head(ink, grid, pose, offset):
         if brush.view == 3:
             if brush.sign < 0:
                 _ornament(brush)
-            _pony(brush, pose, 69, 1, brush.sign > 0)
+            pony = Ink(grid.size)
+            _pony(Brush(pony, grid, pose.head), pose, 69, 1, brush.sign > 0)
+            layer.paste(pony, (_pony_shift(pony, offset[0]) - offset[0], 0))
         for side in (-1, 1):
             if side == 1 and brush.view == 3:
                 continue
             center = 50 + side * 27
-            brush.flower(center, 49, 5, "x" if side * brush.sign > 0 else "U")
             brush.line("c", (center - side * 3, 44), (center - side * 4, 49), (center - side * 7, 52), weight=2)
-    ink.paste(layer, offset, outline=True)
+    roots = offset
+    if brush.view == 1:
+        shift, level = offset
+        level = max(level, PAD + 1 - layer.image.getbbox()[1])
+        offset = shift, level
+        roots = (
+            shift - brush.sign * pixel(layer.swing * 0.11),
+            level + pixel(layer.swing * (0.31 if pitch < 0 else 0.23)),
+        )
+    _hair_roots(ink, grid, pose, roots)
+    return layer, offset

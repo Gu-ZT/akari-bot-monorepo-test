@@ -22,13 +22,26 @@ REQUIRED_FILES = (
 )
 
 
+REQUIRED_PIXEL_FILES = (
+    "preview.py",
+    "characters/akari/arms.py",
+    "review/index.html",
+    "review/preview.js",
+    "review/directions.png",
+    "review/expressions.png",
+    "review/adjacent.png",
+    "review/stories.png",
+    "review/terminal.png",
+)
+
+
 def _test_brand_dir_holds_every_asset():
     directory = brand_dir()
     pixel = directory / "pixel"
     return (
         all((directory / name).is_file() for name in REQUIRED_FILES)
         and all((pixel / f"akari_{size}.png").is_file() for size in (25, 50, 100))
-        and all((pixel / name).is_file() for name in ("preview.py", "review/index.html", "review/data.js"))
+        and all((pixel / name).is_file() for name in REQUIRED_PIXEL_FILES)
     )
 
 

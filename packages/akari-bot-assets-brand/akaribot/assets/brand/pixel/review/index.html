@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>小可 · 像素动画预览</title>
-  <link rel="icon" href="front/50.png">
+  <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="preview.css?live">
   <script defer src="preview.js?live"></script>
 </head>
@@ -20,11 +20,15 @@
 </svg>
 <main>
   <header>
-    <h1><img src="front/50.png" alt="" width="46" height="46">小可<span>像素动画预览</span></h1>
+    <h1><img src="icon.png" alt="" width="46" height="46">小可<span>像素动画预览</span></h1>
     <nav aria-label="预览模式"><button id="animate" aria-pressed="true">动作回放</button><button id="static" aria-pressed="false">逐像素检查</button></nav>
-    <div class="status"><span id="connection">正在连接</span><a id="download" class="button" download><svg><use href="#save"/></svg><span>导出动画</span></a></div>
+    <div class="status">
+      <span id="connection">正在连接</span>
+      <a id="download" class="button" download hidden><svg><use href="#save"/></svg><span>APNG</span></a>
+      <a id="downloadGif" class="button" download hidden><svg><use href="#save"/></svg>GIF</a>
+    </div>
   </header>
-  <div id="offline" hidden>离线预览使用本地预制片段。启动 <code>preview.py</code> 后，<a href="http://127.0.0.1:8765/">打开动态预览</a> 以搭配表情和随机动作。</div>
+  <div id="offline" hidden>若要使用动态预览，请先启动 <code>preview.py</code>，再访问<a href="http://127.0.0.1:8765/">本机预览页面</a>查看全部动作与表情。离线时可直接查看页面底部的静态一览图。</div>
   <div class="workspace">
     <section class="player panel" aria-label="预览舞台">
       <div class="toolbar">
@@ -90,7 +94,7 @@
     <div class="row"><div class="title"><h2>八向造型</h2><span class="mono" id="stripSize"></span></div><span class="hint">点击人物逐像素检查</span></div>
     <div id="angles"></div>
   </section>
-  <footer><a href="stories.gif">大动作对照</a><a href="expressions.png">表情对照</a><a href="directions.png">八向对照</a><a href="adjacent.png">相邻尺寸</a><a href="zoom.apng">缩放往返</a><a href="terminal.png">终端配色</a><a href="25/compact_jump.apng">紧凑跳跃</a></footer>
+  <footer><a href="stories.png">大动作一览</a><a href="expressions.png">表情一览</a><a href="directions.png">八向对照</a><a href="adjacent.png">相邻尺寸</a><a href="terminal.png">终端配色</a></footer>
 </main>
 </body>
 </html>

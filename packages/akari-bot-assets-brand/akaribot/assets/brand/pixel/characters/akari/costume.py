@@ -1,3 +1,6 @@
+from copy import copy
+from math import hypot
+
 from pixel_actor.layout import pixel, project
 
 from .ink import Ink
@@ -80,8 +83,8 @@ class Brush:
 
 def back_bow(brush, pose):
     view = brush.view
-    center = (50, 38, 37, 43, 50)[view]
-    width = (16, 11, 12, 14, 16)[view]
+    center = (50, 38, 41, 43, 50)[view]
+    width = (16, 11, 10, 14, 16)[view]
     if view == 4:
         width = brush.grid.center_width(9, 16, 32) / (brush.scale * 2) - 0.5
     for side in (1, -1):
@@ -116,7 +119,8 @@ def back_bow(brush, pose):
     if view >= 3:
         brush.wing(center, 68, width, 8, brush.sign < 0)
     brush.wing(center, 68, -width, 8, brush.sign > 0)
-    brush.fill("x", (center - 3, 66), (center, 64), (center + 3, 66), (center + 3, 70), (center, 72), (center - 3, 70))
+    top = 65 if view == 2 else 64
+    brush.fill("x", (center - 3, 66), (center, top), (center + 3, 66), (center + 3, 70), (center, 72), (center - 3, 70))
     brush.fill("P", (center - 2, 66), (center + 2, 66), (center + 2, 69), (center, 71), (center - 2, 69))
     brush.line("W", (center - 1, 66), (center - 1, 69), weight=2)
     if view >= 3 and brush.grid.size < 36:
@@ -127,19 +131,96 @@ def back_bow(brush, pose):
         brush.ink.stamp(column - 4, row - 2, pattern)
 
 
+def _profile_bow(brush):
+    size = brush.grid.size
+    if size < 65:
+        column, level = map(pixel, brush.point(60, 58))
+        column -= brush.sign
+        level += 1
+        pattern = ("vlP", "Up.") if size < 40 else ("Ulvx.", "Vvvtx", "VUpx.", ".pP..")
+    else:
+        column, level = map(pixel, brush.point(59, 57))
+        brush.fill("r", (59, 59), (58, 64), (56, 65), (53, 63))
+        brush.fill("P", (59, 59), (57, 64), (54, 63))
+        brush.wing(59, 57, -7, 4, False, False)
+        pattern = ("Ux.", "xWx", "xtx", "xPx", "rx.")
+    level = max(level, brush.grid.chin - brush.grid.crown + (3 if size < 65 else 2))
+    return column, level, pattern
+
+
+def _chest_bow(brush):
+    size = brush.grid.size
+    column, level = map(pixel, brush.point(56, 61))
+    if brush.view == 2:
+        column, level, pattern = _profile_bow(brush)
+    elif size < 40:
+        level = max(level, brush.grid.chin + 2)
+        if size < 31:
+            column -= brush.sign
+            pattern = ("vlPlv", "UVPVU")
+        else:
+            pattern = ("Ull.llU", "vvvPvvU", "UUrxpU.")
+    else:
+        lift = min(brush.grid.at(0, 1, 3), max(0, level - brush.grid.chin - 1))
+        brush = copy(brush)
+        brush.rows = tuple(row - lift for row in brush.rows)
+        level -= lift
+        brush.fill("p", (46, 53), (56, 53), (56, 56), (53, 59), (49, 59), (46, 58))
+        brush.fill("f", (47, 54), (55, 54), (54, 58), (52, 59), (47, 57))
+        brush.line("W", (43, 56), (45, 59), (50, 61), (54, 59), weight=1.5)
+        brush.fill("p", (56, 61), (53, 66), (49, 65), (53, 62))
+        brush.fill("P", (56, 61), (60, 65), (58, 66), (55, 63))
+        brush.wing(56, 61, -11, 4, False, False)
+        brush.wing(57, 61, 6, 4, False, False)
+        pattern = (".xxx.", "xWWtx", "xhttx", ".xPx.", "..x..") if size >= 70 else (".x.", "xtx", ".x.")
+    if brush.sign < 0:
+        pattern = tuple(row[::-1] for row in pattern)
+    brush.ink.stamp(column - len(pattern[0]) // 2, level - len(pattern) // 2, pattern)
+
+
+def _profile_dress(brush):
+    brush.fill("x", (45, 54), (54, 54), (59, 58), (59, 61), (57, 65), (57, 68), (43, 68), (42, 61), (42, 58))
+    brush.fill("t", (45, 55), (53, 55), (58, 58), (58, 61), (56, 65), (44, 66), (43, 61), (43, 58))
+    brush.fill("W", (44, 57), (55, 57), (58, 60), (54, 64), (49, 63), (43, 59))
+    brush.line("p", (43, 60), (49, 63), (54, 64), (58, 61))
+    brush.fill("f", (47, 54), (53, 54), (55, 57), (53, 58), (48, 57))
+
+
 def _dress(brush, pose):
-    brush.fill("x", (38, 54), (61, 54), (58, 68), (42, 68))
-    brush.fill("t", (39, 56), (60, 56), (57, 67), (43, 67))
-    brush.fill("W", (40, 57), (59, 57), (56, 63), (51, 64), (46, 63))
-    brush.line("p", (42, 60), (48, 64), (55, 64), (59, 61))
-    brush.fill("r", (42, 66), (58, 66), (69, 73), (75, 81), (69, 84), (30, 84), (25, 81), (31, 73))
-    brush.fill("t", (43, 67), (57, 67), (68, 73), (74, 81), (67, 83), (31, 83), (26, 81), (32, 73))
+    profile = brush.view == 2
+    if profile:
+        _profile_dress(brush)
+    else:
+        if brush.view == 1:
+            brush.fill("x", (56, 54), (60, 51), (63, 52), (65, 56), (59, 57))
+            brush.fill("t", (57, 55), (61, 52), (63, 54), (64, 56), (59, 56))
+        brush.fill("x", (38, 54), (61, 54), (58, 68), (42, 68))
+        brush.fill("t", (39, 56), (60, 56), (57, 67), (43, 67))
+        brush.fill("W", (40, 57), (59, 57), (56, 63), (51, 64), (46, 63))
+        brush.line("p", (42, 60), (48, 64), (55, 64), (59, 61))
+        brush.fill("r", (42, 66), (58, 66), (69, 73), (75, 81), (69, 84), (30, 84), (25, 81), (31, 73))
+        brush.fill("t", (43, 67), (57, 67), (68, 73), (74, 81), (67, 83), (31, 83), (26, 81), (32, 73))
     spread = pose.hem_swing * 1.7
     for side in (-1, 1):
 
         def point(distance, level):
             return 50 + side * distance + spread * (level - 68) / 16, level
 
+        if profile:
+            for key, inset in (("r", 0), ("t", 1)):
+                brush.fill(
+                    key,
+                    point(0, 66 + inset),
+                    point(6 - inset, 66 + inset),
+                    point(8 - inset, 68),
+                    point(15 - inset, 71),
+                    point(21 - inset, 75),
+                    point(25 - inset, 80),
+                    point(25 - inset, 81),
+                    point(23 - inset, 83 - inset),
+                    point(17, 84 - inset),
+                    point(0, 84 - inset),
+                )
         brush.fill("P", point(6, 67), point(18, 73), point(23, 80), point(16, 82), point(9, 72))
         brush.fill("W", point(6, 68), point(16, 74), point(20, 80), point(13, 79))
         brush.fill("P", point(4, 70), point(13, 81), point(5, 82))
@@ -147,7 +228,7 @@ def _dress(brush, pose):
         brush.line("r", point(0, 76), point(10, 75), point(17, 72))
         brush.line("p", point(0, 78), point(14, 77), point(20, 75))
         brush.line("v", point(0, 80), point(15, 79), point(22, 78))
-        brush.line("x", point(0, 84), point(15, 84), point(25, 82))
+        brush.line("x", point(0, 84), point(15, 84), point(24 if profile else 25, 82))
         for distance in (2, 7, 12, 17, 22):
             level = 82 - int(distance > 15) - int(distance > 20)
             brush.line(
@@ -158,16 +239,13 @@ def _dress(brush, pose):
                 weight=2,
             )
         brush.flower(*point(17, 76), 2.8)
-    brush.line("v", (42, 67), (58, 67), weight=3)
-    if brush.view <= 2:
-        brush.wing(59, 60, -10, 5, False, False)
-        brush.wing(60, 60, 5, 5, False, False)
-        brush.line("p", (59, 61), (56, 65), weight=3)
-        brush.line("x", (59, 59), (59, 61), weight=4)
-        brush.line("t", (59, 59), (59, 60), weight=2)
+    waist = 6 if profile else 8
+    brush.line("v", (50 - waist, 67), (50 + waist, 67), weight=3)
     if brush.view != 4:
-        brush.line("U", (41, 69), (58, 65), weight=3)
-        brush.line("l", (41, 69), (58, 65))
+        brush.line("U", (41, 69), (50 + waist, 65), weight=3)
+        brush.line("l", (41, 69), (50 + waist, 65))
+    if brush.view <= 2:
+        _chest_bow(brush)
     if brush.sign > 0 and brush.view <= 3:
         center = (0, 44, 51, 59)[brush.view]
         brush.fill(
@@ -203,8 +281,20 @@ def _arm(brush, pose, near):
     brush.fill("P", (origin - 2, 57), (origin + 3, 57), (center + 3, wrist), (center - 4, wrist))
     brush.line("h", (origin, 57), (center - 1, wrist - 2), weight=5)
     brush.line("W", (origin - 1, 59), (center - 3, wrist - 3), weight=2)
-    brush.line("U" if right else "r", (origin - 3, 61), (origin + 2, 62), weight=3)
-    brush.line("l" if right else "P", (origin - 3, 61), (origin + 2, 62))
+
+    length = hypot(swing, wrist - 56)
+    lean, drop = swing / length, (wrist - 56) / length
+
+    def sleeve_point(across, down):
+        return origin - 0.5 + down * lean + across * drop, 56 + down * drop - across * lean
+
+    ribbon = sleeve_point(-2.5, 5), sleeve_point(2.5, 6)
+    sleeve = brush.ink.image
+    outside = sleeve.point([255] + [0] * 255) if swing else None
+    brush.line("U" if right else "r", *ribbon, weight=3)
+    brush.line("l" if right else "P", *ribbon)
+    if outside is not None:
+        sleeve.paste(0, mask=outside)
     brush.line("r", (center - 4, wrist - 1), (center, wrist + 1), (center + 4, wrist - 1), weight=2)
     brush.line("W", (center - 4, wrist), (center, wrist + 1), (center + 3, wrist))
     brush.line("f", (center - 2, wrist + 2), (center + 1, wrist + 3), weight=2)
@@ -283,17 +373,24 @@ def legs(ink, grid, pose):
 
 def costume(ink, grid, pose, shoulder, waist, hem):
     layer = Ink(grid.size)
-    arms = Brush(layer, grid, pose.shoulder, shoulder, waist, hem)
+    if pose.skirt in (1, 2, 6, 7):
+        shoulder += grid.at(1, 1, 2)
+
+    def arm(near):
+        sleeve = Brush(Ink(grid.size), grid, pose.shoulder, shoulder, waist, hem)
+        _arm(sleeve, pose, near)
+        layer.paste(sleeve.ink)
+
     skirt = Brush(layer, grid, pose.skirt, shoulder, waist, hem)
     if pose.gesture != "water":
-        _arm(arms, pose, False)
-    if arms.view == 4:
-        _arm(arms, pose, True)
+        arm(False)
+    if pose.shoulder == 4:
+        arm(True)
     if skirt.view <= 2:
         back_bow(skirt, pose)
     _dress(skirt, pose)
     if skirt.view >= 3:
         back_bow(skirt, pose)
-    if arms.view != 4 and pose.gesture != "water":
-        _arm(arms, pose, True)
+    if pose.shoulder != 4 and pose.gesture != "water":
+        arm(True)
     ink.paste(layer, outline=True)

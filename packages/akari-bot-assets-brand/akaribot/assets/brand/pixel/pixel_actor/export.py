@@ -1,10 +1,11 @@
 import json
 import zlib
 from dataclasses import asdict, dataclass
+from itertools import groupby
 from math import ceil, sqrt
 from pathlib import Path
 
-from PIL import Image
+from PIL import GifImagePlugin, Image, ImageChops
 
 from .layout import pixel
 from .model import Event, Frame
@@ -68,6 +69,26 @@ def save_animation(path, images, durations, plays=0):
     images[0].save(
         path, format="PNG", save_all=True, append_images=images[1:], duration=durations, loop=plays, disposal=0, blend=0
     )
+
+
+def gif_animation(output, character, samples, *, loop=True):
+    box = bounds(samples)
+    left, top, right, bottom = box
+    palette = Image.new("P", (right - left, bottom - top))
+    transparent = len(character.palette)
+    palette.putpalette(bytes.fromhex("".join(character.palette.values()) + "000000"))
+    info = {"background": transparent, "transparency": transparent}
+    if loop:
+        info["loop"] = 0
+    header, _ = GifImagePlugin.getheader(palette, info=info)
+    output.writelines(header)
+    for frame, repeated in groupby(samples, key=lambda sample: sample.frame):
+        duration = sum(sample.duration_ms for sample in repeated)
+        image = stage(frame, box)
+        indexed = image.convert("RGB").quantize(palette=palette, dither=Image.Dither.NONE)
+        indexed.paste(transparent, mask=ImageChops.invert(image.getchannel("A")))
+        output.writelines(GifImagePlugin.getdata(indexed, duration=duration, transparency=transparent, disposal=2))
+    output.write(b";")
 
 
 def pack_library(character, clips, *, indexed=False):

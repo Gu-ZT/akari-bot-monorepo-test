@@ -1,28 +1,869 @@
+from dataclasses import replace
 from functools import cache
+from math import cos, sin, tau
 
+from pixel_actor.face import blink, smooth
 from pixel_actor.layout import layout, pixel
 from pixel_actor.model import Face
 
 from .front import EYE_BOX, MOUTH, master
 
-
 EXPRESSIONS = {
     "smile": Face(),
-    "happy": Face(0, 0, 1, blush=0.7, jaw=0.65, lift=0.4),
-    "laugh": Face(0, 0, 1, blush=1, jaw=1),
-    "surprise": Face(1.25, 1.25, brow=1, smile=0, jaw=0.8),
-    "shy": Face(0.83, 0.83, gaze=-1, down=1, blush=1, lean=-0.45, lift=-0.8),
-    "puzzled": Face(0.59, 1.1, brow=0.9, gaze=1, smile=0, jaw=0.44, lean=1),
-    "sad": Face(0.83, 0.83, brow=0.8, smile=-1, tear=1, lift=-0.5),
-    "angry": Face(0.63, 0.63, brow=-1, blush=0.6, smile=-0.3),
-    "sleepy": Face(0.42, 0.42, gaze=0, down=0.7, smile=0, lift=-1),
-    "wink": Face(0, 1, 1, blush=0.7, smile=1, jaw=0.3, lean=-0.5),
-    "question": Face(1, 0.76, brow=0.9, gaze=1, smile=0, jaw=0.5, lean=-0.72, question=1),
-    "cry": Face(0, 0, brow=1, blush=0.8, smile=-1, jaw=1, sob=1),
-    "love": Face(blush=1, jaw=0.8, heart=1),
-    "sparkle": Face(blush=0.6, jaw=0.65, star=1),
-    "dizzy": Face(smile=0, jaw=0.65, spiral=1),
+    "happy": Face(
+        0,
+        0,
+        1,
+        blush=0.7,
+        jaw=0.65,
+        lift=0.4,
+        arm_weight=1.0,
+        arm_lx=29.5,
+        arm_ly=57.0,
+        arm_rx=70.5,
+        arm_ry=57.0,
+    ),
+    "laugh": Face(
+        0,
+        0,
+        1,
+        blush=1,
+        jaw=1,
+        arm_weight=1.0,
+        arm_lx=26.0,
+        arm_ly=53.5,
+        arm_rx=74.0,
+        arm_ry=53.5,
+    ),
+    "surprise": Face(
+        1.25,
+        1.25,
+        brow=1,
+        smile=0,
+        jaw=0.8,
+        accent="exclaim",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=31.0,
+        arm_ly=57.5,
+        arm_rx=69.0,
+        arm_ry=57.5,
+    ),
+    "shy": Face(
+        0.83,
+        0.83,
+        gaze=-1,
+        down=1,
+        blush=1,
+        lean=-0.45,
+        lift=-0.8,
+        accent="blush_puff",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=45.0,
+        arm_ly=68.0,
+        arm_rx=55.0,
+        arm_ry=68.0,
+        arm_fold="in",
+    ),
+    "puzzled": Face(
+        0.59,
+        1.1,
+        brow=0.9,
+        gaze=1,
+        smile=0,
+        jaw=0.44,
+        lean=1,
+        arm_weight=1.0,
+        arm_lx=27.0,
+        arm_ly=66.0,
+        arm_rx=57.0,
+        arm_ry=57.5,
+        arm_fold="right",
+    ),
+    "sad": Face(
+        0.83,
+        0.83,
+        brow=0.8,
+        smile=-1,
+        tear=1,
+        lift=-0.5,
+        arm_weight=1.0,
+        arm_lx=44.0,
+        arm_ly=68.5,
+        arm_rx=56.0,
+        arm_ry=68.5,
+        arm_fold="in",
+    ),
+    "angry": Face(
+        0.63,
+        0.63,
+        brow=-0.9,
+        blush=0.75,
+        smile=-0.3,
+        mouth_style="pout",
+        accent="anger",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=36.8,
+        arm_ly=69.5,
+        arm_rx=63.2,
+        arm_ry=69.5,
+        arm_fold="in",
+    ),
+    "sleepy": Face(
+        0.42,
+        0.42,
+        gaze=0,
+        down=0.7,
+        smile=0,
+        lift=-1,
+        accent="zzz",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=41.0,
+        arm_ly=56.5,
+        arm_rx=69.0,
+        arm_ry=70.5,
+        arm_fold="left",
+    ),
+    "wink": Face(
+        0,
+        1,
+        1,
+        blush=0.7,
+        smile=1,
+        jaw=0.3,
+        lean=-0.5,
+        accent="wink_star",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=36.8,
+        arm_ly=69.5,
+        arm_rx=70.5,
+        arm_ry=56.0,
+        arm_fold="left",
+    ),
+    "question": Face(
+        1,
+        0.76,
+        brow=0.9,
+        gaze=1,
+        smile=0,
+        jaw=0.5,
+        lean=-0.72,
+        question=1,
+        arm_weight=1.0,
+        arm_lx=25.0,
+        arm_ly=62.0,
+        arm_rx=58.0,
+        arm_ry=57.5,
+        arm_fold="right",
+    ),
+    "cry": Face(
+        0,
+        0,
+        brow=1,
+        blush=0.8,
+        smile=-1,
+        jaw=1,
+        sob=1,
+        arm_weight=1.0,
+        arm_lx=38.5,
+        arm_ly=57.5,
+        arm_rx=61.5,
+        arm_ry=57.5,
+        arm_fold="in",
+    ),
+    "love": Face(
+        blush=1,
+        jaw=0.8,
+        heart=1,
+        arm_weight=1.0,
+        arm_lx=42.0,
+        arm_ly=61.5,
+        arm_rx=58.0,
+        arm_ry=61.5,
+        arm_fold="in",
+    ),
+    "sparkle": Face(
+        blush=0.6,
+        jaw=0.65,
+        star=1,
+        arm_weight=1.0,
+        arm_lx=42.5,
+        arm_ly=64.0,
+        arm_rx=57.5,
+        arm_ry=64.0,
+        arm_fold="in",
+    ),
+    "dizzy": Face(
+        smile=0,
+        jaw=0.65,
+        spiral=1,
+        arm_weight=1.0,
+        arm_lx=24.0,
+        arm_ly=63.0,
+        arm_rx=76.0,
+        arm_ry=63.0,
+    ),
+    "think": Face(
+        0.82,
+        0.82,
+        down=-0.55,
+        smile=0.15,
+        jaw=0.12,
+        lean=0.65,
+        accent="gear",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=41.0,
+        arm_ly=68.0,
+        arm_rx=56.0,
+        arm_ry=57.0,
+        arm_fold="in",
+    ),
+    "eureka": Face(
+        1.15,
+        1.15,
+        brow=0.75,
+        blush=0.6,
+        smile=1,
+        jaw=0.75,
+        lift=0.45,
+        eye_style="spark",
+        accent="starburst",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=37.5,
+        arm_ly=68.5,
+        arm_rx=70.0,
+        arm_ry=54.5,
+        arm_fold="left",
+        arm_prop="book",
+    ),
+    "glitch": Face(
+        0.68,
+        0.68,
+        brow=0.65,
+        blush=0.78,
+        smile=0,
+        jaw=0.38,
+        lift=-0.3,
+        eye_style="dazed",
+        accent="glitch",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=31.5,
+        arm_ly=70.0,
+        arm_rx=70.0,
+        arm_ry=56.0,
+    ),
+    "revive": Face(
+        1.1,
+        1.1,
+        brow=0.35,
+        blush=0.7,
+        smile=1,
+        jaw=0.75,
+        lift=0.45,
+        eye_style="spark",
+        accent="revive",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=26.0,
+        arm_ly=54.5,
+        arm_rx=74.0,
+        arm_ry=54.5,
+    ),
+    "proud": Face(
+        0.68,
+        0.68,
+        brow=0.4,
+        blush=0.55,
+        smile=1,
+        mouth_style="cat",
+        accent="proud",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=36.8,
+        arm_ly=69.5,
+        arm_rx=69.0,
+        arm_ry=57.0,
+        arm_fold="left",
+    ),
+    "flustered": Face(
+        blush=1.2,
+        smile=0,
+        jaw=0.3,
+        lift=-0.45,
+        eye_style="tight",
+        mouth_style="wavy",
+        accent="steam",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=41.5,
+        arm_ly=58.0,
+        arm_rx=58.5,
+        arm_ry=58.0,
+        arm_fold="in",
+    ),
+    "bloom": Face(
+        blush=0.6,
+        smile=1,
+        jaw=0.35,
+        accent="petal",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=25.0,
+        arm_ly=62.0,
+        arm_rx=75.0,
+        arm_ry=62.0,
+    ),
+    "panic": Face(
+        1.12,
+        1.12,
+        brow=0.9,
+        blush=0.72,
+        smile=-0.2,
+        jaw=0.15,
+        lift=-0.25,
+        eye_style="watery",
+        mouth_style="wavy",
+        accent="sweat",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=31.0,
+        arm_ly=59.0,
+        arm_rx=69.0,
+        arm_ry=61.0,
+    ),
+    "hum": Face(
+        0,
+        0,
+        1,
+        blush=0.45,
+        smile=1,
+        jaw=0.35,
+        accent="note",
+        accent_level=1,
+        arm_weight=1.0,
+        arm_lx=31.0,
+        arm_ly=63.5,
+        arm_rx=69.0,
+        arm_ry=63.5,
+    ),
 }
+
+FACE_DURATIONS = {
+    "happy": 220,
+    "sleepy": 240,
+    "wink": 120,
+    "surprise": 120,
+    "eureka": 140,
+    "glitch": 100,
+    "panic": 120,
+    "flustered": 140,
+    "revive": 160,
+    "bloom": 200,
+}
+
+NO_BLINK_FACES = frozenset(
+    (
+        "happy",
+        "laugh",
+        "wink",
+        "sleepy",
+        "sad",
+        "cry",
+        "love",
+        "sparkle",
+        "dizzy",
+        "glitch",
+        "flustered",
+        "panic",
+        "hum",
+        "revive",
+    )
+)
+
+
+def animate_face(name: str, target: Face, elapsed: int, side: str = "right") -> Face:
+    t = max(0, elapsed)
+    if name == "smile":
+        return target
+    if name == "happy":
+        pulse = (1 - cos(tau * t / 640)) / 2
+        return replace(
+            target,
+            lift=0.35 + 0.3 * pulse,
+            blush=0.7 + 0.15 * pulse,
+            arm_lx=29.5 - 1.0 * pulse,
+            arm_ly=57.0 - 2.2 * pulse,
+            arm_rx=70.5 + 1.0 * pulse,
+            arm_ry=57.0 - 2.2 * pulse,
+        )
+    if name == "laugh":
+        pulse = (1 - cos(tau * t / 320)) / 2
+        return replace(
+            target,
+            lift=pulse,
+            jaw=0.65 + 0.35 * pulse,
+            arm_lx=26.0 - 1.0 * pulse,
+            arm_ly=53.5 - 2.2 * pulse,
+            arm_rx=74.0 + 1.0 * pulse,
+            arm_ry=53.5 - 2.2 * pulse,
+        )
+    if name == "surprise":
+        hop = 0.55 * sin(tau * t / 480) if t < 240 else 0.0
+        openness = 1.25 * blink(t - 480) if 480 <= t <= 680 else target.right
+        if t < 720:
+            level = 0.72 + 0.28 * abs(sin(tau * t / 240))
+        else:
+            level = max(0.55, 1.0 - (t - 720) / 800 * 0.45)
+        ease = smooth((t - 240) / 280) if t >= 240 else 0.0
+        tremor = 0.4 * sin(tau * t / 240) if t < 720 else 0.0
+        lx = 31.0 + 0.5 * ease - 3.6 * hop + tremor
+        ly = 57.5 + 3.0 * ease - 5.5 * hop
+        rx = 69.0 - 0.5 * ease + 3.6 * hop - tremor
+        ry = 57.5 + 3.0 * ease - 5.5 * hop
+        return replace(
+            target,
+            right=openness,
+            left=openness,
+            lift=hop,
+            accent_level=level,
+            eye_phase=(t % 240) / 240,
+            arm_lx=lx,
+            arm_ly=ly,
+            arm_rx=rx,
+            arm_ry=ry,
+        )
+    if name == "shy":
+        sway = sin(tau * t / 960)
+        tap = (1 - cos(tau * t / 480)) / 2
+        lean = -0.45 + 0.25 * sway
+        if t >= 550:
+            cycle = (t - 550) % 1920
+            gaze = -1.0 + smooth(cycle / 350) - smooth((cycle - 960) / 350)
+        else:
+            gaze = -1.0
+        return replace(
+            target,
+            lean=lean,
+            gaze=gaze,
+            eye_phase=(t % 960) / 960,
+            arm_lx=45.0 + 0.8 * sway + 0.6 * tap,
+            arm_ly=68.0 - 0.8 * tap,
+            arm_rx=55.0 + 0.8 * sway - 0.6 * tap,
+            arm_ry=68.0 - 0.8 * tap,
+        )
+    if name == "puzzled":
+        wave = cos(tau * t / 1280)
+        return replace(
+            target,
+            lean=0.78 + 0.22 * wave,
+            brow=0.82 + 0.14 * wave,
+            arm_lx=27.0 - 1.2 * wave,
+            arm_ly=66.0 - 1.0 * wave,
+            arm_rx=57.0 + 0.8 * wave,
+            arm_ry=57.5 - 0.8 * wave,
+        )
+    if name == "sad":
+        sigh = (1 - cos(tau * t / 1280)) / 2
+        amount = 0.83 * blink(((t % 2400) - 520) / 2)
+        return replace(
+            target,
+            right=amount,
+            left=amount,
+            lift=-0.5 - 0.25 * sigh,
+            eye_phase=(t % 320) / 320,
+            arm_lx=44.0 + 0.6 * sigh,
+            arm_ly=68.5 + 1.5 * sigh,
+            arm_rx=56.0 - 0.6 * sigh,
+            arm_ry=68.5 + 1.5 * sigh,
+        )
+    if name == "angry":
+        phase = (t % 640) / 640
+        if phase < 0.45:
+            puff = smooth(phase / 0.45)
+        elif phase < 0.6:
+            puff = 1.0
+        else:
+            puff = 1.0 - smooth((phase - 0.6) / 0.4)
+        return replace(
+            target,
+            lift=0.15 + 0.55 * puff,
+            blush=0.65 + 0.35 * puff,
+            eye_phase=phase,
+            arm_lx=36.8 - 0.8 * puff,
+            arm_ly=69.5 - 1.2 * puff,
+            arm_rx=63.2 + 0.8 * puff,
+            arm_ry=69.5 - 1.2 * puff,
+        )
+    if name == "sleepy":
+        phase_ms = t % 1920
+        if phase_ms < 1280:
+            drop = smooth(phase_ms / 1280)
+            close = smooth(phase_ms / 520)
+            lift = -1.0 * drop
+            lean = 0.55 * drop
+            openness = 0.42 * (1 - close) + 0.1 * close
+            rub = 0.8 * sin(tau * phase_ms / 640) * (1 - drop)
+            lx = 41.0 - 1.0 * drop + rub
+            ly = 56.5 + 5.5 * drop
+            rx = 69.0 + 0.8 * drop
+            ry = 70.5 + 1.0 * drop
+        elif phase_ms < 1440:
+            jolt = smooth((phase_ms - 1280) / 160)
+            lift = -1.0 + 1.35 * jolt
+            lean = 0.55 * (1 - jolt)
+            openness = 0.1 + 0.45 * jolt
+            lx = 40.0 - 2.5 * jolt
+            ly = 62.0 - 6.5 * jolt
+            rx = 69.8 + 1.7 * jolt
+            ry = 71.5 - 4.5 * jolt
+        else:
+            settle = smooth((phase_ms - 1440) / 480)
+            lift = 0.35 * (1 - settle)
+            lean = 0.0
+            openness = 0.55 - 0.13 * settle
+            lx = 37.5 + 3.5 * settle
+            ly = 55.5 + 1.0 * settle
+            rx = 71.5 - 2.5 * settle
+            ry = 67.0 + 3.5 * settle
+        return replace(
+            target,
+            right=openness,
+            left=openness,
+            lift=lift,
+            lean=lean,
+            eye_phase=phase_ms / 1920,
+            arm_lx=lx,
+            arm_ly=ly,
+            arm_rx=rx,
+            arm_ry=ry,
+        )
+    if name == "wink":
+        pop = sin(tau * min(1.0, t / 280) / 2)
+        target = replace(
+            target,
+            arm_rx=target.arm_rx + 1.0 * pop,
+            arm_ry=target.arm_ry - 2.0 * pop,
+            arm_ly=target.arm_ly - 0.6 * pop,
+        )
+        if side == "left":
+            fold_map = {"left": "right", "right": "left"}
+            target = replace(
+                target,
+                right=target.left,
+                left=target.right,
+                lean=-target.lean,
+                arm_lx=100.0 - target.arm_rx,
+                arm_ly=target.arm_ry,
+                arm_rx=100.0 - target.arm_lx,
+                arm_ry=target.arm_ly,
+                arm_fold=fold_map.get(target.arm_fold, target.arm_fold),
+            )
+        return replace(target, eye_phase=min(1.0, t / 280))
+    if name == "question":
+        perk = 1.0 - blink(t - 380)
+        shift = smooth((t - 600) / 320)
+        return replace(
+            target,
+            gaze=1 - 1.6 * shift,
+            lift=0.55 * blink(t - 380),
+            arm_lx=25.0 - 1.5 * perk + 0.8 * shift,
+            arm_ly=62.0 - 2.5 * perk + 0.8 * shift,
+            arm_rx=58.0 - 0.8 * perk,
+            arm_ry=57.5 - 1.5 * perk,
+        )
+    if name == "cry":
+        sob = (1 - cos(tau * t / 440)) / 2
+        alt = sin(tau * t / 880)
+        return replace(
+            target,
+            jaw=0.5 + 0.5 * sob,
+            lift=0.4 * sob - 0.8,
+            arm_lx=38.5 + 0.8 * alt,
+            arm_ly=57.5 - 1.2 * max(0.0, alt) + 0.8 * sob,
+            arm_rx=61.5 + 0.8 * alt,
+            arm_ry=57.5 - 1.2 * max(0.0, -alt) + 0.8 * sob,
+        )
+    if name == "love":
+        beat = (1 - cos(tau * t / 560)) / 2
+        return replace(
+            target,
+            lift=0.76 * beat,
+            eye_phase=(t % 560) / 560,
+            arm_lx=42.0 - 0.8 * beat,
+            arm_ly=61.5 - 1.8 * beat,
+            arm_rx=58.0 + 0.8 * beat,
+            arm_ry=61.5 - 1.8 * beat,
+        )
+    if name == "sparkle":
+        pulse = (1 - cos(tau * t / 560)) / 2
+        tremble = sin(tau * t / 200)
+        return replace(
+            target,
+            lift=0.76 * pulse,
+            eye_phase=(t % 400) / 400,
+            arm_lx=42.5 - 0.7 * pulse + 0.5 * tremble,
+            arm_ly=64.0 - 1.8 * pulse,
+            arm_rx=57.5 + 0.7 * pulse - 0.5 * tremble,
+            arm_ry=64.0 - 1.8 * pulse,
+        )
+    if name == "dizzy":
+        sway = cos(tau * t / 880)
+        return replace(
+            target,
+            lean=0.72 * sway,
+            eye_phase=(t % 480) / 480,
+            arm_lx=24.0 - 1.2 * sway,
+            arm_ly=63.0 - 3.5 * sway,
+            arm_rx=76.0 - 1.2 * sway,
+            arm_ry=63.0 + 3.5 * sway,
+        )
+    if name == "think":
+        gaze = 0.75 * sin(tau * t / 1600)
+        bob = cos(tau * t / 1600)
+        tap = sin(tau * t / 800)
+        lean = 0.65 + 0.2 * bob
+        return replace(
+            target,
+            gaze=gaze,
+            lean=lean,
+            eye_phase=(t % 1600) / 1600,
+            arm_lx=41.0 + 0.6 * bob,
+            arm_ly=68.0 + 0.8 * bob,
+            arm_rx=56.0 + 0.7 * bob,
+            arm_ry=57.0 - 0.9 * bob + 0.5 * tap,
+        )
+    if name == "eureka":
+        if t < 320:
+            squint = smooth(t / 200)
+            return replace(
+                target,
+                right=0.55,
+                left=0.55,
+                brow=0.25,
+                down=0.45 * squint,
+                blush=0.2,
+                smile=0.2,
+                jaw=0.0,
+                lift=-0.3 * squint,
+                lean=0.35 * squint,
+                eye_style="",
+                accent_level=0.0,
+                arm_lx=38.0,
+                arm_ly=68.5,
+                arm_rx=52.5,
+                arm_ry=67.5,
+                arm_fold="in",
+            )
+        if t < 560:
+            p = (t - 320) / 240
+            if p < 0.5:
+                rise = smooth(p * 2)
+                lift = -0.3 + 1.25 * rise
+                surge = rise
+            else:
+                fall = smooth((p - 0.5) * 2)
+                lift = 0.95 - 0.5 * fall
+                surge = 1.0 - fall
+            shoot = smooth(p)
+            arc = sin(tau * shoot / 2)
+            openness = 0.55 + 0.6 * smooth(p * 2)
+            return replace(
+                target,
+                right=openness,
+                left=openness,
+                down=0.45 * (1 - smooth(p * 2)),
+                lift=lift,
+                lean=0.35 * (1 - smooth(p * 2)),
+                jaw=0.75 + 0.15 * surge,
+                accent_level=smooth(p * 2),
+                eye_phase=((t - 320) % 480) / 480,
+                arm_lx=38.0 - 0.5 * shoot,
+                arm_ly=68.5 - 1.5 * surge,
+                arm_rx=52.5 + 17.5 * shoot + 0.5 * surge,
+                arm_ry=67.5 - 13.0 * shoot - 0.5 * surge + 3.5 * arc,
+                arm_fold="in" if p < 0.25 else "left",
+            )
+        pulse = (1 - cos(tau * (t - 560) / 640)) / 2
+        return replace(
+            target,
+            lift=0.45 + 0.15 * pulse,
+            eye_phase=((t - 320) % 480) / 480,
+            arm_lx=37.5,
+            arm_ly=68.5,
+            arm_rx=70.0 + 1.0 * pulse,
+            arm_ry=54.5 - 1.5 * pulse,
+            arm_fold="left",
+        )
+    if name == "glitch":
+        sway = sin(tau * t / 960)
+        jitter = sin(tau * t / 480)
+        openness = 0.68 - 0.1 * (1 - cos(tau * t / 960)) / 2
+        return replace(
+            target,
+            right=openness,
+            left=openness,
+            gaze=0.38 * sway,
+            lean=0.42 * sway,
+            lift=-0.3 + 0.15 * jitter,
+            jaw=0.34 + 0.1 * (1 - cos(tau * t / 480)) / 2,
+            eye_phase=(t % 960) / 960,
+            arm_lx=31.5 + 0.8 * sway,
+            arm_ly=70.0 + 1.0 * abs(sway),
+            arm_rx=70.0 + 1.5 * sway,
+            arm_ry=56.0 + 1.4 * jitter,
+        )
+    if name == "revive":
+        if t < 520:
+            droop = smooth(t / 240)
+            return replace(
+                target,
+                right=0.68,
+                left=0.68,
+                brow=0.4,
+                blush=0.0,
+                smile=-0.2,
+                jaw=0.1,
+                lift=-0.6 * droop,
+                lean=-0.25 * droop,
+                eye_style="dull",
+                eye_phase=0.1 + 0.15 * (t / 520),
+                arm_lx=31.0 + 0.5 * droop,
+                arm_ly=69.5 + 1.5 * droop,
+                arm_rx=69.0 - 0.5 * droop,
+                arm_ry=69.5 + 1.5 * droop,
+                arm_fold="",
+            )
+        if t < 760:
+            p = (t - 520) / 240
+            if p < 0.45:
+                tuck = smooth(p / 0.45)
+                return replace(
+                    target,
+                    right=0.8,
+                    left=0.8,
+                    brow=0.5,
+                    blush=0.4,
+                    smile=0.4,
+                    jaw=0.35,
+                    lift=-0.6 + 0.7 * tuck,
+                    lean=0.0,
+                    eye_style="tight",
+                    tint=0.0,
+                    eye_phase=0.45,
+                    arm_lx=31.5 + 7.0 * tuck,
+                    arm_ly=71.0 - 6.5 * tuck,
+                    arm_rx=68.5 - 7.0 * tuck,
+                    arm_ry=71.0 - 6.5 * tuck,
+                    arm_fold="" if tuck < 0.3 else "in",
+                )
+            pop = smooth((p - 0.45) / 0.55)
+            arc = sin(tau * pop / 2)
+            return replace(
+                target,
+                right=1.15,
+                left=1.15,
+                brow=0.6,
+                blush=0.7,
+                smile=1.0,
+                jaw=0.85,
+                lift=0.1 + 0.8 * pop,
+                lean=0.0,
+                eye_style="spark",
+                tint=0.0,
+                eye_phase=0.55,
+                arm_lx=38.5 - 12.5 * pop - 3.5 * arc,
+                arm_ly=64.5 - 10.0 * pop + 2.0 * arc,
+                arm_rx=61.5 + 12.5 * pop + 3.5 * arc,
+                arm_ry=64.5 - 10.0 * pop + 2.0 * arc,
+                arm_fold="in" if pop < 0.25 else "",
+            )
+        hop = (1 - cos(tau * (t - 760) / 480)) / 2
+        alt = sin(tau * (t - 760) / 960)
+        return replace(
+            target,
+            lift=0.35 + 0.35 * hop,
+            jaw=0.65 + 0.2 * hop,
+            eye_phase=0.75 + 0.25 * ((t - 760) % 480) / 480,
+            arm_lx=26.0 - 0.8 * hop,
+            arm_ly=54.5 - 1.8 * hop - 1.0 * alt,
+            arm_rx=74.0 + 0.8 * hop,
+            arm_ry=54.5 - 1.8 * hop + 1.0 * alt,
+            arm_fold="",
+        )
+    if name == "proud":
+        wave = sin(tau * t / 720)
+        return replace(
+            target,
+            lean=0.55 * wave,
+            lift=0.35 + 0.4 * abs(wave),
+            eye_phase=(t % 720) / 720,
+            arm_lx=36.8 + 0.6 * wave,
+            arm_ly=69.5 - 0.8 * abs(wave),
+            arm_rx=69.0 + 1.5 * wave,
+            arm_ry=57.0 - 1.8 * abs(wave),
+        )
+    if name == "flustered":
+        shiver = sin(tau * t / 200)
+        fidget = cos(tau * t / 400)
+        return replace(
+            target,
+            lean=0.35 * shiver,
+            blush=1.1 + 0.15 * sin(tau * t / 400),
+            eye_phase=(t % 800) / 800,
+            arm_lx=41.5 + 1.0 * shiver,
+            arm_ly=58.0 + 0.8 * fidget,
+            arm_rx=58.5 + 1.0 * shiver,
+            arm_ry=58.0 - 0.8 * fidget,
+        )
+    if name == "bloom":
+        sway = sin(tau * t / 1280)
+        rise = (1 - cos(tau * t / 1280)) / 2
+        return replace(
+            target,
+            lean=0.4 * sway,
+            lift=0.45 * rise,
+            eye_phase=(t % 1280) / 1280,
+            arm_lx=25.0 - 1.2 * rise + 0.8 * sway,
+            arm_ly=62.0 - 3.0 * rise + 0.8 * sway,
+            arm_rx=75.0 + 1.2 * rise + 0.8 * sway,
+            arm_ry=62.0 - 3.0 * rise - 0.8 * sway,
+        )
+    if name == "panic":
+        wave = sin(tau * t / 320)
+        sway = cos(tau * t / 320)
+        return replace(
+            target,
+            gaze=0.75 * sin(tau * t / 640),
+            lean=0.32 * sin(tau * t / 480),
+            lift=-0.25 + 0.18 * abs(sin(tau * t / 480)),
+            eye_phase=(t % 800) / 800,
+            arm_lx=31.0 + 2.5 * sway,
+            arm_ly=60.0 - 3.0 * wave,
+            arm_rx=69.0 - 2.5 * sway,
+            arm_ry=60.0 + 3.0 * wave,
+        )
+    if name == "hum":
+        sway = sin(tau * t / 960)
+        bounce = abs(cos(tau * t / 960))
+        return replace(
+            target,
+            lean=0.65 * sway,
+            lift=0.45 * bounce,
+            jaw=0.35 + 0.2 * sin(tau * t / 480),
+            eye_phase=(t % 960) / 960,
+            arm_lx=31.0 - 2.5 * sway,
+            arm_ly=63.5 + 3.0 * sway - 1.5 * bounce,
+            arm_rx=69.0 - 2.5 * sway,
+            arm_ry=63.5 - 3.0 * sway - 1.5 * bounce,
+        )
+    return target
 
 
 @cache
@@ -65,54 +906,128 @@ def _pattern(width, height, side):
     return extra, thickness, result
 
 
-def _symbol_eye(ink, face, left, top, diameter):
-    if face.heart >= 0.5:
-        pattern = (
-            ".mm...mm.",
-            "mkkm.mkkm",
-            "kWWkkkkkj",
-            "kWkkkkkkj",
-            "jkkkkkkji",
-            ".jkkkjji.",
-            "..jjjji..",
-            "...iji...",
-            "....i....",
-        )
-        small = ("k.k", "iji", ".i.")
-    elif face.star >= 0.5:
-        pattern = (
-            "..#####..",
-            ".miiGiim.",
-            "mijjGjjim",
-            "ijjGWGjji",
-            "iGGWWWGGi",
-            "ijjGWGjji",
-            "ikkkGkkki",
-            ".ikkGkki.",
-            "..ikkki..",
-        )
-        small = ("#G#", "GWG", "iGi")
-    else:
-        pattern = (
-            "..#####..",
-            ".#.....#.",
-            "#.......#",
-            "#..mmm..#",
-            "#.m..m..#",
-            "#.m.....#",
-            "#..mmmmm.",
-            ".#.......",
-            "..#####..",
-        )
-        small = ("###", "#.m", ".m#")
-    if diameter == 3:
-        ink.stamp(left, top, small)
-        return
+def _rotate90(grid, steps):
+    result = grid
+    for _ in range(steps % 4):
+        size = len(result)
+        result = tuple("".join(result[size - 1 - row][col] for row in range(size)) for col in range(size))
+    return result
+
+
+def _draw_resampled(ink, pattern, left, top, diameter):
     for row in range(diameter):
         for column in range(diameter):
-            key = pattern[pixel(row * 8 / (diameter - 1))][pixel(column * 8 / (diameter - 1))]
+            key = pattern[pixel(row * (len(pattern) - 1) / (diameter - 1))][
+                pixel(column * (len(pattern[0]) - 1) / (diameter - 1))
+            ]
             if key != ".":
                 ink.span(key, left + column, left + column, top + row)
+
+
+def _symbol_eye(ink, face, side, left, top, diameter):
+    if face.heart >= 0.5:
+        beat = int(face.eye_phase * 2) % 2
+        if not beat:
+            pattern = (
+                ".mm...mm.",
+                "mkkm.mkkm",
+                "kWWkkkkkj",
+                "kWkkkkkkj",
+                "jkkkkkkji",
+                ".jkkkjji.",
+                "..jjjji..",
+                "...iji...",
+                "....i....",
+            )
+            small = ("k.k", "iji", ".i.")
+        else:
+            pattern = (
+                ".mm...mm.",
+                "mWWm.mkkm",
+                "kWWkkpkkj",
+                "kWkkppkkj",
+                "jkkkppkji",
+                ".jkkkkji.",
+                "..jjjji..",
+                "...iji...",
+                "....i....",
+            )
+            small = ("m.m", "jWj", ".i.")
+        if diameter == 3:
+            ink.stamp(left, top, small)
+            return
+        _draw_resampled(ink, pattern, left, top, diameter)
+        return
+    if face.star >= 0.5:
+        beat = int(face.eye_phase * 2) % 2
+        if not beat:
+            pattern = (
+                "..#####..",
+                ".miiGiim.",
+                "mijjGjjim",
+                "ijjGWGjji",
+                "iGGWWWGGi",
+                "ijjGWGjji",
+                "ikkkGkkki",
+                ".ikkGkki.",
+                "..ikkki..",
+            )
+            small = ("#G#", "GWG", "iGi")
+        else:
+            pattern = (
+                "..#####..",
+                ".miiWiim.",
+                "mijGWGjim",
+                "ijGWWWGji",
+                "iGWWWWWiG",
+                "ijGWWWGji",
+                "ikkkWkkki",
+                ".ikkWkki.",
+                "..ikkki..",
+            )
+            small = ("#G#", "WWW", "iGi")
+        if diameter == 3:
+            ink.stamp(left, top, small)
+            return
+        _draw_resampled(ink, pattern, left, top, diameter)
+        return
+    if face.spiral >= 0.5:
+        rot = int(face.eye_phase * 4) % 4
+        pattern = _rotate90(
+            (
+                "..#####..",
+                ".#.....#.",
+                "#.......#",
+                "#..mmm..#",
+                "#.m..m..#",
+                "#.m.....#",
+                "#..mmmmm.",
+                ".#.......",
+                "..#####..",
+            ),
+            rot,
+        )
+        small = _rotate90(("###", "#.m", ".m#"), rot)
+        if diameter == 3:
+            ink.stamp(left, top, small)
+            return
+        _draw_resampled(ink, pattern, left, top, diameter)
+        return
+    if face.eye_style == "tight":
+        if diameter == 3:
+            small = ("..#", "##.", "..#") if side else ("#..", ".##", "#..")
+            ink.stamp(left, top, small)
+            return
+        outer = left + diameter - 1 if side else left
+        apex = left if side else left + diameter - 1
+        mid = top + diameter // 2
+        ink.line("#", (outer, top + 1), (apex, mid))
+        ink.line("#", (outer, top + diameter - 2), (apex, mid))
+        if diameter >= 7:
+            inner = apex + (1 if side else -1)
+            ink.line("m", (outer, top + 2), (inner, mid))
+            ink.line("m", (outer, top + diameter - 3), (inner, mid))
+        return
 
 
 def eye(ink, face, side, start, top, width, height, symbol_width=None):
@@ -133,6 +1048,13 @@ def eye(ink, face, side, start, top, width, height, symbol_width=None):
             ink.span("b", center - radius + 1, center + radius - 1, bottom + 2)
             for column in range(center - radius + 1, center + radius, 2):
                 ink.span("d", column, column, bottom + 1)
+    if face.mouth_style == "pout" and width >= 4:
+        cheek = pixel(middle + sign * width * 0.22)
+        puff = max(1, pixel(width * 0.22))
+        ink.span("c", cheek - puff, cheek + puff, bottom + 2)
+        if width >= 7:
+            ink.span("b", cheek - puff, cheek + puff, bottom + 3)
+            ink.span("h", min(cheek, cheek + sign), max(cheek, cheek + sign), bottom + 1)
     if face.sob > 0.4:
         center = pixel(middle + sign * width * 0.24)
         source = top + pixel(height * 0.6)
@@ -164,10 +1086,10 @@ def eye(ink, face, side, start, top, width, height, symbol_width=None):
             if width > 6:
                 ink.span("m", start + index, start + index, row + 1)
         return
-    if max(face.heart, face.star, face.spiral) >= 0.5:
+    if max(face.heart, face.star, face.spiral) >= 0.5 or face.eye_style == "tight":
         diameter = max(3, (symbol_width or width) | 1)
         left = start + (width - diameter + side) // 2
-        _symbol_eye(ink, face, left, top + (height - diameter) // 2, diameter)
+        _symbol_eye(ink, face, side, left, top + (height - diameter) // 2, diameter)
         return
     gaze = pixel(face.gaze * max(1, width * 0.16))
     down = pixel(face.down * height * 0.15)
@@ -191,10 +1113,86 @@ def eye(ink, face, side, start, top, width, height, symbol_width=None):
                     key = "W"
             if key in "ijkWpP" and (gaze or down):
                 original = index - gaze - extra
-                value = pattern[max(0, offset + brow - down)][original] if 0 <= original < len(line) else "."
+                row_index = min(len(pattern) - 1, max(0, offset + brow - down))
+                value = pattern[row_index][original] if 0 <= original < len(line) else "."
                 key = value if value in "ijkWpP" else "W"
+            if face.eye_style == "dull" and key == "W":
+                if width <= 3 or 0 < index < width - 1:
+                    key = "i" if offset < height // 2 else "j"
+                else:
+                    key = "l"
+            if face.eye_style == "dazed" and key == "W":
+                if width <= 3 or 0 < index < width - 1:
+                    key = "h" if offset < height // 2 else "P"
+                else:
+                    key = "h"
             if key != ".":
                 ink.span(key, column, column, top + offset)
+    if face.eye_style == "dazed" and width >= 2:
+        sway = sin(tau * face.eye_phase)
+        if width >= 7:
+            cx = min(end - 2, max(start + 1, pixel(middle + gaze * 0.5 + sway)))
+            cy = min(bottom - 2, max(top + cut + 1, top + pixel(height * 0.52)))
+            ink.span("W", cx, cx, cy)
+            ink.span("l", cx + 1, cx + 1, cy)
+        elif width >= 4:
+            cx = min(end - 1, max(start + 1, pixel(middle + 0.6 * sway)))
+            cy = min(bottom - 1, max(top + cut + 1, top + pixel(height * 0.55)))
+            ink.span("W", cx, cx, cy)
+            if width >= 6:
+                ink.span("l", min(end - 1, cx + 1), min(end - 1, cx + 1), cy)
+        else:
+            cx = start + (int(face.eye_phase * 2) % 2 if width == 2 else 1)
+            ink.span("l", cx, cx, bottom)
+    if face.eye_style == "watery":
+        pulse = int(face.eye_phase * 4) % 2
+        if width >= 7:
+            inset = 2 if width >= 9 else 1
+            left_x = start + inset
+            right_x = end - inset - 1
+            by = bottom - 2 - pulse
+            ink.span("W", left_x, left_x + 1, by)
+            ink.span("w" if not pulse else "W", left_x, left_x, by + 1)
+            ink.span("W" if not pulse else "w", left_x + 1, left_x + 1, by + 1)
+            ink.span("w" if not pulse else "W", right_x, right_x, bottom - 1)
+            ink.span("W" if not pulse else "w", right_x + 1, right_x + 1, bottom - 1 - pulse)
+            ink.span("w", left_x + 1, right_x, bottom)
+            glint_x = min(right_x, max(left_x + 1, pixel(middle) + (1 if pulse else -1)))
+            ink.span("W", glint_x, glint_x, bottom)
+        elif width >= 4:
+            ink.span("W" if not pulse else "w", start + 1, start + 1, bottom - pulse)
+            ink.span("w" if not pulse else "W", end - 1, end - 1, bottom - (1 - pulse))
+            if width >= 5:
+                glint_x = start + 2 if not pulse else end - 2
+                ink.span("w", glint_x, glint_x, bottom)
+        else:
+            if width == 1:
+                col = start
+            elif width == 2:
+                col = end if gaze < 0 else start
+            else:
+                col = start + 1
+            key = "w" if (gaze and width == 2) or pulse else "W"
+            ink.span(key, col, col, bottom)
+    if face.eye_style == "spark":
+        twinkle = int(face.eye_phase * 4) % 2
+        cx = pixel(middle)
+        cy = top + pixel((height - 1) * 0.42)
+        if width >= 9:
+            key = "W" if twinkle else "Y"
+            ink.span(key, cx - 1, cx + 1, cy)
+            ink.span(key, cx, cx, cy - 1)
+            ink.span(key, cx, cx, cy + 1)
+            ink.span("W", cx, cx, cy)
+            if twinkle:
+                ink.span("G", cx + sign * 2, cx + sign * 2, cy - 2)
+        elif width >= 5:
+            ink.span("W", cx, cx, cy)
+            ink.span("Y" if twinkle else "W", cx - 1, cx - 1, cy - 1)
+            if twinkle:
+                ink.span("G", cx + 1, cx + 1, cy)
+        else:
+            ink.span("W" if twinkle else "Y", cx, cx, cy)
     if cut and width >= 4:
         outside = end if side else start
         level = top + cut - 1 + pixel(width * 0.1 - face.brow * width * 0.14)
@@ -210,11 +1208,41 @@ def eye(ink, face, side, start, top, width, height, symbol_width=None):
         ink.line("x", (outside, level), (inside, level - face.brow * max(1, width * 0.18)))
     if face.tear > 0.4:
         outside = start if not side else end
-        ink.span("W", outside, outside, bottom)
-        ink.span("l", outside, outside, bottom + 1)
+        shimmer = int(face.eye_phase * 2) % 2
+        ink.span("w" if shimmer else "W", outside, outside, bottom)
+        ink.span("u" if shimmer else "l", outside, outside, bottom + 1)
+        if width >= 6 and shimmer:
+            ink.span("w", outside, outside, bottom + 1)
+            ink.span("u", outside, outside, bottom + 2)
 
 
 def profile_mouth(ink, grid, face, sign, row):
+    if face.mouth_style == "cat":
+        edge = ink.edge(row, sign)
+        width = grid.at(2, 3, 5)
+        corner = edge - sign * (width - 1)
+        ink.span("x", corner, corner, row - 1)
+        ink.line("m", (corner + sign, row), (edge, row))
+        if width >= 4:
+            ink.span("d", edge - sign, edge - sign, row + 1)
+        return
+    if face.mouth_style == "pout":
+        pout_row = row - (1 if grid.size >= 45 else 0)
+        edge = ink.edge(pout_row, sign)
+        width = grid.at(1, 2, 3)
+        inside = edge - sign * (width - 1)
+        ink.span("m", min(edge, inside), max(edge, inside), pout_row)
+        if width >= 2:
+            ink.span("d", edge, edge, pout_row + 1)
+        return
+    if face.mouth_style == "wavy":
+        edge = ink.edge(row, sign)
+        width = grid.at(2, 3, 5)
+        for step in range(width):
+            column = edge - sign * step
+            wave = step % 2
+            ink.span("m" if wave else "x", column, column, row + wave)
+        return
     height = max(1, pixel(face.jaw * grid.at(2, 3, 5)))
     if height == 1 and abs(face.smile) > 0.55:
         edge = ink.edge(row, sign)
@@ -237,6 +1265,74 @@ def profile_mouth(ink, grid, face, sign, row):
 
 
 def mouth(ink, grid, face, center, row):
+    if face.mouth_style == "cat":
+        if grid.size >= 70:
+            if grid.size % 2 == 0:
+                left = pixel(center - 3.5)
+                ink.span("x", left, left, row)
+                ink.span("m", left + 3, left + 4, row)
+                ink.span("x", left + 7, left + 7, row)
+                ink.span("m", left + 1, left + 2, row + 1)
+                ink.span("m", left + 5, left + 6, row + 1)
+            else:
+                cx = pixel(center)
+                ink.span("x", cx - 3, cx - 3, row)
+                ink.span("m", cx, cx, row)
+                ink.span("x", cx + 3, cx + 3, row)
+                ink.span("m", cx - 2, cx - 1, row + 1)
+                ink.span("m", cx + 1, cx + 2, row + 1)
+        elif grid.size >= 40 and grid.size % 2 == 0:
+            left = pixel(center - 2.5)
+            ink.span("x", left, left, row)
+            ink.span("m", left + 2, left + 3, row)
+            ink.span("x", left + 5, left + 5, row)
+            ink.span("m", left + 1, left + 1, row + 1)
+            ink.span("m", left + 4, left + 4, row + 1)
+        else:
+            cx = pixel(center)
+            ink.span("x", cx - 2, cx - 2, row)
+            ink.span("m", cx, cx, row)
+            ink.span("x", cx + 2, cx + 2, row)
+            ink.span("m", cx - 1, cx - 1, row + 1)
+            ink.span("m", cx + 1, cx + 1, row + 1)
+        return
+    if face.mouth_style == "wavy":
+        if grid.size < 40:
+            cx = pixel(center)
+            ink.span("d", cx - 1, cx - 1, row + 1)
+            ink.span("m", cx, cx, row)
+            ink.span("d", cx + 1, cx + 1, row + 1)
+        elif grid.size < 70:
+            cx = pixel(center)
+            ink.span("d", cx - 2, cx - 2, row + 1)
+            ink.span("m", cx - 1, cx - 1, row)
+            ink.span("x", cx, cx, row + 1)
+            ink.span("m", cx + 1, cx + 1, row)
+            ink.span("d", cx + 2, cx + 2, row + 1)
+        else:
+            left = pixel(center - 2.5)
+            ink.span("d", left, left, row + 1)
+            ink.span("m", left + 1, left + 1, row)
+            ink.span("x", left + 2, left + 3, row + 1)
+            ink.span("m", left + 4, left + 4, row)
+            ink.span("d", left + 5, left + 5, row + 1)
+        return
+    if face.mouth_style == "pout":
+        cx = pixel(center)
+        pout_row = row - (1 if grid.size >= 45 else 0)
+        if grid.size < 40:
+            ink.span("m", cx, cx, pout_row)
+            ink.span("d", cx, cx, pout_row + 1)
+        elif grid.size < 70:
+            ink.span("m", cx - 1, cx + 1, pout_row)
+            ink.span("d", cx, cx, pout_row + 1)
+        else:
+            left = pixel(center - 1.5)
+            ink.span("m", left + 1, left + 2, pout_row)
+            ink.span("x", left, left, pout_row + 1)
+            ink.span("d", left + 1, left + 2, pout_row + 1)
+            ink.span("x", left + 3, left + 3, pout_row + 1)
+        return
     if face.jaw < 0.21 and face.smile > 0.55 and grid.size in MOUTH:
         start, _, lips = MOUTH[grid.size]
         ink.stamp(start + pixel(center - grid.axis2 / 2), row, lips.splitlines())
@@ -279,6 +1375,15 @@ def mouth(ink, grid, face, center, row):
 
 def front_face(ink, grid, face, offset):
     shift, drop = offset
+    if face.tint > 0.2:
+        left_eye, right_eye = grid.pair(grid.eye, grid.eye_width)
+        span_left = left_eye + shift
+        span_right = right_eye + grid.eye_width - 1 + shift
+        band_top = max(grid.crown + 2, grid.eye_top - max(2, grid.at(1, 2, 4))) + drop
+        band_bottom = grid.eye_top - 1 + drop
+        for row in range(band_top, band_bottom + 1):
+            key = "V" if row == band_top and face.tint > 0.35 else "v"
+            ink.span(key, span_left, span_right, row)
     for side, start in enumerate(grid.pair(grid.eye, grid.eye_width)):
         eye(ink, face, side, start + shift, grid.eye_top + drop, grid.eye_width, grid.eye_bottom - grid.eye_top + 1)
     mouth(ink, grid, face, grid.axis2 / 2 + shift, grid.at(11, 25, 51) + drop)

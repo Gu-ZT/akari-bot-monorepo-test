@@ -1,16 +1,15 @@
 import argparse
-import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 from characters.akari import akari
-from characters.akari.scenes import SCENES, Scene, clips, compact_jump
-from pixel_actor.export import animation, export_library, save_animation
+from characters.akari.scenes import SCENES, clips, compact_jump
+from pixel_actor.export import animation, export_library, pack_library, save_animation
 from pixel_actor.layout import layout, pixel
 from pixel_actor.model import DIRECTIONS, Pose
 from pixel_actor.motion import Animator
-from pixel_actor.playback import Library
+from pixel_actor.playback import IndexedFrame
 from pixel_actor.render import Renderer
 from pixel_actor.terminal import XTERM, blocks
 
@@ -18,7 +17,34 @@ from pixel_actor.terminal import XTERM, blocks
 OUTPUT = Path(__file__).parent / "review"
 LIGHT = "#f6f3fc"
 DARK = "#332b47"
+HEADER = "#ebe5f6"
+BORDER = "#d7cee8"
+SUBDIVIDER = "#453b5e"
 RENDERER = Renderer(akari)
+EXPRESSION_MOMENTS = {
+    "wink": 140,
+    "surprise": 160,
+    "proud": 200,
+    "glitch": 240,
+    "panic": 240,
+    "angry": 280,
+    "laugh": 480,
+    "eureka": 640,
+    "sleepy": 960,
+    "revive": 1040,
+}
+STORY_MOMENTS = (
+    ("read", (360, 960, 1240, 1680, 2400)),
+    ("peek", (360, 880, 1320, 1840, 2600)),
+    ("water", (640, 1480, 2480, 3200, 3840)),
+    ("mirror_in", (280, 640, 960, 1280, 1760)),
+    ("mirror_out", (640, 1240, 2040, 2680, 2960)),
+    ("swing", (520, 960, 1880, 2880, 3760)),
+    ("summon", (640, 1440, 2240, 3040, 3800)),
+    ("sip_tea", (640, 1160, 1960, 2960, 3560)),
+    ("cheer", (320, 920, 1800, 2560, 3160)),
+    ("reminisce", (640, 1800, 2920, 3360, 3960)),
+)
 
 
 def _paste(sheet, image, center, bottom, scale, ground=None):
@@ -27,26 +53,6 @@ def _paste(sheet, image, center, bottom, scale, ground=None):
         image if scale == 1 else image.resize((image.width * scale, image.height * scale), Image.Resampling.NEAREST)
     )
     sheet.paste(target, (center - target.width // 2, bottom - (ground + 1) * scale), target)
-
-
-def _sizes():
-    atlas = Image.new("RGBA", (8 * 100, sum(range(25, 101))))
-    offset = 0
-    frames = []
-    for size in range(25, 101):
-        for index, direction in enumerate(DIRECTIONS):
-            frame = RENDERER.render(Pose.standing(direction), size)
-            if frame.overflow:
-                raise ValueError((direction, size))
-            atlas.paste(frame.image, (index * 100, offset))
-            if not index:
-                frame.image.save(OUTPUT / "front" / f"{size}.png")
-                stage = Image.new("RGBA", (100, 100))
-                _paste(stage, frame.image, 50, 99, 1)
-                frames.append(stage)
-        offset += size
-    atlas.save(OUTPUT / "sizes.png")
-    save_animation(OUTPUT / "zoom.apng", frames + frames[-2:0:-1], [65] * 150)
 
 
 def _adjacent():
@@ -66,7 +72,8 @@ def _adjacent():
     sheet.save(OUTPUT / "adjacent.png")
 
 
-def _gallery(filename, poses):
+def _directions():
+    poses = [Pose.standing(direction) for direction in DIRECTIONS]
     sheet = Image.new("RGB", (len(poses) * 200, 640), LIGHT)
     pen = ImageDraw.Draw(sheet)
     pen.rectangle((0, 210, sheet.width - 1, 419), fill=DARK)
@@ -74,83 +81,60 @@ def _gallery(filename, poses):
         for row, size in enumerate((100, 50, 25)):
             frame = RENDERER.render(pose, size)
             _paste(sheet, frame.image, index * 200 + 100, row * 210 + 205, 200 // size)
-    sheet.save(OUTPUT / filename)
+    sheet.save(OUTPUT / "directions.png")
 
 
 def _expression(name):
     actor = Animator(akari, automatic=False)
     actor.express(name)
-    return actor.advance_to(240)[0]
+    return actor.advance_to(EXPRESSION_MOMENTS.get(name, 320))[0]
 
 
-def _synchronized(name):
-    frames = []
-    times = []
-    for pose, duration, _ in SCENES[name].poses():
-        sheet = Image.new("RGB", (840, 480), LIGHT)
-        pen = ImageDraw.Draw(sheet)
-        pen.rectangle((0, 330, 839, 479), fill=DARK)
-        for column, size in enumerate((25, 50, 100)):
-            frame = RENDERER.render(pose, size)
-            for bottom, scale in ((272, 200 // size), (458, 1)):
-                across, down = frame.offset
-                center = column * 280 + 140 + scale * (across - pixel(size * 0.07 if name == "walk_jump" else 0))
-                _paste(sheet, frame.image, center, bottom + scale * down, scale)
-            pen.text((column * 280 + 140, 304), f"{size} x {size}", fill=DARK, anchor="mm", font_size=16)
-        frames.append(sheet)
-        times.append(duration)
-    save_animation(OUTPUT / f"{name}.apng", frames, times)
-
-
-def _showcase():
-    scene = Scene(
-        6400,
-        (
-            (240, "blink"),
-            (640, "turn", "back"),
-            (1300, "turn", "front"),
-            (1840, "jump"),
-            (2760, "move", "right"),
-            (3760, "move", "left"),
-            (5240, "stop"),
-            (5920, "express", "wink"),
-        ),
-    )
-    frames = []
-    for pose, _, _ in scene.poses():
-        sheet = Image.new("RGB", (888, 436), LIGHT)
-        pen = ImageDraw.Draw(sheet)
-        pen.rectangle((0, 296, 887, 435), fill=DARK)
-        for column, size in enumerate((25, 50, 100)):
-            frame = RENDERER.render(pose, size)
-            across, down = frame.offset
-            for bottom, scale in ((246, 200 // size), (416, 1)):
-                center = column * 296 + 148 + (across - pixel(size * 0.12)) * scale
-                _paste(sheet, frame.image, center, bottom + scale * down, scale)
-            pen.text((column * 296 + 148, 270), f"{size} x {size}", fill=DARK, anchor="mm", font_size=16)
-        frames.append(sheet.convert("P", palette=Image.Palette.ADAPTIVE, dither=Image.Dither.NONE))
-    frames[0].save(OUTPUT / "showcase.gif", save_all=True, append_images=frames[1:], loop=0, duration=40)
+def _expressions():
+    names = tuple(akari.expressions)
+    columns = 6
+    rows = (len(names) + columns - 1) // columns
+    cell_width, cell_height = 320, 236
+    sheet = Image.new("RGB", (columns * cell_width, rows * cell_height), LIGHT)
+    pen = ImageDraw.Draw(sheet)
+    for index, name in enumerate(names):
+        left = index % columns * cell_width
+        top = index // columns * cell_height
+        pen.rectangle((left, top, left + cell_width - 1, top + 25), fill=HEADER)
+        pen.rectangle((left, top + 26, left + 199, top + cell_height - 1), fill=LIGHT)
+        pen.rectangle((left + 200, top + 26, left + cell_width - 1, top + cell_height - 1), fill=DARK)
+        pen.line((left + 204, top + 131, left + cell_width - 5, top + 131), fill=SUBDIVIDER)
+        pose = _expression(name)
+        _paste(sheet, RENDERER.render(pose, 100).image, left + 100, top + 230, 2)
+        _paste(sheet, RENDERER.render(pose, 50).image, left + 260, top + 128, 2)
+        _paste(sheet, RENDERER.render(pose, 25).image, left + 260, top + 232, 4)
+        pen.text((left + cell_width // 2, top + 13), name, anchor="mm", fill=DARK, font_size=14)
+        pen.rectangle((left, top, left + cell_width - 1, top + cell_height - 1), outline=BORDER)
+    sheet.save(OUTPUT / "expressions.png")
 
 
 def _stories():
-    frames = []
-    actions = [list(SCENES[name].poses()) for name in ("water", "mirror_in", "mirror_out", "swing")]
-    length = max(map(len, actions))
-    for moment in range(length):
-        sheet = Image.new("RGB", (372 * len(actions), 348), LIGHT)
-        sheet.paste(DARK, (372, 0, 1116, 348))
-        for index, samples in enumerate(actions):
-            local = moment - (length - len(samples)) // 2
-            pose, _, _ = samples[max(0, min(local, len(samples) - 1))]
+    label_width, cell_width, row_height = 140, 240, 240
+    columns = 5
+    sheet = Image.new("RGB", (label_width + columns * cell_width, len(STORY_MOMENTS) * row_height), LIGHT)
+    pen = ImageDraw.Draw(sheet)
+    for row, (name, moments) in enumerate(STORY_MOMENTS):
+        top = row * row_height
+        background, text = (DARK, LIGHT) if row % 2 else (LIGHT, DARK)
+        pen.rectangle((0, top, sheet.width - 1, top + row_height - 1), fill=background)
+        pen.text((label_width // 2, top + row_height // 2), name, anchor="mm", fill=text, font_size=16)
+        for column, moment in enumerate(moments):
+            pose = next(SCENES[name].poses(start_ms=moment))[0]
             frame = RENDERER.render(pose, 100)
             across, down = frame.offset
-            _paste(sheet, frame.image, 186 + 372 * index + 3 * across, 333 + 3 * down, 3)
-        frames.append(sheet.convert("P", palette=Image.Palette.ADAPTIVE, dither=Image.Dither.NONE))
-    frames[0].save(OUTPUT / "stories.gif", save_all=True, append_images=frames[1:], loop=0, duration=40)
+            center = label_width + column * cell_width + cell_width // 2
+            _paste(sheet, frame.image, center + 2 * across, top + 218 + 2 * down, 2)
+            pen.text((center, top + 229), f"{moment} ms", anchor="mm", fill=text, font_size=12)
+    sheet.save(OUTPUT / "stories.png")
 
 
-def _library(size):
-    folder = OUTPUT / str(size)
+def _library(size, output=None):
+    folder = Path(output) if output is not None else OUTPUT / str(size)
     samples = clips(size)
     data = export_library(folder, akari, samples)
     for name, clip in samples.items():
@@ -161,9 +145,20 @@ def _library(size):
 
 
 def _terminal():
-    library = Library(OUTPUT / "25")
-    frame = library.at("idle", 0)
-    cells = list(blocks(frame, 25, library.clips["idle"]["stage"]))
+    data, _, indices = pack_library(akari, {"idle": SCENES["idle"].clip(25)}, indexed=True)
+    raw_palette = tuple(bytes.fromhex(value) for value in data["palette"])
+    clip = data["clips"]["idle"]
+    first = clip["frames"][0]
+    size = data["size"]
+    start = size**2 * first["image"]
+    frame = IndexedFrame(
+        bytes(indices[start : start + size**2]),
+        tuple(first["pivot2"]),
+        tuple(first["offset"]),
+        first["duration_ms"],
+        first["image"],
+    )
+    cells = list(blocks(frame, size, clip["stage"]))
     sheet = Image.new("RGB", (1120, 322), DARK)
     pen = ImageDraw.Draw(sheet)
     levels = (0, 95, 135, 175, 215, 255)
@@ -172,7 +167,7 @@ def _terminal():
         left = index * 280
         pen.rectangle((left, 0, left + 279, 321), fill=background)
         palette = [background]
-        for position, color in enumerate(library.palette[1:], 1):
+        for position, color in enumerate(raw_palette[1:], 1):
             code = XTERM[position]
             if not index % 2:
                 palette.append(tuple(color[:3]))
@@ -192,28 +187,21 @@ def _terminal():
 
 
 def build():
-    (OUTPUT / "front").mkdir(exist_ok=True, parents=True)
-    _sizes()
+    OUTPUT.mkdir(exist_ok=True, parents=True)
     _adjacent()
-    _gallery("directions.png", [Pose.standing(direction) for direction in DIRECTIONS])
-    _gallery("expressions.png", [_expression(name) for name in akari.expressions])
-    for name in ("walk_jump", "breathe_blink", "turn", "double_jump"):
-        _synchronized(name)
-    _showcase()
+    _directions()
+    _expressions()
     _stories()
-    data = {size: _library(size) for size in (25, 32, 50, 100)}
     _terminal()
-    (OUTPUT / "data.js").write_text(
-        "const libraries = " + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8"
-    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--size", type=int)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.size is not None:
         layout(args.size)
-        _library(args.size)
+        _library(args.size, args.output)
     else:
         build()
