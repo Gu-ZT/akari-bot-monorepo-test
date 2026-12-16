@@ -878,6 +878,7 @@ async def _test_service_install_opens_confirm_modal():
 
     async def body(app, page, pilot, source, listed, control):
         page.request_toggle_service()
+        await page.wait_for_idle()
         await pilot.pause()
         opened = len(app.screen_stack) > 1
         asked = list(runner.calls)
@@ -937,6 +938,7 @@ async def _test_service_install_confirms_overwrite_before_force():
     async def body(app, page, pilot, source, listed, control):
         control.set_status(ServiceRow(backend="launchd", installed=True, path=Path("/tmp/agent.plist")))
         page.request_toggle_service()
+        await page.wait_for_idle()
         await pilot.pause()
         hint = str(app.screen.query_one("#choice-hint", compat.Static).render())
         await _pick_choice(app, pilot, 0)
@@ -958,6 +960,7 @@ async def _test_service_confirmation_offers_dry_run():
 
     async def body(app, page, pilot, source, listed, control):
         page.request_toggle_service()
+        await page.wait_for_idle()
         await pilot.pause()
         labels = [str(button.label) for button in app.screen.query("#choice-actions Button")]
         await _pick_choice(app, pilot, 1)
@@ -965,6 +968,7 @@ async def _test_service_confirmation_offers_dry_run():
         await pilot.pause()
         after_preview = (list(runner.calls), page.status_text, page.service_preview)
         page.request_toggle_service()
+        await page.wait_for_idle()
         await pilot.pause()
         await _pick_choice(app, pilot, 0)
         await page.wait_for_idle()
@@ -991,6 +995,7 @@ async def _test_service_repeat_press_keeps_single_modal():
     async def body(app, page, pilot, source, listed, control):
         page.request_toggle_service()
         page.request_toggle_service()
+        await page.wait_for_idle()
         await pilot.pause()
         opened = len(app.screen_stack)
         await pilot.press("escape")
@@ -1088,11 +1093,13 @@ async def _test_service_confirm_resets_on_status_reread():
 
     async def body(app, page, pilot, source, listed, control):
         page.request_toggle_service()
+        await page.wait_for_idle()
         await pilot.pause()
         await pilot.press("escape")
         await pilot.pause()
         page.refresh_service()
         page.request_toggle_service()
+        await page.wait_for_idle()
         await pilot.pause()
         opened = len(app.screen_stack) > 1
         await pilot.press("escape")
@@ -1411,6 +1418,8 @@ async def _test_button_service_opens_confirm_modal():
         page.query_one("#instance-list", compat.ListView).index = 0
         await pilot.pause()
         await _open_menu(page, pilot, "service-menu", 2)
+        await page.wait_for_idle()
+        await pilot.pause()
         opened = len(app.screen_stack) > 1
         labels = [str(button.label) for button in app.screen.query("#choice-actions Button")]
         await _pick_choice(app, pilot, 0)
@@ -1959,7 +1968,7 @@ async def _test_local_setup_source_reads_doctor_and_placeholders():
         return SimpleNamespace(returncode=0, stdout=json.dumps(payload, ensure_ascii=False), stderr="")
 
     with TemporaryDirectory(prefix="akari-setup-") as raw:
-        root = Path(raw)
+        root = Path(raw).resolve()
         (root / "config").mkdir()
         (root / "config" / "config.toml").write_text('[config]\nkey = "<Replace me with str value>"\n', "utf-8")
         brief = LocalSetupSummarySource(root=root, runner=runner)

@@ -17,6 +17,7 @@ import subprocess
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -28,6 +29,13 @@ from akaribot.cli import i18n
 DEFAULT_STOP_TIMEOUT = 20.0
 DEFAULT_REAP_GRACE = 3.0
 POLL_INTERVAL = 0.1
+# 后台启动后等待实例获取锁的最长秒数。
+READY_TIMEOUT_SECONDS = 30.0
+
+
+def console_log_path(root: Path) -> Path:
+    """返回后台实例控制台日志的保存路径。"""
+    return Path(root) / "logs" / f"RunConsole_{datetime.now().strftime('%Y-%m-%d')}.log"
 
 
 def is_windows() -> bool:

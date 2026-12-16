@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -11,8 +10,15 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
-from akaribot.cli.tui import context
+from akaribot.cli.tui.client import (
+    CliClient,
+    CliClientError,
+    as_flag,
+    as_string_tuple,
+    as_text,
+    pick,
+    tail_text,
+)
 
 SOURCE_WORKSPACE = "workspace"
 SOURCE_EDITABLE = "editable"
@@ -67,42 +73,6 @@ def _column_titles() -> tuple[str, ...]:
 
 def _canonical_dist(name: str) -> str:
     return name.strip().lower().replace("_", "-").replace(".", "-")
-
-
-def _text(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, str):
-        return value.strip()
-    if isinstance(value, (list, tuple, set)):
-        return i18n.t("cli.tui.common.list_separator").join(item for item in (_text(entry) for entry in value) if item)
-    return str(value)
-
-
-def _pick(source: Any, *names: str, default: Any = None) -> Any:
-    for name in names:
-        if isinstance(source, Mapping) and source.get(name) is not None:
-            return source[name]
-        value = getattr(source, name, None)
-        if value is not None:
-            return value
-    return default
-
-
-def _string_tuple(value: Any) -> tuple[str, ...]:
-    if isinstance(value, str):
-        return (value,) if value else ()
-    if isinstance(value, Sequence):
-        return tuple(item for item in (_text(entry) for entry in value) if item)
-    return ()
-
-
-def _flag(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().casefold() in {"1", "true", "yes", "on"}
-    return bool(value)
 
 
 def _action_label(kind: str) -> str:
@@ -379,9 +349,9 @@ def normalize_packages(payload: Any, members: Mapping[str, str] | None = None) -
             entry = {"dist": entry}
         if not isinstance(entry, Mapping):
             continue
-        dist = _text(_pick(entry, "dist", "dist_name", "distribution", "package"))
-        name = _text(_pick(entry, "name", "module", "short_name"))
-        editable = _flag(_pick(entry, "editable", default=False))
+        dist = as_text(pick(entry, "dist", "dist_name", "distribution", "package"))
+        name = as_text(pick(entry, "name", "module", "short_name"))
+        editable = as_flag(pick(entry, "editable", default=False))
         # uv workspace 安装不一定标记为 editable，来源判定优先采用成员索引。
         path = index.get(_canonical_dist(dist or name), "")
         if path:
@@ -396,14 +366,14 @@ def normalize_packages(payload: Any, members: Mapping[str, str] | None = None) -
             DevPackage(
                 dist=dist or name,
                 name=name,
-                kind=_text(_pick(entry, "kind", "type", "category")),
-                version=_text(_pick(entry, "version", "installed_version")),
+                kind=as_text(pick(entry, "kind", "type", "category")),
+                version=as_text(pick(entry, "version", "installed_version")),
                 editable=editable,
                 source=source,
                 path=path,
-                requires_core_api=_text(_pick(entry, "requires_core_api", "core_api")),
-                provides_modules=_string_tuple(_pick(entry, "provides_modules", default=())),
-                summary=_text(_pick(entry, "summary", "description")),
+                requires_core_api=as_text(pick(entry, "requires_core_api", "core_api")),
+                provides_modules=as_string_tuple(pick(entry, "provides_modules", default=())),
+                summary=as_text(pick(entry, "summary", "description")),
             )
         )
     packages.sort(key=lambda item: (item.kind, item.dist))
@@ -433,12 +403,10 @@ class SubprocessDevSource:
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
         meta_reader: Callable[[], Mapping[str, Any]] | None = None,
     ) -> None:
-        # 实例根目录在每次请求时解析，使子进程目录与 AKARI_INSTANCE_DIR 跟随当前实例。
-        self._root_override = Path(root).expanduser().resolve() if root is not None else None
         self.timeout = timeout
         self.action_timeout = action_timeout
         self.calls = {"load": 0}
-        self._runner = runner or subprocess.run
+        self._client = CliClient(root=root, timeout=timeout, runner=runner)
         self._meta_reader = meta_reader
         self._action_process: asyncio.subprocess.Process | None = None
         self._action_cancelled = False
@@ -446,14 +414,14 @@ class SubprocessDevSource:
     @property
     def root(self) -> Path:
         """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
-        return context.resolve_root(self._root_override)
+        return self._client.root
 
     def load_snapshot(self) -> DevSnapshot:
         """见 :meth:`DevSource.load_snapshot`。"""
         self.calls["load"] += 1
         meta, errors = self._read_meta()
         notes: list[str] = []
-        workspace_root = _text(meta.get("workspace_root"))
+        workspace_root = as_text(meta.get("workspace_root"))
         members: dict[str, str] = {}
         if workspace_root:
             members, member_errors = self._workspace_members(workspace_root)
@@ -467,12 +435,12 @@ class SubprocessDevSource:
         else:
             packages = normalize_packages(payload, members)
         return DevSnapshot(
-            instance_root=_text(meta.get("instance_root")) or str(self.root),
-            meta_path=_text(meta.get("meta_path")),
-            mode=_text(meta.get("mode")),
+            instance_root=as_text(meta.get("instance_root")) or str(self.root),
+            meta_path=as_text(meta.get("meta_path")),
+            mode=as_text(meta.get("mode")),
             workspace_root=workspace_root,
             workspace_exists=bool(workspace_root) and Path(workspace_root).expanduser().is_dir(),
-            registry_sources=_string_tuple(meta.get("registry_sources")),
+            registry_sources=as_string_tuple(meta.get("registry_sources")),
             packages=packages,
             errors=tuple(errors),
             notes=tuple(notes),
@@ -483,19 +451,11 @@ class SubprocessDevSource:
         argv = self._action_argv(kind, params)
         self._action_cancelled = False
         try:
-            process = await asyncio.create_subprocess_exec(
-                *argv,
-                cwd=self._action_cwd(params),
-                # 参数由界面收集，子进程标准输入使用空设备，避免读取 TUI 终端。
-                stdin=subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.STDOUT,
-                env=self._env(),
+            process = await self._client.spawn_async(
+                (), cwd=self._action_cwd(params), raw_argv=argv, stderr_to_stdout=True
             )
-        except FileNotFoundError as error:
-            raise DevSourceError(i18n.t("cli.tui.dev.src_exe_missing", path=argv[0], error=error)) from error
-        except OSError as error:
-            raise DevSourceError(i18n.t("cli.tui.dev.src_oserror", cmd=" ".join(argv), error=error)) from error
+        except CliClientError as error:
+            raise self._translate_error(error, kind) from error
         self._action_process = process
         received: list[str] = []
         try:
@@ -545,20 +505,8 @@ class SubprocessDevSource:
         if value:
             args.append(value)
         args.append("--json")
-        argv = self.cli_argv(*args)
         try:
-            completed = self._run(argv)
-        except DevSourceError as error:
-            return False, str(error)
-        if completed.returncode != 0:
-            return False, i18n.t(
-                "cli.tui.dev.src_exit_code",
-                cmd=" ".join(argv),
-                code=completed.returncode,
-                tail=self._tail(completed.stderr),
-            )
-        try:
-            payload = self._parse_json(completed.stdout, "workspace set --json")
+            payload = self._run_json(args, "workspace set --json")
         except DevSourceError as error:
             return False, str(error)
         root = str(payload.get("root") or "") if isinstance(payload, Mapping) else ""
@@ -582,28 +530,28 @@ class SubprocessDevSource:
     def _action_argv(self, kind: str, params: Mapping[str, Any]) -> list[str]:
         if kind == ACTION_NEW:
             # 非交互模式使表单未提供的选项采用默认值，避免子进程等待输入。
-            target = _text(params.get("target")) or TARGET_MODULE
+            target = as_text(params.get("target")) or TARGET_MODULE
             args = [
                 "new",
                 target,
-                _text(params.get("name")),
+                as_text(params.get("name")),
                 "--non-interactive",
                 # 明确传递开关值，使 CLI 参数与表单状态一致。
-                "--config" if _flag(params.get("config")) else "--no-config",
+                "--config" if as_flag(params.get("config")) else "--no-config",
             ]
             if target != TARGET_ADAPTER:
                 # new adapter 仅支持 --config，不可传递模块专用参数。
-                args.append("--database" if _flag(params.get("database")) else "--no-database")
-                args.append("--tests" if _flag(params.get("tests")) else "--no-tests")
-            directory = _text(params.get("directory"))
+                args.append("--database" if as_flag(params.get("database")) else "--no-database")
+                args.append("--tests" if as_flag(params.get("tests")) else "--no-tests")
+            directory = as_text(params.get("directory"))
             if directory:
                 args += ["--dir", directory]
             return self.cli_argv(*args)
-        return self.cli_argv(ACTION_TEST, *_string_tuple(params.get("args")))
+        return self.cli_argv(ACTION_TEST, *as_string_tuple(params.get("args")))
 
     def _action_cwd(self, params: Mapping[str, Any]) -> str:
         # 测试路径与新包目录相对工作区根目录解析。未配置工作区时使用实例根目录。
-        return _text(params.get("cwd")) or str(self.root)
+        return as_text(params.get("cwd")) or str(self.root)
 
     def _read_meta(self) -> tuple[dict[str, Any], list[str]]:
         if self._meta_reader is not None:
@@ -647,62 +595,41 @@ class SubprocessDevSource:
         return {_canonical_dist(dist): str(member.path) for dist, member in index.items()}, []
 
     def _list_packages(self) -> tuple[Any, str]:
-        argv = self.cli_argv("module", "list", "--json")
         try:
-            completed = self._run(argv)
-        except DevSourceError as error:
-            return None, str(error)
-        if completed.returncode != 0:
-            return None, i18n.t(
-                "cli.tui.dev.src_exit_code",
-                cmd=" ".join(argv),
-                code=completed.returncode,
-                tail=self._tail(completed.stderr),
-            )
-        try:
-            return self._parse_json(completed.stdout, "module list --json"), ""
+            return self._run_json(("module", "list", "--json"), "module list --json"), ""
         except DevSourceError as error:
             return None, str(error)
 
     def cli_argv(self, *args: str) -> list[str]:
-        """构造调用本 CLI 的 argv，规则见 :mod:`akaribot.cli.tui.cli_process`。"""
-        return cli_process.cli_argv(*args)
+        """构造调用当前 CLI 的 argv，规则参见 :mod:`akaribot.cli.invocation`。"""
+        return self._client.argv(*args)
 
-    def _env(self) -> dict[str, str]:
-        return cli_process.cli_env(self.root)
-
-    def _run(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-        try:
-            return self._runner(
-                list(argv),
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout,
-                env=self._env(),
+    def _translate_error(self, error: CliClientError, label: str) -> DevSourceError:
+        if error.kind == "missing":
+            return DevSourceError(i18n.t("cli.tui.dev.src_exe_missing", path=error.argv[0], error=error.cause))
+        if error.kind == "timeout":
+            return DevSourceError(i18n.t("cli.tui.dev.src_timeout", cmd=error.command, seconds=f"{self.timeout:.0f}"))
+        if error.kind == "exit":
+            return DevSourceError(
+                i18n.t(
+                    "cli.tui.dev.src_exit_code",
+                    cmd=error.command,
+                    code=error.returncode,
+                    tail=tail_text(error.stderr),
+                )
             )
-        except FileNotFoundError as error:
-            raise DevSourceError(i18n.t("cli.tui.dev.src_exe_missing", path=argv[0], error=error)) from error
-        except subprocess.TimeoutExpired as error:
-            raise DevSourceError(
-                i18n.t("cli.tui.dev.src_timeout", cmd=" ".join(argv), seconds=f"{self.timeout:.0f}")
-            ) from error
-        except OSError as error:
-            raise DevSourceError(i18n.t("cli.tui.dev.src_oserror", cmd=" ".join(argv), error=error)) from error
+        if error.kind == "empty":
+            return DevSourceError(i18n.t("cli.tui.dev.src_empty_output", label=label))
+        if error.kind == "bad_json":
+            return DevSourceError(i18n.t("cli.tui.dev.src_bad_json", label=label, error=error.cause))
+        return DevSourceError(i18n.t("cli.tui.dev.src_oserror", cmd=error.command, error=error.cause or error))
 
-    def _parse_json(self, stdout: str, label: str) -> Any:
-        text = stdout.strip()
-        if not text:
-            raise DevSourceError(i18n.t("cli.tui.dev.src_empty_output", label=label))
+    def _run_json(self, args: Sequence[str], label: str) -> Any:
+        argv = self.cli_argv(*args)
         try:
-            return json.loads(text)
-        except json.JSONDecodeError as error:
-            raise DevSourceError(i18n.t("cli.tui.dev.src_bad_json", label=label, error=error)) from error
-
-    def _tail(self, text: str | None, limit: int = 400) -> str:
-        return (text or "").strip()[-limit:]
+            return self._client.run_json((), raw_argv=argv)
+        except CliClientError as error:
+            raise self._translate_error(error, label) from error
 
 
 @dataclass(frozen=True)

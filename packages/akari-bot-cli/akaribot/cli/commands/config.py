@@ -9,34 +9,23 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import subprocess
-import sys
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.table import Table
 
-from akaribot.cli import i18n
-from akaribot.cli.instance import (
-    CliError,
-    Instance,
-    InstancePathOption,
-    console,
-    fail,
-    ok,
-    require_instance,
-)
+from akaribot.cli import config_files, i18n
+from akaribot.cli.instance import CliError, Instance
+from akaribot.cli.ui import InstancePathOption, console, emit_json, fail, ok, require_instance
 
 app = typer.Typer(help=i18n.t("cli.config.help"))
 
 TableOption = Annotated[str, typer.Option("--table", "-t", help=i18n.t("cli.common.table_option"))]
 JsonOption = Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json_option"))]
 
-# 表名与配置文件一一对应（扁平布局），其中 config -> config.toml，secret -> secret.toml，其余为 <表名>.toml。
-FILE_BY_TABLE = {"config": "config.toml", "secret": "secret.toml"}
+FILE_BY_TABLE = config_files.FILE_BY_TABLE
 
 
 def _entrypoint_json(instance: Instance, *args: str) -> object:
@@ -51,12 +40,7 @@ def _entrypoint_json(instance: Instance, *args: str) -> object:
 
 
 def _config_file(instance: Instance, table: str) -> Path:
-    name = FILE_BY_TABLE.get(table, f"{table}.toml")
-    base = instance.meta.root / "config"
-    for candidate in (base / name, base / "modules" / name, base / "adapters" / name):
-        if candidate.is_file():
-            return candidate
-    return base / name
+    return config_files.config_file(instance.meta.root, table)
 
 
 @app.command("list", help=i18n.t("cli.config.list.help"))
@@ -68,7 +52,7 @@ def list_tables(
     instance = require_instance(instance_path)
     tables = sorted(path.stem for path in (instance.meta.root / "config").rglob("*.toml"))
     if json_out:
-        console.print_json(json.dumps(tables, ensure_ascii=False))
+        emit_json(tables)
         return
     for table in tables:
         console.print(table)
@@ -84,7 +68,7 @@ def show_schema(
     instance = require_instance(instance_path)
     items = _entrypoint_json(instance, "schema", "--table", table)
     if json_out:
-        console.print_json(json.dumps(items, ensure_ascii=False, default=str))
+        emit_json(items)
         return
     assert isinstance(items, list)
     if not items:
@@ -114,8 +98,7 @@ def show_placeholders(
     args = ["placeholders", "--tables", ",".join(tables)] if tables else ["placeholders"]
     payload = _entrypoint_json(instance, *args)
     if json_out:
-        # 界面按行解析 stdout，因此 JSON 保持单行原样，不执行二次排版。
-        print(json.dumps(payload, ensure_ascii=False))
+        emit_json(payload)
         return
     assert isinstance(payload, dict)
     rows = payload.get("tables") if isinstance(payload.get("tables"), dict) else {}
@@ -147,7 +130,7 @@ def get_value(
     instance = require_instance(instance_path)
     data = _entrypoint_json(instance, "get", key, "--table", table)
     if json_out:
-        console.print_json(json.dumps(data, ensure_ascii=False, default=str))
+        emit_json(data)
         return
     assert isinstance(data, dict)
     console.print(data.get("value"))
@@ -178,13 +161,11 @@ def open_in_editor(
     target = _config_file(instance, table)
     if not target.is_file():
         fail(i18n.t("cli.config.open.missing", target=target))
-    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
-    if not editor:
-        editor = "notepad" if sys.platform.startswith("win") else ("open" if sys.platform == "darwin" else "xdg-open")
-    if shutil.which(editor.split()[0]) is None:
-        fail(i18n.t("cli.config.open.no_editor", editor=repr(editor)))
+    argv = config_files.editor_argv()
+    if argv is None:
+        fail(i18n.t("cli.config.open.no_editor", editor=repr(config_files.editor_setting())))
     console.print(i18n.t("cli.config.open.opening", target=target))
-    completed = subprocess.run([*editor.split(), str(target)], check=False)
+    completed = subprocess.run([*argv, str(target)], check=False)
     if completed.returncode != 0:
         fail(i18n.t("cli.config.open.editor_failed", code=completed.returncode))
 

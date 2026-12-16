@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 import subprocess
 import time
@@ -19,8 +18,16 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
 from akaribot.cli.tui import context
+from akaribot.cli.tui.client import (
+    CliClient,
+    CliClientError,
+    OperationResult,
+    as_string_tuple,
+    as_text,
+    pick,
+    tail_text,
+)
 
 STATE_INSTALLED = "installed"
 STATE_AVAILABLE = "available"
@@ -145,20 +152,6 @@ class ModuleRecord:
             return True
         haystack = self.haystack()
         return all(token in haystack for token in tokens)
-
-
-@dataclass(frozen=True)
-class OperationResult:
-    """安装或卸载的结果。
-
-    :param ok: 子进程是否成功。
-    :param message: 一行结论，用于状态栏与通知。
-    :param detail: 失败时的补充信息，通常为子进程输出尾部。
-    """
-
-    ok: bool
-    message: str
-    detail: str = ""
 
 
 class ModuleSourceError(RuntimeError):
@@ -329,36 +322,8 @@ def sort_key(record: ModuleRecord) -> tuple[bool, str]:
     return (not record.installed, record.name.casefold())
 
 
-def _pick(source: Any, *names: str, default: Any = "") -> Any:
-    for name in names:
-        if isinstance(source, Mapping) and source.get(name) is not None:
-            return source[name]
-        value = getattr(source, name, None)
-        if value is not None:
-            return value
-    return default
-
-
-def _text(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, str):
-        return value.strip()
-    if isinstance(value, (list, tuple, set)):
-        return i18n.t("cli.tui.common.list_separator").join(_text(item) for item in value if _text(item))
-    return str(value)
-
-
-def _as_text_tuple(value: Any) -> tuple[str, ...]:
-    if isinstance(value, str):
-        return (value,) if value else ()
-    if isinstance(value, (list, tuple, set)):
-        return tuple(text for item in value if (text := _text(item)))
-    return ()
-
-
 def _normalize_state(source: Any, fallback: str) -> str:
-    raw = _text(_pick(source, "state", "status", "load_state", "install_state"))
+    raw = as_text(pick(source, "state", "status", "load_state", "install_state"))
     if raw:
         lowered = raw.casefold()
         if lowered in (STATE_INSTALLED, STATE_AVAILABLE, STATE_UNKNOWN):
@@ -366,14 +331,14 @@ def _normalize_state(source: Any, fallback: str) -> str:
         if any(marker in lowered for marker in _INSTALLED_MARKERS):
             return STATE_INSTALLED
         return STATE_AVAILABLE
-    flag = _pick(source, "installed", "is_installed", "loadable", default=None)
+    flag = pick(source, "installed", "is_installed", "loadable", default=None)
     if isinstance(flag, bool):
         return STATE_INSTALLED if flag else STATE_AVAILABLE
     return fallback
 
 
 def _normalize_kind(value: Any) -> str:
-    raw = _text(value).casefold()
+    raw = as_text(value).casefold()
     if not raw:
         return ""
     raw = _KIND_ALIASES.get(raw, raw)
@@ -383,25 +348,25 @@ def _normalize_kind(value: Any) -> str:
 def _record_from_mapping(dist: str, info: Any) -> ModuleRecord:
     if isinstance(info, str):
         info = {"version": info}
-    dist_name = _text(_pick(info, "dist", "distribution", "package", "dist_name")) or dist
-    name = _text(_pick(info, "name", "module", "module_name", "import_name", "id")) or dist_name
-    dependents = _pick(info, "dependents", "required_by", "reverse_dependencies", default=())
+    dist_name = as_text(pick(info, "dist", "distribution", "package", "dist_name")) or dist
+    name = as_text(pick(info, "name", "module", "module_name", "import_name", "id")) or dist_name
+    dependents = pick(info, "dependents", "required_by", "reverse_dependencies", default=())
     if isinstance(dependents, str):
         dependents = (dependents,) if dependents else ()
     return ModuleRecord(
         name=name,
         dist=dist_name or name,
-        version=_text(_pick(info, "version", "ver", "dist_version")),
-        summary=_text(_pick(info, "summary", "description", "desc", "docs")),
+        version=as_text(pick(info, "version", "ver", "dist_version")),
+        summary=as_text(pick(info, "summary", "description", "desc", "docs")),
         state=_normalize_state(info, STATE_INSTALLED),
-        requires_core_api=_text(_pick(info, "requires_core_api", "core_api", "api_version")),
-        dependents=tuple(_text(item) for item in dependents),
-        origin=_text(_pick(info, "origin", "path", "location", "dist_info")),
-        kind=_normalize_kind(_pick(info, "kind", "type", "category")),
-        developers=_as_text_tuple(_pick(info, "developers", "authors", default=())),
-        provides_modules=_as_text_tuple(_pick(info, "provides_modules", "modules", default=())),
-        owned_tables=_as_text_tuple(_pick(info, "owned_tables", "tables", default=())),
-        config_table=_text(_pick(info, "config_table", "config")),
+        requires_core_api=as_text(pick(info, "requires_core_api", "core_api", "api_version")),
+        dependents=tuple(as_text(item) for item in dependents),
+        origin=as_text(pick(info, "origin", "path", "location", "dist_info")),
+        kind=_normalize_kind(pick(info, "kind", "type", "category")),
+        developers=as_string_tuple(pick(info, "developers", "authors", default=())),
+        provides_modules=as_string_tuple(pick(info, "provides_modules", "modules", default=())),
+        owned_tables=as_string_tuple(pick(info, "owned_tables", "tables", default=())),
+        config_table=as_text(pick(info, "config_table", "config")),
     )
 
 
@@ -421,7 +386,7 @@ def normalize_records(payload: Any) -> list[ModuleRecord]:
             nested = payload.get(key)
             if isinstance(nested, (list, tuple, Mapping)) and not isinstance(nested, str):
                 return normalize_records(nested)
-        records = [_record_from_mapping(_text(key), value) for key, value in payload.items()]
+        records = [_record_from_mapping(as_text(key), value) for key, value in payload.items()]
     elif isinstance(payload, (list, tuple)):
         records = []
         for item in payload:
@@ -453,8 +418,6 @@ class SubprocessModuleSource:
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
         instance_factory: Callable[[], Any] | None = None,
     ) -> None:
-        # 每次读取时重新解析实例根目录，确保切换实例后子进程使用当前实例。
-        self._root_override = Path(root).expanduser().resolve() if root is not None else None
         if timeout is None:
             self.timeout = QUERY_TIMEOUT_SECONDS
             self.action_timeout = ACTION_TIMEOUT_SECONDS if action_timeout is None else action_timeout
@@ -462,13 +425,13 @@ class SubprocessModuleSource:
             self.timeout = timeout
             self.action_timeout = timeout if action_timeout is None else action_timeout
         self.calls = {"list": 0, "available": 0, "install": 0, "uninstall": 0}
-        self._runner = runner or subprocess.run
+        self._client = CliClient(root=root, timeout=self.timeout, runner=runner)
         self._instance_factory = instance_factory
 
     @property
     def root(self) -> Path:
         """返回实例根目录路径，明确给定优先，其次为界面当前选中的实例，最后自动定位。"""
-        return context.resolve_root(self._root_override)
+        return self._client.root
 
     def list_modules(self) -> Sequence[ModuleRecord]:
         """见 :meth:`ModuleSource.list_modules`。"""
@@ -485,18 +448,8 @@ class SubprocessModuleSource:
         """返回当前实例软件源中的可安装模块及安装状态。"""
         self.calls["available"] += 1
         # 适配器由独立页面管理，模块页仅查询模块。
-        argv = self.cli_argv("module", "available", "--json", "--kind", "module")
-        completed = self._run(argv)
-        if completed.returncode != 0:
-            raise ModuleSourceError(
-                i18n.t(
-                    "cli.tui.modules.src_exit_code",
-                    cmd=" ".join(argv),
-                    code=completed.returncode,
-                    tail=self._tail(completed.stderr),
-                )
-            )
-        return normalize_records(self._parse_json(completed.stdout, "module available --json"))
+        payload = self._run_json(("module", "available", "--json", "--kind", "module"), "module available --json")
+        return normalize_records(payload)
 
     def install(self, record: ModuleRecord) -> OperationResult:
         """见 :meth:`ModuleSource.install`。"""
@@ -520,25 +473,16 @@ class SubprocessModuleSource:
         positional: bool = True,
     ) -> OperationResult:
         """执行模块操作，异步读取子进程输出并返回进度。"""
-        self.calls[kind if kind in self.calls else "install"] += 1
+        self.calls[kind] = self.calls.get(kind, 0) + 1
         name = record.dist or record.name
         subcommand = _OPERATION_SUBCOMMANDS[kind]
         target = (name,) if name and positional else ()
         argv = self.cli_argv("module", subcommand, *target, *extra_args, *_OPERATION_EXTRA_ARGS.get(kind, ()))
         label = i18n.t(f"cli.tui.modules.label_{kind}", name=name)
         try:
-            process = await asyncio.create_subprocess_exec(
-                *argv,
-                cwd=str(self.root),
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.STDOUT,
-                env=self._env(),
-            )
-        except FileNotFoundError as error:
-            raise ModuleSourceError(i18n.t("cli.tui.modules.src_exe_missing", path=argv[0], error=error)) from error
-        except OSError as error:
-            raise ModuleSourceError(i18n.t("cli.tui.modules.src_oserror", cmd=" ".join(argv), error=error)) from error
+            process = await self._client.spawn_async((), raw_argv=argv, stderr_to_stdout=True)
+        except CliClientError as error:
+            raise self._translate_error(error, label) from error
         tail: deque[str] = deque(maxlen=_STREAM_TAIL_LINES)
         try:
             returncode = await asyncio.wait_for(self._pump(process, on_line, tail), timeout=self.action_timeout)
@@ -553,7 +497,7 @@ class SubprocessModuleSource:
             return OperationResult(
                 False,
                 i18n.t("cli.tui.common.failed_label", label=label),
-                self._tail(detail) or i18n.t("cli.tui.common.no_output"),
+                tail_text(detail) or i18n.t("cli.tui.common.no_output"),
             )
         return OperationResult(True, i18n.t("cli.tui.modules.operation_done", label=label), detail)
 
@@ -570,49 +514,41 @@ class SubprocessModuleSource:
         return await process.wait()
 
     def cli_argv(self, *args: str) -> list[str]:
-        """构造调用本 CLI 的 argv，规则见 :mod:`akaribot.cli.tui.cli_process`。"""
-        return cli_process.cli_argv(*args)
+        """构造调用当前 CLI 的 argv，规则参见 :mod:`akaribot.cli.invocation`。"""
+        return self._client.argv(*args)
 
-    def _env(self) -> dict[str, str]:
-        return cli_process.cli_env(self.root)
-
-    def _run(self, argv: Sequence[str], *, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
-        limit = self.timeout if timeout is None else timeout
-        try:
-            return self._runner(
-                list(argv),
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=limit,
-                env=self._env(),
+    def _translate_error(self, error: CliClientError, label: str) -> ModuleSourceError:
+        if error.kind == "missing":
+            return ModuleSourceError(i18n.t("cli.tui.modules.src_exe_missing", path=error.argv[0], error=error.cause))
+        if error.kind == "timeout":
+            limit = error.timeout if error.timeout is not None else self.timeout
+            return ModuleSourceError(i18n.t("cli.tui.modules.src_timeout", cmd=error.command, seconds=f"{limit:.0f}"))
+        if error.kind == "exit":
+            return ModuleSourceError(
+                i18n.t(
+                    "cli.tui.modules.src_exit_code",
+                    cmd=error.command,
+                    code=error.returncode,
+                    tail=tail_text(error.stderr),
+                )
             )
-        except FileNotFoundError as error:
-            raise ModuleSourceError(i18n.t("cli.tui.modules.src_exe_missing", path=argv[0], error=error)) from error
-        except subprocess.TimeoutExpired as error:
-            raise ModuleSourceError(
-                i18n.t("cli.tui.modules.src_timeout", cmd=" ".join(argv), seconds=f"{limit:.0f}")
-            ) from error
-        except OSError as error:
-            raise ModuleSourceError(i18n.t("cli.tui.modules.src_oserror", cmd=" ".join(argv), error=error)) from error
+        if error.kind == "empty":
+            return ModuleSourceError(i18n.t("cli.tui.modules.src_empty_output", label=label))
+        if error.kind == "bad_json":
+            return ModuleSourceError(i18n.t("cli.tui.modules.src_bad_json", label=label, error=error.cause))
+        return ModuleSourceError(i18n.t("cli.tui.modules.src_oserror", cmd=error.command, error=error.cause or error))
+
+    def _run_json(self, args: Sequence[str], label: str) -> Any:
+        argv = self.cli_argv(*args)
+        try:
+            return self._client.run_json((), raw_argv=argv)
+        except CliClientError as error:
+            raise self._translate_error(error, label) from error
 
     def load_states(self) -> Mapping[str, bool | None]:
         """通过 ``module status --json`` 读取加载状态。实例未运行时仍可读取已有记录。"""
         self.calls["status"] = self.calls.get("status", 0) + 1
-        argv = self.cli_argv("module", "status", "--json")
-        completed = self._run(argv)
-        if completed.returncode != 0:
-            raise ModuleSourceError(
-                i18n.t(
-                    "cli.tui.modules.src_exit_code",
-                    cmd=" ".join(argv),
-                    code=completed.returncode,
-                    tail=self._tail(completed.stderr),
-                )
-            )
-        payload = self._parse_json(completed.stdout, "module status --json")
+        payload = self._run_json(("module", "status", "--json"), "module status --json")
         items = payload.get("modules") if isinstance(payload, Mapping) else payload
         if not isinstance(items, Sequence) or isinstance(items, str | bytes):
             raise ModuleSourceError(i18n.t("cli.tui.modules.src_bad_status", label="module status --json"))
@@ -628,18 +564,7 @@ class SubprocessModuleSource:
         return states
 
     def _list_from_cli_json(self) -> list[ModuleRecord]:
-        argv = self.cli_argv("module", "list", "--json")
-        completed = self._run(argv)
-        if completed.returncode != 0:
-            raise ModuleSourceError(
-                i18n.t(
-                    "cli.tui.modules.src_exit_code",
-                    cmd=" ".join(argv),
-                    code=completed.returncode,
-                    tail=self._tail(completed.stderr),
-                )
-            )
-        return normalize_records(self._parse_json(completed.stdout, "module list --json"))
+        return normalize_records(self._run_json(("module", "list", "--json"), "module list --json"))
 
     def _list_from_instance(self) -> list[ModuleRecord]:
         instance = self._instance()
@@ -675,27 +600,19 @@ class SubprocessModuleSource:
 
     def _run_cli(self, args: Sequence[str], label: str) -> OperationResult:
         argv = self.cli_argv(*args)
-        completed = self._run(argv, timeout=self.action_timeout)
+        try:
+            completed = self._client.run((), raw_argv=argv, timeout=self.action_timeout)
+        except CliClientError as error:
+            raise self._translate_error(error, label) from error
         if completed.returncode == 0:
-            return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), self._tail(completed.stdout))
+            detail = tail_text(completed.stdout) or tail_text(completed.stderr)
+            return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), detail)
+        detail = tail_text(completed.stderr) or tail_text(completed.stdout)
         return OperationResult(
             False,
             i18n.t("cli.tui.common.op_failed", label=label, code=completed.returncode),
-            self._tail(completed.stderr),
+            detail,
         )
-
-    def _parse_json(self, stdout: str, label: str) -> Any:
-        text = stdout.strip()
-        if not text:
-            raise ModuleSourceError(i18n.t("cli.tui.modules.src_empty_output", label=label))
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError as error:
-            raise ModuleSourceError(i18n.t("cli.tui.modules.src_bad_json", label=label, error=error)) from error
-
-    def _tail(self, text: str | None, limit: int = 400) -> str:
-        cleaned = (text or "").strip()
-        return cleaned[-limit:]
 
 
 @dataclass(frozen=True)
@@ -1907,7 +1824,7 @@ class ModulesPage(compat.Vertical):
         self,
         kind: str,
         targets: Sequence[ModuleRecord],
-        succeeded: list[str],
+        succeeded: list[tuple[str, str]],
         failed: list[tuple[str, str]],
         bar: compat.ProgressBar,
     ) -> None:

@@ -4,6 +4,7 @@
 安装一律使用本地源码，registry 无法提供本地成员列表，因此集合取自本地成员。
 """
 
+import contextlib
 import io
 import json
 from pathlib import Path
@@ -55,13 +56,14 @@ def _instance(tmp: Path, workspace_root: Path, *, installed: tuple[str, ...] = (
 
 
 def _run(instance, **kwargs) -> str:
-    # 命令通过 ``rich.console.Console`` 输出，而非 stdout，因此必须替换 console 本身。调宽显示宽度，
-    # 避免表格截断长包名导致检查失真。
+    # 表格通过 ``rich.console.Console`` 输出，JSON 通过 ``sys.stdout`` 输出，两路输出合并捕获。
+    # 调宽显示宽度，避免表格截断长包名导致检查失真。
     buffer = io.StringIO()
     console = Console(file=buffer, width=200, force_terminal=False)
     with (
         patch.object(module_command, "require_instance", return_value=instance),
         patch.object(module_command, "console", console),
+        contextlib.redirect_stdout(buffer),
     ):
         module_command.available(**kwargs)
     return buffer.getvalue()

@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import contextlib
-import json
 import shutil
 import sys
 import webbrowser
@@ -39,16 +38,8 @@ from akaribot.cli.docs_engine.state import load_state, record_deploy
 from akaribot.cli.docs_engine.theme import resolve_theme
 from akaribot.cli.docs_engine.theme_sync import sync_theme_submodule
 from akaribot.cli.docs_engine.toolchain import detect, ensure_toolchain
-from akaribot.cli.instance import (
-    InstancePathOption,
-    console,
-    err_console,
-    fail,
-    ok,
-    require_instance,
-    split_names,
-    warn,
-)
+from akaribot.cli.instance import split_names
+from akaribot.cli.ui import InstancePathOption, console, emit_json, err_console, fail, ok, require_instance, warn
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 4173
@@ -195,9 +186,7 @@ def _state_parts(instance: Any) -> tuple[Mapping[str, Any] | None, list[Any]]:
 
 
 def _emit_json(payload: Mapping[str, Any], *, flush: bool = False) -> None:
-    typer.echo(json.dumps(payload, ensure_ascii=False))
-    if flush:
-        sys.stdout.flush()
+    emit_json(payload, flush=flush)
 
 
 _STAGE_KEYS = {

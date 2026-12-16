@@ -16,9 +16,8 @@ from unittest.mock import patch
 from rich.console import Console
 from typer import Exit
 
-from akaribot.cli import i18n
+from akaribot.cli import i18n, module_ops
 from akaribot.cli import venv as engine
-from akaribot.cli.commands import module as module_command
 from akaribot.testing import Tester, func_case
 
 DICE = engine.InstallTarget(
@@ -45,13 +44,13 @@ def _precheck(target: engine.InstallTarget, installed, plan: str, *, returncode:
     instance = SimpleNamespace(python=Path("/instance/python"), api_version=lambda: 1)
     completed = subprocess.CompletedProcess([], returncode, stdout="", stderr=plan)
     with (
-        patch.object(module_command, "console", Console(file=buffer, width=400)),
+        patch.object(module_ops, "console", Console(file=buffer, width=400)),
         patch.object(engine, "uv_binary", return_value="uv"),
         patch.object(engine, "probe_environment", return_value=installed),
         patch.object(engine.CommandRunner, "run", return_value=completed),
     ):
         try:
-            module_command._precheck(instance, target, force=False)
+            module_ops.precheck(instance, target, force=False)
         except Exit:
             return False, buffer.getvalue()
     return True, buffer.getvalue()

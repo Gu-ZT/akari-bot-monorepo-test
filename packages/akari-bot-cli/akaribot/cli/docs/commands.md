@@ -299,6 +299,12 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 <CliCommandOptions command="adapter list" />
 
+### `adapter peers`
+
+查询运行中实例的 JobQueue 节点连接状态快照。实例不可用或查询失败时仍输出结构化回退说明。
+
+<CliCommandOptions command="adapter peers" />
+
 ### `adapter instance add`
 
 生成 `config/bot_<平台>[-<实例 ID>].toml` 并将 `enable` 设为 `false`，供填写登录信息或密钥后再启用。

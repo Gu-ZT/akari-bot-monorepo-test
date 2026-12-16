@@ -11,9 +11,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from akaribot.cli import i18n
-from akaribot.cli.commands import tui as tui_cmd
 from akaribot.cli.tui import _compat as compat
 from akaribot.cli.tui import app as tui_app_module
+from akaribot.cli.tui import selfcheck as tui_selfcheck
 from akaribot.cli.tui.adapters import StaticAdapterSource
 from akaribot.cli.tui.app import PAGES, TuiApp
 from akaribot.cli.tui.config import StaticConfigSource
@@ -199,22 +199,22 @@ def _run_headless_with_segments(first: str, modules: tuple[str, int]) -> tuple[i
         patch.object(tui_app_module, "TuiApp", build),
         patch.object(tui_app_module, "stylesheet_summary", lambda: dict(STYLESHEET_INFO)),
         # 固定时钟以稳定总耗时与启动耗时，支持逐字比较输出。
-        patch.object(tui_cmd, "time", SimpleNamespace(monotonic=lambda: 1000.0)),
-        patch.object(tui_cmd, "_smoke_first_screen", lambda app: first),
-        patch.object(tui_cmd, "_smoke_modules", lambda app: modules),
-        patch.object(tui_cmd.typer, "echo", side_effect=collect),
+        patch.object(tui_selfcheck, "time", SimpleNamespace(monotonic=lambda: 1000.0)),
+        patch.object(tui_selfcheck, "_smoke_first_screen", lambda app: first),
+        patch.object(tui_selfcheck, "_smoke_modules", lambda app: modules),
+        patch.object(tui_selfcheck, "echo", side_effect=collect),
     ):
-        return tui_cmd.run_headless(), lines, built
+        return tui_selfcheck.run_headless(), lines, built
 
 
-async def _navigate(**kwargs) -> tui_cmd.CheckResult:
+async def _navigate(**kwargs) -> tui_selfcheck.CheckResult:
     # 自检内部调用 asyncio.run()，需要在无运行事件循环的线程中执行。
-    return await asyncio.to_thread(tui_cmd._check_page_navigation, **kwargs)
+    return await asyncio.to_thread(tui_selfcheck._check_page_navigation, **kwargs)
 
 
 async def _test_navigation_passes_with_static_sources():
     result = await _navigate(sources=_static_sources())
-    return result.level == tui_cmd.LEVEL_OK and str(len(PAGES)) in result.detail
+    return result.level == tui_selfcheck.LEVEL_OK and str(len(PAGES)) in result.detail
 
 
 async def _test_navigation_without_instance_uses_static_sources():
@@ -222,7 +222,7 @@ async def _test_navigation_without_instance_uses_static_sources():
         with patch("subprocess.run", side_effect=AssertionError("unexpected subprocess")):
             with patch.dict("os.environ", {"AKARI_INSTANCE_DIR": raw, "AKARIBOT_HOME": raw}):
                 result = await _navigate()
-    return result.level == tui_cmd.LEVEL_OK
+    return result.level == tui_selfcheck.LEVEL_OK
 
 
 async def _test_navigation_reports_page_source_failure():
@@ -230,7 +230,7 @@ async def _test_navigation_reports_page_source_failure():
     sources["dashboard"] = _FailingDashboardSource()
     result = await _navigate(sources=sources)
     return (
-        result.level == tui_cmd.LEVEL_FAIL
+        result.level == tui_selfcheck.LEVEL_FAIL
         and INJECTED_ERROR in result.detail
         and i18n.t("cli.tui.nav.dashboard") in result.detail
     )
@@ -245,16 +245,16 @@ async def _test_navigation_waits_for_each_page_load():
     serial = all(
         counted[order[index]].first[1] <= counted[order[index + 1]].first[0] for index in range(len(order) - 1)
     )
-    return result.level == tui_cmd.LEVEL_OK and all(loaded.values()) and serial
+    return result.level == tui_selfcheck.LEVEL_OK and all(loaded.values()) and serial
 
 
 async def _test_page_failure_reads_worker_error():
     worker_error = _FakeWorker(RuntimeError("worker 取数失败"))
     observed = (
-        await tui_cmd._page_failure(_FakePage(workers=[worker_error]), _FakePilot()),
-        await tui_cmd._page_failure(_FakePage(raises=ValueError("页面未挂载")), _FakePilot()),
-        await tui_cmd._page_failure(_FakePage(last_error="RuntimeError: 页面自报错误"), _FakePilot()),
-        await tui_cmd._page_failure(_FakePage(), _FakePilot()),
+        await tui_selfcheck._page_failure(_FakePage(workers=[worker_error]), _FakePilot()),
+        await tui_selfcheck._page_failure(_FakePage(raises=ValueError("页面未挂载")), _FakePilot()),
+        await tui_selfcheck._page_failure(_FakePage(last_error="RuntimeError: 页面自报错误"), _FakePilot()),
+        await tui_selfcheck._page_failure(_FakePage(), _FakePilot()),
     )
     return observed == (
         "RuntimeError: worker 取数失败",
@@ -267,25 +267,25 @@ async def _test_page_failure_reads_worker_error():
 async def _test_headless_first_screen_mounts_default_page():
     app_instance = TuiApp(sources=_first_screen_sources(), boot_started_at=time.monotonic())
     async with compat.app_test(app_instance, size=(80, 24)) as pilot:
-        page = app_instance.page(tui_cmd.DASHBOARD_PAGE)
-        failure = await tui_cmd._first_screen_failure(app_instance, page, pilot)
-        missing = tui_cmd._missing_widgets(app_instance, tui_cmd.FIRST_SCREEN_WIDGETS)
+        page = app_instance.page(tui_selfcheck.DASHBOARD_PAGE)
+        failure = await tui_selfcheck._first_screen_failure(app_instance, page, pilot)
+        missing = tui_selfcheck._missing_widgets(app_instance, tui_selfcheck.FIRST_SCREEN_WIDGETS)
         focused = app_instance.focused is not None
         await pilot.press("q")
-    return failure == "" and app_instance.active_page == tui_cmd.DASHBOARD_PAGE and missing == [] and focused
+    return failure == "" and app_instance.active_page == tui_selfcheck.DASHBOARD_PAGE and missing == [] and focused
 
 
 async def _test_headless_first_screen_requires_widgets():
-    complete = _StubApp(tui_cmd.FIRST_SCREEN_WIDGETS)
-    incomplete = _StubApp(tui_cmd.FIRST_SCREEN_WIDGETS[:-1])
-    passed = await tui_cmd._first_screen_failure(complete, _FakePage(), _FakePilot())
-    missing = await tui_cmd._first_screen_failure(incomplete, _FakePage(), _FakePilot())
-    unfocused = await tui_cmd._first_screen_failure(
-        _StubApp(tui_cmd.FIRST_SCREEN_WIDGETS, focused=False), _FakePage(), _FakePilot()
+    complete = _StubApp(tui_selfcheck.FIRST_SCREEN_WIDGETS)
+    incomplete = _StubApp(tui_selfcheck.FIRST_SCREEN_WIDGETS[:-1])
+    passed = await tui_selfcheck._first_screen_failure(complete, _FakePage(), _FakePilot())
+    missing = await tui_selfcheck._first_screen_failure(incomplete, _FakePage(), _FakePilot())
+    unfocused = await tui_selfcheck._first_screen_failure(
+        _StubApp(tui_selfcheck.FIRST_SCREEN_WIDGETS, focused=False), _FakePage(), _FakePilot()
     )
     return (
         passed == ""
-        and tui_cmd._missing_widgets(incomplete, tui_cmd.FIRST_SCREEN_WIDGETS) == ["#fields"]
+        and tui_selfcheck._missing_widgets(incomplete, tui_selfcheck.FIRST_SCREEN_WIDGETS) == ["#fields"]
         and missing == i18n.t("cli.tui_cmd.headless_first_widgets_bad", missing="#fields")
         and unfocused == i18n.t("cli.tui_cmd.headless_first_focus_bad")
     )
@@ -293,15 +293,15 @@ async def _test_headless_first_screen_requires_widgets():
 
 async def _test_headless_modules_smoke_requires_fetch():
     source = _Counting(StaticModuleSource(list(MODULE_RECORDS)))
-    app_instance = TuiApp(source=source, initial_page=tui_cmd.MODULES_PAGE, boot_started_at=time.monotonic())
+    app_instance = TuiApp(source=source, initial_page=tui_selfcheck.MODULES_PAGE, boot_started_at=time.monotonic())
     async with compat.app_test(app_instance, size=(80, 24)) as pilot:
         page = app_instance.modules_page()
-        failure = await tui_cmd._modules_failure(app_instance, page, pilot)
+        failure = await tui_selfcheck._modules_failure(app_instance, page, pilot)
         rows = len(page.visible_records)
         await pilot.press("q")
     # 数据源未被调用时，模块页基本检查必须失败。
-    uncalled = await tui_cmd._modules_failure(
-        _StubApp(active_page=tui_cmd.MODULES_PAGE, calls=0), _FakePage(), _FakePilot()
+    uncalled = await tui_selfcheck._modules_failure(
+        _StubApp(active_page=tui_selfcheck.MODULES_PAGE, calls=0), _FakePage(), _FakePilot()
     )
     return (
         failure == ""
@@ -312,9 +312,9 @@ async def _test_headless_modules_smoke_requires_fetch():
 
 
 def _headless_exit_code_checks() -> bool:
-    widgets = i18n.t("cli.common.list_separator").join(tui_cmd.FIRST_SCREEN_WIDGETS)
+    widgets = i18n.t("cli.common.list_separator").join(tui_selfcheck.FIRST_SCREEN_WIDGETS)
 
-    first = i18n.t("cli.tui_cmd.headless_first_ok", page=tui_cmd.DASHBOARD_PAGE, widgets=widgets)
+    first = i18n.t("cli.tui_cmd.headless_first_ok", page=tui_selfcheck.DASHBOARD_PAGE, widgets=widgets)
     modules = i18n.t("cli.tui_cmd.headless_modules_ok", rows=2, calls=1)
     summary = i18n.t(
         "cli.tui_cmd.headless_summary",
@@ -333,7 +333,7 @@ def _headless_exit_code_checks() -> bool:
     return (
         ok_code == 0
         and ok_apps[0].kwargs.get("initial_page") is None
-        and ok_apps[1].kwargs.get("initial_page") == tui_cmd.MODULES_PAGE
+        and ok_apps[1].kwargs.get("initial_page") == tui_selfcheck.MODULES_PAGE
         and ok_apps[1].kwargs.get("source") is not None
         and ok_lines[0] == first
         and ok_lines[0] != modules
@@ -357,20 +357,20 @@ async def _test_headless_exit_code_covers_both_segments():
     return _headless_exit_code_checks()
 
 
-def _report(results: list[tui_cmd.CheckResult]) -> tuple[int, list[tuple[str, object]]]:
-    with patch.object(tui_cmd.typer, "echo") as echo:
-        code = tui_cmd._report_self_check(results)
+def _report(results: list[tui_selfcheck.CheckResult]) -> tuple[int, list[tuple[str, object]]]:
+    with patch.object(tui_selfcheck, "echo") as echo:
+        code = tui_selfcheck._report_self_check(results)
     return code, [(str(call.args[0]), call.kwargs.get("file")) for call in echo.call_args_list]
 
 
 def _test_report_separates_warning_from_skipped():
-    warn_only = [tui_cmd.CheckResult(tui_cmd.LEVEL_WARN, "交互终端", "stdin.isatty=False")]
+    warn_only = [tui_selfcheck.CheckResult(tui_selfcheck.LEVEL_WARN, "交互终端", "stdin.isatty=False")]
     skipped = [
-        tui_cmd.CheckResult(tui_cmd.LEVEL_OK, "样式表解析", "Textual 解析通过"),
-        tui_cmd.CheckResult(tui_cmd.LEVEL_SKIP, "包内资源枚举", "未枚举到可读资源"),
-        tui_cmd.CheckResult(tui_cmd.LEVEL_WARN, "tmux", "不在 tmux 内"),
+        tui_selfcheck.CheckResult(tui_selfcheck.LEVEL_OK, "样式表解析", "Textual 解析通过"),
+        tui_selfcheck.CheckResult(tui_selfcheck.LEVEL_SKIP, "包内资源枚举", "未枚举到可读资源"),
+        tui_selfcheck.CheckResult(tui_selfcheck.LEVEL_WARN, "tmux", "不在 tmux 内"),
     ]
-    failed = [tui_cmd.CheckResult(tui_cmd.LEVEL_FAIL, "品牌主题", "主题未生效")]
+    failed = [tui_selfcheck.CheckResult(tui_selfcheck.LEVEL_FAIL, "品牌主题", "主题未生效")]
     warn_code, warn_lines = _report(warn_only)
     skip_code, skip_lines = _report(skipped)
     fail_code, fail_lines = _report(failed)
@@ -388,12 +388,12 @@ def _test_report_separates_warning_from_skipped():
 
 def _test_unreadable_resources_are_not_run():
     with patch.object(compat, "resource_inventory", lambda package: []):
-        results = tui_cmd._check_resources()
+        results = tui_selfcheck._check_resources()
     skipped, stylesheet = results[0], results[1]
     return (
-        skipped.level == tui_cmd.LEVEL_SKIP
+        skipped.level == tui_selfcheck.LEVEL_SKIP
         and skipped.detail == i18n.t("cli.tui_cmd.check_resources_missing", package="akaribot.cli.tui")
-        and stylesheet.level == tui_cmd.LEVEL_WARN
+        and stylesheet.level == tui_selfcheck.LEVEL_WARN
     )
 
 
@@ -405,17 +405,17 @@ async def _test_settle_bounded_wait() -> bool:
             self.pauses += 1
 
     pilot = _Pilot()
-    late = await tui_cmd._settle(pilot, lambda: pilot.pauses >= 3, timeout=2.0)
+    late = await tui_selfcheck._settle(pilot, lambda: pilot.pauses >= 3, timeout=2.0)
     early = pilot.pauses
-    expired = await tui_cmd._settle(pilot, lambda: False, timeout=0.05)
+    expired = await tui_selfcheck._settle(pilot, lambda: False, timeout=0.05)
     return late and early >= 3 and expired is False
 
 
 async def _test_available_check_passes() -> bool:
     _use_cli_locale()
     # 该检查内部用 asyncio.run 启动 App，需要在无运行中事件循环的线程里调用。
-    result = await asyncio.to_thread(tui_cmd._check_available_and_progress)
-    return result.level == tui_cmd.LEVEL_OK and "2 行" in result.detail and "1 行" in result.detail
+    result = await asyncio.to_thread(tui_selfcheck._check_available_and_progress)
+    return result.level == tui_selfcheck.LEVEL_OK and "2 行" in result.detail and "1 行" in result.detail
 
 
 @func_case

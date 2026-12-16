@@ -8,7 +8,8 @@ from typing import Annotated
 import typer
 
 from akaribot.cli import i18n
-from akaribot.cli.instance import CliError, InstancePathOption, PassthroughCommandGroup, fail, require_instance
+from akaribot.cli.instance import CliError
+from akaribot.cli.ui import InstancePathOption, PassthroughCommandGroup, fail, require_instance
 
 app = typer.Typer(
     help=i18n.t("cli.test.help"),

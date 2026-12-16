@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Annotated
 
@@ -11,15 +10,8 @@ from rich.table import Table
 
 from akaribot.cli import i18n
 from akaribot.cli import workspace as engine
-from akaribot.cli.instance import (
-    Instance,
-    InstancePathOption,
-    console,
-    fail,
-    ok,
-    require_instance,
-    warn,
-)
+from akaribot.cli.instance import Instance
+from akaribot.cli.ui import InstancePathOption, console, emit_json, fail, ok, require_instance, warn
 from akaribot.cli.venv import find_workspace_root
 
 app = typer.Typer(help=i18n.t("cli.workspace.help"))
@@ -74,17 +66,14 @@ def show(
     target = require_instance(instance)
     status = engine.workspace_status(target)
     if as_json:
-        typer.echo(
-            json.dumps(
-                {
-                    "instance": str(target.root),
-                    "root": str(status.root) if status.root is not None else None,
-                    "exists": status.exists,
-                    "detected": str(status.detected) if status.detected is not None else None,
-                    "links": _links_payload(status.scan, items=links),
-                },
-                ensure_ascii=False,
-            )
+        emit_json(
+            {
+                "instance": str(target.root),
+                "root": str(status.root) if status.root is not None else None,
+                "exists": status.exists,
+                "detected": str(status.detected) if status.detected is not None else None,
+                "links": _links_payload(status.scan, items=links),
+            }
         )
         return
     root = str(status.root) if status.root is not None else i18n.t("cli.workspace.show.unset")
@@ -152,22 +141,19 @@ def set_workspace(
     except OSError as error:
         fail(i18n.t("cli.workspace.error.write_failed", error=error))
     if as_json:
-        typer.echo(
-            json.dumps(
-                {
-                    "instance": str(target.root),
-                    "root": str(result.root),
-                    "previous": str(result.previous) if result.previous is not None else None,
-                    "detected": detected,
-                    "changed": result.changed,
-                    "saved": result.saved,
-                    "dry_run": result.dry_run,
-                    "relinked": len(result.rewritten),
-                    "pending": len(result.scan.stale),
-                    "links": _links_payload(result.scan, items=True),
-                },
-                ensure_ascii=False,
-            )
+        emit_json(
+            {
+                "instance": str(target.root),
+                "root": str(result.root),
+                "previous": str(result.previous) if result.previous is not None else None,
+                "detected": detected,
+                "changed": result.changed,
+                "saved": result.saved,
+                "dry_run": result.dry_run,
+                "relinked": len(result.rewritten),
+                "pending": len(result.scan.stale),
+                "links": _links_payload(result.scan, items=True),
+            }
         )
         return
     _report(result, detected=detected, no_relink=no_relink)

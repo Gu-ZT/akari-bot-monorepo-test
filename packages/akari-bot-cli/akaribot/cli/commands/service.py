@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import json
 import signal
 import threading
 from collections.abc import Callable
@@ -18,7 +17,6 @@ import typer
 from rich.markup import escape
 
 from akaribot.cli import i18n
-from akaribot.cli.instance import console, fail, ok, warn
 from akaribot.cli.service import (
     DEFAULT_BACKOFF,
     DEFAULT_INTERVAL,
@@ -30,6 +28,7 @@ from akaribot.cli.service import (
     Supervisor,
     detect_backend,
 )
+from akaribot.cli.ui import console, emit_json, fail, ok, warn
 
 app = typer.Typer(help=i18n.t("cli.service.help"))
 
@@ -143,7 +142,7 @@ def status(as_json: JsonOption = False) -> None:
     """查看服务单元是否安装、是否已在系统中注册。"""
     report = build_backend().status()
     if as_json:
-        typer.echo(json.dumps(report.as_dict(), ensure_ascii=False))
+        emit_json(report.as_dict())
         return
     console.print(i18n.t("cli.service.status.backend", backend=report.backend))
     if report.path is not None:

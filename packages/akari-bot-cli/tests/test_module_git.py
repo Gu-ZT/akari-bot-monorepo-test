@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from akaribot.cli import i18n
+from akaribot.cli import i18n, module_ops
 from akaribot.cli import venv as engine
 from akaribot.cli.commands import module as module_command
 from akaribot.cli.instance import CliError, Instance, PackageInfo
@@ -100,14 +100,14 @@ def _test_dist_resolution_by_difference():
             "akari-bot-core": PackageInfo(dist="akari-bot-core"),
             "akari-bot-module-demo": PackageInfo(dist="akari-bot-module-demo"),
         }
-        return module_command._dist_from_git_install(instance, before, requested="") == DEMO_DIST
+        return module_ops._dist_from_git_install(instance, before, requested="") == DEMO_DIST
 
 
 def _test_dist_resolution_prefers_requested():
     with TemporaryDirectory(prefix="akari-cli-git-") as directory:
         instance = _make_instance(Path(directory), {DEMO_DIST: PackageInfo(dist=DEMO_DIST)})
         before = {engine.canonical(DEMO_DIST)}
-        return module_command._dist_from_git_install(instance, before, requested=DEMO_DIST) == DEMO_DIST
+        return module_ops._dist_from_git_install(instance, before, requested=DEMO_DIST) == DEMO_DIST
 
 
 def _test_dist_resolution_reports_empty_and_ambiguous():
@@ -116,7 +116,7 @@ def _test_dist_resolution_reports_empty_and_ambiguous():
         empty = _make_instance(root, {})
         before: set[str] = set()
         try:
-            module_command._dist_from_git_install(empty, before, requested="")
+            module_ops._dist_from_git_install(empty, before, requested="")
         except CliError as error:
             empty_ok = "未检测到新增包" in str(error)
         else:
@@ -127,7 +127,7 @@ def _test_dist_resolution_reports_empty_and_ambiguous():
             "b": PackageInfo(dist="b"),
         }
         try:
-            module_command._dist_from_git_install(many, before, requested="")
+            module_ops._dist_from_git_install(many, before, requested="")
         except CliError as error:
             return empty_ok and "新增了多个包" in str(error)
         return False
@@ -149,7 +149,7 @@ def _test_post_install_api_check_rolls_back():
                 calls.append(list(argv))
 
         try:
-            module_command._check_git_api(instance, DEMO_DIST, runner=_Runner())
+            module_ops._check_git_api(instance, DEMO_DIST, runner=_Runner())
         except Exception as error:  # noqa: BLE001 - fail() 抛出 typer.Exit。
             from typer import Exit
 
@@ -173,7 +173,7 @@ def _test_post_install_api_check_accepts_compatible():
             def run_checked(self, argv, *, what, env=None, stream=False):
                 calls.append(list(argv))
 
-        module_command._check_git_api(instance, DEMO_DIST, runner=_Runner())
+        module_ops._check_git_api(instance, DEMO_DIST, runner=_Runner())
         return calls == []
 
 

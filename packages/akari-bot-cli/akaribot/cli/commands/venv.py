@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated
@@ -13,15 +12,8 @@ from rich.table import Table
 
 from akaribot.cli import i18n
 from akaribot.cli import venv as engine
-from akaribot.cli.instance import (
-    CliError,
-    InstancePathOption,
-    console,
-    fail,
-    ok,
-    require_instance,
-    warn,
-)
+from akaribot.cli.instance import CliError
+from akaribot.cli.ui import InstancePathOption, console, emit_json, fail, ok, require_instance, warn
 
 app = typer.Typer(help=i18n.t("cli.venv.help"))
 
@@ -55,41 +47,38 @@ def status(
     state = engine.venv_status(target)
     if as_json:
         recorded = engine.requirement_names(state.requirements)
-        typer.echo(
-            json.dumps(
-                {
-                    "mode": state.mode,
-                    "root": str(target.root),
-                    "python": str(state.python),
-                    "venv_dir": str(state.venv_dir),
-                    "venv": target.meta.venv,
-                    "exists": state.exists,
-                    "package_count": state.package_count if state.packages is not None else None,
-                    "installed_count": state.installed_count,
-                    # 界面根据该清单管理运行环境，包括已安装的包、属于 AkariBot 的包以及记录在实例清单中的项。
-                    "installed": (
-                        [
-                            {
-                                "dist": info.dist,
-                                "version": info.version,
-                                "editable": info.editable,
-                                "requires": list(info.requires),
-                                "groups": sorted({key.split("|", 1)[0] for key in info.entry_points}),
-                                "url": info.url,
-                                "akari": engine.is_akari_dist(info),
-                                "recorded": info.dist in recorded,
-                            }
-                            for info in sorted(state.installed.values(), key=lambda item: item.dist)
-                        ]
-                        if state.installed is not None
-                        else None
-                    ),
-                    "requirements": list(state.requirements),
-                    "core_version": state.core_version,
-                    "error": state.error,
-                },
-                ensure_ascii=False,
-            )
+        emit_json(
+            {
+                "mode": state.mode,
+                "root": str(target.root),
+                "python": str(state.python),
+                "venv_dir": str(state.venv_dir),
+                "venv": target.meta.venv,
+                "exists": state.exists,
+                "package_count": state.package_count if state.packages is not None else None,
+                "installed_count": state.installed_count,
+                # 界面根据该清单管理运行环境，包括已安装的包、属于 AkariBot 的包以及记录在实例清单中的项。
+                "installed": (
+                    [
+                        {
+                            "dist": info.dist,
+                            "version": info.version,
+                            "editable": info.editable,
+                            "requires": list(info.requires),
+                            "groups": sorted({key.split("|", 1)[0] for key in info.entry_points}),
+                            "url": info.url,
+                            "akari": engine.is_akari_dist(info),
+                            "recorded": info.dist in recorded,
+                        }
+                        for info in sorted(state.installed.values(), key=lambda item: item.dist)
+                    ]
+                    if state.installed is not None
+                    else None
+                ),
+                "requirements": list(state.requirements),
+                "core_version": state.core_version,
+                "error": state.error,
+            }
         )
         return
     table = Table(title=i18n.t("cli.venv.status.title"), show_header=False, padding=(0, 2))

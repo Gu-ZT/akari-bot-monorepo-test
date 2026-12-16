@@ -37,6 +37,7 @@ from textual.widget import Widget
 from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, ListItem, ListView, ProgressBar, Static
 
 from akaribot.cli import i18n
+from akaribot.cli.invocation import is_interactive_terminal
 
 _logger = logging.getLogger(__name__)
 
@@ -1512,11 +1513,6 @@ def widget_cells(widget: Widget) -> tuple[int, int]:
 
 
 # region 运行、鼠标与进度。
-
-
-def is_interactive_terminal() -> bool:
-    """判断标准输入输出是否连接交互终端。"""
-    return bool(sys.stdin.isatty() and sys.stdout.isatty())
 
 
 def set_text_selection(widget: Widget, enabled: bool) -> None:

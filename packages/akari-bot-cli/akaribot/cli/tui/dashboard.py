@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
-import os
-import re
 import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -11,11 +8,11 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-from akaribot.cli import i18n
+from akaribot.cli import config_files, i18n
 from akaribot.cli.instances import InstanceRegistry, probe_running
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process, context
-from akaribot.cli.tui.modules import OperationResult
+from akaribot.cli.tui import context
+from akaribot.cli.tui.client import CliClient, CliClientError, OperationResult, tail_text
 
 STATE_RUNNING = "running"
 STATE_STOPPED = "stopped"
@@ -26,8 +23,6 @@ INSTANCE_DIR_ENV = "AKARI_INSTANCE_DIR"
 LOCK_FILENAME = ".bot.lock"
 CONFIG_DIRNAME = "config"
 CONFIG_GLOB = "*.toml"
-
-_PLACEHOLDER_PATTERN = re.compile(r"<Replace me[^>]*>")
 
 # 标签必须按当前语言解析，因此常量仅保存文案键。
 _STATE_KEYS = {
@@ -67,10 +62,6 @@ SETUP_BUTTONS: tuple[tuple[str, str], ...] = (
 """首次使用行动区的三个按钮：页面键与控件 id，文案键为 ``setup_button_<页面键>``。"""
 
 
-def _tail(text: str | None, limit: int = 400) -> str:
-    return (text or "").strip()[-limit:]
-
-
 def _first_line(text: str) -> str:
     for line in text.splitlines():
         if line.strip():
@@ -83,14 +74,6 @@ def _result_summary(result: OperationResult) -> str:
     if not line:
         return result.message
     return f"{result.message}{i18n.t('cli.tui.common.error_separator')}{line}"
-
-
-def _json_object(text: str | None) -> Mapping[str, Any] | None:
-    try:
-        payload = json.loads(text or "")
-    except (json.JSONDecodeError, TypeError):
-        return None
-    return payload if isinstance(payload, Mapping) else None
 
 
 def _count_of(value: Any) -> int | None:
@@ -107,53 +90,7 @@ def _missing_text(reason: str) -> str:
 
 
 def _count_placeholders(paths: Sequence[Path]) -> int:
-    # 配置模板占位符包含类型说明，估算时必须匹配完整标记格式。
-    total = 0
-    for path in paths:
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        total += len(_PLACEHOLDER_PATTERN.findall(text))
-    return total
-
-
-def _run_cli_operation(
-    argv: Sequence[str],
-    *,
-    label: str,
-    cwd: Path,
-    root: Path,
-    timeout: float,
-    runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
-) -> OperationResult:
-    execute = runner or subprocess.run
-    try:
-        completed = execute(
-            list(argv),
-            cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            env=cli_process.cli_env(root),
-        )
-    except subprocess.TimeoutExpired:
-        return OperationResult(False, i18n.t("cli.tui.dashboard.cli_timeout", label=label, seconds=f"{timeout:g}"), "")
-    except OSError as error:
-        return OperationResult(
-            False,
-            i18n.t("cli.tui.common.failed_label", label=label),
-            f"{type(error).__name__}: {error}",
-        )
-    if completed.returncode == 0:
-        return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), _tail(completed.stdout))
-    return OperationResult(
-        False,
-        i18n.t("cli.tui.common.op_failed", label=label, code=completed.returncode),
-        _tail(completed.stderr) or _tail(completed.stdout),
-    )
+    return config_files.count_placeholders(paths)
 
 
 @dataclass(frozen=True)
@@ -223,9 +160,10 @@ class InstanceRow:
     @property
     def state_label(self) -> str:
         """返回运行状态的本地化标签。"""
-        key = _STATE_KEYS.get(STATE_RUNNING if self.running else STATE_STOPPED)
-        mark = _STATE_MARKS[STATE_RUNNING if self.running else STATE_STOPPED]
-        return f"{mark} {i18n.t(key) if key else ''}".strip()
+        state = STATE_UNKNOWN if self.running is None else (STATE_RUNNING if self.running else STATE_STOPPED)
+        key = _STATE_KEYS.get(state)
+        mark = _STATE_MARKS[state]
+        return f"{mark} {i18n.t(key) if key else state}".strip()
 
     def marks(self) -> str:
         """返回自启与崩溃重启策略标记。"""
@@ -270,41 +208,60 @@ class ServiceControl(Protocol):
 
 
 class SystemServiceControl:
-    """通过 CLI 服务模块读取状态并执行预览。
+    """通过 ``akaribot service`` 子进程读取服务状态并生成预览。
 
-    :param backend: 服务后端。默认按平台探测。
+    :param timeout: 子进程超时秒数。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
-    def __init__(self, backend: Any | None = None) -> None:
-        self._backend = backend
-
-    def _service(self) -> Any:
-        if self._backend is not None:
-            return self._backend
-        from akaribot.cli import service
-
-        return service.ServiceBackend()
+    def __init__(
+        self,
+        *,
+        timeout: float = SERVICE_CLI_TIMEOUT_SECONDS,
+        runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
+    ) -> None:
+        self.timeout = timeout
+        self._client = CliClient(timeout=timeout, runner=runner)
 
     @staticmethod
-    def _row(status: Any) -> ServiceRow:
+    def _row(payload: Mapping[str, Any]) -> ServiceRow:
+        raw_path = str(payload.get("path") or "").strip()
+        raw_enabled = payload.get("enabled")
+        enabled = raw_enabled if isinstance(raw_enabled, bool) else None
         return ServiceRow(
-            backend=str(status.backend),
-            installed=bool(status.installed),
-            enabled=status.enabled,
-            path=status.path,
-            detail=str(status.detail),
+            backend=str(payload.get("backend") or "unsupported"),
+            installed=bool(payload.get("installed")),
+            enabled=enabled,
+            path=Path(raw_path) if raw_path else None,
+            detail=str(payload.get("detail") or ""),
         )
 
     def service_status(self) -> ServiceRow:
-        return self._row(self._service().status())
+        """通过 ``akaribot service status --json`` 读取当前服务状态。"""
+        try:
+            payload = self._client.run_json(("service", "status", "--json"), timeout=self.timeout, expect_mapping=True)
+        except CliClientError as error:
+            if error.kind == "timeout":
+                return ServiceRow(
+                    backend="unsupported",
+                    installed=False,
+                    detail=i18n.t("cli.tui.dashboard.setup_cli_timeout", seconds=f"{self.timeout:g}"),
+                )
+            if error.kind in ("missing", "oserror") and error.cause is not None:
+                detail = f"{type(error.cause).__name__}: {error.cause}"
+            else:
+                detail = tail_text(error.stderr) or tail_text(error.stdout) or f"exit {error.returncode}"
+            return ServiceRow(backend="unsupported", installed=False, detail=detail)
+        return self._row(payload)
 
     def preview_service(self, action: str) -> OperationResult:
-        return _run_cli_operation(
-            cli_process.cli_argv("service", action, "--dry-run"),
-            label=i18n.t(f"cli.tui.dashboard.service_preview_label_{action}"),
-            cwd=Path.cwd(),
-            root=Path.cwd(),
-            timeout=SERVICE_CLI_TIMEOUT_SECONDS,
+        """通过 ``akaribot service <操作> --dry-run`` 生成预览文本。"""
+        label = i18n.t(f"cli.tui.dashboard.service_preview_label_{action}")
+        return self._client.run_operation(
+            ("service", action, "--dry-run"),
+            label=label,
+            timeout=self.timeout,
+            timeout_message=i18n.t("cli.tui.dashboard.cli_timeout", label=label, seconds=f"{self.timeout:g}"),
         )
 
 
@@ -368,17 +325,14 @@ class SubprocessCliRunner:
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     ) -> None:
         self.timeout = timeout
-        self._runner = runner
+        self._client = CliClient(timeout=timeout, runner=runner)
 
     def run(self, args: Sequence[str], *, label: str) -> OperationResult:
-        root = context.resolve_root()
-        return _run_cli_operation(
-            cli_process.cli_argv(*args),
+        return self._client.run_operation(
+            args,
             label=label,
-            cwd=root,
-            root=root,
             timeout=self.timeout,
-            runner=self._runner,
+            timeout_message=i18n.t("cli.tui.dashboard.cli_timeout", label=label, seconds=f"{self.timeout:g}"),
         )
 
 
@@ -409,20 +363,21 @@ class SubprocessInitRunner:
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     ) -> None:
         self.timeout = timeout
-        self._runner = runner
+        self._client = CliClient(timeout=timeout, runner=runner)
 
     def create(self, root: Path, *, managed_venv: bool, locale: str) -> OperationResult:
-        argv = cli_process.cli_argv("init", str(root), "--non-interactive", "--locale", locale)
+        args = ["init", str(root), "--non-interactive", "--locale", locale]
         if not managed_venv:
-            argv.append("--no-venv")
-        return _run_cli_operation(
-            argv,
-            label=i18n.t("cli.tui.dashboard.new_label", root=root),
+            args.append("--no-venv")
+        label = i18n.t("cli.tui.dashboard.new_label", root=root)
+        return self._client.run_operation(
+            args,
+            label=label,
             # 目标目录由 init 命令创建，子进程必须以父目录作为工作目录。
             cwd=root.parent,
             root=root,
             timeout=self.timeout,
-            runner=self._runner,
+            timeout_message=i18n.t("cli.tui.dashboard.cli_timeout", label=label, seconds=f"{self.timeout:g}"),
         )
 
 
@@ -586,13 +541,13 @@ class LocalSetupSummarySource:
     ) -> None:
         self.root = Path(root) if root is not None else None
         self.timeout = timeout
-        self._runner = runner
+        self._client = CliClient(root=root, timeout=timeout, runner=runner)
         self.calls = {"summary": 0}
         self.last_argv: tuple[str, ...] = ()
 
     def summary(self) -> SetupSummary:
         self.calls["summary"] += 1
-        root = self.root or resolve_instance_root()
+        root = context.resolve_root_optional(self.root)
         if root is None:
             reason = i18n.t("cli.tui.dashboard.setup_src_no_instance")
             return SetupSummary(adapters_reason=reason, placeholders_reason=reason, doctor_reason=reason)
@@ -610,31 +565,22 @@ class LocalSetupSummarySource:
         )
 
     def _doctor(self, root: Path) -> tuple[int | None, int | None, int | None, str, str]:
-        argv = cli_process.cli_argv("doctor", "--json")
+        argv = self._client.argv("doctor", "--json")
         self.last_argv = tuple(argv)
-        execute = self._runner or subprocess.run
-        try:
-            completed = execute(
-                list(argv),
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout,
-                env=cli_process.cli_env(root),
-            )
-        except subprocess.TimeoutExpired:
-            reason = i18n.t("cli.tui.dashboard.setup_cli_timeout", seconds=f"{self.timeout:g}")
-            return None, None, None, reason, reason
-        except OSError as error:
-            reason = f"{type(error).__name__}: {error}"
-            return None, None, None, reason, reason
         # 诊断发现错误时返回非零退出码，但标准输出中仍包含有效统计数据。
-        payload = _json_object(completed.stdout)
-        if payload is None:
-            reason = i18n.t("cli.tui.dashboard.setup_doctor_unreadable", code=completed.returncode)
-            tail = _tail(completed.stderr) or _tail(completed.stdout)
+        try:
+            payload = self._client.run_json(
+                (), raw_argv=argv, root=root, timeout=self.timeout, allow_nonzero=True, expect_mapping=True
+            )
+        except CliClientError as error:
+            if error.kind == "timeout":
+                reason = i18n.t("cli.tui.dashboard.setup_cli_timeout", seconds=f"{self.timeout:g}")
+                return None, None, None, reason, reason
+            if error.kind in ("missing", "oserror") and error.cause is not None:
+                reason = f"{type(error.cause).__name__}: {error.cause}"
+                return None, None, None, reason, reason
+            reason = i18n.t("cli.tui.dashboard.setup_doctor_unreadable", code=error.returncode)
+            tail = tail_text(error.stderr) or tail_text(error.stdout)
             if tail:
                 reason = f"{reason}{i18n.t('cli.tui.common.error_separator')}{tail}"
             return None, None, None, reason, reason
@@ -658,35 +604,28 @@ class LocalSetupSummarySource:
         return adapters, errors, warnings, adapters_reason, doctor_reason
 
     def _placeholders(self, root: Path) -> tuple[int | None, str, bool]:
-        argv = cli_process.cli_argv("config", "placeholders", "--json")
-        execute = self._runner or subprocess.run
         try:
-            completed = execute(
-                list(argv),
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout,
-                env=cli_process.cli_env(root),
+            payload = self._client.run_json(
+                ("config", "placeholders", "--json"), root=root, timeout=self.timeout, expect_mapping=True
             )
-        except subprocess.TimeoutExpired:
-            detail = i18n.t("cli.tui.dashboard.setup_placeholders_timeout", seconds=f"{self.timeout:g}")
-            return self._estimate_placeholders(root, detail)
-        except OSError as error:
-            return self._estimate_placeholders(root, f"{type(error).__name__}: {error}")
-        if completed.returncode != 0:
-            failed = i18n.t("cli.tui.dashboard.setup_placeholders_failed", code=completed.returncode)
-            detail = _first_line(_tail(completed.stderr) or _tail(completed.stdout)) or failed
-            return self._estimate_placeholders(root, detail)
-        payload = _json_object(completed.stdout)
-        count = _count_of(payload.get("count")) if payload is not None else None
-        if count is None:
-            reason = i18n.t("cli.tui.dashboard.setup_placeholders_unreadable", code=completed.returncode)
-            tail = _first_line(_tail(completed.stderr) or _tail(completed.stdout))
+        except CliClientError as error:
+            if error.kind == "timeout":
+                detail = i18n.t("cli.tui.dashboard.setup_placeholders_timeout", seconds=f"{self.timeout:g}")
+                return self._estimate_placeholders(root, detail)
+            if error.kind in ("missing", "oserror") and error.cause is not None:
+                return self._estimate_placeholders(root, f"{type(error.cause).__name__}: {error.cause}")
+            if error.kind == "exit":
+                failed = i18n.t("cli.tui.dashboard.setup_placeholders_failed", code=error.returncode)
+                detail = _first_line(tail_text(error.stderr) or tail_text(error.stdout)) or failed
+                return self._estimate_placeholders(root, detail)
+            reason = i18n.t("cli.tui.dashboard.setup_placeholders_unreadable", code=error.returncode)
+            tail = _first_line(tail_text(error.stderr) or tail_text(error.stdout))
             if tail:
                 reason = f"{reason}{i18n.t('cli.tui.common.error_separator')}{tail}"
+            return self._estimate_placeholders(root, reason)
+        count = _count_of(payload.get("count"))
+        if count is None:
+            reason = i18n.t("cli.tui.dashboard.setup_placeholders_unreadable", code=0)
             return self._estimate_placeholders(root, reason)
         failed_tables = payload.get("failed")
         if isinstance(failed_tables, Mapping) and failed_tables:
@@ -712,65 +651,6 @@ class LocalSetupSummarySource:
             return None, reason, True
         reason = i18n.t("cli.tui.dashboard.setup_placeholders_estimated_reason", detail=detail)
         return _count_placeholders(paths), reason, True
-
-
-def resolve_instance_root(start: Path | None = None) -> Path | None:
-    """定位实例根目录，供概览、运行与日志三页的默认数据源共用。
-
-    依次查询当前实例、起点及其父目录、注册表中的默认实例。
-
-    :param start: 查找起点，默认为当前工作目录。
-    :return: 实例根目录。未找到时为 ``None``。
-    """
-    active = context.active_root()
-    if active is not None:
-        return active
-    try:
-        from akaribot.cli.instance import find_instance_root, registry_default_root
-    except ImportError:
-        candidate = Path(os.environ.get(INSTANCE_DIR_ENV) or (start or Path.cwd())).expanduser()
-        return candidate.resolve() if (candidate / INSTANCE_META_FILENAME).is_file() else None
-    found = find_instance_root(start)
-    if found is not None:
-        return found.resolve()
-    return registry_default_root()
-
-
-def lock_held(lock_path: Path) -> bool | None:
-    """探测锁文件是否被排他锁持有，供概览与运行页共用。
-
-    只读打开文件，不截断运行中进程持有的锁。``Instance.is_running()`` 不可用时作为备用实现。
-
-    :param lock_path: 锁文件路径，通常为 ``<实例根目录>/.bot.lock``。
-    :return: ``True`` 运行中、``False`` 未运行、``None`` 平台或权限不支持探测。
-    """
-    if not lock_path.exists():
-        return False
-    try:
-        handle = lock_path.open("rb")
-    except OSError:
-        return None
-    with handle:
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                try:
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                except OSError:
-                    return True
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-                return False
-            import fcntl
-
-            try:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
-                return True
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-            return False
-        except Exception:  # noqa: BLE001 - 探测失败按未知状态处理，不应中断界面。
-            return None
 
 
 def meta_core_version(doc: Any) -> str:
@@ -919,12 +799,10 @@ class LocalDashboardSource:
                 self.last_probe_error = i18n.t(
                     "cli.tui.dashboard.src_probe_failed", kind=type(error).__name__, error=error
                 )
-        return lock_held(root / LOCK_FILENAME)
+        return probe_running(root)
 
     def _root(self) -> Path | None:
-        if self.root is not None:
-            return self.root
-        return resolve_instance_root(self.start)
+        return context.resolve_root_optional(self.root, start=self.start)
 
     def _origin_text(self) -> str:
         return str(self.root or self.start or Path.cwd())
@@ -1554,22 +1432,28 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
 
     def request_toggle_service(self) -> None:
         """请求安装或卸载服务，提供执行与预览选项。"""
-        action, force = self._service_action()
+        action = "uninstall" if self._service.installed else "install"
         if not self._pending_service.accept(f"service:{action}"):
             return
-        self._ask_service(action, force=force)
+        if action == "uninstall":
+            self._ask_service("uninstall", force=False)
+            return
+        # 缓存可能已过期，在后台线程重新检查单元文件后再打开确认框。
+        self.run_worker(self._confirm_install_service(), group="dashboard-service-probe", exclusive=True)
 
-    def _service_action(self) -> tuple[str, bool]:
-        if self._service.installed:
-            return "uninstall", False
-        # 缓存可能已过期，确认覆盖前必须重新检查单元文件。
+    async def _confirm_install_service(self) -> None:
+        force = False
         try:
-            fresh = self.service_control.service_status()
+            fresh = await asyncio.to_thread(self.service_control.service_status)
         except Exception:  # noqa: BLE001 - 刷新失败按缓存状态处理，执行时未指定 force。
-            return "install", False
-        self._service = fresh
-        self._render_service()
-        return "install", fresh.installed
+            fresh = None
+        if not compat.mounted(self):
+            return
+        if fresh is not None:
+            self._service = fresh
+            self._render_service()
+            force = fresh.installed
+        self._ask_service("install", force=force)
 
     def _ask_service(self, action: str, *, force: bool) -> None:
         hint = i18n.t("cli.tui.dashboard.service_choice_hint")
@@ -1749,7 +1633,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def _new_instance_default(self) -> str:
-        root = resolve_instance_root()
+        root = context.resolve_root_optional()
         if root is not None:
             return str(root.parent)
         return str(Path.cwd())
@@ -1953,11 +1837,8 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self.run_worker(self._load_setup(source), group="dashboard-setup", exclusive=True)
 
     def _resolve_setup_source(self) -> SetupSummarySource:
-        if self._setup_source is not None:
-            return self._setup_source
-        app_sources = getattr(self.app, "sources", None)
-        injected = app_sources.get("dashboard_setup") if isinstance(app_sources, Mapping) else None
-        self._setup_source = injected if injected is not None else LocalSetupSummarySource()
+        if self._setup_source is None:
+            self._setup_source = LocalSetupSummarySource()
         return self._setup_source
 
     async def _load_setup(self, source: SetupSummarySource) -> None:

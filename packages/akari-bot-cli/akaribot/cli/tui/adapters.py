@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import subprocess
-import sys
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -14,19 +12,25 @@ from typing import Any, Protocol, runtime_checkable
 from akaribot.cli import i18n
 from akaribot.cli.instance import INSTANCE_ID_PATTERN
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
-from akaribot.cli.tui import context
+from akaribot.cli.tui.client import (
+    CliClient,
+    CliClientError,
+    OperationResult,
+    as_flag,
+    as_string_tuple,
+    as_text,
+    pick,
+    tail_text,
+)
 from akaribot.cli.tui.config import ConfigField, ConfigFormScreen, SetResult, SubprocessConfigSource
 from akaribot.cli.tui.modules import (
     ACTION_TIMEOUT_SECONDS,
     QUERY_TIMEOUT_SECONDS,
     ModuleRecord,
-    OperationResult,
     SubprocessModuleSource,
 )
 
 
-PEER_ENTRYPOINT = "peers"
 PEER_READY_STATE = "ready"
 
 # 文案与列宽随当前语言计算，常量仅保存文案键。
@@ -382,42 +386,6 @@ class AdapterSource(Protocol):
         """通过 CLI 写入一项配置。``section`` 为 ``config set --table`` 的表引用。"""
 
 
-def _text(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, str):
-        return value.strip()
-    if isinstance(value, (list, tuple, set)):
-        return i18n.t("cli.tui.common.list_separator").join(_text(item) for item in value if _text(item))
-    return str(value)
-
-
-def _pick(source: Any, *names: str, default: Any = None) -> Any:
-    for name in names:
-        if isinstance(source, Mapping) and source.get(name) is not None:
-            return source[name]
-        value = getattr(source, name, None)
-        if value is not None:
-            return value
-    return default
-
-
-def _string_tuple(value: Any) -> tuple[str, ...]:
-    if isinstance(value, str):
-        return (value,) if value else ()
-    if isinstance(value, Sequence):
-        return tuple(item for item in (_text(entry) for entry in value) if item)
-    return ()
-
-
-def _flag(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().casefold() in {"1", "true", "yes", "on"}
-    return bool(value)
-
-
 def available_adapter_records(payload: Any) -> tuple[AdapterRecord, ...]:
     """将可安装清单输出转换为适配器记录。
 
@@ -428,14 +396,14 @@ def available_adapter_records(payload: Any) -> tuple[AdapterRecord, ...]:
     for item in _rows(payload, "packages", "items", "data") or (payload if isinstance(payload, list) else []):
         if not isinstance(item, Mapping):
             continue
-        name = _text(_pick(item, "name", "platform", "module", "id"))
+        name = as_text(pick(item, "name", "platform", "module", "id"))
         if not name:
             continue
         records.append(
             AdapterRecord(
                 platform=name,
-                installed=bool(_pick(item, "installed", "is_installed", default=False)),
-                developers=tuple(str(value) for value in _pick(item, "developers", "authors", default=()) or ()),
+                installed=bool(pick(item, "installed", "is_installed", default=False)),
+                developers=tuple(str(value) for value in pick(item, "developers", "authors", default=()) or ()),
             )
         )
     return tuple(records)
@@ -463,26 +431,26 @@ def normalize_snapshot(payload: Any) -> AdapterSnapshot:
     for entry in _rows(payload, "instances", "items", "adapters", "data"):
         if not isinstance(entry, Mapping):
             continue
-        enable_raw = _pick(entry, "enable")
-        enable = None if enable_raw is None else _flag(enable_raw)
-        platform = _text(_pick(entry, "platform", "platform_name", "adapter"))
-        instance_id = _text(_pick(entry, "instance_id", "instance", "id"))
-        table = _text(_pick(entry, "table", "config_table"))
-        client_name = _text(_pick(entry, "client_name", "client", "service"))
+        enable_raw = pick(entry, "enable")
+        enable = None if enable_raw is None else as_flag(enable_raw)
+        platform = as_text(pick(entry, "platform", "platform_name", "adapter"))
+        instance_id = as_text(pick(entry, "instance_id", "instance", "id"))
+        table = as_text(pick(entry, "table", "config_table"))
+        client_name = as_text(pick(entry, "client_name", "client", "service"))
         records.append(
             AdapterRecord(
                 platform=platform,
                 instance_id="" if instance_id == DEFAULT_ID_LABEL else instance_id,
                 client_name=client_name,
                 table=table,
-                config_file=_text(_pick(entry, "config_file", "path", "file")),
+                config_file=as_text(pick(entry, "config_file", "path", "file")),
                 enable=enable,
-                enabled=_flag(_pick(entry, "enabled", default=enable)) if enable is not None else False,
-                listen=_string_tuple(_pick(entry, "listen", "listen_addresses", "endpoints", default=())),
-                installed=_flag(_pick(entry, "installed", default=False)),
-                legacy_layout=_flag(_pick(entry, "legacy_layout", default=False)),
-                client_name_inferred=_flag(_pick(entry, "client_name_inferred", default=False)),
-                issues=_string_tuple(_pick(entry, "issues", "warnings", "notes", default=())),
+                enabled=as_flag(pick(entry, "enabled", default=enable)) if enable is not None else False,
+                listen=as_string_tuple(pick(entry, "listen", "listen_addresses", "endpoints", default=())),
+                installed=as_flag(pick(entry, "installed", default=False)),
+                legacy_layout=as_flag(pick(entry, "legacy_layout", default=False)),
+                client_name_inferred=as_flag(pick(entry, "client_name_inferred", default=False)),
+                issues=as_string_tuple(pick(entry, "issues", "warnings", "notes", default=())),
             )
         )
     records.sort(key=lambda item: (item.platform, item.instance_id))
@@ -490,12 +458,12 @@ def normalize_snapshot(payload: Any) -> AdapterSnapshot:
         return AdapterSnapshot(instances=tuple(records))
     return AdapterSnapshot(
         instances=tuple(records),
-        instance_root=_text(payload.get("instance_root")),
-        registry_available=_flag(payload.get("registry_available", True)),
-        registry_note=_text(payload.get("registry_note")),
-        legacy_layout=_flag(payload.get("legacy_layout", False)),
-        errors=_string_tuple(payload.get("errors")),
-        installed_platforms=_string_tuple(payload.get("installed_platforms")),
+        instance_root=as_text(payload.get("instance_root")),
+        registry_available=as_flag(payload.get("registry_available", True)),
+        registry_note=as_text(payload.get("registry_note")),
+        legacy_layout=as_flag(payload.get("legacy_layout", False)),
+        errors=as_string_tuple(payload.get("errors")),
+        installed_platforms=as_string_tuple(payload.get("installed_platforms")),
     )
 
 
@@ -504,7 +472,7 @@ def _lease_expired(value: Any, now: float) -> bool | None:
         return None
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return float(value) <= now
-    text = _text(value)
+    text = as_text(value)
     if not text:
         return None
     try:
@@ -520,13 +488,13 @@ def _lease_expired(value: Any, now: float) -> bool | None:
 
 def _peer_aliases(entry: Mapping[str, Any], peer_id: str) -> tuple[str, set[str]]:
     # 平台显示名称可能与默认实例的 client_name 相同，不能用作其他实例的状态别名。
-    primary = _text(_pick(entry, "client_name")) or _text(_pick(entry, "service")) or peer_id
-    aliases = {primary, _text(_pick(entry, "service")), _text(_pick(entry, "client_name"))}
-    metadata = _pick(entry, "metadata", default={})
+    primary = as_text(pick(entry, "client_name")) or as_text(pick(entry, "service")) or peer_id
+    aliases = {primary, as_text(pick(entry, "service")), as_text(pick(entry, "client_name"))}
+    metadata = pick(entry, "metadata", default={})
     if isinstance(metadata, Mapping):
-        aliases.add(_text(metadata.get("client_name")))
+        aliases.add(as_text(metadata.get("client_name")))
         for key in ("target_prefix_list", "sender_prefix_list"):
-            for prefix in _string_tuple(metadata.get(key)):
+            for prefix in as_string_tuple(metadata.get(key)):
                 aliases.add(prefix.split("|", 1)[0].strip())
     return primary, {alias for alias in aliases if alias}
 
@@ -546,7 +514,7 @@ def normalize_peer_snapshot(payload: Any, now: float | None = None) -> PeerSnaps
     rows = payload.get("peers")
     if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
         return PeerSnapshot(available=False, note=i18n.t("cli.tui.adapters.peer_missing_field", field="peers"))
-    note = _text(payload.get("note"))
+    note = as_text(payload.get("note"))
     if not available:
         return PeerSnapshot(available=False, note=note or i18n.t("cli.tui.adapters.peer_unavailable"))
     moment = time.time() if now is None else now
@@ -555,16 +523,16 @@ def normalize_peer_snapshot(payload: Any, now: float | None = None) -> PeerSnaps
     for entry in rows:
         if not isinstance(entry, Mapping):
             continue
-        peer_id = _text(_pick(entry, "peer_id", "id"))
+        peer_id = as_text(pick(entry, "peer_id", "id"))
         if peer_id in seen:
             continue
         seen.add(peer_id)
-        state = _text(_pick(entry, "state", "status"))
-        metadata = _pick(entry, "metadata", default={})
+        state = as_text(pick(entry, "state", "status"))
+        metadata = pick(entry, "metadata", default={})
         error = ""
         if isinstance(metadata, Mapping):
-            error = _text(_pick(metadata, "last_error", "error", "last_exception"))
-        expired = _lease_expired(_pick(entry, "lease_until", "lease"), moment)
+            error = as_text(pick(metadata, "last_error", "error", "last_exception"))
+        expired = _lease_expired(pick(entry, "lease_until", "lease"), moment)
         if not state:
             alive: bool | None = None
             detail = i18n.t("cli.tui.adapters.peer_no_state")
@@ -616,7 +584,6 @@ class SubprocessAdapterSource:
     :param timeout: 查询类子进程的超时秒数。
     :param action_timeout: 安装等耗时操作的超时秒数，默认采用 30 分钟。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
-    :param instance_factory: ``Instance`` 的构造回调，测试可注入以避开实例发现。
     """
 
     def __init__(
@@ -626,10 +593,7 @@ class SubprocessAdapterSource:
         timeout: float = QUERY_TIMEOUT_SECONDS,
         action_timeout: float | None = None,
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
-        instance_factory: Callable[[], Any] | None = None,
     ) -> None:
-        # 实例根目录在每次请求时重新解析，确保子进程工作目录与 AKARI_INSTANCE_DIR 与当前实例保持一致。
-        self._root_override = Path(root).expanduser().resolve() if root is not None else None
         self.timeout = timeout
         self.action_timeout = ACTION_TIMEOUT_SECONDS if action_timeout is None else action_timeout
         self.calls = {
@@ -641,12 +605,9 @@ class SubprocessAdapterSource:
             "add_instance": 0,
             "remove_instance": 0,
         }
-        self._runner = runner or subprocess.run
-        self._instance_factory = instance_factory
+        self._client = CliClient(root=root, timeout=timeout, runner=runner)
         # 配置读写与配置页共用一套实现，CLI 调用规则仅有一份。
-        self._config = SubprocessConfigSource(
-            root=self._root_override, timeout=timeout, runner=self._runner, instance_factory=instance_factory
-        )
+        self._config = SubprocessConfigSource(root=root, timeout=timeout, runner=runner)
 
     def config_fields(self, table: str) -> Sequence[ConfigField]:
         """见 :meth:`AdapterSource.config_fields`。"""
@@ -659,39 +620,18 @@ class SubprocessAdapterSource:
     @property
     def root(self) -> Path:
         """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
-        return context.resolve_root(self._root_override)
+        return self._client.root
 
     def list_instances(self) -> AdapterSnapshot:
         """见 :meth:`AdapterSource.list_instances`。"""
         self.calls["list"] += 1
-        argv = self.cli_argv("adapter", "list", "--json")
-        completed = self._run(argv)
-        if completed.returncode != 0:
-            raise AdapterSourceError(
-                i18n.t(
-                    "cli.tui.adapters.src_exit_code",
-                    cmd=" ".join(argv),
-                    code=completed.returncode,
-                    tail=self._tail(completed.stderr),
-                )
-            )
-        return normalize_snapshot(self._parse_json(completed.stdout, "adapter list --json"))
+        return normalize_snapshot(self._run_json(("adapter", "list", "--json"), "adapter list --json"))
 
     def list_available(self) -> tuple[AdapterRecord, ...]:
         """见 :meth:`AdapterSource.list_available`。复用 ``module available`` 返回的可安装集合。"""
         self.calls["available"] += 1
-        argv = self.cli_argv("module", "available", "--json", "--kind", "adapter")
-        completed = self._run(argv)
-        if completed.returncode != 0:
-            raise AdapterSourceError(
-                i18n.t(
-                    "cli.tui.adapters.src_exit_code",
-                    cmd=" ".join(argv),
-                    code=completed.returncode,
-                    tail=self._tail(completed.stderr),
-                )
-            )
-        return available_adapter_records(self._parse_json(completed.stdout, "module available --json"))
+        payload = self._run_json(("module", "available", "--json", "--kind", "adapter"), "module available --json")
+        return available_adapter_records(payload)
 
     async def stream_install(self, record: AdapterRecord, on_line: Callable[[str], None]) -> OperationResult:
         """通过模块数据源安装适配器，并逐行返回进度。"""
@@ -700,29 +640,25 @@ class SubprocessAdapterSource:
         return await installer.stream_operation("install", ModuleRecord(name=record.platform), on_line)
 
     def peer_status(self) -> PeerSnapshot:
-        """返回节点连接状态。入口不可用时返回原因。"""
+        """通过 ``akaribot adapter peers --json`` 读取节点连接状态，不可用时返回原因。"""
         self.calls["peers"] += 1
-        argv = self.peer_argv()
+        argv = self.cli_argv("adapter", "peers", "--json")
         try:
-            completed = self._run(argv)
-        except AdapterSourceError as error:
-            return PeerSnapshot(available=False, note=str(error))
-        if completed.returncode != 0:
-            tail = self._tail(completed.stderr) or i18n.t("cli.tui.common.no_output")
-            return PeerSnapshot(
-                available=False,
-                note=i18n.t(
-                    "cli.tui.adapters.peer_entrypoint_unavailable",
-                    entry=PEER_ENTRYPOINT,
-                    cmd=" ".join(argv),
-                    code=completed.returncode,
-                    tail=tail,
-                ),
-            )
-        try:
-            payload = self._parse_json(completed.stdout, f"core {PEER_ENTRYPOINT} --json")
-        except AdapterSourceError as error:
-            return PeerSnapshot(available=False, note=str(error))
+            payload = self._client.run_json((), raw_argv=argv)
+        except CliClientError as error:
+            if error.kind == "exit":
+                tail = tail_text(error.stderr) or i18n.t("cli.tui.common.no_output")
+                return PeerSnapshot(
+                    available=False,
+                    note=i18n.t(
+                        "cli.tui.adapters.peer_entrypoint_unavailable",
+                        entry="adapter peers",
+                        cmd=error.command,
+                        code=error.returncode,
+                        tail=tail,
+                    ),
+                )
+            return PeerSnapshot(available=False, note=str(self._translate_error(error, "adapter peers --json")))
         return normalize_peer_snapshot(payload)
 
     def set_enable(self, record: AdapterRecord, enabled: bool) -> OperationResult:
@@ -733,15 +669,7 @@ class SubprocessAdapterSource:
             "cli.tui.adapters.label_enable" if enabled else "cli.tui.adapters.label_disable",
             name=record.client_name or table,
         )
-        argv = self.cli_argv("config", "set", "enable", "true" if enabled else "false", "--table", table)
-        completed = self._run(argv)
-        if completed.returncode == 0:
-            return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), self._tail(completed.stdout))
-        return OperationResult(
-            False,
-            i18n.t("cli.tui.common.op_failed", label=label, code=completed.returncode),
-            self._tail(completed.stderr),
-        )
+        return self._run_write(("config", "set", "enable", "true" if enabled else "false", "--table", table), label)
 
     def add_instance(self, platform: str, instance_id: str) -> OperationResult:
         """见 :meth:`AdapterSource.add_instance`。通过 ``akaribot adapter instance add`` 创建新实例。"""
@@ -750,14 +678,7 @@ class SubprocessAdapterSource:
         args = ["adapter", "instance", "add", platform]
         if instance_id:
             args.append(instance_id)
-        completed = self._run(self.cli_argv(*args))
-        if completed.returncode == 0:
-            return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), self._tail(completed.stdout))
-        return OperationResult(
-            False,
-            i18n.t("cli.tui.common.op_failed", label=label, code=completed.returncode),
-            self._tail(completed.stderr) or self._tail(completed.stdout),
-        )
+        return self._run_write(args, label)
 
     def remove_instance(self, record: AdapterRecord) -> OperationResult:
         """通过 CLI 移除适配器配置，保留已有实例数据。"""
@@ -769,82 +690,60 @@ class SubprocessAdapterSource:
         args = ["adapter", "instance", "remove", record.platform]
         if record.instance_id:
             args.append(record.instance_id)
-        completed = self._run(self.cli_argv(*args))
-        if completed.returncode == 0:
-            return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), self._tail(completed.stdout))
-        return OperationResult(
-            False,
-            i18n.t("cli.tui.common.op_failed", label=label, code=completed.returncode),
-            self._tail(completed.stderr) or self._tail(completed.stdout),
-        )
+        return self._run_write(args, label)
 
     @staticmethod
     def _instance_display(platform: str, instance_id: str) -> str:
         return f"{platform}/{instance_id}" if instance_id else i18n.t("cli.tui.adapters.default_id")
 
     def cli_argv(self, *args: str) -> list[str]:
-        """构造调用本 CLI 的 argv，规则见 :mod:`akaribot.cli.tui.cli_process`。"""
-        return cli_process.cli_argv(*args)
+        """构造调用当前 CLI 的 argv，规则参见 :mod:`akaribot.cli.invocation`。"""
+        return self._client.argv(*args)
 
-    def peer_argv(self) -> list[str]:
-        """构造调用实例解释器读取节点快照的命令参数。"""
-        return [str(self._instance_python()), "-m", f"akaribot.core.entrypoints.{PEER_ENTRYPOINT}", "--json"]
-
-    def _instance_python(self) -> Path:
-        try:
-            instance = self._instance()
-        except AdapterSourceError:
-            return Path(sys.executable)
-        candidate = Path(_pick(instance, "python", default=sys.executable) or sys.executable)
-        return candidate if candidate.exists() else Path(sys.executable)
-
-    def _instance(self) -> Any:
-        if self._instance_factory is not None:
-            return self._instance_factory()
-        try:
-            from akaribot.cli.instance import Instance, find_instance_root
-        except ImportError as error:
-            raise AdapterSourceError(i18n.t("cli.tui.adapters.src_instance_missing")) from error
-        root = find_instance_root(self.root)
-        if root is None:
-            raise AdapterSourceError(i18n.t("cli.tui.adapters.src_not_instance", root=self.root))
-        return Instance(root)
-
-    def _env(self) -> dict[str, str]:
-        return cli_process.cli_env(self.root)
-
-    def _run(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-        try:
-            return self._runner(
-                list(argv),
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout,
-                env=self._env(),
+    def _translate_error(self, error: CliClientError, label: str) -> AdapterSourceError:
+        if error.kind == "missing":
+            return AdapterSourceError(i18n.t("cli.tui.adapters.src_exe_missing", path=error.argv[0], error=error.cause))
+        if error.kind == "timeout":
+            return AdapterSourceError(
+                i18n.t("cli.tui.adapters.src_timeout", cmd=error.command, seconds=f"{self.timeout:.0f}")
             )
-        except FileNotFoundError as error:
-            raise AdapterSourceError(i18n.t("cli.tui.adapters.src_exe_missing", path=argv[0], error=error)) from error
-        except subprocess.TimeoutExpired as error:
-            raise AdapterSourceError(
-                i18n.t("cli.tui.adapters.src_timeout", cmd=" ".join(argv), seconds=f"{self.timeout:.0f}")
-            ) from error
-        except OSError as error:
-            raise AdapterSourceError(i18n.t("cli.tui.adapters.src_oserror", cmd=" ".join(argv), error=error)) from error
+        if error.kind == "exit":
+            return AdapterSourceError(
+                i18n.t(
+                    "cli.tui.adapters.src_exit_code",
+                    cmd=error.command,
+                    code=error.returncode,
+                    tail=tail_text(error.stderr),
+                )
+            )
+        if error.kind == "empty":
+            return AdapterSourceError(i18n.t("cli.tui.adapters.src_empty_output", label=label))
+        if error.kind == "bad_json":
+            return AdapterSourceError(i18n.t("cli.tui.adapters.src_bad_json", label=label, error=error.cause))
+        return AdapterSourceError(i18n.t("cli.tui.adapters.src_oserror", cmd=error.command, error=error.cause or error))
 
-    def _parse_json(self, stdout: str, label: str) -> Any:
-        text = stdout.strip()
-        if not text:
-            raise AdapterSourceError(i18n.t("cli.tui.adapters.src_empty_output", label=label))
+    def _run_json(self, args: Sequence[str], label: str) -> Any:
+        argv = self.cli_argv(*args)
         try:
-            return json.loads(text)
-        except json.JSONDecodeError as error:
-            raise AdapterSourceError(i18n.t("cli.tui.adapters.src_bad_json", label=label, error=error)) from error
+            return self._client.run_json((), raw_argv=argv)
+        except CliClientError as error:
+            raise self._translate_error(error, label) from error
 
-    def _tail(self, text: str | None, limit: int = 400) -> str:
-        return (text or "").strip()[-limit:]
+    def _run_write(self, args: Sequence[str], label: str) -> OperationResult:
+        argv = self.cli_argv(*args)
+        try:
+            completed = self._client.run((), raw_argv=argv)
+        except CliClientError as error:
+            raise self._translate_error(error, label) from error
+        if completed.returncode == 0:
+            detail = tail_text(completed.stdout) or tail_text(completed.stderr)
+            return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), detail)
+        detail = tail_text(completed.stderr) or tail_text(completed.stdout)
+        return OperationResult(
+            False,
+            i18n.t("cli.tui.common.op_failed", label=label, code=completed.returncode),
+            detail,
+        )
 
 
 @dataclass(frozen=True)

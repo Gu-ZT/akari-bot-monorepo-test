@@ -7,8 +7,10 @@ TUI 提供实例、模块、适配器、配置与运行环境的管理界面。T
 | 文件 | 职责 |
 | --- | --- |
 | `_compat.py` | Textual 兼容接口、显示宽度计算、资源与样式表加载、快捷键、按钮布局与确认框 |
-| `cli_process.py` | CLI 子进程参数与环境，处理用 Nuitka 打包后的入口、实例目录及 UTF-8 编码 |
-| `context.py` | 当前实例上下文。数据源在请求时解析实例目录 |
+| `client.py` | 统一的 CLI 子进程客户端、JSON 提取、标准操作结果与字段规范化工具 |
+| `cli_process.py` | CLI 子进程入口兼容导出，交由 `akaribot.cli.invocation` 实现 |
+| `context.py` | 当前实例上下文与统一的实例根目录解析优先级 |
+| `selfcheck.py` | `--self-check` 诊断与 `--headless` 无界面检查实现 |
 | `app.py` | 应用初始化、侧边栏与页面注册、全局快捷键、退出检查 |
 | `dashboard.py` | 本机实例清单、启动准备状态、服务管理与当前实例详情 |
 | `environment.py` | 环境包清单、运行库安装与卸载、解释器管理 |
@@ -19,11 +21,12 @@ TUI 提供实例、模块、适配器、配置与运行环境的管理界面。T
 | `logs.py` | 日志进程筛选、滚动跟踪、关键词过滤与调试日志切换 |
 | `run.py` | 实例启动、停止、重启、指定适配器启动与状态轮询 |
 | `dev.py` | 工作区包来源、运行测试、生成脚手架与操作输出 |
+| `docs.py` | 文档包浏览、构建、静态预览、开发预览与部署 |
 | `doctor.py` | 端口冲突、登录信息重复、孤立配置等诊断结果与处理入口 |
 | `misc.py` | 旧版项目迁移与迁移预览 |
-| `commands/tui.py` | `akaribot tui`、`--self-check`、`--headless` 与 `--no-mouse` 入口 |
+| `commands/tui.py` | `akaribot tui`、`--self-check`、`--headless` 与 `--no-mouse` 命令行入口 |
 
-`akaribot/cli/tui/` 下除 `_compat.py` 外的模块不得直接导入 `textual` 或 `rich`。`commands/tui.py` 延迟导入界面模块，常规 CLI 命令无需加载 Textual。
+`akaribot/cli/tui/` 下除 `_compat.py` 外的模块不得直接导入 `textual`、`rich`、`typer` 或 `akaribot.core.*`。非 TUI 的 CLI 模块除 `commands/tui.py` 外不得导入 `akaribot.cli.tui.*`，常规 CLI 命令无需加载 Textual。以上约束由 `tools/lint_boundaries.py` 规则 B12 至 B14 检查。
 
 ## 导航与交互
 
@@ -203,8 +206,8 @@ TUI 提供实例、模块、适配器、配置与运行环境的管理界面。T
 
 ### CLI 边界
 
-- 写入操作必须通过 `akaribot <子命令>` 子进程执行，参数由 `cli_process.cli_argv()` 与 `cli_env()` 构造。界面使用 CLI 已有的 `--yes` 等参数传递确认结果，避免子进程等待交互输入。
-- 注册表、锁文件、日志文件及 `akaribot.toml` 等本机状态支持在进程内读取。涉及 core 判断的配置 schema、数据项、模块清单与诊断必须通过子进程获取。
+- 写入操作与服务状态读取必须通过 `akaribot <子命令>` 子进程执行，参数由 `akaribot.cli.invocation` 构造并通过 `tui/client.py` 统一调用。界面使用 CLI 已有的 `--yes` 等参数传递确认结果，避免子进程等待交互输入。
+- 注册表、锁文件、日志文件及 `akaribot.toml` 等本机状态支持在进程内读取。涉及 core 判断的配置 schema、节点状态、数据项、模块清单与诊断必须通过对应 CLI 子命令获取。
 - 新增界面能力必须有对应 CLI 命令。CLI 进程不得导入 core，子进程使用当前实例目录与 UTF-8 编码。
 - 通过 Nuitka 打包后的 CLI 直接接受子命令，常规 Python 环境使用模块入口。`AKARIBOT_CLI_BIN` 可覆盖 CLI 入口。
 

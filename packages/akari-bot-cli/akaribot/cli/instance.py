@@ -15,13 +15,10 @@ import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, Mapping, NoReturn, Sequence
+from typing import Any, Mapping, Sequence
 
 import tomlkit
-import typer
 from packaging.requirements import InvalidRequirement, Requirement
-from rich.console import Console
-from typer.core import TyperGroup
 
 from akaribot.cli import i18n
 from akaribot.cli.process import (
@@ -33,69 +30,6 @@ from akaribot.cli.process import (
     read_lock_record,
     stop_process,
 )
-
-# 被覆写方法的 ctx 参数类型。typer ≥0.27 将 click 内置为 ``typer._click`` 且不再声明外部 click
-# 依赖，此处直接尝试 typer._click.Context，降级时再退回 click.Context。
-try:
-    from typer._click import Context as ClickContext
-except ImportError:  # typer <0.27 使用真实 click，该版本由 typer 声明这条依赖。
-    from click import Context as ClickContext
-
-def _stream_is_tty(stream: Any) -> bool:
-    isatty = getattr(stream, "isatty", None)
-    return bool(callable(isatty) and isatty())
-
-
-# 管道模式下禁用 Rich 默认的 80 列硬折行，交由 TUI 或下游按实际宽度自然换行。
-console = Console(soft_wrap=not _stream_is_tty(sys.stdout))
-err_console = Console(stderr=True, soft_wrap=not _stream_is_tty(sys.stderr))
-
-InstancePathOption = Annotated[
-    Path | None,
-    typer.Option(
-        "--instance",
-        "-I",
-        help=i18n.t("cli.common.instance_option"),
-    ),
-]
-
-
-class FlatCommandGroup(TyperGroup):
-    """单命令子应用的分组，在位置参数之后仍解析选项，且 usage 中不出现 COMMAND。
-
-    Typer 的子应用默认为多命令分组，``akaribot init`` 会退化为 ``akaribot init init``。
-    该类使唯一命令直接在分组层生效。多余 token 默认视为错误，子类可配置为原样传递。
-    """
-
-    allow_interspersed_args = True
-    passthrough_extra_args = False
-
-    def collect_usage_pieces(self, ctx: ClickContext) -> list[str]:
-        """usage 中不追加子命令占位符。"""
-        return super(TyperGroup, self).collect_usage_pieces(ctx)
-
-    def parse_args(self, ctx: ClickContext, args: list[str]) -> list[str]:
-        """将剩余 token 传递给唯一命令。不支持原样传递时按多余参数抛出异常。
-
-        剩余 token 保存在上下文私有字段 ``_protected_args``（click 8.4 与 typer 0.27 均如此）。
-        清空后分组即视为无子命令，回调正常执行。
-        """
-        rest = super().parse_args(ctx, args)
-        pending = list(getattr(ctx, "_protected_args", None) or ())
-        if pending:
-            if self.passthrough_extra_args:
-                ctx.args = [*pending, *ctx.args]
-            else:
-                ctx.fail(f"Got unexpected extra argument ({' '.join(pending)})")
-            ctx._protected_args = []
-        return rest
-
-
-class PassthroughCommandGroup(FlatCommandGroup):
-    """将未识别参数原样传递给 core 的单命令分组。"""
-
-    passthrough_extra_args = True
-
 
 INSTANCE_META_FILENAME = "akaribot.toml"
 # 非托管模式所使用的解释器路径。单文件打包产物下无可用 sys.executable。
@@ -147,27 +81,6 @@ class CoreInvocationError(CliError):
         super().__init__(message)
         self.returncode = returncode
         self.stderr = stderr
-
-
-def fail(message: str, *, code: int = 1) -> NoReturn:
-    """打印错误并退出。消息需要包含可执行的下一步提示。"""
-    err_console.print(f"[bold red]{i18n.t('cli.common.error_label')}[/bold red] {message}")
-    raise typer.Exit(code)
-
-
-def warn(message: str) -> None:
-    """打印警告，不中断流程。"""
-    err_console.print(f"[bold yellow]{i18n.t('cli.common.warning_label')}[/bold yellow] {message}")
-
-
-def ok(message: str) -> None:
-    """打印成功项。"""
-    console.print(f"[green]✓[/green] {message}")
-
-
-def step(index: int, total: int, title: str) -> None:
-    """打印流水线的步骤标题。"""
-    console.print(f"[bold cyan][{index}/{total}][/bold cyan] {title}")
 
 
 def now_iso() -> str:
@@ -1297,16 +1210,6 @@ def resolve_instance(
         # 路径与环境变量均缺失时返回完整诊断说明，而非仅提供操作提示。
         raise InstanceNotFound(i18n.t("cli.error.not_instance"))
     return Instance(root, python_override=python_override)
-
-
-def require_instance(path: Path | None = None, *, python_override: Path | None = None) -> Instance:
-    """命令层入口，解析实例并在失败时打印提示后退出。"""
-    try:
-        instance = resolve_instance(path, python_override=python_override)
-    except InstanceNotFound as exc:
-        fail(str(exc))
-    assert instance is not None
-    return instance
 
 
 def relative_venv_display(instance: Instance) -> str:

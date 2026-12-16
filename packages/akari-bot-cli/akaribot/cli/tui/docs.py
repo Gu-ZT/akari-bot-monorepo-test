@@ -9,8 +9,8 @@ from __future__ import annotations
 import asyncio
 import atexit
 import json
-import subprocess
 import time
+import weakref
 import webbrowser
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
@@ -20,9 +20,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
-from akaribot.cli.tui import context
-from akaribot.cli.tui.modules import OperationResult
+from akaribot.cli.tui.client import CliClient, CliClientError, OperationResult, extract_json, tail_text
 
 QUERY_TIMEOUT_SECONDS = 120.0
 ACTION_TIMEOUT_SECONDS = 1800.0
@@ -77,10 +75,6 @@ def _int_of(value: Any, default: int = 500) -> int:
         return int(value)
     except (TypeError, ValueError):
         return default
-
-
-def _tail(text: str | None, limit: int = OUTPUT_LIMIT) -> str:
-    return (text or "").strip()[-limit:]
 
 
 @dataclass(frozen=True)
@@ -438,6 +432,15 @@ class StaticDocsSource:
         return OperationResult(True, i18n.t("cli.tui.docs.deploy_done", detail=self.url), "stub")
 
 
+_ACTIVE_DOCS_SOURCES: weakref.WeakSet[SubprocessDocsSource] = weakref.WeakSet()
+_ATEXIT_REGISTERED = False
+
+
+def _terminate_active_docs_sources() -> None:
+    for source in list(_ACTIVE_DOCS_SOURCES):
+        source._terminate_at_exit()
+
+
 class SubprocessDocsSource:
     """通过 ``akaribot docs ...`` 子进程读取状态并执行操作。
 
@@ -459,8 +462,6 @@ class SubprocessDocsSource:
         dev_timeout: float = DEV_READY_SECONDS,
         runner: Any | None = None,
     ) -> None:
-        # 每次请求都解析当前实例，确保切换实例后子进程使用新目录。
-        self._root_override = Path(root).expanduser().resolve() if root is not None else None
         self.query_timeout = query_timeout
         self.action_timeout = action_timeout
         self.serve_timeout = serve_timeout
@@ -476,16 +477,15 @@ class SubprocessDocsSource:
             "dev": 0,
             "stop_dev": 0,
         }
-        self._runner = runner or subprocess.run
+        self._client = CliClient(root=root, timeout=query_timeout, runner=runner)
         self._process: asyncio.subprocess.Process | None = None
         self._dev_process: asyncio.subprocess.Process | None = None
         self._dev_task: asyncio.Task[None] | None = None
-        self._atexit_registered = False
 
     @property
     def root(self) -> Path:
         """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
-        return context.resolve_root(self._root_override)
+        return self._client.root
 
     @property
     def server_running(self) -> bool:
@@ -525,21 +525,11 @@ class SubprocessDocsSource:
 
     async def start_server(self) -> str:
         """启动 ``docs serve --json --no-build`` 并等待首行就绪事件。"""
-        argv = cli_process.cli_argv("docs", "serve", "--json", "--no-build", "--port", "0")
         self.calls["serve"] += 1
         try:
-            process = await asyncio.create_subprocess_exec(
-                *argv,
-                cwd=str(self.root),
-                stdin=subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env=self._env(),
-            )
-        except FileNotFoundError as error:
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_exe_missing", path=argv[0], error=error)) from error
-        except OSError as error:
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_oserror", cmd=" ".join(argv), error=error)) from error
+            process = await self._client.spawn_async(("docs", "serve", "--json", "--no-build", "--port", "0"))
+        except CliClientError as error:
+            raise self._translate_error(error, "docs serve --json --no-build --port 0") from error
         self._process = process
         self._register_exit_hook()
         stream = process.stdout
@@ -584,21 +574,11 @@ class SubprocessDocsSource:
 
     async def start_dev(self, on_event: Callable[[Mapping[str, Any]], None] | None = None) -> str:
         """启动 ``docs dev --json`` 并读取就绪事件。其余事件传递至 ``on_event`` 回调。"""
-        argv = cli_process.cli_argv("docs", "dev", "--json", "--port", "0")
         self.calls["dev"] += 1
         try:
-            process = await asyncio.create_subprocess_exec(
-                *argv,
-                cwd=str(self.root),
-                stdin=subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env=self._env(),
-            )
-        except FileNotFoundError as error:
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_exe_missing", path=argv[0], error=error)) from error
-        except OSError as error:
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_oserror", cmd=" ".join(argv), error=error)) from error
+            process = await self._client.spawn_async(("docs", "dev", "--json", "--port", "0"))
+        except CliClientError as error:
+            raise self._translate_error(error, "docs dev --json --port 0") from error
         self._dev_process = process
         self._register_exit_hook()
         stream = process.stdout
@@ -674,10 +654,11 @@ class SubprocessDocsSource:
 
     def _register_exit_hook(self) -> None:
         # 界面异常退出时事件循环可能先关闭，进程必须在解释器退出前终止。
-        if self._atexit_registered:
-            return
-        self._atexit_registered = True
-        atexit.register(self._terminate_at_exit)
+        global _ATEXIT_REGISTERED
+        _ACTIVE_DOCS_SOURCES.add(self)
+        if not _ATEXIT_REGISTERED:
+            _ATEXIT_REGISTERED = True
+            atexit.register(_terminate_active_docs_sources)
 
     def _terminate_at_exit(self) -> None:
         for process in (self._process, self._dev_process):
@@ -703,39 +684,35 @@ class SubprocessDocsSource:
             raw = await asyncio.wait_for(stream.read(), timeout=5.0)
         except TimeoutError:
             return ""
-        return _tail(raw.decode("utf-8", errors="replace"))
+        return tail_text(raw.decode("utf-8", errors="replace"), OUTPUT_LIMIT)
 
-    def _invoke(self, args: Sequence[str], *, timeout: float) -> Mapping[str, Any]:
-        argv = cli_process.cli_argv(*args)
-        try:
-            completed = self._runner(
-                list(argv),
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                env=self._env(),
-            )
-        except FileNotFoundError as error:
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_exe_missing", path=argv[0], error=error)) from error
-        except subprocess.TimeoutExpired as error:
-            raise DocsSourceError(
-                i18n.t("cli.tui.docs.src_timeout", cmd=" ".join(args), seconds=f"{timeout:g}")
-            ) from error
-        except OSError as error:
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_oserror", cmd=" ".join(args), error=error)) from error
-        if completed.returncode != 0:
-            raise DocsSourceError(
+    def _translate_error(self, error: CliClientError, label: str) -> DocsSourceError:
+        if error.kind == "missing":
+            return DocsSourceError(i18n.t("cli.tui.docs.src_exe_missing", path=error.argv[0], error=error.cause))
+        if error.kind == "timeout":
+            limit = error.timeout if error.timeout is not None else self.query_timeout
+            return DocsSourceError(i18n.t("cli.tui.docs.src_timeout", cmd=label, seconds=f"{limit:g}"))
+        if error.kind == "exit":
+            return DocsSourceError(
                 i18n.t(
                     "cli.tui.docs.src_exit_code",
-                    cmd=" ".join(args),
-                    code=completed.returncode,
-                    tail=_tail(completed.stderr),
+                    cmd=label,
+                    code=error.returncode,
+                    tail=tail_text(error.stderr, OUTPUT_LIMIT),
                 )
             )
-        payload = self._parse(completed.stdout, " ".join(args))
+        if error.kind == "empty":
+            return DocsSourceError(i18n.t("cli.tui.docs.src_empty_output", label=label))
+        if error.kind in ("bad_json", "bad_payload"):
+            return DocsSourceError(i18n.t("cli.tui.docs.src_bad_json", label=label, error=error.cause or error))
+        return DocsSourceError(i18n.t("cli.tui.docs.src_oserror", cmd=label, error=error.cause or error))
+
+    def _invoke(self, args: Sequence[str], *, timeout: float) -> Mapping[str, Any]:
+        label = " ".join(args)
+        try:
+            payload = self._client.run_json(args, timeout=timeout, expect_mapping=True)
+        except CliClientError as error:
+            raise self._translate_error(error, label) from error
         return payload
 
     async def _stream_command(
@@ -744,20 +721,11 @@ class SubprocessDocsSource:
         timeout: float,
         on_line: Callable[[str], None] | None,
     ) -> tuple[int, str, str]:
-        argv = cli_process.cli_argv(*args)
+        label = " ".join(args)
         try:
-            process = await asyncio.create_subprocess_exec(
-                *argv,
-                cwd=str(self.root),
-                stdin=subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env=self._env(),
-            )
-        except FileNotFoundError as error:
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_exe_missing", path=argv[0], error=error)) from error
-        except OSError as error:
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_oserror", cmd=" ".join(args), error=error)) from error
+            process = await self._client.spawn_async(args)
+        except CliClientError as error:
+            raise self._translate_error(error, label) from error
         stdout_chunks: list[bytes] = []
         stderr_tail: deque[str] = deque(maxlen=STREAM_TAIL_LINES)
         try:
@@ -768,11 +736,9 @@ class SubprocessDocsSource:
         except TimeoutError:
             process.kill()
             await process.wait()
-            raise DocsSourceError(
-                i18n.t("cli.tui.docs.src_timeout", cmd=" ".join(args), seconds=f"{timeout:g}")
-            ) from None
+            raise DocsSourceError(i18n.t("cli.tui.docs.src_timeout", cmd=label, seconds=f"{timeout:g}")) from None
         stdout = b"".join(stdout_chunks).decode("utf-8", errors="replace")
-        detail = _tail("\n".join(stderr_tail))
+        detail = tail_text("\n".join(stderr_tail), OUTPUT_LIMIT)
         return returncode, stdout, detail
 
     async def _stream_action(
@@ -786,7 +752,7 @@ class SubprocessDocsSource:
         except DocsSourceError as error:
             return OperationResult(False, i18n.t("cli.tui.docs.build_failed", detail=str(error)), str(error))
         if returncode != 0:
-            detail = detail or _tail(stdout) or i18n.t("cli.tui.common.no_output")
+            detail = detail or tail_text(stdout, OUTPUT_LIMIT) or i18n.t("cli.tui.common.no_output")
             return OperationResult(False, i18n.t("cli.tui.docs.build_failed", detail=detail), detail)
         try:
             payload = self._parse(stdout, " ".join(args))
@@ -802,7 +768,7 @@ class SubprocessDocsSource:
         return OperationResult(
             True,
             i18n.t(key, count=count, duration=duration),
-            detail or _tail(_text(payload.get("log"))),
+            detail or tail_text(_text(payload.get("log")), OUTPUT_LIMIT),
         )
 
     async def sync_theme(self, on_line: Callable[[str], None] | None = None) -> OperationResult:
@@ -814,7 +780,7 @@ class SubprocessDocsSource:
         except DocsSourceError as error:
             return OperationResult(False, i18n.t("cli.tui.docs.theme_sync_failed", detail=str(error)), str(error))
         if returncode != 0:
-            detail = detail or _tail(stdout) or i18n.t("cli.tui.common.no_output")
+            detail = detail or tail_text(stdout, OUTPUT_LIMIT) or i18n.t("cli.tui.common.no_output")
             return OperationResult(False, i18n.t("cli.tui.docs.theme_sync_failed", detail=detail), detail)
         try:
             payload = self._parse(stdout, " ".join(args))
@@ -826,7 +792,7 @@ class SubprocessDocsSource:
             message = i18n.t("cli.tui.docs.theme_synced", before=before, after=after)
         else:
             message = i18n.t("cli.tui.docs.theme_current", after=after)
-        return OperationResult(True, message, detail or _tail(_text(payload.get("log"))))
+        return OperationResult(True, message, detail or tail_text(_text(payload.get("log")), OUTPUT_LIMIT))
 
     async def install_dependencies(self, on_line: Callable[[str], None] | None = None) -> OperationResult:
         """见 :meth:`DocsSource.install_dependencies`。npm 输出逐行返回。"""
@@ -837,7 +803,7 @@ class SubprocessDocsSource:
         except DocsSourceError as error:
             return OperationResult(False, i18n.t("cli.tui.docs.deps_failed", detail=str(error)), str(error))
         if returncode != 0:
-            detail = detail or _tail(stdout) or i18n.t("cli.tui.common.no_output")
+            detail = detail or tail_text(stdout, OUTPUT_LIMIT) or i18n.t("cli.tui.common.no_output")
             return OperationResult(False, i18n.t("cli.tui.docs.deps_failed", detail=detail), detail)
         try:
             payload = self._parse(stdout, " ".join(args))
@@ -847,7 +813,7 @@ class SubprocessDocsSource:
         return OperationResult(
             True,
             i18n.t("cli.tui.docs.deps_ready", version=version),
-            detail or _tail(_text(payload.get("path"))),
+            detail or tail_text(_text(payload.get("path")), OUTPUT_LIMIT),
         )
 
     @staticmethod
@@ -878,34 +844,28 @@ class SubprocessDocsSource:
         return await process.wait()
 
     def _action(self, args: Sequence[str], timeout: float) -> OperationResult:
-        argv = cli_process.cli_argv(*args)
         fail_key = "cli.tui.docs.deploy_failed"
+        label = " ".join(args)
         try:
-            completed = self._runner(
-                list(argv),
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                env=self._env(),
-            )
-        except subprocess.TimeoutExpired:
-            return OperationResult(
-                False,
-                i18n.t(fail_key, detail=i18n.t("cli.tui.docs.src_timeout", cmd=" ".join(args), seconds=f"{timeout:g}")),
-            )
-        except OSError as error:
-            return OperationResult(
-                False,
-                i18n.t(fail_key, detail=f"{type(error).__name__}: {error}"),
-            )
+            completed = self._client.run(args, timeout=timeout)
+        except CliClientError as error:
+            if error.kind == "timeout":
+                return OperationResult(
+                    False,
+                    i18n.t(fail_key, detail=i18n.t("cli.tui.docs.src_timeout", cmd=label, seconds=f"{timeout:g}")),
+                )
+            cause = error.cause
+            detail = f"{type(cause).__name__}: {cause}" if cause is not None else str(error)
+            return OperationResult(False, i18n.t(fail_key, detail=detail))
         if completed.returncode != 0:
-            detail = _tail(completed.stderr) or _tail(completed.stdout) or i18n.t("cli.tui.common.no_output")
+            detail = (
+                tail_text(completed.stderr, OUTPUT_LIMIT)
+                or tail_text(completed.stdout, OUTPUT_LIMIT)
+                or i18n.t("cli.tui.common.no_output")
+            )
             return OperationResult(False, i18n.t(fail_key, detail=detail), detail)
         try:
-            payload = self._parse(completed.stdout, " ".join(args))
+            payload = self._parse(completed.stdout, label)
         except DocsSourceError as error:
             return OperationResult(False, i18n.t(fail_key, detail=str(error)), str(error))
         if bool(payload.get("dry_run")):
@@ -915,26 +875,24 @@ class SubprocessDocsSource:
                 deleted=payload.get("deleted", 0),
                 skipped=payload.get("skipped", 0),
             )
-            return OperationResult(True, message, _tail(_text(payload.get("detail"))))
+            return OperationResult(True, message, tail_text(_text(payload.get("detail")), OUTPUT_LIMIT))
         detail = _text(payload.get("url")) or _text(payload.get("detail")) or payload.get("provider", "")
         return OperationResult(
-            True, i18n.t("cli.tui.docs.deploy_done", detail=detail), _tail(_text(payload.get("detail")))
+            True,
+            i18n.t("cli.tui.docs.deploy_done", detail=detail),
+            tail_text(_text(payload.get("detail")), OUTPUT_LIMIT),
         )
 
     def _parse(self, stdout: str, label: str) -> Mapping[str, Any]:
-        text = (stdout or "").strip()
-        if not text:
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_empty_output", label=label))
         try:
-            payload = json.loads(text.splitlines()[-1])
+            payload = extract_json(stdout)
         except json.JSONDecodeError as error:
             raise DocsSourceError(i18n.t("cli.tui.docs.src_bad_json", label=label, error=error)) from error
+        except ValueError:
+            raise DocsSourceError(i18n.t("cli.tui.docs.src_empty_output", label=label)) from None
         if not isinstance(payload, Mapping):
             raise DocsSourceError(i18n.t("cli.tui.docs.src_bad_json", label=label, error="not an object"))
         return payload
-
-    def _env(self) -> dict[str, str]:
-        return cli_process.cli_env(self.root)
 
 
 async def _empty() -> bytes:

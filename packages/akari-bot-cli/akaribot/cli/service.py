@@ -21,11 +21,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from akaribot.cli import i18n
+from akaribot.cli import i18n, invocation
 from akaribot.cli.instance import Instance
 from akaribot.cli.instances import HOME_ENV, STATE_RUNNING, InstanceRegistry, RegistryError, registry_home
-from akaribot.cli.process import pid_alive, wait_until
-from akaribot.cli.tui import cli_process
+from akaribot.cli.process import READY_TIMEOUT_SECONDS, console_log_path, pid_alive, wait_until
 
 BACKEND_LAUNCHD = "launchd"
 BACKEND_SYSTEMD = "systemd"
@@ -122,7 +121,7 @@ def default_log_dir(backend: str, *, home: Path | None = None) -> Path:
 
 def default_cli_argv() -> tuple[str, ...]:
     """调用当前 CLI 的 argv 前缀，不包含子命令。"""
-    return tuple(cli_process.cli_argv())
+    return tuple(invocation.cli_argv())
 
 
 def service_env() -> dict[str, str]:
@@ -516,9 +515,6 @@ def default_spawn(controller: Instance) -> int:
     :return: 实例进程号。
     :raises ServiceError: 进程未在就绪时限内取到锁。
     """
-    # 就绪时限与控制台日志路径均以 run --detach 为准，因此直接复用其实现，避免两处判断标准不一致。
-    from akaribot.cli.commands.run import READY_TIMEOUT_SECONDS, console_log_path
-
     log_path = console_log_path(controller.root)
     launched = controller.spawn_detached(log_path=log_path)
     ready = wait_until(lambda: controller.is_running() or not pid_alive(launched.pid), timeout=READY_TIMEOUT_SECONDS)

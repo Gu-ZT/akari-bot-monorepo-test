@@ -26,22 +26,18 @@ import tomllib
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import InvalidVersion, Version
 
-from akaribot.cli import i18n
+from akaribot.cli import config_files, i18n
 from akaribot.cli.instance import (
-    system_python,
     DEFAULT_REGISTRY_SOURCE,
     CliError,
     Instance,
-    console,
-    err_console,
     explain_process_failure,
     extract_json,
-    ok,
-    step,
+    system_python,
     venv_python_path,
     venv_scripts_dir,
-    warn,
 )
+from akaribot.cli.ui import console, err_console, ok, step, warn
 
 UV_ENV_VAR = "AKARIBOT_UV"
 CACHE_DIR_ENV = "AKARIBOT_CACHE_DIR"
@@ -1958,14 +1954,8 @@ PLACEHOLDER_MARKER = "<Replace me>"
 
 
 def count_placeholders(paths: Sequence[Path]) -> int:
-    """统计指定配置文件中 ``<Replace me>`` 占位符的数量。"""
-    total = 0
-    for path in paths:
-        try:
-            total += path.read_text(encoding="utf-8").count(PLACEHOLDER_MARKER)
-        except (OSError, UnicodeDecodeError):
-            continue
-    return total
+    """统计指定配置文件中待填写占位符的数量。"""
+    return config_files.count_placeholders(paths)
 
 
 def config_sync(instance: Instance, dist: str) -> None:
@@ -1987,7 +1977,7 @@ def db_upgrade(instance: Instance, dist: str | None = None) -> None:
             instance,
             "db",
             "upgrade",
-            what=i18n.t("cli.venv_engine.what_db_upgrade", dist=i18n.t("cli.tui.modules.update_all_target")),
+            what=i18n.t("cli.venv_engine.what_db_upgrade", dist=i18n.t("cli.venv_engine.all_packages")),
         )
         return
     run_core_checked(

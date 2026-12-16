@@ -2,7 +2,6 @@
 
 import json
 import subprocess
-import sys
 import time
 from unittest import mock
 
@@ -312,7 +311,6 @@ def _peer_source(payload) -> tuple[SubprocessAdapterSource, list[tuple[str, ...]
     source = SubprocessAdapterSource(
         root="/tmp/akari-peer-instance",
         runner=runner,
-        instance_factory=lambda: {"python": sys.executable},
     )
     return source, calls
 
@@ -359,7 +357,7 @@ def _test_peer_status_reads_core_snapshot():
     ready = snapshot.status_for("Telegram")
     starting = snapshot.status_for("Worker|31c6f0")
     return (
-        calls == [(sys.executable, "-m", "akaribot.core.entrypoints.peers", "--json")]
+        calls == [tuple(source.cli_argv("adapter", "peers", "--json"))]
         and snapshot.available
         and snapshot.note == ""
         and len(snapshot.statuses) == 3

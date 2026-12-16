@@ -2,24 +2,16 @@
 
 from __future__ import annotations
 
-import json
-from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from akaribot.cli import i18n
-from akaribot.cli.instance import (
-    CliError,
-    InstancePathOption,
-    PassthroughCommandGroup,
-    fail,
-    ok,
-    require_instance,
-)
+from akaribot.cli.instance import CliError
 from akaribot.cli.instances import STATE_RUNNING, STATE_STOPPED, InstanceRegistry, RegistryError
-from akaribot.cli.process import pid_alive, wait_until
+from akaribot.cli.process import READY_TIMEOUT_SECONDS, StopOutcome, console_log_path, pid_alive, wait_until
+from akaribot.cli.ui import InstancePathOption, PassthroughCommandGroup, emit_json, fail, ok, require_instance
 
 app = typer.Typer(
     help=i18n.t("cli.run.help"),
@@ -28,14 +20,7 @@ app = typer.Typer(
     no_args_is_help=False,
 )
 
-# 后台启动后等待实例获取锁的秒数。获取锁前需要完成 pre-init（配置与数据库初始化），因此预留时间。
-READY_TIMEOUT_SECONDS = 30.0
 LOG_TAIL_CHARS = 800
-
-
-def console_log_path(root: Path) -> Path:
-    """后台实例控制台输出的保存路径。"""
-    return root / "logs" / f"RunConsole_{datetime.now().strftime('%Y-%m-%d')}.log"
 
 
 @app.callback(context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
@@ -72,8 +57,9 @@ def run(
     if stop:
         _stop(target, as_json=as_json, timeout=timeout)
         return
+    stopped_outcome: StopOutcome | None = None
     if restart:
-        _stop(target, as_json=as_json, timeout=timeout)
+        stopped_outcome = _stop(target, as_json=as_json, timeout=timeout, emit_on_ok=not as_json)
     args: list[str] = []
     for name in adapter or []:
         args += ["--adapter", name]
@@ -83,7 +69,7 @@ def run(
         args.append("--no-auto-migrate")
     args += list(ctx.args)
     if detach or restart:
-        _start_detached(target, args, as_json=as_json)
+        _start_detached(target, args, as_json=as_json, stopped=stopped_outcome)
         return
     raise typer.Exit(target.run_core("run", *args))
 
@@ -91,19 +77,16 @@ def run(
 def _print_status(target, *, as_json: bool) -> None:
     state = target.run_state()
     if as_json:
-        typer.echo(
-            json.dumps(
-                {
-                    "running": state.running,
-                    "pid": state.pid,
-                    "started_at": state.started_at,
-                    "argv": list(state.argv),
-                    "lock": str(target.lock_path()),
-                    "console_log": str(console_log_path(target.root)),
-                    "detail": state.detail,
-                },
-                ensure_ascii=False,
-            )
+        emit_json(
+            {
+                "running": state.running,
+                "pid": state.pid,
+                "started_at": state.started_at,
+                "argv": list(state.argv),
+                "lock": str(target.lock_path()),
+                "console_log": str(console_log_path(target.root)),
+                "detail": state.detail,
+            }
         )
         return
     if not state.running:
@@ -121,29 +104,32 @@ def _print_status(target, *, as_json: bool) -> None:
     )
 
 
-def _stop(target, *, as_json: bool, timeout: float) -> None:
+def _stop(target, *, as_json: bool, timeout: float, emit_on_ok: bool = True) -> StopOutcome:
     try:
         outcome = target.stop_running(timeout=timeout)
     except CliError as exc:
         fail(str(exc))
     if as_json:
-        typer.echo(
-            json.dumps(
-                {"stopped": outcome.ok, "forced": outcome.forced, "message": outcome.message, "detail": outcome.detail},
-                ensure_ascii=False,
+        if not outcome.ok or emit_on_ok:
+            emit_json(
+                {
+                    "stopped": outcome.ok,
+                    "forced": outcome.forced,
+                    "message": outcome.message,
+                    "detail": outcome.detail,
+                }
             )
-        )
     elif outcome.ok:
         ok(outcome.message)
     else:
         fail(outcome.message)
     if not outcome.ok:
         raise typer.Exit(1)
-    if outcome.ok:
-        _remember_desired(target, STATE_STOPPED)
+    _remember_desired(target, STATE_STOPPED)
+    return outcome
 
 
-def _start_detached(target, args: list[str], *, as_json: bool) -> None:
+def _start_detached(target, args: list[str], *, as_json: bool, stopped: StopOutcome | None = None) -> None:
     log_path = console_log_path(target.root)
     try:
         launched = target.spawn_detached(*args, log_path=log_path)
@@ -154,15 +140,19 @@ def _start_detached(target, args: list[str], *, as_json: bool) -> None:
     if ready and target.is_running():
         _remember_desired(target, STATE_RUNNING)
         if as_json:
-            typer.echo(
-                json.dumps({"started": True, "pid": launched.pid, "log": str(launched.log_path)}, ensure_ascii=False)
-            )
+            payload: dict[str, object] = {"started": True, "pid": launched.pid, "log": str(launched.log_path)}
+            if stopped is not None:
+                payload.update({"stopped": True, "forced": stopped.forced})
+            emit_json(payload)
         else:
             ok(i18n.t("cli.run.detached_started", pid=launched.pid, log=launched.log_path))
         return
     detail = i18n.t("cli.run.detached_failed_detail", log=launched.log_path, tail=_log_tail(launched.log_path))
     if as_json:
-        typer.echo(json.dumps({"started": False, "pid": launched.pid, "detail": detail}, ensure_ascii=False))
+        payload = {"started": False, "pid": launched.pid, "detail": detail}
+        if stopped is not None:
+            payload.update({"stopped": True, "forced": stopped.forced})
+        emit_json(payload)
     else:
         fail(i18n.t("cli.run.detached_failed", detail=detail))
     raise typer.Exit(1)

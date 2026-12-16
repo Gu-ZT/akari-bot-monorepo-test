@@ -23,7 +23,6 @@ from rich.table import Table
 
 from akaribot.cli import i18n
 from akaribot.cli import venv as engine
-from akaribot.cli.commands.module import _install as install_package
 from akaribot.cli.instance import (
     DEFAULT_LOCALE,
     DEFAULT_VENV,
@@ -31,17 +30,14 @@ from akaribot.cli.instance import (
     CliError,
     Instance,
     InstanceMeta,
-    console,
     explain_process_failure,
     extract_json,
-    fail,
     is_windows,
     now_iso,
-    ok,
-    step,
     system_python,
-    warn,
 )
+from akaribot.cli.module_ops import install_package
+from akaribot.cli.ui import console, fail, ok, step, warn
 
 app = typer.Typer(help=i18n.t("cli.migrate.help"), no_args_is_help=True)
 

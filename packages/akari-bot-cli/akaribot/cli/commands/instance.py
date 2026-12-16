@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Annotated
 
@@ -10,8 +9,8 @@ import typer
 from rich.table import Table
 
 from akaribot.cli import i18n
-from akaribot.cli.instance import console, fail, ok
 from akaribot.cli.instances import InstanceEntry, InstanceRegistry, RegistryError, probe_running
+from akaribot.cli.ui import console, emit_json, fail, ok
 
 app = typer.Typer(help=i18n.t("cli.instance_cmd.help"))
 
@@ -56,7 +55,7 @@ def list_instances(
     except RegistryError as error:
         fail(str(error))
     if as_json:
-        console.print_json(json.dumps([_payload(entry, default=default) for entry in entries], ensure_ascii=False))
+        emit_json([_payload(entry, default=default) for entry in entries])
         return
     if not entries:
         console.print(i18n.t("cli.instance_cmd.list.empty"))

@@ -14,16 +14,8 @@ import typer
 from rich.table import Table
 
 from akaribot.cli import i18n
-from akaribot.cli.instance import (
-    CliError,
-    CoreInvocationError,
-    Instance,
-    InstancePathOption,
-    console,
-    fail,
-    ok,
-    require_instance,
-)
+from akaribot.cli.instance import CliError, CoreInvocationError, Instance
+from akaribot.cli.ui import InstancePathOption, console, emit_json, fail, ok, require_instance
 
 app = typer.Typer(help=i18n.t("cli.db.help"))
 
@@ -76,8 +68,7 @@ def _guard(action) -> Any:
 
 
 def _emit_json(payload: Any) -> None:
-    # 界面按行解析 stdout，因此 JSON 必须是单行且不被终端宽度折行。
-    print(json.dumps(payload, ensure_ascii=False))
+    emit_json(payload)
 
 
 def _cell(value: Any) -> str:

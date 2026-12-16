@@ -281,7 +281,9 @@ def _test_subprocess_source_appends_dry_run_and_switches():
 
     def runner(argv, **kwargs):
         recorded.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, 0, stdout="计划：写入 migration-report.md", stderr="")
+        return subprocess.CompletedProcess(
+            argv, 0, stdout="计划：写入 migration-report.md", stderr="warning: deprecated"
+        )
 
     source = SubprocessMiscSource(root="/tmp/inst", timeout=5.0, runner=runner)
     real = source.migrate_legacy("/tmp/old")

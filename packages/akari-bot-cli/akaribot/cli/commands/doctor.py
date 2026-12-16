@@ -23,13 +23,13 @@ from rich.console import Console
 from rich.markup import escape
 
 from akaribot.cli import i18n
-from akaribot.cli.commands.adapter import (
+from akaribot.cli.adapter_store import (
     AdapterInstanceConfig,
     AdapterRegistry,
     AdapterScan,
     CoreCallError,
-    InstanceLike,
     InstalledAdapter,
+    InstanceLike,
     ListenEndpoint,
     client_name_for,
     config_root,
@@ -37,10 +37,10 @@ from akaribot.cli.commands.adapter import (
     hosts_overlap,
     is_placeholder,
     listen_endpoints,
-    open_instance,
     scan_adapter_instances,
     spawn_core,
 )
+from akaribot.cli.ui import emit_json, open_adapter_instance as open_instance
 
 CONFLICT_KINDS = frozenset({"port", "credential", "orphan", "config"})
 DEFAULT_LEVELS = {"port": "error", "credential": "error", "orphan": "warning", "config": "error"}
@@ -323,7 +323,7 @@ def run_checks(
             "summary": {"error": len(errors), "warning": len(warnings)},
             "checks": _check_summary(scan, registry),
         }
-        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        emit_json(payload)
     else:
         _print_report(instance, scan, registry, conflicts, implementation, errors, warnings)
 

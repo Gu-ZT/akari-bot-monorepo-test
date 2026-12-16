@@ -1,16 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
-from akaribot.cli.tui import context
-from akaribot.cli.tui.modules import OperationResult
+from akaribot.cli.tui.client import CliClient, OperationResult
 
 MIGRATE_TIMEOUT_SECONDS = 1800.0
 # 迁移计划输出通常较长，预览输出使用独立的截断上限。
@@ -76,60 +73,32 @@ class SubprocessMiscSource:
         timeout: float = MIGRATE_TIMEOUT_SECONDS,
         runner: Callable[..., Any] | None = None,
     ) -> None:
-        # 每次请求均重新解析当前实例，避免切换实例后继续访问过期的旧路径。
-        self._root_override = Path(root).expanduser().resolve() if root is not None else None
         self.timeout = timeout
         self.calls = {"migrate": 0}
-        self._runner = runner or subprocess.run
+        self._client = CliClient(root=root, timeout=timeout, runner=runner)
 
     @property
     def root(self) -> Path:
         """返回实例根目录，依次采用指定路径、当前实例与自动定位结果。"""
-        return context.resolve_root(self._root_override)
+        return self._client.root
 
     def migrate_legacy(self, project: str, *, dry_run: bool = False, flags: Sequence[str] = ()) -> OperationResult:
         """见 :meth:`MiscSource.migrate_legacy`。"""
         self.calls["migrate"] += 1
         label = i18n.t("cli.tui.misc.label_dry_run" if dry_run else "cli.tui.misc.label_migrate")
         # 必须明确指定 --instance，确保迁移目标为界面当前实例。
-        argv = cli_process.cli_argv("migrate", "legacy", project, "--instance", str(self.root))
+        args = ["migrate", "legacy", project, "--instance", str(self.root)]
         if dry_run:
-            argv.append("--dry-run")
-        argv.extend(flags)
-        try:
-            completed = self._runner(
-                argv,
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout,
-                env=cli_process.cli_env(self.root),
-            )
-        except subprocess.TimeoutExpired:
-            return OperationResult(
-                False,
-                i18n.t("cli.tui.misc.timeout", label=label, seconds=f"{self.timeout:g}"),
-                "",
-            )
-        except OSError as error:
-            return OperationResult(
-                False, i18n.t("cli.tui.common.failed_label", label=label), f"{type(error).__name__}: {error}"
-            )
+            args.append("--dry-run")
+        args.extend(flags)
         limit = DRY_RUN_OUTPUT_LIMIT if dry_run else 400
-        detail = _tail(completed.stderr, limit) or _tail(completed.stdout, limit)
-        if completed.returncode == 0:
-            return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), detail)
-        return OperationResult(
-            False,
-            i18n.t("cli.tui.common.op_failed", label=label, code=completed.returncode),
-            detail,
+        return self._client.run_operation(
+            args,
+            label=label,
+            timeout=self.timeout,
+            tail_limit=limit,
+            timeout_message=i18n.t("cli.tui.misc.timeout", label=label, seconds=f"{self.timeout:g}"),
         )
-
-
-def _tail(text: str | None, limit: int = 400) -> str:
-    return (text or "").strip()[-limit:]
 
 
 class MiscPage(compat.StatusLogMixin, compat.Vertical):

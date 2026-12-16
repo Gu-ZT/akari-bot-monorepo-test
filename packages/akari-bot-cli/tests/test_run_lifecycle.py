@@ -211,6 +211,38 @@ def _test_json_stop_failure_prevents_restart():
     )
 
 
+def _test_json_restart_emits_single_json_object():
+    # ``run --restart --json`` 停止并重启成功时仅输出单个 JSON 对象，便于 TUI 与脚本直接解析。
+    from types import SimpleNamespace
+
+    from akaribot.cli.commands import run as run_cmd
+    from akaribot.cli.process import StopOutcome
+
+    with TemporaryDirectory(prefix="akari-restart-") as raw:
+        root = Path(raw)
+        log_path = root / "logs" / "console.log"
+        target = SimpleNamespace(
+            root=root,
+            stop_running=lambda **_: StopOutcome(True, "stopped", forced=False),
+            spawn_detached=lambda *_, **__: SimpleNamespace(pid=9876, log_path=log_path),
+            is_running=lambda: True,
+        )
+        with (
+            patch.object(run_cmd, "require_instance", return_value=target),
+            patch.object(run_cmd, "wait_until", return_value=True),
+            patch.object(run_cmd, "_remember_desired"),
+        ):
+            restarted = CliRunner().invoke(app, ["run", "--restart", "--json"])
+    payload = json.loads(restarted.stdout)
+    return (
+        restarted.exit_code == 0
+        and payload["stopped"] is True
+        and payload["started"] is True
+        and payload["pid"] == 9876
+        and payload["forced"] is False
+    )
+
+
 async def _test_stop_refuses_without_record():
     # 锁被持有但文件里没有进程记录时不猜测进程号，直接提示“无法停止”。
     with TemporaryDirectory(prefix="akari-life-") as raw:
@@ -653,6 +685,39 @@ async def _test_subprocess_start_passes_adapter():
     return result.ok and "--detach" in argv and "--adapter" in argv and argv[argv.index("--adapter") + 1] == "telegram"
 
 
+async def _test_subprocess_restart_uses_single_cli_call():
+    # ``SubprocessRunSource.restart`` 通过单次 ``run --restart --json`` 完成重启，并遵循明确指定的 root 优先级。
+    from akaribot.cli.tui import context
+    from akaribot.cli.tui.run import SubprocessRunSource
+
+    seen: list[tuple[list[str], str]] = []
+
+    def runner(argv, **kwargs):
+        seen.append(([str(item) for item in argv], str(kwargs.get("cwd") or "")))
+        payload = json.dumps({"stopped": True, "forced": False, "started": True, "pid": 42, "log": "/tmp/run.log"})
+        return subprocess.CompletedProcess(argv, 0, stdout=payload, stderr="")
+
+    with TemporaryDirectory(prefix="akari-run-restart-") as raw:
+        explicit = (Path(raw) / "explicit").resolve()
+        active = (Path(raw) / "active").resolve()
+        explicit.mkdir()
+        active.mkdir()
+        previous = context.active_root()
+        context.set_active_root(active)
+        try:
+            source = SubprocessRunSource(root=explicit, runner=runner)
+            result = source.restart()
+        finally:
+            context.set_active_root(previous)
+    return (
+        result.ok
+        and len(seen) == 1
+        and "--restart" in seen[0][0]
+        and "--json" in seen[0][0]
+        and seen[0][1] == str(explicit)
+    )
+
+
 async def _test_low_frequency_bindings_stay_out_of_footer():
     # 操作行上已有按钮的功能不显示在页脚，80 列下才能容纳全局键位。
     from akaribot.cli.tui import _compat as compat
@@ -687,11 +752,13 @@ async def test_run_lifecycle(tester: Tester):
     await tester.test(_test_stop_force_kills_unresponsive_process, "不响应信号的实例被强制终止")
     await tester.test(_test_stop_when_idle_is_success, "未运行时停止视为成功")
     await tester.test(_test_json_stop_failure_prevents_restart, "JSON 停止失败返回非零且不继续重启")
+    await tester.test(_test_json_restart_emits_single_json_object, "JSON 重启成功仅输出单个 JSON 对象")
     await tester.test(_test_stop_refuses_without_record, "没有进程记录时拒绝停止")
     await tester.test(_test_conflicting_actions_rejected, "互斥动作被拒绝")
     await tester.test(_test_stop_process_primitive_skips_own_group, "同组进程不按进程组处理")
     await tester.test(_test_tui_source_takes_over_foreign_process, "界面数据源接管别的控制器启动的实例")
     await tester.test(_test_subprocess_start_passes_adapter, "只启动指定适配器时 argv 带 --adapter")
+    await tester.test(_test_subprocess_restart_uses_single_cli_call, "重启仅调用单次 run --restart 且显式目录优先")
     await tester.test(_test_pending_confirm_gate, "确认闸门的防抖与复位")
     # 放大防抖窗口，使“连续触发同一操作”与“刷新后重新确认”不依赖两次调用之间的真实耗时。
     with mock.patch.object(compat.PendingConfirm, "debounce", 60.0):

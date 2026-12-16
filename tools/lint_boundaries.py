@@ -13,6 +13,10 @@
     B8  warn        模块包 import 的 akaribot.core 深路径符号未收录进 akaribot.core.api（#5）
     B9  error       适配器 entry point 名含 '-'（#6，会与多实例分隔符冲突，T1B.1）
     B10 error       官方模块包（packages/modules/*）import 其它模块包（#7，官方不建立模块间依赖）
+    B11 error       CLI 包内使用 sys.executable 启动实例进程（仅允许 invocation.py 与 instance.py）
+    B12 error       CLI 非 TUI 模块（除 commands/tui.py）导入 akaribot.cli.tui.*
+    B13 error       TUI 模块（除 _compat.py）直接导入 textual、rich、typer 或 akaribot.core.*
+    B14 error       CLI 非入口模块导入 akaribot.cli.commands.*（跨命令复用必须提取至独立模块）
 
 B7 与 B9 不是 import 规则，前者检查文件是否存在，后者读取 pyproject.toml。命中位置分别是 __init__.py 的
 第 1 行与 entry point 名的定义行，--diff 的改动行范围因此也覆盖 pyproject.toml。B1 与 B10 是两条相互
@@ -85,6 +89,11 @@ ADAPTER_ENTRY_POINT_GROUP = "akaribot.adapters"
 # 规则 B8 的导出符号来源于公开接口模块、实现模块与适配器接口。
 CORE_API_ALL_SOURCES = ("__init__.py", "base.py", "adapters.py")
 
+CLI_SOURCE_PREFIX = "packages/akari-bot-cli/akaribot/cli/"
+CLI_TUI_ROOT = "akaribot.cli.tui"
+CLI_COMMANDS_ROOT = "akaribot.cli.commands"
+CLI_TUI_FORBIDDEN_ROOTS = ("textual", "rich", "typer", CORE_ROOT)
+
 LEVEL_ERROR = "error"
 LEVEL_WARN = "warn"
 
@@ -100,6 +109,9 @@ RULE_DESCRIPTIONS = {
     "B9": "适配器 entry point 名含 '-'，与多实例分隔符冲突（T4.6 #6）",
     "B10": "官方模块包（packages/modules/*）import 了其它模块包（T4.6 #7）",
     "B11": "CLI 包内用 sys.executable 启动实例进程（T6.5：冻结后它指向二进制自身）",
+    "B12": f"CLI 非 TUI 模块导入 {CLI_TUI_ROOT}.*（除 commands/tui.py）",
+    "B13": f"TUI 模块（除 _compat.py）直接导入 textual、rich、typer 或 {CORE_ROOT}.*",
+    "B14": f"CLI 非入口模块导入 {CLI_COMMANDS_ROOT}.*（跨命令复用必须提取至独立领域模块）",
 }
 
 # B1 的基础级别为 warn，因为第三方包跨模块取内部路径可能确有需要。包所属为官方（OFFICIAL_MODULES_PREFIX）
@@ -116,6 +128,9 @@ RULE_LEVELS = {
     "B9": LEVEL_ERROR,
     "B10": LEVEL_ERROR,
     "B11": LEVEL_ERROR,
+    "B12": LEVEL_ERROR,
+    "B13": LEVEL_ERROR,
+    "B14": LEVEL_ERROR,
 }
 
 
@@ -534,8 +549,29 @@ def check_module_import(location: Location, ref: ImportRef, workspace: Workspace
     return found
 
 
+def check_cli_import(location: Location, ref: ImportRef) -> list[Violation]:
+    """规则 B12、B13、B14，检查 CLI 与 TUI 之间的单向依赖、框架隔离与命令层隔离。"""
+    if not location.relative.startswith(CLI_SOURCE_PREFIX):
+        return []
+    subpath = location.relative[len(CLI_SOURCE_PREFIX) :]
+    found: list[Violation] = []
+    if not subpath.startswith("tui/") and subpath != "commands/tui.py" and under(ref.target, CLI_TUI_ROOT):
+        found.append(Violation(location.relative, ref.line, "B12", ref.target, LEVEL_ERROR))
+    if subpath.startswith("tui/") and subpath != "tui/_compat.py":
+        for forbidden in CLI_TUI_FORBIDDEN_ROOTS:
+            if under(ref.target, forbidden):
+                found.append(Violation(location.relative, ref.line, "B13", ref.target, LEVEL_ERROR))
+    if subpath != "main.py" and under(ref.target, CLI_COMMANDS_ROOT):
+        own_command = f"{CLI_COMMANDS_ROOT}.{Path(subpath).stem}" if subpath.startswith("commands/") else ""
+        if not (own_command and under(ref.target, own_command)):
+            found.append(Violation(location.relative, ref.line, "B14", ref.target, LEVEL_ERROR))
+    return found
+
+
 def check_import(location: Location, ref: ImportRef, workspace: Workspace) -> list[Violation]:
     """对单个导入语句应用全部校验规则。"""
+    if location.relative.startswith(CLI_SOURCE_PREFIX):
+        return check_cli_import(location, ref)
     if location.layer == LAYER_MODULES:
         return check_module_import(location, ref, workspace)
     if location.layer == LAYER_CORE and (under(ref.target, MODULES_ROOT) or under(ref.target, ADAPTERS_ROOT)):
@@ -548,8 +584,7 @@ def check_import(location: Location, ref: ImportRef, workspace: Workspace) -> li
 # 允许的位置是冻结感知的 CLI 自调用（冻结时它是二进制、非冻结时是解释器加 -m 模块名）。
 # 反之若将其作为解释器启动实例进程，冻结后会重新启动 CLI，必须通过 system_python() 调用。
 SYS_EXECUTABLE_ALLOWED = (
-    "akaribot/cli/tui/",  # 各页的 cli_argv 构造。
-    "akaribot/cli/commands/new.py",  # 脚手架末尾自调用 CLI
+    "akaribot/cli/invocation.py",  # CLI 子进程自调用的 argv 构造。
     "akaribot/cli/instance.py",  # system_python() 在未冻结状态下即为可用解释器，冻结后则执行解释器检索。
 )
 # CLI 的 tests/ 不在 wheel 内（hatchling 仅收录 akaribot/），永远不会被冻结，该规则不适用。

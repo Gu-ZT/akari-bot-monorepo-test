@@ -8,10 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import time
@@ -24,10 +22,10 @@ import tomlkit
 from tomlkit.exceptions import ParseError
 from tomlkit.items import Table
 
-from akaribot.cli import i18n
+from akaribot.cli import config_files, i18n
+from akaribot.cli.config_files import editor_argv, editor_setting
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
-from akaribot.cli.tui import context
+from akaribot.cli.tui.client import CliClient, CliClientError, tail_text
 
 KIND_BOOL = "bool"
 KIND_INT = "int"
@@ -65,9 +63,8 @@ _NUMBER_PATTERN = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
 _LIST_SPLIT_PATTERN = re.compile(r"[,，]")
 _ERROR_TAIL_PATTERN = re.compile(r"\s*at line \d+ col \d+\s*$")
 
-# 配置表名与配置文件一一对应，config.toml 同时承载 config 与 secret 两段。
-_FILE_BY_TABLE = {"config": "config.toml", "secret": "config.toml"}
-_CONFIG_SUBDIRS = ("", "modules", "adapters", "core")
+_FILE_BY_TABLE = config_files.FILE_BY_TABLE
+_CONFIG_SUBDIRS = config_files.CONFIG_SUBDIRS
 _TABLE_LABEL_KEYS = {
     "config": "cli.tui.config.table_label_config",
     "jobqueue": "cli.tui.config.table_label_jobqueue",
@@ -78,36 +75,6 @@ _TABLE_LABEL_KEYS = {
 
 
 # region 外部编辑器。
-
-
-def editor_setting(env: Mapping[str, str] | None = None) -> str:
-    """返回外部编辑器命令文本，取值顺序与 ``akaribot config open`` 一致。
-
-    :param env: 环境变量映射，默认取 ``os.environ``。
-    :return: ``VISUAL`` / ``EDITOR`` 的取值。两者都为空时按平台取默认命令。
-    """
-    source = os.environ if env is None else env
-    chosen = source.get("VISUAL") or source.get("EDITOR")
-    if chosen:
-        return chosen
-    if sys.platform.startswith("win"):
-        return "notepad"
-    return "open" if sys.platform == "darwin" else "xdg-open"
-
-
-def editor_argv(env: Mapping[str, str] | None = None) -> list[str] | None:
-    """将编辑器命令文本拆分为 argv，无法获取可执行文件时返回 ``None``。
-
-    :param env: 环境变量映射，默认取 ``os.environ``。
-    :return: 命令 argv。引号不配对或首个词不是可执行文件时为 ``None``。
-    """
-    try:
-        parts = shlex.split(editor_setting(env))
-    except ValueError:
-        return None
-    if not parts or shutil.which(parts[0]) is None:
-        return None
-    return parts
 
 
 def _stdin_isatty() -> bool:
@@ -658,7 +625,6 @@ class SubprocessConfigSource:
     :param root: 实例根目录，默认为当前工作目录。
     :param timeout: 单个子进程的超时秒数。
     :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
-    :param instance_factory: ``Instance`` 的构造回调，测试可注入以避免写入磁盘。
     """
 
     def __init__(
@@ -667,21 +633,16 @@ class SubprocessConfigSource:
         root: Path | str | None = None,
         timeout: float = 120.0,
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
-        instance_factory: Callable[[], Any] | None = None,
     ) -> None:
-        # 每次读取时重新解析实例根目录，确保切换实例后使用当前实例的配置。
-        self._root_override = Path(root).expanduser().resolve() if root is not None else None
         self.timeout = timeout
         self.calls = {"list": 0, "schema": 0, "raw": 0, "set": 0}
         self.last_raw_origin = ""
-        self._runner = runner or subprocess.run
-        self._instance_factory = instance_factory
-        self._instance_cache: Any = None
+        self._client = CliClient(root=root, timeout=timeout, runner=runner)
 
     @property
     def root(self) -> Path:
         """返回实例根目录路径，明确给定优先，其次为界面当前选中的实例，最后自动定位。"""
-        return context.resolve_root(self._root_override)
+        return self._client.root
 
     def list_tables(self) -> Sequence[str]:
         """见 :meth:`ConfigSource.list_tables`。"""
@@ -697,7 +658,9 @@ class SubprocessConfigSource:
     def schema(self, table: str) -> Sequence[ConfigField]:
         """见 :meth:`ConfigSource.schema`。"""
         self.calls["schema"] += 1
-        return normalize_schema(self._core_json("schema", "--table", table, label="config schema"), table)
+        return normalize_schema(
+            self._run_json(("config", "schema", "--table", table, "--json"), "config schema --json"), table
+        )
 
     def read_raw(self, table: str) -> str:
         """见 :meth:`ConfigSource.read_raw`。"""
@@ -717,7 +680,7 @@ class SubprocessConfigSource:
         """见 :meth:`ConfigSource.set_value`。"""
         self.calls["set"] += 1
         try:
-            completed = self._run(self.cli_argv("config", "set", key, value, "--table", section))
+            completed = self._client.run((), raw_argv=self.cli_argv("config", "set", key, value, "--table", section))
         except Exception as error:  # noqa: BLE001 - 对端实现未知，统一转换为可展示的结果。
             raise ConfigSourceError(
                 i18n.t(
@@ -729,20 +692,22 @@ class SubprocessConfigSource:
                 )
             ) from error
         if completed.returncode == 0:
+            detail = tail_text(completed.stdout) or tail_text(completed.stderr)
             return SetResult(
                 True,
                 i18n.t("cli.tui.config.result_write_ok", section=section, name=key),
-                self._tail(completed.stdout),
+                detail,
             )
+        detail = tail_text(completed.stderr) or tail_text(completed.stdout)
         return SetResult(
             False,
             i18n.t("cli.tui.config.err_write_exit", section=section, name=key, code=completed.returncode),
-            self._tail(completed.stderr),
+            detail,
         )
 
     def cli_argv(self, *args: str) -> list[str]:
-        """构造调用本 CLI 的 argv，规则见 :mod:`akaribot.cli.tui.cli_process`。"""
-        return cli_process.cli_argv(*args)
+        """构造调用当前 CLI 的 argv，规则参见 :mod:`akaribot.cli.invocation`。"""
+        return self._client.argv(*args)
 
     def config_file(self, table: str) -> Path | None:
         """定位配置表对应的文件。实例未找到时返回 ``None``。
@@ -753,27 +718,10 @@ class SubprocessConfigSource:
         root = self._instance_root()
         if root is None:
             return None
-        base = root / "config"
-        name = _FILE_BY_TABLE.get(table, f"{table}.toml")
-        for sub in _CONFIG_SUBDIRS:
-            candidate = base / sub / name if sub else base / name
-            if candidate.is_file():
-                return candidate
-        return base / name
+        return config_files.config_file(root, table)
 
     def _tables_from_cli(self) -> list[str]:
-        argv = self.cli_argv("config", "list", "--json")
-        completed = self._run(argv)
-        if completed.returncode != 0:
-            raise ConfigSourceError(
-                i18n.t(
-                    "cli.tui.config.err_cmd_exit",
-                    cmd=" ".join(argv),
-                    code=completed.returncode,
-                    tail=self._tail(completed.stderr),
-                )
-            )
-        return normalize_tables(self._parse_json(completed.stdout, "config list --json"))
+        return normalize_tables(self._run_json(("config", "list", "--json"), "config list --json"))
 
     def _tables_from_directory(self) -> list[str]:
         root = self._instance_root()
@@ -783,25 +731,6 @@ class SubprocessConfigSource:
         if not base.is_dir():
             raise ConfigSourceError(i18n.t("cli.tui.config.err_no_config_dir", path=base))
         return normalize_tables(sorted(path.stem for path in base.rglob("*.toml")))
-
-    def _core_json(self, *args: str, label: str) -> Any:
-        instance = self._instance()
-        try:
-            completed = instance.run_core_capture("config", *args, "--json")
-        except Exception as error:  # noqa: BLE001 - 对端实现未知，统一转换为可展示的错误。
-            raise ConfigSourceError(
-                i18n.t("cli.tui.config.err_core_call", label=label, kind=type(error).__name__, error=error)
-            ) from error
-        if completed.returncode != 0:
-            raise ConfigSourceError(
-                i18n.t(
-                    "cli.tui.config.err_cmd_exit",
-                    cmd=label,
-                    code=completed.returncode,
-                    tail=self._tail(completed.stderr),
-                )
-            )
-        return self._parse_json(completed.stdout, label)
 
     def _instance_root(self) -> Path | None:
         try:
@@ -813,62 +742,36 @@ class SubprocessConfigSource:
         except Exception:  # noqa: BLE001 - 定位失败按“无可用实例”处理，由调用方给出提示。
             return None
 
-    def _instance(self) -> Any:
-        if self._instance_cache is not None:
-            return self._instance_cache
-        if self._instance_factory is not None:
-            self._instance_cache = self._instance_factory()
-            return self._instance_cache
-        try:
-            from akaribot.cli.instance import Instance
-        except ImportError as error:
-            raise ConfigSourceError(i18n.t("cli.tui.config.err_instance_module")) from error
-        root = self._instance_root()
-        if root is None:
-            raise ConfigSourceError(i18n.t("cli.tui.config.err_no_instance_hint", root=self.root))
-        try:
-            self._instance_cache = Instance(root)
-        except Exception as error:  # noqa: BLE001 - 实例构造失败同样仅作为降级原因报告。
-            raise ConfigSourceError(
-                i18n.t("cli.tui.config.err_instance_failed", kind=type(error).__name__, error=error)
-            ) from error
-        return self._instance_cache
-
-    def _run(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-        env = cli_process.cli_env(self.root)
-        try:
-            return self._runner(
-                list(argv),
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout,
-                env=env,
+    def _translate_error(self, error: CliClientError, label: str) -> ConfigSourceError:
+        if error.kind == "missing":
+            return ConfigSourceError(i18n.t("cli.tui.config.err_exe_missing", path=error.argv[0], error=error.cause))
+        if error.kind == "timeout":
+            return ConfigSourceError(
+                i18n.t("cli.tui.config.err_timeout", cmd=error.command, seconds=f"{self.timeout:.0f}")
             )
-        except FileNotFoundError as error:
-            raise ConfigSourceError(i18n.t("cli.tui.config.err_exe_missing", path=argv[0], error=error)) from error
-        except subprocess.TimeoutExpired as error:
-            raise ConfigSourceError(
-                i18n.t("cli.tui.config.err_timeout", cmd=" ".join(argv), seconds=f"{self.timeout:.0f}")
-            ) from error
-        except OSError as error:
-            raise ConfigSourceError(
-                i18n.t("cli.tui.config.err_exec_failed", cmd=" ".join(argv), error=error)
-            ) from error
+        if error.kind == "exit":
+            return ConfigSourceError(
+                i18n.t(
+                    "cli.tui.config.err_cmd_exit",
+                    cmd=error.command,
+                    code=error.returncode,
+                    tail=tail_text(error.stderr),
+                )
+            )
+        if error.kind == "empty":
+            return ConfigSourceError(i18n.t("cli.tui.config.err_empty_output", label=label))
+        if error.kind == "bad_json":
+            return ConfigSourceError(i18n.t("cli.tui.config.err_bad_json", label=label, error=error.cause))
+        return ConfigSourceError(
+            i18n.t("cli.tui.config.err_exec_failed", cmd=error.command, error=error.cause or error)
+        )
 
-    def _parse_json(self, stdout: str, label: str) -> Any:
-        text = (stdout or "").strip()
-        if not text:
-            raise ConfigSourceError(i18n.t("cli.tui.config.err_empty_output", label=label))
+    def _run_json(self, args: Sequence[str], label: str) -> Any:
+        argv = self.cli_argv(*args)
         try:
-            return json.loads(text)
-        except json.JSONDecodeError as error:
-            raise ConfigSourceError(i18n.t("cli.tui.config.err_bad_json", label=label, error=error)) from error
-
-    def _tail(self, text: str | None, limit: int = 400) -> str:
-        return (text or "").strip()[-limit:]
+            return self._client.run_json((), raw_argv=argv)
+        except CliClientError as error:
+            raise self._translate_error(error, label) from error
 
 
 def normalize_tables(payload: Any) -> list[str]:

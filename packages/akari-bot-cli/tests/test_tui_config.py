@@ -1,6 +1,7 @@
 """配置页的未保存更改保护、异步渲染与外部编辑器测试。"""
 
 import asyncio
+import json
 import os
 import shlex
 import subprocess
@@ -71,7 +72,7 @@ def _config_file(root: Path, table: str, text: str = "") -> Path:
 def _editor_env(env: dict[str, str], *, found: str | None = "/usr/bin/editor"):
     # 注入编辑器变量与 PATH，避免测试依赖本机安装状态。
     with mock.patch.dict(os.environ, env):
-        with mock.patch("akaribot.cli.tui.config.shutil.which", return_value=found):
+        with mock.patch("akaribot.cli.config_files.shutil.which", return_value=found):
             yield
 
 
@@ -369,13 +370,13 @@ async def _test_low_frequency_bindings_stay_out_of_footer():
 def _test_editor_command_resolution():
     # 编辑器解析需要与 config open 一致，VISUAL 优先于 EDITOR，命令按 shell 规则拆分。
     default = "notepad" if sys.platform.startswith("win") else ("open" if sys.platform == "darwin" else "xdg-open")
-    with mock.patch("akaribot.cli.tui.config.shutil.which", return_value="/usr/bin/editor"):
+    with mock.patch("akaribot.cli.config_files.shutil.which", return_value="/usr/bin/editor"):
         visual = editor_argv({"VISUAL": "code -w", "EDITOR": "vi"})
         fallback = editor_argv({"EDITOR": "nano"})
         quoted = editor_argv({"VISUAL": "'my editor' -w"})
         platform_default = editor_setting({})
         unresolved = editor_argv({})
-    with mock.patch("akaribot.cli.tui.config.shutil.which", return_value=None):
+    with mock.patch("akaribot.cli.config_files.shutil.which", return_value=None):
         missing = editor_argv({"VISUAL": "code"})
     return (
         visual == ["code", "-w"]
@@ -399,9 +400,15 @@ def _test_derived_instance_table_keeps_its_own_file():
         with mock.patch.dict(os.environ):
             os.environ.pop("AKARI_INSTANCE_DIR", None)
             instance = source.config_file("bot_telegram-alt")
+            instance_secret = source.config_file("bot_telegram-alt_secret")
             secret = source.config_file("secret")
             absent = source.config_file("bot_qq")
-    return instance == derived and secret == shared and absent == root / "config" / "bot_qq.toml"
+    return (
+        instance == derived
+        and instance_secret == derived
+        and secret == shared
+        and absent == root / "config" / "bot_qq.toml"
+    )
 
 
 async def _test_editor_button_reports_command_outside_terminal():
@@ -622,17 +629,25 @@ async def test_tui_config_cli_write(tester: Tester):
 
             def runner(argv, **kwargs):
                 seen.append((argv, kwargs))
+                if "schema" in argv:
+                    payload = [{"key": "enable", "type": "bool", "value": True, "secret": False}]
+                    return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(payload), stderr="")
                 return subprocess.CompletedProcess(argv, 0, stdout="written", stderr="")
 
             source = SubprocessConfigSource(root=root, runner=runner)
-            with mock.patch.object(source, "_instance", side_effect=AssertionError("direct core write")):
-                result = source.set_value("bot_telegram-alt", "enable", "false")
-        argv, kwargs = seen[0]
+            fields = source.schema("bot_telegram-alt")
+            result = source.set_value("bot_telegram-alt", "enable", "false")
+        schema_argv, schema_kwargs = seen[0]
+        write_argv, write_kwargs = seen[1]
         return (
-            result.ok
-            and argv[-6:] == ["config", "set", "enable", "false", "--table", "bot_telegram-alt"]
-            and kwargs["env"]["AKARI_INSTANCE_DIR"] == str(root.resolve())
+            len(fields) == 1
+            and fields[0].key == "enable"
+            and schema_argv[-5:] == ["config", "schema", "--table", "bot_telegram-alt", "--json"]
+            and schema_kwargs["env"]["AKARI_INSTANCE_DIR"] == str(root.resolve())
+            and result.ok
+            and write_argv[-6:] == ["config", "set", "enable", "false", "--table", "bot_telegram-alt"]
+            and write_kwargs["env"]["AKARI_INSTANCE_DIR"] == str(root.resolve())
         )
 
-    await tester.test(check, "配置写入经 CLI 并保留实例表和目标目录")
+    await tester.test(check, "配置 schema 读取与写入均通过 CLI 并保留实例表和目标目录")
     return tester

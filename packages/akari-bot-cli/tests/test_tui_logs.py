@@ -1,11 +1,14 @@
 """日志页的文件计数、底部跟随与关键词筛选测试。"""
 
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
+from akaribot.cli.tui import context
 from akaribot.cli.tui.app import TuiApp
-from akaribot.cli.tui.logs import LogsPage, StaticLogSource
+from akaribot.cli.tui.logs import FileLogSource, LogsPage, StaticLogSource
 from akaribot.testing import Tester, func_case
 
 FILES = {
@@ -269,6 +272,22 @@ async def _test_action_buttons_fit_after_resize_and_label_changes():
     return await _with_page(body)
 
 
+def _test_file_source_explicit_root_overrides_active():
+    with TemporaryDirectory(prefix="akari-log-root-") as raw:
+        explicit = (Path(raw) / "explicit").resolve()
+        active = (Path(raw) / "active").resolve()
+        explicit.mkdir()
+        active.mkdir()
+        previous = context.active_root()
+        context.set_active_root(active)
+        try:
+            explicit_path = FileLogSource(root=explicit).logs_path()
+            active_path = FileLogSource().logs_path()
+        finally:
+            context.set_active_root(previous)
+    return explicit_path == explicit / "logs" and active_path == active / "logs"
+
+
 @func_case
 async def test_tui_logs(tester: Tester):
     """cli.tui.logs 进程计数、贴底跟随与关键词过滤测试"""
@@ -283,4 +302,5 @@ async def test_tui_logs(tester: Tester):
     await tester.test(_test_debug_menu_switches_preference, "日志级别菜单切换 debug 偏好，取消不改动")
     await tester.test(_test_low_frequency_bindings_stay_out_of_footer, "低频键位不进页脚")
     await tester.test(_test_action_buttons_fit_after_resize_and_label_changes, "缩放与切换日志状态后全部按钮可见")
+    await tester.test(_test_file_source_explicit_root_overrides_active, "显式实例根目录优先于界面当前实例")
     return tester

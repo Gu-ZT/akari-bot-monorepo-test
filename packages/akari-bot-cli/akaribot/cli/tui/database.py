@@ -18,8 +18,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
-from akaribot.cli.tui import context
+from akaribot.cli.tui.client import CliClient, CliClientError, extract_json, tail_text
 
 # 仅加载当前页，避免一次读取大量数据。分页与总数由 core 计算。
 PAGE_LIMIT = 50
@@ -490,16 +489,14 @@ class SubprocessDatabaseSource:
         timeout: float = QUERY_TIMEOUT_SECONDS,
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     ) -> None:
-        # 每次读取时重新解析实例根目录，确保切换实例后使用当前实例的配置。
-        self._root_override = Path(root).expanduser().resolve() if root is not None else None
         self.timeout = timeout
         self.calls = {"tables": 0, "rows": 0, "set": 0, "insert": 0, "delete": 0}
-        self._runner = runner or subprocess.run
+        self._client = CliClient(root=root, timeout=timeout, runner=runner)
 
     @property
     def root(self) -> Path:
         """返回实例根目录路径，明确给定优先，其次为界面当前选中的实例，最后自动定位。"""
-        return context.resolve_root(self._root_override)
+        return self._client.root
 
     def tables(self) -> Sequence[TableInfo]:
         """见 :meth:`DatabaseSource.tables`。"""
@@ -551,40 +548,38 @@ class SubprocessDatabaseSource:
         except DatabaseSourceError as error:
             return WriteResult(False, str(error), "")
         if not isinstance(payload, Mapping):
-            return WriteResult(False, i18n.t("cli.tui.database.err_bad_payload"), _tail(str(payload)))
+            return WriteResult(
+                False, i18n.t("cli.tui.database.err_bad_payload"), tail_text(str(payload), STATUS_TAIL_LIMIT)
+            )
         message = str(payload.get("error") or "")
         if message:
             return WriteResult(False, message, "")
         return WriteResult(True, i18n.t("cli.tui.database.write_ok", table=str(payload.get("table") or "")), "")
 
     def _invoke(self, *args: str) -> Any:
-        argv = cli_process.cli_argv("db", *args, "--json")
+        cmd = " ".join(args)
         try:
-            completed = self._runner(
-                argv,
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout,
-                env=cli_process.cli_env(self.root),
-            )
-        except subprocess.TimeoutExpired as error:
+            completed = self._client.run(("db", *args, "--json"), timeout=self.timeout)
+        except CliClientError as error:
+            if error.kind == "timeout":
+                raise DatabaseSourceError(
+                    i18n.t("cli.tui.database.err_timeout", cmd=cmd, seconds=f"{self.timeout:g}")
+                ) from error
             raise DatabaseSourceError(
-                i18n.t("cli.tui.database.err_timeout", cmd=" ".join(args), seconds=f"{self.timeout:g}")
+                i18n.t("cli.tui.database.err_exec", cmd=cmd, error=error.cause or error)
             ) from error
-        except OSError as error:
-            raise DatabaseSourceError(i18n.t("cli.tui.database.err_exec", cmd=" ".join(args), error=error)) from error
         stdout = (completed.stdout or "").strip()
-        payload = _parse_json(stdout)
+        try:
+            payload = extract_json(stdout)
+        except ValueError:
+            payload = None
         if completed.returncode != 0:
             reason = str(payload.get("error") or "") if isinstance(payload, Mapping) else ""
-            detail = reason or _tail(completed.stderr) or _tail(stdout)
+            detail = reason or tail_text(completed.stderr, STATUS_TAIL_LIMIT) or tail_text(stdout, STATUS_TAIL_LIMIT)
             raise DatabaseSourceError(
                 i18n.t("cli.tui.common.error_separator").join(
                     [
-                        i18n.t("cli.tui.database.err_exit", cmd=" ".join(args), code=completed.returncode),
+                        i18n.t("cli.tui.database.err_exit", cmd=cmd, code=completed.returncode),
                         detail,
                     ]
                 )
@@ -593,23 +588,10 @@ class SubprocessDatabaseSource:
             # 解析失败时保留原始输出，供调用方排查诊断。
             raise DatabaseSourceError(
                 i18n.t("cli.tui.common.error_separator").join(
-                    [i18n.t("cli.tui.database.err_bad_json", cmd=" ".join(args)), _tail(stdout)]
+                    [i18n.t("cli.tui.database.err_bad_json", cmd=cmd), tail_text(stdout, STATUS_TAIL_LIMIT)]
                 )
             )
         return payload
-
-
-def _parse_json(text: str) -> Any:
-    if not text:
-        return None
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return None
-
-
-def _tail(text: str | None, limit: int = STATUS_TAIL_LIMIT) -> str:
-    return (text or "").strip()[-limit:]
 
 
 def _static_text(widget: compat.Static) -> str:

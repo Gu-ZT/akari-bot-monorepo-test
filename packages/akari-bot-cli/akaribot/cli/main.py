@@ -116,10 +116,10 @@ def main(
 
 
 def _tui_available() -> bool:
-    from akaribot.cli.tui import _compat as compat
+    from akaribot.cli.invocation import is_interactive_terminal
 
     # 界面需要读取按键并绘制全屏内容，在管道与重定向环境下不可用。
-    return compat.is_interactive_terminal()
+    return is_interactive_terminal()
 
 
 def _ensure_instance(lang: str | None) -> Path | None:

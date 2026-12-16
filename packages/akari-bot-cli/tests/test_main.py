@@ -258,7 +258,7 @@ async def _test_tui_entry_hands_the_note_to_the_ui():
         return _Result()
 
     with (
-        mock.patch("akaribot.cli.tui._compat.is_interactive_terminal", return_value=True),
+        mock.patch("akaribot.cli.invocation.is_interactive_terminal", return_value=True),
         mock.patch("akaribot.cli.tui.app.run_tui", side_effect=_run_tui),
         mock.patch.object(tui_cmd, "register_active", return_value="已自动添加 demo"),
     ):

@@ -110,6 +110,37 @@ def _test_list_json_reports_installed_platforms():
     )
 
 
+def _test_peers_json_reports_snapshot():
+    ok_call = adapter_command.CoreCall(
+        argv=("python", "-m", "akaribot.core.entrypoints.peers", "--json"),
+        returncode=0,
+        stdout=json.dumps({"peers": [{"peer_id": "Telegram|1", "online": True}], "available": True, "note": ""}),
+        stderr="",
+    )
+    with TemporaryDirectory(prefix="akari-adapter-peers-") as raw:
+        instance = _make_instance(Path(raw) / "instance")
+        with (
+            patch.object(adapter_command, "open_instance", return_value=instance),
+            patch.object(adapter_command, "spawn_core", return_value=ok_call),
+        ):
+            ok_res = CliRunner().invoke(adapter_command.app, ["peers", "--json"])
+        with (
+            patch.object(adapter_command, "open_instance", return_value=instance),
+            patch.object(adapter_command, "spawn_core", side_effect=adapter_command.CoreCallError("db missing")),
+        ):
+            fail_res = CliRunner().invoke(adapter_command.app, ["peers", "--json"])
+    ok_payload = json.loads(ok_res.stdout)
+    fail_payload = json.loads(fail_res.stdout)
+    return (
+        ok_res.exit_code == 0
+        and ok_payload["available"] is True
+        and len(ok_payload["peers"]) == 1
+        and fail_res.exit_code == 0
+        and fail_payload["available"] is False
+        and "db missing" in fail_payload["note"]
+    )
+
+
 @func_case
 async def test_adapter_instance_remove(tester: Tester):
     """cli.commands.adapter 实例移除仅删除配置测试"""
@@ -118,4 +149,5 @@ async def test_adapter_instance_remove(tester: Tester):
     await tester.test(_test_dry_run_keeps_config, "--dry-run 不改动文件")
     await tester.test(_test_purge_data_is_not_an_option, "--purge-data 不再是可执行选项")
     await tester.test(_test_list_json_reports_installed_platforms, "list --json 列出全部已安装平台")
+    await tester.test(_test_peers_json_reports_snapshot, "peers --json 返回节点快照并在不可用时降级")
     return tester

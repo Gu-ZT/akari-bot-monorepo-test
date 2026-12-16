@@ -11,8 +11,15 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
-from akaribot.cli.tui import context
+from akaribot.cli.tui.client import (
+    CliClient,
+    CliClientError,
+    as_flag,
+    as_string_tuple,
+    as_text,
+    pick,
+    tail_text,
+)
 
 SOURCE_LABEL = "doctor --json"
 
@@ -61,42 +68,6 @@ _PAGE_BY_KIND = {
 }
 
 
-def _text(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, str):
-        return value.strip()
-    if isinstance(value, (list, tuple, set)):
-        return i18n.t("cli.tui.common.list_separator").join(item for item in (_text(entry) for entry in value) if item)
-    return str(value)
-
-
-def _pick(source: Any, *names: str, default: Any = None) -> Any:
-    for name in names:
-        if isinstance(source, Mapping) and source.get(name) is not None:
-            return source[name]
-        value = getattr(source, name, None)
-        if value is not None:
-            return value
-    return default
-
-
-def _string_tuple(value: Any) -> tuple[str, ...]:
-    if isinstance(value, str):
-        return (value,) if value else ()
-    if isinstance(value, Sequence):
-        return tuple(item for item in (_text(entry) for entry in value) if item)
-    return ()
-
-
-def _flag(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().casefold() in {"1", "true", "yes", "on"}
-    return bool(value)
-
-
 def _count(value: Any) -> int | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -126,7 +97,7 @@ def _scalar_text(value: Any) -> str:
         return json.dumps(dict(value), ensure_ascii=False, sort_keys=True, default=str)
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         separator = i18n.t("cli.tui.common.list_separator")
-        return separator.join(item for item in (_text(entry) for entry in value) if item)
+        return separator.join(item for item in (as_text(entry) for entry in value) if item)
     return str(value)
 
 
@@ -277,15 +248,15 @@ def normalize_snapshot(payload: Any) -> DoctorSnapshot:
     for entry in entries:
         if not isinstance(entry, Mapping):
             continue
-        kind = _text(_pick(entry, "kind", "type"))
+        kind = as_text(pick(entry, "kind", "type"))
         detail = entry.get("detail")
         conflicts.append(
             DoctorConflict(
                 kind=kind,
-                level=_text(_pick(entry, "level")).casefold() or _DEFAULT_LEVELS.get(kind, LEVEL_WARNING),
-                message=_text(_pick(entry, "message", "summary")),
-                platform=_text(_pick(entry, "platform")),
-                instances=_string_tuple(_pick(entry, "instances", "tables")),
+                level=as_text(pick(entry, "level")).casefold() or _DEFAULT_LEVELS.get(kind, LEVEL_WARNING),
+                message=as_text(pick(entry, "message", "summary")),
+                platform=as_text(pick(entry, "platform")),
+                instances=as_string_tuple(pick(entry, "instances", "tables")),
                 detail=detail if isinstance(detail, Mapping) else {},
             )
         )
@@ -298,11 +269,11 @@ def normalize_snapshot(payload: Any) -> DoctorSnapshot:
     if warning_count is None:
         warning_count = sum(1 for item in conflicts if item.level != LEVEL_ERROR)
     return DoctorSnapshot(
-        instance_root=_text(payload.get("instance_root")),
-        config_root=_text(payload.get("config_root")),
-        implementation=_text(payload.get("implementation")),
-        registry_available=_flag(payload.get("registry_available")),
-        registry_note=_text(payload.get("registry_note")),
+        instance_root=as_text(payload.get("instance_root")),
+        config_root=as_text(payload.get("config_root")),
+        implementation=as_text(payload.get("implementation")),
+        registry_available=as_flag(payload.get("registry_available")),
+        registry_note=as_text(payload.get("registry_note")),
         conflicts=tuple(conflicts),
         error_count=error_count,
         warning_count=warning_count,
@@ -312,13 +283,13 @@ def normalize_snapshot(payload: Any) -> DoctorSnapshot:
 
 def _checks(payload: Any) -> DoctorChecks:
     source = payload if isinstance(payload, Mapping) else {}
-    count = _count(_pick(source, "instances", "instance_count"))
+    count = _count(pick(source, "instances", "instance_count"))
     return DoctorChecks(
         instances=count if count is not None else 0,
-        installed_adapters=_string_tuple(_pick(source, "installed_adapters", default=())),
-        unconfigured_adapters=_string_tuple(_pick(source, "unconfigured_adapters", default=())),
-        orphan_check=_text(_pick(source, "orphan_check")).casefold(),
-        credential_scope=_text(_pick(source, "credential_scope")),
+        installed_adapters=as_string_tuple(pick(source, "installed_adapters", default=())),
+        unconfigured_adapters=as_string_tuple(pick(source, "unconfigured_adapters", default=())),
+        orphan_check=as_text(pick(source, "orphan_check")).casefold(),
+        credential_scope=as_text(pick(source, "credential_scope")),
     )
 
 
@@ -371,16 +342,14 @@ class SubprocessDoctorSource:
         timeout: float = 120.0,
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     ) -> None:
-        # 实例根目录在每次请求时解析，使子进程目录与 AKARI_INSTANCE_DIR 跟随当前实例。
-        self._root_override = Path(root).expanduser().resolve() if root is not None else None
         self.timeout = timeout
         self.calls = {"load": 0}
-        self._runner = runner or subprocess.run
+        self._client = CliClient(root=root, timeout=timeout, runner=runner)
 
     @property
     def root(self) -> Path:
         """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
-        return context.resolve_root(self._root_override)
+        return self._client.root
 
     def load_snapshot(self, *, strict: bool = False) -> DoctorSnapshot:
         """见 :meth:`DoctorSource.load_snapshot`。"""
@@ -389,62 +358,38 @@ class SubprocessDoctorSource:
         if strict:
             args.insert(1, STRICT_FLAG)
         label = " ".join(args)
-        argv = cli_process.cli_argv(*args)
-        try:
-            completed = self._run(argv)
-        except DoctorSourceError as error:
-            return DoctorSnapshot(errors=(str(error),))
         # 非零退出码可能表示诊断发现问题，完整的 JSON 结果仍需要展示。
         try:
-            payload = self._parse_json(completed.stdout, label)
-        except DoctorSourceError as error:
-            if completed.returncode != 0:
-                tail = self._tail(completed.stderr) or i18n.t("cli.tui.common.no_output")
-                exit_error = i18n.t(
-                    "cli.tui.doctor.src_exit_code",
-                    cmd=" ".join(argv),
-                    code=completed.returncode,
-                    tail=tail,
-                )
-                return DoctorSnapshot(errors=(exit_error, str(error)))
-            return DoctorSnapshot(errors=(str(error),))
+            payload = self._client.run_json(args, allow_nonzero=True)
+        except CliClientError as error:
+            return DoctorSnapshot(errors=self._format_errors(error, label))
         try:
             return normalize_snapshot(payload)
         except DoctorSourceError as error:
             return DoctorSnapshot(errors=(str(error),))
 
-    def _run(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-        try:
-            return self._runner(
-                list(argv),
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout,
-                env=cli_process.cli_env(self.root),
+    def _format_errors(self, error: CliClientError, label: str) -> tuple[str, ...]:
+        if error.kind == "missing":
+            return (i18n.t("cli.tui.doctor.src_exe_missing", path=error.argv[0], error=error.cause),)
+        if error.kind == "timeout":
+            return (i18n.t("cli.tui.doctor.src_timeout", cmd=error.command, seconds=f"{self.timeout:.0f}"),)
+        if error.kind == "oserror":
+            return (i18n.t("cli.tui.doctor.src_oserror", cmd=error.command, error=error.cause or error),)
+        parse_error = (
+            i18n.t("cli.tui.doctor.src_empty_output", label=label)
+            if error.kind == "empty"
+            else i18n.t("cli.tui.doctor.src_bad_json", label=label, error=error.cause or error)
+        )
+        if error.returncode:
+            tail = tail_text(error.stderr) or i18n.t("cli.tui.common.no_output")
+            exit_error = i18n.t(
+                "cli.tui.doctor.src_exit_code",
+                cmd=error.command,
+                code=error.returncode,
+                tail=tail,
             )
-        except FileNotFoundError as error:
-            raise DoctorSourceError(i18n.t("cli.tui.doctor.src_exe_missing", path=argv[0], error=error)) from error
-        except subprocess.TimeoutExpired as error:
-            raise DoctorSourceError(
-                i18n.t("cli.tui.doctor.src_timeout", cmd=" ".join(argv), seconds=f"{self.timeout:.0f}")
-            ) from error
-        except OSError as error:
-            raise DoctorSourceError(i18n.t("cli.tui.doctor.src_oserror", cmd=" ".join(argv), error=error)) from error
-
-    def _parse_json(self, stdout: str, label: str) -> Any:
-        text = stdout.strip()
-        if not text:
-            raise DoctorSourceError(i18n.t("cli.tui.doctor.src_empty_output", label=label))
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError as error:
-            raise DoctorSourceError(i18n.t("cli.tui.doctor.src_bad_json", label=label, error=error)) from error
-
-    def _tail(self, text: str | None, limit: int = 400) -> str:
-        return (text or "").strip()[-limit:]
+            return (exit_error, parse_error)
+        return (parse_error,)
 
 
 class _ConflictListView(compat.ListView):

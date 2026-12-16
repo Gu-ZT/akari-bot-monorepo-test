@@ -160,12 +160,7 @@ class FileLogSource:
         """返回日志目录。未明确指定时按实例根目录拼接 ``logs``。"""
         if self.logs_dir is not None:
             return self.logs_dir
-        found = context.active_root()
-        if found is not None:
-            return found / "logs"
-        from akaribot.cli.tui.dashboard import resolve_instance_root
-
-        root = self.root if self.root is not None else resolve_instance_root()
+        root = context.resolve_root_optional(self.root)
         if root is None:
             raise LogSourceError(i18n.t("cli.tui.logs.src_no_instance"))
         return root / "logs"

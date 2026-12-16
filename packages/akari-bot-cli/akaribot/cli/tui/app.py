@@ -348,13 +348,15 @@ class TuiApp(compat.App[int]):
             module_source = source if source is not None else self.module_source
             page = page_class(module_source, cache_ttl=self.cache_ttl, id=f"page-{key}")
         elif key == "dashboard":
-            # 概览页另有实例清单与服务控制双数据源，键为 dashboard_instances / dashboard_service。
+            # 概览页另有实例清单、服务控制与首次使用摘要三个数据源，分别由对应键注入。
             instances = self.sources.get("dashboard_instances")
             control = self.sources.get("dashboard_service")
+            setup = self.sources.get("dashboard_setup")
             page = page_class(
                 source,
                 instances=instances,
                 service_control=control,
+                setup=setup,
                 cache_ttl=self.cache_ttl,
                 id=f"page-{key}",
             )

@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
-import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -13,8 +11,8 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
 from akaribot.cli.tui import context
+from akaribot.cli.tui.client import CliClient, CliClientError, tail_text
 
 STATE_RUNNING = "running"
 STATE_STOPPED = "stopped"
@@ -248,7 +246,7 @@ class SubprocessRunSource:
         self.calls = {"status": 0, "start": 0, "stop": 0, "restart": 0}
         self.last_error = ""
         self.last_argv = ""
-        self._runner = runner or subprocess.run
+        self._client = CliClient(root=root, timeout=timeout, runner=runner)
 
     def status(self) -> Sequence[ProcessRecord]:
         self.calls["status"] += 1
@@ -289,22 +287,27 @@ class SubprocessRunSource:
 
     def restart(self) -> RunResult:
         self.calls["restart"] += 1
-        if self.probe_running():
-            stopped = self.stop()
-            if not stopped.ok:
-                return RunResult(
-                    False,
-                    i18n.t("cli.tui.run.msg_restart_aborted", message=stopped.message),
-                    stopped.detail,
-                )
-        started = self.start()
-        if not started.ok:
+        try:
+            payload = self._invoke("restart", "run", "--restart", "--json", "--timeout", f"{self.stop_timeout:g}")
+        except RunSourceError as error:
+            return self._failed("cli.tui.run.label_restart", str(error))
+        if payload.get("stopped") is False:
+            message = str(payload.get("message") or "") or i18n.t("cli.tui.run.msg_stop_failed")
+            detail = str(payload.get("detail") or "")
+            self.last_error = detail or message
+            return RunResult(False, i18n.t("cli.tui.run.msg_restart_aborted", message=message), detail)
+        if not payload.get("started"):
+            detail = str(payload.get("detail") or "")
+            self.last_error = detail
             return RunResult(
                 False,
-                i18n.t("cli.tui.run.msg_restart_failed", message=started.message),
-                started.detail,
+                i18n.t("cli.tui.run.msg_restart_failed", message=i18n.t("cli.tui.run.msg_start_failed")),
+                detail,
             )
-        return RunResult(True, i18n.t("cli.tui.run.msg_restarted_with", message=started.message), started.detail)
+        self.last_error = ""
+        started_message = i18n.t("cli.tui.run.msg_started", pid=payload.get("pid"))
+        detail = i18n.t("cli.tui.run.detail_detached", log=payload.get("log") or "")
+        return RunResult(True, i18n.t("cli.tui.run.msg_restarted_with", message=started_message), detail)
 
     def probe_running(self) -> bool | None:
         """探测实例是否在运行。探测失败返回 ``None``。"""
@@ -347,69 +350,49 @@ class SubprocessRunSource:
         )
 
     def _invoke(self, action: str, *args: str) -> dict[str, Any]:
+        del action
         root = self._root()
         if root is None:
             self.last_error = i18n.t("cli.tui.run.error_no_instance", origin=self._origin_text())
             raise RunSourceError(self.last_error)
-        argv = cli_process.cli_argv(*args)
+        argv = self._client.argv(*args)
         self.last_argv = " ".join(argv)
+        command = " ".join(args)
+        # 非零退出码对应的 JSON 仍包含失败详情，允许解析后再按字段判断。
         try:
-            completed = self._runner(
-                list(argv),
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
+            payload = self._client.run_json(
+                (),
+                raw_argv=argv,
+                root=root,
                 timeout=self.timeout,
-                env=cli_process.cli_env(root),
+                allow_nonzero=True,
+                expect_mapping=True,
             )
-        except subprocess.TimeoutExpired as error:
-            raise RunSourceError(
-                i18n.t("cli.tui.run.error_cli_timeout", command=" ".join(args), seconds=f"{self.timeout:g}")
-            ) from error
-        except OSError as error:
-            raise RunSourceError(i18n.t("cli.tui.run.error_cli_failed", command=" ".join(args), error=error)) from error
-        payload = _parse_payload(completed.stdout)
-        if payload is None:
-            tail = (completed.stderr or completed.stdout or "").strip()[-_TAIL_CHARS:]
+        except CliClientError as error:
+            if error.kind == "timeout":
+                raise RunSourceError(
+                    i18n.t("cli.tui.run.error_cli_timeout", command=command, seconds=f"{self.timeout:g}")
+                ) from error
+            if error.kind in ("missing", "oserror"):
+                raise RunSourceError(
+                    i18n.t("cli.tui.run.error_cli_failed", command=command, error=error.cause or error)
+                ) from error
+            tail = tail_text(error.stderr, _TAIL_CHARS) or tail_text(error.stdout, _TAIL_CHARS)
             raise RunSourceError(
                 i18n.t(
                     "cli.tui.run.error_cli_output",
-                    command=" ".join(args),
-                    code=completed.returncode,
+                    command=command,
+                    code=error.returncode,
                     tail=tail or i18n.t("cli.tui.common.no_output"),
                 )
-            )
-        return payload
+            ) from error
+        return dict(payload)
 
     def _root(self) -> Path | None:
-        found = context.active_root()
-        if found is not None:
-            return found
-        if self.root is not None:
-            return self.root
-        from akaribot.cli.tui.dashboard import resolve_instance_root
-
-        return resolve_instance_root(self.start_dir)
+        return context.resolve_root_optional(self.root, start=self.start_dir)
 
     def _origin_text(self) -> str:
         return str(self.root or self.start_dir or Path.cwd())
-
-    def _lock_path(self) -> Path:
-        return (self._root() or Path(self._origin_text())) / LOCK_FILENAME
-
-
-def _parse_payload(stdout: str | None) -> dict[str, Any] | None:
-    # 非零退出码对应的 JSON 仍包含失败详情，需要先解析输出。
-    text = (stdout or "").strip()
-    if not text:
-        return None
-    try:
-        payload = json.loads(text.splitlines()[-1])
-    except json.JSONDecodeError:
-        return None
-    return payload if isinstance(payload, dict) else None
 
 
 def _local_time(value: Any) -> str:

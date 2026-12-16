@@ -20,7 +20,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,7 +27,7 @@ from pathlib import Path
 import typer
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from akaribot.cli import i18n
+from akaribot.cli import i18n, invocation
 
 app = typer.Typer(help="脚手架")
 
@@ -809,9 +808,8 @@ def write_package(plan: ModulePlan, root: Path, target: Path, force: bool) -> li
 
 
 def cli_command() -> list[str]:
-    """定位 CLI 入口，优先使用 PATH 上的 akaribot，否则使用当前解释器执行模块入口。"""
-    found = shutil.which("akaribot")
-    return [found] if found else [sys.executable, "-m", "akaribot.cli.main"]
+    """定位当前 CLI 的调用入口参数列表。"""
+    return invocation.cli_argv()
 
 
 def run_module_add(target: Path, failure_message: str | None = None) -> bool:

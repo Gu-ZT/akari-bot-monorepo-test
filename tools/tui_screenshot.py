@@ -244,10 +244,10 @@ async def capture(
 
     title_key = next((title for key, title, _ in PAGES if key == page_key), "cli.tui.app.title")
     if not live:
-        from akaribot.cli.commands.tui import _self_check_sources
         from akaribot.cli.tui.modules import ModuleRecord, StaticModuleSource
+        from akaribot.cli.tui.selfcheck import self_check_sources
 
-        sources = _self_check_sources()
+        sources = self_check_sources()
         module_source = StaticModuleSource(
             [ModuleRecord(**record) for record in _DEMO_MODULES],
             load_states=_DEMO_LOAD_STATES,

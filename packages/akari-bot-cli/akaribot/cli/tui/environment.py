@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
-import signal
 import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -12,9 +10,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import cli_process
-from akaribot.cli.tui import context
-from akaribot.cli.tui.modules import OperationResult
+from akaribot.cli.tui.client import CliClient, CliClientError, OperationResult
 
 # 虚拟环境操作包含依赖解析与安装过程，超时上限高于状态查询。
 ACTION_TIMEOUT_SECONDS = 1800.0
@@ -33,14 +29,6 @@ DRY_RUN_SUFFIX = ":dry-run"
 
 GROUP_MODULE = "akaribot.modules"
 GROUP_ADAPTER = "akaribot.adapters"
-
-
-def _signal_name(number: int) -> str:
-
-    try:
-        return signal.Signals(number).name
-    except ValueError:
-        return str(number)
 
 
 @dataclass(frozen=True)
@@ -332,17 +320,15 @@ class SubprocessEnvironmentSource:
         action_timeout: float = ACTION_TIMEOUT_SECONDS,
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     ) -> None:
-        # 每次请求均重新解析当前实例，避免切换实例后继续访问过期的旧路径。
-        self._root_override = Path(root).expanduser().resolve() if root is not None else None
         self.query_timeout = query_timeout
         self.action_timeout = action_timeout
         self.calls = {"state": 0, "running": 0, "action": 0, "package": 0}
-        self._runner = runner or subprocess.run
+        self._client = CliClient(root=root, timeout=query_timeout, runner=runner)
 
     @property
     def root(self) -> Path:
         """返回实例根目录，依次采用指定路径、当前实例或自动定位结果。"""
-        return context.resolve_root(self._root_override)
+        return self._client.root
 
     def state(self) -> EnvironmentState:
         """见 :meth:`EnvironmentSource.state`。"""
@@ -390,104 +376,59 @@ class SubprocessEnvironmentSource:
         """见 :meth:`EnvironmentSource.action`。``--yes`` 由界面自动确认。"""
         self.calls["action"] = self.calls.get("action", 0) + 1
         label = i18n.t(f"cli.tui.environment.label_{kind}")
-        argv = ["venv", kind, "--yes"]
+        args = ["venv", kind, "--yes"]
         if dry_run:
-            argv.insert(2, "--dry-run")
-        return self._run(cli_process.cli_argv(*argv), label=label)
+            args.insert(2, "--dry-run")
+        return self._run(args, label=label)
 
     def add_package(self, spec: str, *, save: bool, upgrade: bool = False) -> OperationResult:
         """见 :meth:`EnvironmentSource.add_package`。"""
         self.calls["package"] = self.calls.get("package", 0) + 1
         label = i18n.t("cli.tui.environment.label_add_package", spec=spec)
-        argv = ["venv", "add", spec, "--save" if save else "--no-save"]
+        args = ["venv", "add", spec, "--save" if save else "--no-save"]
         if upgrade:
-            argv.append("--upgrade")
-        return self._run(cli_process.cli_argv(*argv), label=label)
+            args.append("--upgrade")
+        return self._run(args, label=label)
 
     def remove_package(self, dist: str, *, save: bool) -> OperationResult:
         """见 :meth:`EnvironmentSource.remove_package`。"""
         self.calls["package"] = self.calls.get("package", 0) + 1
         label = i18n.t("cli.tui.environment.label_remove_package", dist=dist)
-        argv = cli_process.cli_argv("venv", "remove", dist, "--save" if save else "--no-save")
-        return self._run(argv, label=label)
+        return self._run(("venv", "remove", dist, "--save" if save else "--no-save"), label=label)
 
-    def _run(self, argv: Sequence[str], *, label: str) -> OperationResult:
-        try:
-            completed = self._runner(
-                list(argv),
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.action_timeout,
-                env=cli_process.cli_env(self.root),
-            )
-        except subprocess.TimeoutExpired:
-            return OperationResult(
-                False,
-                i18n.t("cli.tui.environment.action_timeout", label=label, seconds=f"{self.action_timeout:g}"),
-                "",
-            )
-        except OSError as error:
-            return OperationResult(
-                False,
-                i18n.t("cli.tui.common.failed_label", label=label),
-                f"{type(error).__name__}: {error}",
-            )
-        detail = _tail(completed.stderr) or _tail(completed.stdout)
-        if completed.returncode == 0:
-            return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), detail)
-        if completed.returncode < 0:
-            # 负退出码表示进程终止信号，转换为信号名称展示。
-            return OperationResult(
-                False,
-                i18n.t("cli.tui.environment.action_signalled", label=label, signal=_signal_name(-completed.returncode)),
-                detail,
-            )
-        return OperationResult(
-            False,
-            i18n.t("cli.tui.common.op_failed", label=label, code=completed.returncode),
-            detail,
+    def _run(self, args: Sequence[str], *, label: str) -> OperationResult:
+        return self._client.run_operation(
+            args,
+            label=label,
+            timeout=self.action_timeout,
+            timeout_message=i18n.t(
+                "cli.tui.environment.action_timeout", label=label, seconds=f"{self.action_timeout:g}"
+            ),
+            report_signal=True,
+            signal_message=lambda sig: i18n.t("cli.tui.environment.action_signalled", label=label, signal=sig),
         )
 
     def _invoke(self, args: Sequence[str], *, timeout: float) -> dict[str, Any]:
-        argv = cli_process.cli_argv(*args)
+        cmd = " ".join(args)
         try:
-            completed = self._runner(
-                argv,
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                env=cli_process.cli_env(self.root),
-            )
-        except subprocess.TimeoutExpired as error:
+            payload = self._client.run_json(args, timeout=timeout, allow_nonzero=True, expect_mapping=True)
+        except CliClientError as error:
+            if error.kind == "timeout":
+                raise EnvironmentSourceError(
+                    i18n.t("cli.tui.environment.src_timeout", cmd=cmd, seconds=f"{timeout:g}")
+                ) from error
+            if error.kind == "empty":
+                raise EnvironmentSourceError(
+                    i18n.t("cli.tui.environment.src_exit_code", cmd=cmd, code=error.returncode)
+                ) from error
+            if error.kind == "bad_json":
+                raise EnvironmentSourceError(i18n.t("cli.tui.environment.src_bad_json", error=error.cause)) from error
+            if error.kind == "bad_payload":
+                raise EnvironmentSourceError(i18n.t("cli.tui.environment.src_bad_payload")) from error
             raise EnvironmentSourceError(
-                i18n.t("cli.tui.environment.src_timeout", cmd=" ".join(args), seconds=f"{timeout:g}")
+                i18n.t("cli.tui.environment.src_oserror", cmd=cmd, error=error.cause or error)
             ) from error
-        except OSError as error:
-            raise EnvironmentSourceError(
-                i18n.t("cli.tui.environment.src_oserror", cmd=" ".join(args), error=error)
-            ) from error
-        text = (completed.stdout or "").strip()
-        if not text:
-            raise EnvironmentSourceError(
-                i18n.t("cli.tui.environment.src_exit_code", cmd=" ".join(args), code=completed.returncode)
-            )
-        try:
-            payload = json.loads(text.splitlines()[-1])
-        except json.JSONDecodeError as error:
-            raise EnvironmentSourceError(i18n.t("cli.tui.environment.src_bad_json", error=error)) from error
-        if not isinstance(payload, dict):
-            raise EnvironmentSourceError(i18n.t("cli.tui.environment.src_bad_payload"))
-        return payload
-
-
-def _tail(text: str | None, limit: int = 400) -> str:
-    return (text or "").strip()[-limit:]
+        return dict(payload)
 
 
 class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):

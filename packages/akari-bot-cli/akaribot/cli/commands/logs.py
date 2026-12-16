@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import json
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -15,7 +14,6 @@ from typing import Annotated
 import typer
 
 from akaribot.cli import i18n
-from akaribot.cli.instance import InstancePathOption, FlatCommandGroup, fail, require_instance, warn
 from akaribot.cli.logs import (
     DEFAULT_TAIL_LINES,
     LogChunk,
@@ -25,6 +23,7 @@ from akaribot.cli.logs import (
     read_last_lines,
     read_since,
 )
+from akaribot.cli.ui import FlatCommandGroup, InstancePathOption, emit_json, fail, require_instance, warn
 
 FOLLOW_INTERVAL_SECONDS = 1.0
 """跟随模式的读取周期（秒）。"""
@@ -82,7 +81,7 @@ def logs(
     except LogReadError as error:
         fail(_read_error(error))
     if as_json:
-        typer.echo(json.dumps(_payload(chosen, chunk, requested=lines, follow=follow), ensure_ascii=False))
+        emit_json(_payload(chosen, chunk, requested=lines, follow=follow), flush=follow)
     else:
         _emit_lines(chunk)
         if chunk.truncated:
@@ -191,6 +190,6 @@ def _emit_lines(chunk: LogChunk) -> None:
 
 def _emit_json(info: LogFileInfo) -> Callable[[LogChunk], None]:
     def emit(chunk: LogChunk) -> None:
-        typer.echo(json.dumps(_batch_payload(info, chunk), ensure_ascii=False))
+        emit_json(_batch_payload(info, chunk), flush=True)
 
     return emit

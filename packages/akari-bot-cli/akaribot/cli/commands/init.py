@@ -12,21 +12,16 @@ from akaribot.cli import i18n
 from akaribot.cli.instances import InstanceRegistry
 from akaribot.cli import venv as engine
 from akaribot.cli.instance import (
-    system_python,
     DEFAULT_LOCALE,
     DEFAULT_VENV,
     INSTANCE_META_FILENAME,
     CliError,
-    FlatCommandGroup,
     Instance,
     InstanceMeta,
-    console,
-    fail,
-    ok,
     split_names,
-    step,
-    warn,
+    system_python,
 )
+from akaribot.cli.ui import FlatCommandGroup, console, fail, ok, step, warn
 
 app = typer.Typer(
     help=i18n.t("cli.init.help"),
