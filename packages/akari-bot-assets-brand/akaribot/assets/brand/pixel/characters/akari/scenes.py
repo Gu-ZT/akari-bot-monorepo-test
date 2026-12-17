@@ -10,7 +10,16 @@ from pixel_actor.motion import Animator
 from pixel_actor.render import Renderer
 
 from . import akari
+from .expressions_active import SCENE_DURATIONS_ACTIVE
+from .expressions_comedy import SCENE_DURATIONS_COMEDY
+from .expressions_creative import SCENE_DURATIONS_CREATIVE
+from .expressions_kinetic import SCENE_DURATIONS_KINETIC
 from .stories import STORIES
+from .stories_comedy import COMEDY_SCENE_SPECS
+from .stories_entrances import ENTRANCE_SCENE_SPECS
+from .stories_playful import PLAYFUL_SCENE_SPECS
+from .stories_poetic import POETIC_SCENE_SPECS
+from .stories_portals import PORTAL_SCENE_SPECS
 
 
 @dataclass(frozen=True)
@@ -67,6 +76,10 @@ _EXPRESSION_SCENES = {
     "bloom": 1920,
     "panic": 1920,
     "hum": 1920,
+    **SCENE_DURATIONS_COMEDY,
+    **SCENE_DURATIONS_ACTIVE,
+    **{name: duration for name, duration in SCENE_DURATIONS_KINETIC.items() if name != "twirl"},
+    **SCENE_DURATIONS_CREATIVE,
 }
 
 SCENES = {
@@ -149,9 +162,25 @@ SCENES = {
             (4560, "blink"),
         ),
     ),
+    **{name: Scene(**spec) for name, spec in ENTRANCE_SCENE_SPECS.items()},
+    **{name: Scene(**spec) for name, spec in PLAYFUL_SCENE_SPECS.items()},
+    **{name: Scene(**spec) for name, spec in COMEDY_SCENE_SPECS.items()},
+    **{name: Scene(**spec) for name, spec in POETIC_SCENE_SPECS.items()},
+    **{name: Scene(**spec) for name, spec in PORTAL_SCENE_SPECS.items()},
     **{
         name: Scene(duration, ((80, "express", name, duration - 440),)) for name, duration in _EXPRESSION_SCENES.items()
     },
+    "twirl": Scene(
+        SCENE_DURATIONS_KINETIC["twirl"],
+        (
+            (80, "express", "twirl", SCENE_DURATIONS_KINETIC["twirl"] - 440),
+            (280, "turn", "right"),
+            (520, "turn", "back"),
+            (760, "turn", "left"),
+            (1000, "turn", "front"),
+            (1360, "jump"),
+        ),
+    ),
     "jump": Scene(1040, ((0, "jump"),)),
     "double_jump": Scene(1720, ((0, "jump"), (360, "jump"))),
     "turn": Scene(
@@ -185,12 +214,22 @@ def clips(size):
     return {name: scene.clip(size) for name, scene in SCENES.items()}
 
 
+_WINK_DELAYS = {
+    "mirror_out": 1160,
+    "book_portal_in": 1160,
+    "petal_drop_in": 2000,
+    "clockwork_in": 1960,
+    "parasol_rain": 1160,
+    "bubble_float_in": 1200,
+}
+
+
 def preview_scene(name, face="auto", seed=0):
     if name != "random":
         scene = SCENES[name]
         if face != "auto":
             duration = 280 if face == "wink" else scene.duration - 200
-            delay = 1160 if name == "mirror_out" and face == "wink" else 0
+            delay = _WINK_DELAYS.get(name, 0) if face == "wink" else 0
             commands = [(delay, "express", face, duration)]
             commands.extend(item for item in scene.commands if item[1] != "express")
             scene = replace(scene, commands=tuple(sorted(commands, key=lambda item: item[0])))
@@ -205,7 +244,10 @@ def preview_scene(name, face="auto", seed=0):
     stationary = [
         key
         for key in moves
-        if not SCENES[key].walking and key not in ("reverse", "redirect", "mirror_in", "mirror_out")
+        if not SCENES[key].walking
+        and key not in ("reverse", "redirect")
+        and SCENES[key].entry == "front"
+        and SCENES[key].exit == "front"
     ]
     total = max(len(moves), len(faces))
     sequence = list(moves)
@@ -235,7 +277,7 @@ def preview_scene(name, face="auto", seed=0):
             end += 640
         end = max(end, start + 1200)
         hold = 280 if expression == "wink" else end - start - 240
-        delay = 1160 if move == "mirror_out" and expression == "wink" else 40
+        delay = _WINK_DELAYS.get(move, 40) if expression == "wink" else 40
         commands.append((start + delay, "express", expression, hold))
         commands.extend(
             (start + lead + time, *args)

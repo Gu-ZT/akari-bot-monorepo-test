@@ -7,6 +7,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
+from akaribot.cli.tui import layout_tree
 from akaribot.cli.tui.client import CliClient, OperationResult
 
 MIGRATE_TIMEOUT_SECONDS = 1800.0
@@ -112,6 +113,9 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         layout: vertical;
         height: 1fr;
     }
+    MiscPage #misc-body {
+        height: 1fr;
+    }
     MiscPage #misc-hint {
         height: 4;
         padding: 0 1;
@@ -172,19 +176,43 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
         self._init_status_log()
 
-    def compose(self) -> compat.ComposeResult:
+    _WORKSPACE_ID = "page-misc"
+    _DEFAULT_LAYOUT: layout_tree.DockNode = layout_tree.DockLeaf("migrate")
 
-        yield compat.Static(i18n.t("cli.tui.misc.hint"), id="misc-hint", markup=False)
-        with compat.Horizontal(id="migrate-options"):
-            for flag, label_key in MIGRATE_SWITCHES:
-                yield compat.Checkbox(i18n.t(label_key), id=_option_id(flag))
+    def compose(self) -> compat.ComposeResult:
+        initial_tree = compat.load_page_layout(self, self._WORKSPACE_ID, self._DEFAULT_LAYOUT)
+        with compat.DockWorkspace(
+            self._WORKSPACE_ID,
+            self._DEFAULT_LAYOUT,
+            initial_tree=initial_tree,
+            compact_min_width=64,
+            compact_min_height=16,
+            compact_hide_splitters=True,
+            on_layout_changed=self._on_workspace_layout_changed,
+            id="misc-body",
+        ):
+            with compat.DockPane(
+                "migrate",
+                i18n.t("cli.tui.dock.pane_misc_migrate"),
+                min_width=24,
+                min_height=10,
+                show_header=False,
+                id="pane-misc-migrate",
+            ):
+                yield compat.Static(i18n.t("cli.tui.misc.hint"), id="misc-hint", markup=False)
+                with compat.Horizontal(id="migrate-options"):
+                    for flag, label_key in MIGRATE_SWITCHES:
+                        yield compat.Checkbox(i18n.t(label_key), id=_option_id(flag))
+                yield compat.Static("", id="migrate-output", markup=False)
         with compat.Horizontal(id="actions"):
             yield compat.Button(
                 compat.key_hint(i18n.t("cli.tui.misc.button_migrate"), "enter"), id="migrate", variant="primary"
             )
             yield compat.Button(compat.key_hint(i18n.t("cli.tui.misc.bind_dry_run"), "p"), id="dry-run")
-        yield compat.Static("", id="migrate-output", markup=False)
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
+
+    def _on_workspace_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, self._WORKSPACE_ID, tree, self._DEFAULT_LAYOUT)
 
     def on_mount(self) -> None:
 

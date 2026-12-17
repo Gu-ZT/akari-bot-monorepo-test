@@ -6,6 +6,10 @@ from PIL import Image
 from pixel_actor.face import smooth
 from pixel_actor.layout import pixel
 
+from .expressions_active import ACCENTS_ACTIVE
+from .expressions_comedy import ACCENTS_COMEDY
+from .expressions_creative import draw_creative_accent
+from .expressions_kinetic import draw_kinetic_accent
 from .ink import Ink
 
 
@@ -42,9 +46,13 @@ def _clamp_stamp(ink, left, top, pattern, size, max_row, pad=0):
 
 
 def _outlined_stamp(ink, left, top, pattern, size, max_row):
-    layer = Ink(size)
-    _clamp_stamp(layer, left, top, pattern, size, max_row - 1, pad=1)
-    ink.paste(layer, outline=True)
+    height = len(pattern)
+    width = len(pattern[0])
+    if width + 2 > size or height + 1 > max_row:
+        return
+    clamped_left = max(1, min(size - width - 1, left))
+    clamped_top = max(1, min(max_row - height, top))
+    ink.stamp_outlined(clamped_left, clamped_top, pattern)
 
 
 def _safe_spark(ink, column, row, radius, size, max_row):
@@ -594,6 +602,8 @@ _ACCENT_HANDLERS = {
     "petal": _draw_petal,
     "sweat": _draw_sweat,
     "note": _draw_note,
+    **ACCENTS_COMEDY,
+    **ACCENTS_ACTIVE,
 }
 
 
@@ -665,6 +675,8 @@ def accents(ink, grid, pose):
         handler = _ACCENT_HANDLERS.get(face.accent)
         if handler is not None:
             handler(ink, grid, pose, max(2, grid.chin - 2))
+        elif not draw_kinetic_accent(ink, grid, pose):
+            draw_creative_accent(ink, grid, pose)
 
 
 def _hand(ink, column, level, size, sign):

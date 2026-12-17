@@ -494,12 +494,11 @@ def _features(brush, pose):
         if not profile:
             start, top = brush.ink.anchor(start, top, width, height)
         eye(features, pose.face, side, start, top, width, height, symbol_width)
-    lip = grid.at(12, 26, 52)
     if profile:
-        profile_mouth(brush.ink, grid, pose.face, brush.sign, lip)
+        profile_mouth(brush.ink, grid, pose.face, brush.sign, grid.at(12, 26, 53))
     else:
         center = brush.axis + brush.sign * pixel(11 * brush.scale)
-        row = lip - int(grid.center_width(1, 4, 6) > 2)
+        row = grid.at(12, 26, 52) - int(grid.center_width(1, 4, 6) > 2)
         center, row = brush.ink.anchor(center, row, 1, 1)
         mouth(features, grid, pose.face, center, row)
         brush.ink.paste(features)

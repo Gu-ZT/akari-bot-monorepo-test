@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-assets-brand"
-version = "0.3.0"
+version = "0.4.0"
 readme = "README.md"
 description = "AkariBot 品牌资源包，包含角色立绘、像素动画、标志与制作人员名单"
 requires-python = ">=3.12,<4.0"
@@ -16,6 +16,9 @@ dependencies = []
 
 [project.entry-points."akaribot.docs"]
 assets-brand = "akaribot.assets.brand"
+
+[project.entry-points."akaribot.tui.slots"]
+mascot = "akaribot.assets.brand.tui_slot:create_mascot_slot"
 
 [tool.hatch.build.targets.wheel]
 packages = ["akaribot"]

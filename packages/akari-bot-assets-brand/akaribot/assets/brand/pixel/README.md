@@ -22,7 +22,7 @@ uv run python -B "$actor/preview.py"
 - 在右上角选择动态 PNG（APNG）或图形交换格式（GIF），即可按所选尺寸导出当前动作和表情。导出的动画保留透明背景，按原速播放。
 - 点击“随机动作”后，预览服务按当前播放时间绘制主画面和 25、50、100 像素对照图。
 
-每组随机序列包含全部 23 个动作与 24 种表情。预览服务会重复净位移为零的动作，将每组补齐至 24 段，确保首尾回到原点。勾选“连续换组”后，每轮的 24 组动作涵盖全部 552 种动作与表情组合。
+每组随机序列包含全部 44 个动作与 47 种表情。预览服务会重复净位移为零的动作，将每组补齐至 47 段，确保首尾回到原点。勾选“连续换组”后，每轮的 47 组动作涵盖全部 2068 种动作与表情组合。
 
 取消勾选“连续换组”后，预览器会循环播放当前组。点击分段按钮可跳转至对应动作。
 
@@ -39,8 +39,8 @@ uv run python -B "$actor/preview.py"
 | 预览 | 检查内容 |
 | --- | --- |
 | [八向对照](review/directions.png) | 八个朝向在 100、50 和 25 像素下的轮廓与遮挡关系 |
-| [表情一览](review/expressions.png) | 24 种表情在三种尺寸、深色与浅色背景下的眼位、嘴形、手臂姿态与装饰特效 |
-| [大动作一览](review/stories.png) | 翻书、墙后探头、浇花、进出魔镜、紫藤秋千、魔书传送、茶馆品茶、花瓣应援与记忆沙漏的关键帧 |
+| [表情一览](review/expressions.png) | 47 种表情在三种尺寸、深色与浅色背景下的眼位、嘴形、手臂姿态、动态形变与装饰特效 |
+| [大动作一览](review/stories.png) | 翻书、墙后探头与二十九组大动作（包含九组入场与退场演出及二十组情景演出）的关键帧 |
 | [相邻尺寸](review/adjacent.png) | 轮廓、眼距与配饰在 20 档代表性尺寸下的变化 |
 | [终端配色](review/terminal.png) | 深浅背景下的真彩色和 256 色效果 |
 
@@ -71,9 +71,9 @@ uv run python -B "$actor/verify.py" --all-sizes
 | 文件 | 用途 |
 | --- | --- |
 | `front.py`、`views.py`、`costume.py` | 正面图层、侧面与背面造型、服装和步态 |
-| `features.py` | 24 种表情参数、五官、眼部图案与猫嘴等嘴形 |
-| `arms.py` | 表情手臂姿态、展开的魔书道具与共用袖口绘制 |
-| `gestures.py`、`stories.py` | 手势、道具及浇花、魔镜、秋千、喝茶、记忆沙漏等场景 |
+| `features.py`、`expressions_comedy.py`、`expressions_active.py`、`expressions_kinetic.py`、`expressions_creative.py` | 47 种表情参数、多阶段动态节奏与形变、五官、眼部图案与嘴形 |
+| `arms.py` | 表情手臂姿态、展开的魔书与草莓蛋糕道具、共用袖口绘制 |
+| `gestures.py`、`stories.py`、`stories_entrances.py`、`stories_playful.py`、`stories_comedy.py`、`stories_poetic.py`、`stories_portals.py` | 手势、特效装饰、入场与退场演出及二十九组大动作场景 |
 | `scenes.py` | 动作时长、带时间戳的指令、片段入口与出口 |
 
 ### 实时渲染
@@ -98,7 +98,7 @@ frames = [renderer.render(pose, size) for size in (25, 37, 38, 50, 75, 100)]
 
 - 调用 `turn("back")` 可转向背面。调用 `move("left")` 或 `move("right")` 可向左或向右行走。调用 `stop()` 可收步并回正。
 - 跳跃期间可更新方向，小可落地后按最近一次输入转身。
-- 调用 `express()` 可切换 24 种表情。正面待机时，除 `smile` 外的表情均配有手臂姿态，例如 `eureka` 托起展开的魔书、`proud` 呈现猫嘴。
+- 调用 `express()` 可切换 47 种表情。正面待机时，除 `smile` 外的表情均配有手臂姿态，例如 `eureka` 托起展开的魔书、`munch` 捧着草莓小蛋糕、`proud` 呈现猫嘴、`stare` 贴近屏幕凝视、`melt` 融化为粉色液体后缓缓凝聚复原、`knock_glass` 哈气擦屏并轻敲提示、`paper_doll` 压薄为书签纸片人。
 - 调用 `express("wink", side="left")` 时，小可眨左眼。创建 `Animator` 时指定 `automatic=False` 可停用随机眨眼。调用 `blink()` 可触发一次眨眼。
 
 正面站立时可通过 `gesture()` 触发以下动作：
@@ -111,10 +111,24 @@ frames = [renderer.render(pose, size) for size in (25, 37, 38, 50, 75, 100)]
 - `gesture("sip_tea", 4320)`：端杯喝茶
 - `gesture("cheer", 3920)`：花瓣应援
 - `gesture("reminisce", 5120)`：翻转记忆沙漏
+- `gesture("bag_rummage", 4520)`：翻找菱形小包
+- `gesture("butterfly_play", 4720)`：鼻尖停蝴蝶与绕圈追逐
+- `gesture("windup_reboot", 4920)`：发条停摆与上弦重启
+- `gesture("paper_plane", 4520)`：魔书折纸飞机与回环飞行
+- `gesture("book_avalanche", 4800)`：召唤魔书堆叠与雪崩埋身
+- `gesture("mirror_prank", 4800)`：镜中身影捉弄与互递小花
+- `gesture("fishing_portal", 4920)`：向魔镜光门垂钓并钓起发光齿轮与樱花
+- `gesture("snack_summon", 4640)`：召唤草莓布丁落于头顶、保持平衡并接住品尝
+- `gesture("magnifier_hunt", 4520)`：手持放大镜寻宝与特写大眼
+- `gesture("music_box", 4880)`：站在发条八音盒底座上旋转起舞
+- `gesture("starlight_lantern", 4800)`：点亮折纸星愿灯并放飞夜空
+- `gesture("flower_crown", 4680)`：编织花环并吸引彩蝶停落
+- `gesture("dandelion_wish", 4600)`：吹散蒲公英绒毛许愿
+- `gesture("ghost_sheet", 4600)`：披上白布扮小幽灵并掀布大笑
 
 手势可以搭配 `express()` 指定的表情。要按预览器的时间点自动切换表情和眨眼，可使用 `characters.akari.scenes` 中对应的 `SCENES` 片段。
 
-`SCENES["mirror_in"]` 从正面站姿开始，最后两帧完全透明。`SCENES["mirror_out"]` 从透明画面开始，小可落地后恢复正面站姿。分别用 `Player(library, "mirror_in")` 和 `Player(library, "mirror_out")` 播放时，播放器会保留末帧。
+`SCENES["mirror_in"]`、`SCENES["book_portal_out"]` 与 `SCENES["puddle_melt_out"]` 从正面站姿开始，末段完全透明。`SCENES["mirror_out"]`、`SCENES["book_portal_in"]`、`SCENES["petal_drop_in"]`、`SCENES["clockwork_in"]`、`SCENES["parasol_rain"]` 与 `SCENES["bubble_float_in"]` 从透明画面开始，小可入场站稳后恢复正面站姿。使用 `Player(library, <片段名>)` 播放上述单次入场与退场片段时，播放器会保留末帧。
 
 `Frame.image` 是带透明背景的方图。放置图像时，将地面参考点加上 `offset`，再减去 `pivot2 / 2`，最后取整。调用 `pixel_actor.export.stage()` 可在固定舞台上合成单帧。
 

@@ -239,6 +239,7 @@ def run_self_check() -> int:
     results.append(_check_multi_select())
     results.append(_check_adapter_install())
     results.append(_check_theme())
+    results.append(_check_mascot_slot())
     return _report_self_check(results)
 
 
@@ -281,7 +282,11 @@ def _check_multi_select() -> CheckResult:
         records=records, available=records, stream_lines=["Resolved 1 package", "Installed 1 package"]
     )
     app_instance = TuiApp(
-        source=source, sources=self_check_sources(), initial_page="modules", boot_started_at=time.monotonic()
+        source=source,
+        sources=self_check_sources(),
+        initial_page="modules",
+        boot_started_at=time.monotonic(),
+        persist_prefs=False,
     )
 
     async def probe() -> tuple[int, int, list[str]]:
@@ -340,6 +345,7 @@ def _check_page_navigation(sources: dict[str, Any] | None = None) -> CheckResult
         sources=sources if sources is not None else self_check_sources(),
         initial_page="modules",
         boot_started_at=time.monotonic(),
+        persist_prefs=False,
     )
 
     async def probe() -> tuple[list[str], list[str], list[str]]:
@@ -445,7 +451,11 @@ def _check_available_and_progress() -> CheckResult:
         stream_lines=["Resolved 2 packages", "Installed 2 packages"],
     )
     app_instance = TuiApp(
-        source=source, sources=self_check_sources(), initial_page="modules", boot_started_at=time.monotonic()
+        source=source,
+        sources=self_check_sources(),
+        initial_page="modules",
+        boot_started_at=time.monotonic(),
+        persist_prefs=False,
     )
 
     async def probe() -> tuple[int, int, tuple[str, ...], str]:
@@ -519,6 +529,33 @@ def _check_theme() -> CheckResult:
     )
 
 
+def _check_mascot_slot() -> CheckResult:
+    from akaribot.cli.tui import slots
+
+    title = i18n.t("cli.tui_cmd.check_mascot_slot")
+    report = slots.probe_mascot_slot()
+    if report.provider is not None:
+        descriptor = report.provider.descriptor
+        return CheckResult(
+            LEVEL_OK,
+            title,
+            i18n.t(
+                "cli.tui_cmd.check_mascot_slot_ok",
+                title=report.title,
+                min_size=int(getattr(descriptor, "min_size", 25)),
+                max_size=int(getattr(descriptor, "max_size", 100)),
+            ),
+        )
+    if not report.discovered:
+        return CheckResult(LEVEL_OK, title, i18n.t("cli.tui_cmd.check_mascot_slot_absent"))
+    discovered = i18n.t("cli.common.list_separator").join(report.discovered)
+    return CheckResult(
+        LEVEL_WARN,
+        title,
+        i18n.t("cli.tui_cmd.check_mascot_slot_error", discovered=discovered, reason=report.reason),
+    )
+
+
 def _check_adapter_install() -> CheckResult:
     from akaribot.cli.tui import _compat as compat
     from akaribot.cli.tui.adapters import AdapterRecord, AdapterSnapshot, StaticAdapterSource
@@ -544,6 +581,7 @@ def _check_adapter_install() -> CheckResult:
         sources={**self_check_sources(), "adapters": source},
         initial_page="adapters",
         boot_started_at=time.monotonic(),
+        persist_prefs=False,
     )
 
     async def probe() -> tuple[list[str], str, list[str]]:
@@ -710,7 +748,11 @@ def _check_boot() -> CheckResult:
         ]
     )
     app_instance = TuiApp(
-        source=source, sources=self_check_sources(), initial_page="modules", boot_started_at=time.monotonic()
+        source=source,
+        sources=self_check_sources(),
+        initial_page="modules",
+        boot_started_at=time.monotonic(),
+        persist_prefs=False,
     )
 
     async def boot() -> tuple[int, str, tuple[int, int], float]:

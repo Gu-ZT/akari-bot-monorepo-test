@@ -1,0 +1,228 @@
+# 小可像素形象 TUI 装饰插槽的声明式元数据与反应配置。
+
+[descriptor]
+slot = "mascot"
+provider_id = "akari"
+title = "小可"
+min_size = 25
+max_size = 100
+default_size = 28
+gestures = ["read", "peek"]
+
+[timing]
+max_step_ms = 250
+frame_cache_limit = 64
+hover_cooldown_ms = 6000
+click_streak_window_ms = 3500
+entrance_protect_ms = 3000
+
+[animations]
+showcase_scenes = [
+  "sip_tea",
+  "read",
+  "swing",
+  "water",
+  "summon",
+  "cheer",
+  "reminisce",
+  "bag_rummage",
+  "butterfly_play",
+  "windup_reboot",
+  "paper_plane",
+  "twirl",
+  "book_avalanche",
+  "mirror_prank",
+  "fishing_portal",
+  "snack_summon",
+  "magnifier_hunt",
+  "music_box",
+  "starlight_lantern",
+  "flower_crown",
+  "dandelion_wish",
+  "ghost_sheet",
+]
+idle_expressions = [
+  "hum",
+  "sleepy",
+  "yawn",
+  "think",
+  "bloom",
+  "proud",
+  "wink",
+  "sparkle",
+  "sneeze",
+  "giggle",
+  "munch",
+  "preen",
+  "eager",
+  "whistle",
+  "stare",
+  "melt",
+  "twirl",
+  "curtsy",
+  "knock_glass",
+  "heart_toss",
+  "paper_doll",
+  "puff_cheeks",
+  "loading_doll",
+]
+click_stage_2 = [
+  "sparkle",
+  "bloom",
+  "laugh",
+  "shy",
+  "eager",
+  "hmph",
+  "giggle",
+  "stare",
+  "knock_glass",
+  "puff_cheeks",
+  "paper_doll",
+]
+click_stage_4 = "flustered"
+click_stage_5 = "panic"
+click_stage_max = ["dizzy", "revive"]
+hover_expression = "wink"
+default_page_expression = "happy"
+
+[[animations.entrance_scenes]]
+scene = "mirror_out"
+start_ms = 0
+
+[[animations.entrance_scenes]]
+scene = "peek"
+start_ms = 360
+
+[[animations.entrance_scenes]]
+scene = "book_portal_in"
+start_ms = 0
+
+[[animations.entrance_scenes]]
+scene = "petal_drop_in"
+start_ms = 0
+
+[[animations.entrance_scenes]]
+scene = "clockwork_in"
+start_ms = 0
+
+[[animations.entrance_scenes]]
+scene = "parasol_rain"
+start_ms = 0
+
+[[animations.entrance_scenes]]
+scene = "bubble_float_in"
+start_ms = 0
+
+[[animations.click_stage_1]]
+expression = "happy"
+jump = true
+
+[[animations.click_stage_1]]
+expression = "wink"
+jump = false
+
+[[animations.click_stage_1]]
+expression = "proud"
+jump = false
+
+[[animations.click_stage_1]]
+expression = "love"
+jump = true
+
+[[animations.click_stage_1]]
+expression = "wave"
+jump = false
+
+[[animations.click_stage_1]]
+expression = "giggle"
+jump = false
+
+[[animations.click_stage_1]]
+expression = "curtsy"
+jump = false
+
+[[animations.click_stage_1]]
+expression = "heart_toss"
+jump = false
+
+[page_reactions]
+dashboard = { kind = "express", target = "wave" }
+run = { kind = "express", target = "determined" }
+logs = { kind = "scene", target = "read" }
+doctor = { kind = "scene", target = "magnifier_hunt" }
+config = { kind = "scene", target = "read" }
+adapters = { kind = "express", target = "eager" }
+modules = { kind = "express", target = "eureka" }
+environment = { kind = "express", target = "think" }
+database = { kind = "scene", target = "read" }
+dev = { kind = "express", target = "brainstorm" }
+docs = { kind = "scene", target = "read" }
+misc = { kind = "scene", target = "reminisce" }
+
+[state_reactions.dashboard]
+errors = { kind = "express", targets = ["glitch", "panic", "soul_out"], urgent = true }
+placeholders = { kind = "express", targets = ["question", "whistle", "loading_doll"], urgent = false }
+running = { kind = "express", targets = ["bloom", "proud", "clap"], urgent = false }
+stopped = { kind = "express", targets = ["sleepy", "yawn", "melt", "paper_doll"], urgent = false }
+
+[state_reactions.run]
+busy = { kind = "express", targets = ["determined", "loading_doll"], urgent = false }
+running = { kind = "scene", targets = ["cheer"], urgent = false }
+stopped = { kind = "express", targets = ["sleepy", "yawn", "melt", "paper_doll"], urgent = false }
+
+[state_reactions.logs]
+has_error = { kind = "express", targets = ["surprise", "panic", "soul_out"], urgent = true }
+paused = { kind = "scene", targets = ["sip_tea"], urgent = false }
+following = { kind = "scene", targets = ["read", "magnifier_hunt"], urgent = false }
+
+[state_reactions.doctor]
+errors = { kind = "express", targets = ["glitch", "cry", "soul_out"], urgent = true }
+warnings = { kind = "express", targets = ["puzzled", "whistle", "puff_cheeks"], urgent = false }
+clean = { kind = "express", targets = ["proud", "revive", "touched"], urgent = false }
+
+[state_reactions.config]
+dirty = { kind = "express", targets = ["think", "flustered", "brainstorm", "puff_cheeks"], urgent = false }
+placeholders = { kind = "express", targets = ["question", "whistle"], urgent = false }
+clean = { kind = "express", targets = ["eureka", "clap"], urgent = false }
+
+[state_reactions.adapters]
+enabled = { kind = "express", targets = ["sparkle", "clap"], urgent = false }
+missing = { kind = "express", targets = ["puzzled", "whistle"], urgent = false }
+
+[state_reactions.modules]
+busy = { kind = "scene", targets = ["summon"], urgent = false }
+installed = { kind = "express", targets = ["proud", "clap"], urgent = false }
+
+[state_reactions.environment]
+busy = { kind = "express", targets = ["determined", "loading_doll"], urgent = false }
+missing = { kind = "express", targets = ["surprise", "soul_out"], urgent = false }
+
+[state_reactions.database]
+dirty = { kind = "express", targets = ["flustered", "brainstorm", "puff_cheeks"], urgent = false }
+table = { kind = "scene", targets = ["read"], urgent = false }
+
+[state_reactions.dev]
+busy = { kind = "express", targets = ["brainstorm", "determined", "loading_doll"], urgent = false }
+test_ok = { kind = "scene", targets = ["cheer"], urgent = false }
+test_fail = { kind = "express", targets = ["glitch", "soul_out"], urgent = true }
+
+[state_reactions.docs]
+busy = { kind = "express", targets = ["eureka", "brainstorm", "loading_doll"], urgent = false }
+serving = { kind = "express", targets = ["hum", "sparkle", "preen"], urgent = false }
+
+[state_reactions.misc]
+busy = { kind = "scene", targets = ["summon"], urgent = false }
+idle = { kind = "scene", targets = ["reminisce"], urgent = false }
+
+[event_reactions]
+notify_error = { kind = "express", targets = ["panic", "glitch", "soul_out"], duration_ms = 2400 }
+notify_warning = { kind = "express", targets = ["surprise", "puzzled", "whistle", "puff_cheeks"], duration_ms = 2000 }
+notify_info = { kind = "express", targets = ["happy", "sparkle", "bloom", "clap", "touched", "heart_toss"], duration_ms = 2000 }
+theme_dark = { kind = "express", targets = ["wink", "preen"], duration_ms = 2200 }
+theme_light = { kind = "express", targets = ["bloom", "preen"], duration_ms = 2200 }
+instance_switched = { kind = "express", targets = ["wave", "sparkle", "curtsy", "heart_toss"], duration_ms = 2100, jump = true }
+resize_reset = { kind = "express", targets = ["happy"], duration_ms = 1600 }
+resize_grow = { kind = "express", targets = ["sparkle", "preen", "eager", "stare", "knock_glass"], duration_ms = 2200 }
+resize_shrink = { kind = "scene", targets = ["peek"], duration_ms = 1800 }
+drag_start = { kind = "express", targets = ["surprise"], duration_ms = 1000 }
+drag_end = { kind = "express", targets = ["happy", "proud", "wave", "curtsy", "knock_glass"], duration_ms = 2000 }

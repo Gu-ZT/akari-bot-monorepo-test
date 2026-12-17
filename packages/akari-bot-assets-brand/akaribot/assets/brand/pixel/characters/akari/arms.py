@@ -1,11 +1,12 @@
 from dataclasses import replace
-from math import hypot, sqrt
+from math import floor, hypot, sqrt
 
 from PIL import Image
 
 from pixel_actor.layout import layout, pixel
 
 from .costume import Brush
+from .expressions_active import draw_mini_cake
 from .gestures import _hand, _spark
 from .ink import PAD, Ink
 
@@ -98,8 +99,8 @@ def _miniature(sprite, side, angle):
 
 
 class Stage(Brush):
-    def __init__(self, grid):
-        super().__init__(Ink(grid.size), grid, 0)
+    def __init__(self, grid, ink=None):
+        super().__init__(Ink(grid.size) if ink is None else ink, grid, 0)
         self.scale = grid.ground / 100
 
     def point(self, column, row):
@@ -108,7 +109,7 @@ class Stage(Brush):
     def oval(self, key, column, row, width, height):
         left, top = self.point(column - width, row - height)
         right, bottom = self.point(column + width, row + height)
-        self.ink.draw.ellipse((left + PAD, top + PAD, right + PAD, bottom + PAD), fill=ord(key))
+        self.ink._draw_ellipse((left + PAD, top + PAD, right + PAD, bottom + PAD), ord(key), 1)
 
     def spark(self, column, row, radius):
         _spark(self.ink, *self.point(column, row), max(1, pixel(radius * self.scale)))
@@ -122,8 +123,8 @@ class Stage(Brush):
         column, row = self.point(*point)
         self.ink.stamp(column - 2, row - 3, [line[::sign] for line in palm])
 
-    def sleeve(self, shoulder, wrist, sign, scale=1, folded=False):
-        points, radii, tip_vec = _sleeve_spine(shoulder, wrist, sign, scale, folded)
+    def sleeve(self, shoulder, wrist, sign, scale=1, folded=False, spine=None):
+        points, radii, tip_vec = _sleeve_spine(shoulder, wrist, sign, scale, folded) if spine is None else spine
         seg_frames = []
         for i in range(len(points) - 1):
             ax, ay = points[i]
@@ -139,51 +140,96 @@ class Stage(Brush):
         end_x, end_y = points[-1]
         end_tx, end_ty, end_nx, end_ny = seg_frames[-1]
 
+        axis = self.axis
+        px_scale = self.scale
+        pad = PAD
+        draw_polygon = self.ink._draw_polygon
+        draw_ellipse = self.ink._draw_ellipse
+        seg_count = len(points) - 1
+
         for key, inset in (("#", 0.0), ("P", 1.05), ("h", 1.95)):
+            code = ord(key)
             ins = inset * scale
-            layer_radii = []
-            for radius in radii:
-                if key == "P":
-                    layer_radii.append(max(0.5 * scale, radius - ins))
-                else:
-                    layer_radii.append(radius - ins)
-            for i in range(len(points) - 1):
+            layer_radii = [max(0.5 * scale, r - ins) if key == "P" else r - ins for r in radii]
+            for i in range(seg_count):
                 r0, r1 = layer_radii[i], layer_radii[i + 1]
                 if r0 <= 0.2 * scale and r1 <= 0.2 * scale:
                     continue
-                r0 = max(0.2 * scale, r0)
-                r1 = max(0.2 * scale, r1)
+                if r0 < 0.2 * scale:
+                    r0 = 0.2 * scale
+                if r1 < 0.2 * scale:
+                    r1 = 0.2 * scale
                 ax, ay = points[i]
                 bx, by = points[i + 1]
                 _, _, nx, ny = seg_frames[i]
-                self.fill(
-                    key,
-                    (ax - nx * r0, ay - ny * r0),
-                    (ax + nx * r0, ay + ny * r0),
-                    (bx + nx * r1, by + ny * r1),
-                    (bx - nx * r1, by - ny * r1),
+                nx0, ny0 = nx * r0, ny * r0
+                nx1, ny1 = nx * r1, ny * r1
+                draw_polygon(
+                    [
+                        (
+                            floor(axis + (ax - nx0 - 50) * px_scale + 0.5) + pad,
+                            floor((ay - ny0) * px_scale + 0.5) + pad,
+                        ),
+                        (
+                            floor(axis + (ax + nx0 - 50) * px_scale + 0.5) + pad,
+                            floor((ay + ny0) * px_scale + 0.5) + pad,
+                        ),
+                        (
+                            floor(axis + (bx + nx1 - 50) * px_scale + 0.5) + pad,
+                            floor((by + ny1) * px_scale + 0.5) + pad,
+                        ),
+                        (
+                            floor(axis + (bx - nx1 - 50) * px_scale + 0.5) + pad,
+                            floor((by - ny1) * px_scale + 0.5) + pad,
+                        ),
+                    ],
+                    code,
+                    1,
                 )
-            for i in range(len(points) - 1):
+            for i in range(seg_count):
                 ri = layer_radii[i]
                 if ri > 0.25 * scale:
-                    px, py = points[i]
-                    self.oval(key, px, py, ri, ri)
+                    px_c, py_c = points[i]
+                    draw_ellipse(
+                        (
+                            floor(axis + (px_c - ri - 50) * px_scale + 0.5) + pad,
+                            floor((py_c - ri) * px_scale + 0.5) + pad,
+                            floor(axis + (px_c + ri - 50) * px_scale + 0.5) + pad,
+                            floor((py_c + ri) * px_scale + 0.5) + pad,
+                        ),
+                        code,
+                        1,
+                    )
             w = layer_radii[-1]
             cap = max(0.0, 1.3 * scale - ins * 0.65)
             if w > 0.25 * scale:
-                self.fill(
-                    key,
-                    (end_x - end_nx * w, end_y - end_ny * w),
-                    (
-                        end_x - end_nx * (w * 0.72) + end_tx * (cap * 0.68),
-                        end_y - end_ny * (w * 0.72) + end_ty * (cap * 0.68),
-                    ),
-                    (end_x + end_tx * cap, end_y + end_ty * cap),
-                    (
-                        end_x + end_nx * (w * 0.72) + end_tx * (cap * 0.68),
-                        end_y + end_ny * (w * 0.72) + end_ty * (cap * 0.68),
-                    ),
-                    (end_x + end_nx * w, end_y + end_ny * w),
+                w72 = w * 0.72
+                cap68 = cap * 0.68
+                draw_polygon(
+                    [
+                        (
+                            floor(axis + (end_x - end_nx * w - 50) * px_scale + 0.5) + pad,
+                            floor((end_y - end_ny * w) * px_scale + 0.5) + pad,
+                        ),
+                        (
+                            floor(axis + (end_x - end_nx * w72 + end_tx * cap68 - 50) * px_scale + 0.5) + pad,
+                            floor((end_y - end_ny * w72 + end_ty * cap68) * px_scale + 0.5) + pad,
+                        ),
+                        (
+                            floor(axis + (end_x + end_tx * cap - 50) * px_scale + 0.5) + pad,
+                            floor((end_y + end_ty * cap) * px_scale + 0.5) + pad,
+                        ),
+                        (
+                            floor(axis + (end_x + end_nx * w72 + end_tx * cap68 - 50) * px_scale + 0.5) + pad,
+                            floor((end_y + end_ny * w72 + end_ty * cap68) * px_scale + 0.5) + pad,
+                        ),
+                        (
+                            floor(axis + (end_x + end_nx * w - 50) * px_scale + 0.5) + pad,
+                            floor((end_y + end_ny * w) * px_scale + 0.5) + pad,
+                        ),
+                    ],
+                    code,
+                    1,
                 )
 
         if self.grid.size * scale >= 45:
@@ -220,23 +266,58 @@ class Stage(Brush):
     def image(self):
         return self.ink.finish()[0]
 
-    def actor(self, paint, pose, center=50, bottom=100, scale=1):
-        side = pixel(self.grid.size * scale)
-        local = layout(max(25, side))
+    def actor(self, paint, pose, center=50, bottom=100, scale=1, *, angle=0.0, squash=0.0):
+        side = max(1, pixel(self.grid.size * scale))
+        local = layout(max(25, min(100, side)))
         if local.eye_width <= 3:
             pose = replace(pose, face=replace(pose.face, gaze=0))
         sprite, overflow, soles = paint(local, pose)
         if side < local.size:
             sprite = _miniature(sprite, side, pose.head)
+        elif side > local.size:
+            sprite = sprite.resize((side, side), Image.Resampling.NEAREST)
+        if abs(squash) > 1e-3:
+            sx = max(0.70, min(1.30, 1.0 + squash))
+            sy = max(0.70, min(1.30, 1.0 - squash * 0.88))
+            w_sq = max(1, pixel(side * sx))
+            h_sq = max(1, pixel(side * sy))
+            squashed = sprite.resize((w_sq, h_sq), Image.Resampling.NEAREST)
+            ground_ratio = local.ground / local.size
+            out = Image.new("RGBA", (side, side))
+            out.paste(squashed, ((side - w_sq) // 2, pixel(side * ground_ratio) - pixel(h_sq * ground_ratio)))
+            sprite = out
+        if abs(angle) > 0.25:
+            ground_y = min(side - 1, pixel(local.ground * side / local.size))
+            sprite = sprite.rotate(
+                angle,
+                resample=Image.Resampling.NEAREST,
+                center=((side - 1) / 2.0, float(ground_y)),
+                fillcolor=(0, 0, 0, 0),
+            )
         level = pixel(bottom * self.scale)
         left = pixel(self.axis + (center - 50) * self.scale - (side - 1) / 2)
-        if left < 0 or left + side > self.grid.size:
-            start, _, end, _ = sprite.getbbox()
-            left = min(self.grid.size - end, max(-start, left))
-        top = level - min(side - 1, local.ground)
+        box = sprite.getbbox()
+        if box is not None and (left < 0 or left + side > self.grid.size):
+            start, _, end, _ = box
+            if end - start <= self.grid.size:
+                left = min(self.grid.size - end, max(-start, left))
+        ground_scaled = min(side - 1, pixel(local.ground * side / local.size))
+        top = level - ground_scaled
+        if box is not None and side > self.grid.size and top + box[1] < 0:
+            top = -box[1]
         picture = Image.new("RGBA", (self.grid.size,) * 2)
         picture.paste(sprite, (left, top))
-        contacts = tuple((left + column, row) for column, row in soles if bottom == 100 and row == local.ground)
+        if self.grid.ground + 1 < self.grid.size:
+            picture.paste((0, 0, 0, 0), (0, self.grid.ground + 1, self.grid.size, self.grid.size))
+        if bottom == 100:
+            ratio = side / local.size
+            contacts = tuple(
+                (left + pixel(column * ratio), self.grid.ground)
+                for column, row in soles
+                if row == local.ground and 0 <= left + pixel(column * ratio) < self.grid.size
+            )
+        else:
+            contacts = ()
         return picture, overflow, contacts
 
 
@@ -253,7 +334,8 @@ def use_expression_arms(pose) -> bool:
 
 
 def _cuff_bottom(shoulder, wrist, sign, folded):
-    points, radii, tip_vec = _sleeve_spine(shoulder, wrist, sign, 1.0, folded)
+    spine = _sleeve_spine(shoulder, wrist, sign, 1.0, folded)
+    points, radii, tip_vec = spine
     lowest = max(py + radius for (_, py), radius in zip(points[:-1], radii[:-1]))
     ax, ay = points[-2]
     bx, by = points[-1]
@@ -266,17 +348,19 @@ def _cuff_bottom(shoulder, wrist, sign, folded):
         tx, ty = (tip_vec[0] / tip_len, tip_vec[1] / tip_len) if tip_len > 1e-5 else (sign * 0.5, 0.866)
     ny = abs(tx)
     end_r = radii[-1]
-    return max(
+    bottom = max(
         lowest,
         by + ny * end_r,
         by + ty * 1.3,
         by + ny * (end_r * 0.72) + ty * (1.3 * 0.68),
     )
+    return bottom, spine
 
 
 def _clamp_wrist(shoulder_pt, wrist, sign, folded):
     sx, sy = shoulder_pt
     wx, wy = wrist[0], min(72.5, wrist[1])
+    spine = None
     for _ in range(5):
         dx, dy = wx - sx, wy - sy
         span = hypot(dx, dy)
@@ -285,16 +369,18 @@ def _clamp_wrist(shoulder_pt, wrist, sign, folded):
         elif span > 17.4:
             ratio = 17.4 / span
             wx, wy = sx + dx * ratio, min(72.5, sy + dy * ratio)
-        bottom = _cuff_bottom(shoulder_pt, (wx, wy), sign, folded)
+        bottom, spine = _cuff_bottom(shoulder_pt, (wx, wy), sign, folded)
         if bottom <= 75.5:
             break
         wy -= bottom - 75.5
+        spine = None
     dx, dy = wx - sx, wy - sy
     span = hypot(dx, dy)
     if span > 17.4:
         ratio = 17.4 / span
         wx, wy = sx + dx * ratio, min(72.5, sy + dy * ratio)
-    return wx, wy
+        spine = None
+    return (wx, wy), spine
 
 
 def _mini_book(stage, x, y, weight, glow):
@@ -384,7 +470,7 @@ def expression_arms(ink, grid, pose, shoulder):
     if not use_expression_arms(pose):
         return
     face = pose.face
-    stage = Stage(grid)
+    stage = Stage(grid, ink=ink)
     shift = shoulder / stage.scale
     weight = min(1.0, max(0.0, face.arm_weight))
     left_shoulder = (38.0, 60.6 + shift)
@@ -395,7 +481,7 @@ def expression_arms(ink, grid, pose, shoulder):
     right_target = (face.arm_rx, face.arm_ry + shift * 0.6)
     left_folded = face.arm_fold in ("in", "left")
     right_folded = face.arm_fold in ("in", "right")
-    left_wrist = _clamp_wrist(
+    left_wrist, left_spine = _clamp_wrist(
         left_shoulder,
         (
             left_rest[0] + (left_target[0] - left_rest[0]) * weight,
@@ -404,7 +490,7 @@ def expression_arms(ink, grid, pose, shoulder):
         -1,
         left_folded,
     )
-    right_wrist = _clamp_wrist(
+    right_wrist, right_spine = _clamp_wrist(
         right_shoulder,
         (
             right_rest[0] + (right_target[0] - right_rest[0]) * weight,
@@ -413,10 +499,11 @@ def expression_arms(ink, grid, pose, shoulder):
         1,
         right_folded,
     )
-    stage.sleeve(left_shoulder, left_wrist, -1, folded=left_folded)
-    stage.sleeve(right_shoulder, right_wrist, 1, folded=right_folded)
+    stage.sleeve(left_shoulder, left_wrist, -1, folded=left_folded, spine=left_spine)
+    stage.sleeve(right_shoulder, right_wrist, 1, folded=right_folded, spine=right_spine)
     if face.arm_prop == "book" and weight > 0.25:
         _mini_book(stage, left_wrist[0] + 1.5, left_wrist[1] - 2.0, weight, face.accent_level)
+    elif face.arm_prop == "cake" and weight > 0.25:
+        draw_mini_cake(stage, left_wrist, right_wrist, weight, face.eye_phase)
     stage.hand(left_wrist, -1)
     stage.hand(right_wrist, 1)
-    ink.paste(stage.ink)

@@ -11,7 +11,7 @@ from typing import Any, Protocol, runtime_checkable
 from akaribot.cli import config_files, i18n
 from akaribot.cli.instances import InstanceRegistry, probe_running
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import context
+from akaribot.cli.tui import context, layout_tree
 from akaribot.cli.tui.client import CliClient, CliClientError, OperationResult, tail_text
 
 STATE_RUNNING = "running"
@@ -60,6 +60,38 @@ SETUP_BUTTONS: tuple[tuple[str, str], ...] = (
     ("doctor", "goto-doctor"),
 )
 """首次使用行动区的三个按钮：页面键与控件 id，文案键为 ``setup_button_<页面键>``。"""
+
+_WORKSPACE_ID = "page-dashboard"
+_DEFAULT_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
+    "dashboard-top",
+    "y",
+    0.28,
+    layout_tree.DockLeaf("instances"),
+    layout_tree.DockSplit(
+        "dashboard-lower",
+        "y",
+        0.28,
+        layout_tree.DockLeaf("setup"),
+        layout_tree.DockLeaf("fields"),
+        fixed_first=6,
+    ),
+    fixed_first=9,
+)
+_NARROW_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
+    "dashboard-top",
+    "y",
+    0.40,
+    layout_tree.DockLeaf("instances"),
+    layout_tree.DockSplit(
+        "dashboard-lower",
+        "y",
+        0.40,
+        layout_tree.DockLeaf("setup"),
+        layout_tree.DockLeaf("fields"),
+        fixed_first=4,
+    ),
+    fixed_first=8,
+)
 
 
 def _first_line(text: str) -> str:
@@ -918,6 +950,9 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         layout: vertical;
         height: 1fr;
     }
+    DashboardPage #dashboard-body {
+        height: 1fr;
+    }
     DashboardPage #instances-caption {
         height: 1;
         padding: 0 1;
@@ -926,7 +961,8 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         text-overflow: ellipsis;
     }
     DashboardPage #instance-list {
-        height: 6;
+        width: 1fr;
+        height: 1fr;
         min-height: 4;
         border: round $panel;
     }
@@ -936,9 +972,6 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     DashboardPage #instance-list Static {
         text-wrap: nowrap;
         text-overflow: ellipsis;
-    }
-    DashboardPage.short #instance-list {
-        height: 4;
     }
     DashboardPage #service {
         height: 1;
@@ -988,6 +1021,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         text-style: bold;
     }
     DashboardPage #fields-pane {
+        width: 1fr;
         height: 1fr;
         border: round $primary;
         padding: 0 1;
@@ -1049,6 +1083,8 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self._busy = False
         self._pending_service = compat.PendingConfirm()
         self._instance_rows: tuple[InstanceRow, ...] = ()
+        self._instances_rendered: tuple[str, ...] | None = None
+        self._instances_active_root: Path | None = None
         self._highlighted_key = ""
         self._pending_remove = compat.PendingConfirm()
         self._pending_menu = compat.PendingConfirm()
@@ -1063,20 +1099,56 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
-        yield compat.Static(i18n.t("cli.tui.dashboard.instances_keys_caption"), id="instances-caption", markup=False)
-        yield compat.Static("", id="service", markup=False)
-        yield compat.ListView(id="instance-list")
-        yield compat.Static("", id="setup", markup=False)
-        yield compat.Static(i18n.t("cli.tui.dashboard.setup_guide"), id="setup-guide", markup=False)
-        yield compat.ButtonFlow(
-            ("goto-adapters", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_adapters"), "1")),
-            ("goto-config", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_config"), "2")),
-            ("goto-run", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_run"), "3")),
-            ("goto-doctor", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_doctor"), "4")),
-            id="setup-actions",
-        )
-        with compat.VerticalScroll(id="fields-pane"):
-            yield compat.Static(i18n.t("cli.tui.dashboard.fields_placeholder"), id="fields", markup=False)
+        initial_tree = compat.load_page_layout(self, _WORKSPACE_ID, _DEFAULT_LAYOUT)
+        with compat.DockWorkspace(
+            _WORKSPACE_ID,
+            _DEFAULT_LAYOUT,
+            initial_tree=initial_tree,
+            compact_min_width=70,
+            compact_min_height=22,
+            compact_hide_splitters=True,
+            narrow_tree=_NARROW_LAYOUT,
+            narrow_width=70,
+            on_layout_changed=self._on_workspace_layout_changed,
+            id="dashboard-body",
+        ):
+            with compat.DockPane(
+                "instances",
+                i18n.t("cli.tui.dock.pane_dashboard_instances"),
+                min_width=20,
+                min_height=6,
+                id="pane-dashboard-instances",
+            ):
+                yield compat.Static(
+                    i18n.t("cli.tui.dashboard.instances_keys_caption"), id="instances-caption", markup=False
+                )
+                yield compat.Static("", id="service", markup=False)
+                yield compat.ListView(id="instance-list")
+            with compat.DockPane(
+                "setup",
+                i18n.t("cli.tui.dock.pane_dashboard_setup"),
+                min_width=20,
+                min_height=4,
+                id="pane-dashboard-setup",
+            ):
+                yield compat.Static("", id="setup", markup=False)
+                yield compat.Static(i18n.t("cli.tui.dashboard.setup_guide"), id="setup-guide", markup=False)
+                yield compat.ButtonFlow(
+                    ("goto-adapters", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_adapters"), "1")),
+                    ("goto-config", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_config"), "2")),
+                    ("goto-run", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_run"), "3")),
+                    ("goto-doctor", compat.key_hint(i18n.t("cli.tui.dashboard.setup_button_doctor"), "4")),
+                    id="setup-actions",
+                )
+            with compat.DockPane(
+                "fields",
+                i18n.t("cli.tui.dock.pane_dashboard_fields"),
+                min_width=20,
+                min_height=4,
+                id="pane-dashboard-fields",
+            ):
+                with compat.VerticalScroll(id="fields-pane"):
+                    yield compat.Static(i18n.t("cli.tui.dashboard.fields_placeholder"), id="fields", markup=False)
         yield compat.ButtonFlow(
             ("switch", compat.key_hint(i18n.t("cli.tui.dashboard.button_switch"), "enter"), "primary"),
             ("add-menu", compat.key_hint(i18n.t("cli.tui.dashboard.button_add_menu"), "n")),
@@ -1086,6 +1158,9 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
             id="actions",
         )
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
+
+    def _on_workspace_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, _WORKSPACE_ID, tree, _DEFAULT_LAYOUT)
 
     def on_mount(self) -> None:
         compat.set_text_selection(self, False)
@@ -1125,6 +1200,8 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
             rows = tuple(self.instances.list_instances())
         except Exception as error:  # noqa: BLE001 - 注册表不可用时仅展示错误提示。
             self._instance_rows = ()
+            self._instances_rendered = None
+            self._instances_active_root = None
             if not polling:
                 self.reset_pending()
             self._render_instances()
@@ -1134,7 +1211,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
             # 清单变化可能使待确认目标失效，必须重新确认。
             self.reset_pending()
         self._instance_rows = rows
-        self._render_instances()
+        self._render_instances(polling=polling)
 
     def selected_instance(self) -> InstanceRow | None:
         """返回清单中当前高亮的记录。"""
@@ -1149,9 +1226,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
             return None
         return self._instance_rows[index]
 
-    def _render_instances(self) -> None:
-        list_view = self.query_one("#instance-list", compat.ListView)
-        active = context.active_root()
+    def _format_instance_rows(self, active: Path | None) -> tuple[str, ...]:
         rows: list[str] = []
         for row in self._instance_rows:
             current = "▸" if active is not None and row.root == active else " "
@@ -1163,7 +1238,36 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
             if not (row.root / INSTANCE_META_FILENAME).is_file():
                 text = f"{text}  {i18n.t('cli.tui.dashboard.instance_missing')}"
             rows.append(text)
+        return tuple(rows)
+
+    def _render_instances(self, *, polling: bool = False) -> None:
+        list_view = self.query_one("#instance-list", compat.ListView)
+        active = context.active_root()
+        rows = self._format_instance_rows(active)
+        if (
+            polling
+            and self._instances_rendered == rows
+            and self._instances_active_root == active
+            and len(list_view.children) == len(rows)
+        ):
+            return
         index = self._index_of_active()
+        if (
+            polling
+            and self._instances_rendered is not None
+            and self._instances_active_root == active
+            and len(list_view.children) == len(rows)
+        ):
+            # 行数与当前实例未变时就地更新条目文本，避免周期轮询清空并重建列表引起列表区域闪烁。
+            for child, old_text, new_text in zip(list_view.children, self._instances_rendered, rows):
+                if old_text != new_text:
+                    child.query_one(compat.Static).update(compat.plain_text(new_text))
+            self._instances_rendered = rows
+            self._sync_setup_actions()
+            self._sync_actions()
+            return
+        self._instances_rendered = rows
+        self._instances_active_root = active
         compat.rebuild_rows(list_view, rows, index)
         # 重建列表并恢复高亮时，不应使待确认状态失效。
         self._highlighted_key = self._highlight_key(self._instance_rows[index] if index is not None else None)
@@ -1942,6 +2046,8 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         return max(outer - 6, 16)
 
     def _set_status(self, text: str) -> None:
+        if text == self._status_rendered:
+            return
         self._status_rendered = text
         self.query_one("#status", compat.Static).update(compat.plain_text(text))
         self._append_log_line(text, dedupe_last=True)
@@ -2019,13 +2125,21 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self.open_setup_page("doctor")
 
     def _sync_setup_actions(self) -> None:
+        changed = False
         for index, (page_key, button_id) in enumerate(SETUP_BUTTONS, start=1):
             label_key, reason = self._setup_button_state(page_key)
             button = self.query_one(f"#{button_id}", compat.Button)
-            button.disabled = bool(reason)
-            button.label = compat.key_hint(i18n.t(label_key), str(index))
-        # 禁用状态可能改变标签宽度，必须重新计算布局。
-        self.query_one("#setup-actions", compat.ButtonFlow).relayout()
+            next_disabled = bool(reason)
+            next_label = compat.key_hint(i18n.t(label_key), str(index))
+            if button.disabled != next_disabled:
+                button.disabled = next_disabled
+                changed = True
+            if str(button.label) != next_label:
+                button.label = next_label
+                changed = True
+        if changed:
+            # 禁用状态或文案变化可能改变标签宽度，必须重新计算按钮流式布局。
+            self.query_one("#setup-actions", compat.ButtonFlow).relayout()
 
     def _setup_button_state(self, page_key: str) -> tuple[str, str]:
         if not self._setup_has_instance():

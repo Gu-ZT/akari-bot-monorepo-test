@@ -18,6 +18,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
+from akaribot.cli.tui import layout_tree
 from akaribot.cli.tui.client import CliClient, CliClientError, extract_json, tail_text
 
 # 仅加载当前页，避免一次读取大量数据。分页与总数由 core 计算。
@@ -46,6 +47,36 @@ def is_condition(text: str) -> bool:
 
 QUERY_TIMEOUT_SECONDS = 120.0
 STATUS_TAIL_LIMIT = 300
+
+_WORKSPACE_ID = "page-database"
+_DEFAULT_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
+    "db-left",
+    "x",
+    0.26,
+    layout_tree.DockLeaf("tables"),
+    layout_tree.DockSplit(
+        "db-right",
+        "x",
+        0.55,
+        layout_tree.DockLeaf("rows"),
+        layout_tree.DockLeaf("editor"),
+        fixed_second=33,
+    ),
+    fixed_first=26,
+)
+_NARROW_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
+    "db-narrow-root",
+    "y",
+    0.50,
+    layout_tree.DockSplit(
+        "db-narrow-top",
+        "x",
+        0.50,
+        layout_tree.DockLeaf("tables"),
+        layout_tree.DockLeaf("rows"),
+    ),
+    layout_tree.DockLeaf("editor"),
+)
 
 
 @dataclass(frozen=True)
@@ -642,8 +673,9 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         height: 1fr;
     }
     DatabasePage #tables-pane {
-        width: 26;
-        min-width: 20;
+        width: 1fr;
+        height: 1fr;
+        min-width: 0;
     }
     DatabasePage #database-search {
         height: 3;
@@ -661,11 +693,11 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     }
     DatabasePage #rows-pane {
         width: 1fr;
-        min-width: 24;
         height: 1fr;
+        min-width: 0;
     }
     DatabasePage #rows-caption {
-        height: 2;
+        height: 1;
         padding: 0 1;
         color: $text-muted;
         text-wrap: nowrap;
@@ -701,8 +733,9 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         text-overflow: ellipsis;
     }
     DatabasePage #editor-pane {
-        width: 34;
-        min-width: 24;
+        width: 1fr;
+        height: 1fr;
+        min-width: 0;
         border: round $primary;
         padding: 0 1;
     }
@@ -761,28 +794,6 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         background: $primary;
         color: $background;
         text-style: bold;
-    }
-    DatabasePage #database-body.narrow {
-        layout: grid;
-        grid-size: 2 2;
-        grid-columns: 1fr 1fr;
-        grid-rows: 1fr 1fr;
-    }
-    DatabasePage #database-body.narrow #tables-pane {
-        width: 100%;
-        height: 100%;
-        min-width: 0;
-    }
-    DatabasePage #database-body.narrow #rows-pane {
-        width: 100%;
-        height: 100%;
-        min-width: 0;
-    }
-    DatabasePage #database-body.narrow #editor-pane {
-        column-span: 2;
-        width: 100%;
-        height: 100%;
-        min-width: 0;
     }
     DatabasePage #database-body.narrow #rows-caption, DatabasePage #database-body.narrow #filter-bar {
         height: 1;
@@ -868,41 +879,80 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
 
     def compose(self) -> compat.ComposeResult:
         """装配页面控件树，包含表清单、数据项、编辑区与状态栏。"""
-        with compat.Horizontal(id="database-body"):
-            with compat.Vertical(id="tables-pane"):
-                yield compat.Input(placeholder=i18n.t("cli.tui.database.search_placeholder"), id="database-search")
-                yield compat.ListView(id="table-list")
-            with compat.Vertical(id="rows-pane"):
-                yield compat.Static(
-                    compat.plain_text(i18n.t("cli.tui.database.rows_caption_empty")), id="rows-caption", markup=False
-                )
-                yield compat.Static(
-                    compat.plain_text(i18n.t("cli.tui.database.filter_none")), id="filter-bar", markup=False
-                )
-                yield compat.ListView(id="row-list")
-                with compat.Horizontal(id="pager"):
-                    for button_id, label_key, key in (
-                        ("db-first-page", "button_first_compact", "g"),
-                        ("db-previous-page", "button_previous_compact", "left_square_bracket"),
-                        ("db-next-page", "button_next_compact", "right_square_bracket"),
-                        ("db-last-page", "button_last_compact", "G"),
-                    ):
-                        yield compat.Button(compat.key_hint(i18n.t(f"cli.tui.database.{label_key}"), key), id=button_id)
-            with compat.Vertical(id="editor-pane"):
-                yield compat.Static(
-                    compat.plain_text(i18n.t("cli.tui.database.editor_caption_empty")),
-                    id="editor-caption",
-                    markup=False,
-                )
-                with compat.Horizontal(id="editor-pk-row"):
+        initial_tree = compat.load_page_layout(self, _WORKSPACE_ID, _DEFAULT_LAYOUT)
+        with compat.DockWorkspace(
+            _WORKSPACE_ID,
+            _DEFAULT_LAYOUT,
+            initial_tree=initial_tree,
+            compact_min_width=SIDE_BY_SIDE_MIN_WIDTH,
+            compact_min_height=18,
+            compact_hide_splitters=True,
+            narrow_tree=_NARROW_LAYOUT,
+            narrow_width=SIDE_BY_SIDE_MIN_WIDTH,
+            on_layout_changed=self._on_workspace_layout_changed,
+            id="database-body",
+        ):
+            with compat.DockPane(
+                "tables",
+                i18n.t("cli.tui.dock.pane_database_tables"),
+                min_width=20,
+                min_height=5,
+                id="pane-database-tables",
+            ):
+                with compat.Vertical(id="tables-pane"):
+                    yield compat.Input(placeholder=i18n.t("cli.tui.database.search_placeholder"), id="database-search")
+                    yield compat.ListView(id="table-list")
+            with compat.DockPane(
+                "rows",
+                i18n.t("cli.tui.dock.pane_database_rows"),
+                min_width=24,
+                min_height=5,
+                id="pane-database-rows",
+            ):
+                with compat.Vertical(id="rows-pane"):
                     yield compat.Static(
-                        compat.plain_text(i18n.t("cli.tui.database.editor_pk_empty")), id="editor-pk", markup=False
+                        compat.plain_text(i18n.t("cli.tui.database.rows_caption_empty")),
+                        id="rows-caption",
+                        markup=False,
                     )
-                    yield compat.Input(
-                        placeholder=i18n.t("cli.tui.database.editor_pk_placeholder"), id="editor-pk-input"
+                    yield compat.Static(
+                        compat.plain_text(i18n.t("cli.tui.database.filter_none")), id="filter-bar", markup=False
                     )
-                # 字段单独放入滚动容器，字段较多时仅该容器滚动，主键行保持可见。
-                yield compat.VerticalScroll(id="editor-fields")
+                    yield compat.ListView(id="row-list")
+                    with compat.Horizontal(id="pager"):
+                        for button_id, label_key, key in (
+                            ("db-first-page", "button_first_compact", "g"),
+                            ("db-previous-page", "button_previous_compact", "left_square_bracket"),
+                            ("db-next-page", "button_next_compact", "right_square_bracket"),
+                            ("db-last-page", "button_last_compact", "G"),
+                        ):
+                            yield compat.Button(
+                                compat.key_hint(i18n.t(f"cli.tui.database.{label_key}"), key), id=button_id
+                            )
+            with compat.DockPane(
+                "editor",
+                i18n.t("cli.tui.dock.pane_database_editor"),
+                min_width=24,
+                min_height=6,
+                id="pane-database-editor",
+            ):
+                with compat.Vertical(id="editor-pane"):
+                    yield compat.Static(
+                        compat.plain_text(i18n.t("cli.tui.database.editor_caption_empty")),
+                        id="editor-caption",
+                        markup=False,
+                    )
+                    with compat.Horizontal(id="editor-pk-row"):
+                        yield compat.Static(
+                            compat.plain_text(i18n.t("cli.tui.database.editor_pk_empty")),
+                            id="editor-pk",
+                            markup=False,
+                        )
+                        yield compat.Input(
+                            placeholder=i18n.t("cli.tui.database.editor_pk_placeholder"), id="editor-pk-input"
+                        )
+                    # 字段单独放入滚动容器，字段较多时仅该容器滚动，主键行保持可见。
+                    yield compat.VerticalScroll(id="editor-fields")
         yield compat.ButtonFlow(
             ("db-save", compat.key_hint(i18n.t("cli.tui.database.button_save"), "ctrl+s"), "primary"),
             ("db-insert", compat.key_hint(i18n.t("cli.tui.database.button_insert"), "n")),
@@ -913,6 +963,18 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
             id="actions",
         )
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"), status_id="database-status")
+
+    def _on_workspace_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, _WORKSPACE_ID, tree, _DEFAULT_LAYOUT)
+        self.call_after_refresh(self._refresh_list_widths)
+
+    def _refresh_list_widths(self) -> None:
+        if not compat.mounted(self):
+            return
+        if self._tables:
+            self._render_tables()
+        if self._page.rows:
+            self._render_rows()
 
     def on_mount(self) -> None:
         """挂载后仅装配控件。读取数据推迟至首次显示。"""

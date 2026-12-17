@@ -5,9 +5,14 @@ from math import cos, hypot, pi, sin, tau
 from PIL import Image
 
 from pixel_actor.face import smooth
-from pixel_actor.layout import pixel
+from pixel_actor.layout import layout, pixel
 
 from .arms import Stage
+from .stories_comedy import COMEDY_STORIES
+from .stories_entrances import ENTRANCE_STORIES
+from .stories_playful import PLAYFUL_STORIES
+from .stories_poetic import POETIC_STORIES
+from .stories_portals import PORTAL_STORIES
 from .views import CHIN_UP_DEGREES
 
 
@@ -451,9 +456,12 @@ def _swing(grid, pose, paint):
     sway = sin(phase) * power
     speed = cos(phase) * power
     kick = sin(phase - 0.5) * power
-    lean = 0.095 * sway * smooth((grid.size - 32) / 36)
-    shift = pixel(grid.size * 0.1 * sway)
-    lift = pixel(grid.size * (0.055 * mount + 0.025 * sway**2))
+    # 秋千经过最低点时距离最近保持原尺寸，荡向左右两侧高点时对称微缩并同步抬升，避免顶部裁切。
+    depth_scale = 1.0 - 0.065 * sway**2
+    swing_angle = (3.6 + 2.4 * smooth((grid.size - 25) / 14)) * sway
+    desired_center = 50.0 + 42.0 * sin(swing_angle * pi / 180.0) * depth_scale
+    shift = pixel(grid.size * 0.115 * sway)
+    lift = pixel(grid.size * (0.055 * mount + 0.065 * sway**2))
     pose = replace(
         pose,
         gesture="swing" if reach else "",
@@ -470,40 +478,81 @@ def _swing(grid, pose, paint):
         left_lift=0.018 * reach + 0.045 * max(0, -kick),
     )
     seat_layer = Stage(grid)
-    actor, overflow, soles = seat_layer.actor(paint, pose)
+    actor, overflow, soles = seat_layer.actor(
+        paint,
+        pose,
+        center=desired_center,
+        scale=depth_scale,
+        angle=swing_angle,
+    )
     if not reach:
         return actor, overflow, soles, (0, -lift)
-    seat = 85
+
+    side = max(1, pixel(grid.size * depth_scale))
+    local = layout(max(25, min(100, side)))
+    ratio = side / local.size
+    ground_scaled = min(side - 1, pixel(local.ground * ratio))
+    if soles:
+        left_px = soles[0][0] - pixel(local.at(10, 22, 44) * ratio)
+    else:
+        left_px = pixel(seat_layer.axis + (desired_center - 50.0) * seat_layer.scale - (side - 1) / 2.0)
+    cx_stage = 50.0 + (left_px + (side - 1) / 2.0 - seat_layer.axis) / seat_layer.scale
+    level_px = pixel(100.0 * seat_layer.scale)
+    top_px = level_px - ground_scaled
+    rad = swing_angle * pi / 180.0
+    ca, sa = cos(rad), sin(rad)
+    if side > grid.size:
+        body = (pose.crouch * 0.038 - pose.bob * 0.02) * local.size
+        drop = max(
+            -local.crown,
+            pixel(body - pose.inhale * min(1, local.size * 0.02) - pose.face.lift * local.size * 0.018),
+        )
+        crown_dy = (local.crown + drop) * ratio - ground_scaled
+        box_top = max(
+            0.0,
+            ground_scaled + min(-dx * sa + crown_dy * ca for dx in (-20.0 * ratio, 0.0, 14.0 * ratio)),
+        )
+        if top_px + box_top < 0:
+            top_px = -box_top
+    gy_stage = (top_px + ground_scaled) / seat_layer.scale
+    eff_scale = ground_scaled / (100.0 * seat_layer.scale)
+
+    def place(across, level, clamp_y=95.5):
+        dx = across * eff_scale
+        dy = (level - 100.0) * eff_scale
+        return (
+            min(96.0, max(4.0, cx_stage + dx * ca + dy * sa)),
+            min(clamp_y, max(4.0, gy_stage - dx * sa + dy * ca)),
+        )
+
+    seat = 85.0
     for key, width, offset in (("#", 7, 0), ("O", 5, 0), ("Y", 3, -1), ("G", 1, 1)):
-        seat_layer.line(key, (18, seat + offset), (82, seat + offset), weight=width * reach)
+        seat_layer.line(
+            key,
+            place(-32.0, seat + offset),
+            place(32.0, seat + offset),
+            weight=width * reach * depth_scale,
+        )
     rider = seat_layer.image()
     rider.alpha_composite(actor)
-    pivot = 44
-    if lean:
-        rider = rider.rotate(lean * 180 / pi, center=seat_layer.point(50, pivot), resample=Image.Resampling.NEAREST)
-
-    def rotate(across, level):
-        return (
-            50 + across * cos(lean) + (level - pivot) * sin(lean),
-            pivot + (level - pivot) * cos(lean) - across * sin(lean),
-        )
 
     ropes = Stage(grid)
     sleeves = Stage(grid)
     flowers = Stage(grid)
     for sign in (-1, 1):
-        anchor = 50 + sign * 32 - shift / ropes.scale
+        anchor = 50.0 + sign * 32.0 - shift / ropes.scale
         top = lift / ropes.scale
-        end = rotate(sign * 25, seat)
+        end = place(sign * 25.0, seat)
         _vine(ropes, sign, (anchor, top), end, reach)
-        start = rotate(sign * 13, 63 + 2 * reach)
-        rest = rotate(sign * 19, 75)
-        _, level = rotate(sign * 25, 63)
-        grip = anchor + (end[0] - anchor) * (level - top) / (end[1] - top)
-        wrist = rest[0] + reach * (grip - rest[0]), rest[1] + reach * (level - rest[1])
-        sleeves.sleeve(start, wrist, sign)
-        sleeves.hand(wrist, sign)
-        top += 2 - (1 - reach) * 28
+        start = place(sign * 13.0, 63.0 + 2.0 * reach, clamp_y=96.0)
+        rest = place(sign * 19.0, 75.0, clamp_y=96.0)
+        _, level = place(sign * 25.0, 63.0, clamp_y=96.0)
+        grip = anchor + (end[0] - anchor) * (level - top) / max(1.0, end[1] - top)
+        raw_wrist = (rest[0] + reach * (grip - rest[0]), rest[1] + reach * (level - rest[1]))
+        wrist = _safe_wrist(start, raw_wrist, max_reach=17.2 * depth_scale)
+        sleeves.sleeve(start, wrist, sign, scale=depth_scale)
+        sleeves.hand(wrist, sign, scale=depth_scale)
+        top += 2.0 - (1.0 - reach) * 28.0
         flowers.line(
             "U",
             (anchor + 6 * sign, top + 1),
@@ -527,7 +576,7 @@ def _swing(grid, pose, paint):
             for index in range(3):
                 fall = (time / 1960 + index / 3 + sign * 0.18) % 1
                 across = anchor + sign * (4 + 5 * sin(tau * fall + index)) - speed * 3
-                level = 18 + 76 * fall
+                level = min(94.0, 18 + 76 * fall)
                 flowers.line("U", (across - 1, level + 1), (across + 1, level - 1), weight=2)
                 flowers.line("v" if index % 2 else "p", (across - 1, level), (across + 1, level - 1))
     rider.alpha_composite(ropes.image())
@@ -736,26 +785,25 @@ def _safe_wrist(shoulder, wrist, max_reach=17.4):
 def _teacup(stage, row, grip, tilt=0.0, center=50.0):
     if grip < 0.08:
         return
-    angle = -0.42 * tilt
-    ca, sa = cos(angle), sin(angle)
+    pitch = min(1.0, max(0.0, tilt))
 
     def point(across, down):
-        return (
-            center + grip * (across * ca - down * sa),
-            row + grip * (across * sa + down * ca),
-        )
+        return center + grip * across, row + grip * down
 
     def ring(cx, cy, rx, ry, steps=16):
         return [point(cx + rx * cos(tau * step / steps), cy + ry * sin(tau * step / steps)) for step in range(steps)]
 
+    # 正面饮茶时杯口保持水平居中，通过杯身纵向缩短与微露杯底表现茶杯向嘴边倾斜的透视效果。
     width = 7.4
     top = -4.3
-    bottom = 5.1
+    bottom = 5.1 - 1.7 * pitch
+    mid_y = bottom - 1.8 * (1.0 - 0.35 * pitch)
+    base_half = width * (0.52 + 0.06 * pitch)
     handle = (
-        point(width - 0.5, top + 2.1),
-        point(width + 3.6, top + 2.5),
-        point(width + 3.2, bottom - 2.1),
-        point(width - 1.0, bottom - 1.5),
+        point(width - 0.5, top + 2.0 - 0.2 * pitch),
+        point(width + 3.4 - 0.5 * pitch, top + 2.3 - 0.3 * pitch),
+        point(width + 3.0 - 0.5 * pitch, bottom - 1.8),
+        point(width - 1.0, bottom - 1.3),
     )
     stage.line("#", *handle, weight=3.6 * grip)
     stage.line("v", *handle, weight=1.6 * grip)
@@ -763,60 +811,67 @@ def _teacup(stage, row, grip, tilt=0.0, center=50.0):
         "#",
         point(-width - 1.0, top - 0.6),
         point(width + 1.0, top - 0.6),
-        point(width * 0.85 + 1.0, bottom - 1.8),
-        point(width * 0.55 + 1.0, bottom + 1.0),
-        point(-width * 0.55 - 1.0, bottom + 1.0),
-        point(-width * 0.85 - 1.0, bottom - 1.8),
+        point(width * 0.85 + 1.0, mid_y),
+        point(base_half + 1.0, bottom + 1.0),
+        point(-base_half - 1.0, bottom + 1.0),
+        point(-width * 0.85 - 1.0, mid_y),
     )
     stage.fill(
         "v",
         point(-width, top),
         point(width, top),
-        point(width * 0.82, bottom - 1.8),
-        point(width * 0.52, bottom),
-        point(-width * 0.52, bottom),
-        point(-width * 0.82, bottom - 1.8),
+        point(width * 0.82, mid_y),
+        point(base_half, bottom),
+        point(-base_half, bottom),
+        point(-width * 0.82, mid_y),
     )
     stage.fill(
         "l",
         point(-width * 0.86, top + 0.6),
         point(width * 0.25, top + 0.6),
-        point(width * 0.12, bottom - 0.8),
-        point(-width * 0.72, bottom - 1.8),
+        point(width * 0.12, bottom - 0.7),
+        point(-width * 0.72, mid_y),
     )
     stage.fill(
         "W",
         point(-width * 0.78, top + 1.0),
         point(-width * 0.22, top + 1.0),
-        point(-width * 0.3, bottom - 1.4),
-        point(-width * 0.64, bottom - 2.0),
+        point(-width * 0.3, bottom - 1.2),
+        point(-width * 0.64, mid_y - 0.2),
     )
     stage.fill(
         "V",
         point(width * 0.35, top + 0.8),
         point(width * 0.9, top + 0.8),
-        point(width * 0.78, bottom - 1.8),
+        point(width * 0.78, mid_y),
         point(width * 0.38, bottom - 0.4),
     )
-    stage.line("U", point(-width * 0.54, bottom), point(width * 0.54, bottom), weight=1.8 * grip)
-    clamped_tilt = min(1.0, max(0.0, tilt))
-    rim_ry = 1.9 - 1.2 * clamped_tilt
+    if pitch > 0.25:
+        base_ry = 0.75 * pitch
+        stage.fill("V", *ring(0, bottom - 0.25, base_half * 0.95, base_ry))
+        stage.line(
+            "U", point(-base_half * 0.92, bottom + 0.15), point(base_half * 0.92, bottom + 0.15), weight=1.6 * grip
+        )
+    else:
+        stage.line("U", point(-base_half, bottom), point(base_half, bottom), weight=1.8 * grip)
+    rim_ry = 1.9 - 1.35 * pitch
     stage.fill("O", *ring(0, top, width, rim_ry))
     stage.fill("G", *ring(0, top, width * 0.88, max(0.45, rim_ry * 0.76)))
-    if clamped_tilt > 0.35:
+    if pitch > 0.35:
         stage.line("O", point(-width * 0.96, top), point(width * 0.96, top), weight=1.8 * grip)
         stage.line("G", point(-width * 0.82, top), point(width * 0.82, top), weight=1.1 * grip)
-    if grip > 0.45 and clamped_tilt < 0.85:
+    if grip > 0.45 and pitch < 0.75:
         tea_ry = max(0.35, rim_ry * 0.52)
         stage.fill("M", *ring(0, top + 0.15, width * 0.68, tea_ry))
-        if stage.grid.size >= 45 and clamped_tilt < 0.55:
+        if stage.grid.size >= 45 and pitch < 0.50:
             stage.fill("C", *ring(-width * 0.22, top + 0.05, width * 0.24, max(0.28, tea_ry * 0.48)))
     elif grip > 0.45:
-        stage.line("M", point(-width * 0.55, top + 0.1), point(width * 0.55, top + 0.1), weight=1.1 * grip)
+        stage.line("M", point(-width * 0.52, top + 0.15), point(width * 0.52, top + 0.15), weight=1.0 * grip)
     if stage.grid.size >= 45 and grip > 0.6:
-        stage.line("G", point(-width * 0.72, 0.5), point(width * 0.72, 0.5))
-        stage.fill("M", *ring(0, 0.5, 1.5, 1.5, 10))
-        stage.fill("C", *ring(-0.3, 0.3, 0.7, 0.7, 8))
+        emblem_y = 0.5 - 1.4 * pitch
+        stage.line("G", point(-width * 0.72, emblem_y), point(width * 0.72, emblem_y))
+        stage.fill("M", *ring(0, emblem_y, 1.5, max(0.95, 1.5 - 0.35 * pitch), 10))
+        stage.fill("C", *ring(-0.3, emblem_y - 0.2, 0.7, max(0.5, 0.7 - 0.15 * pitch), 8))
 
 
 def _tea_steam(stage, top, time, strength, blow, center=50.0, height_scale=1.0):
@@ -848,7 +903,7 @@ def _sip_tea(grid, pose, paint):
     blow = _window(time, 920, 160, 1240, 160)
     sip = _window(time, 1440, 320, 2400, 280)
     sip_bob = _arc(time, 1720, 360) + _arc(time, 2120, 360)
-    tilt = _window(time, 1520, 280, 2380, 260) + 0.15 * sip_bob
+    tilt = min(1.0, _window(time, 1520, 280, 2380, 260) + 0.15 * sip_bob)
     sigh = _arc(time, 2760, 480)
     settle = _arc(time, 3440, 240)
     after = _window(time, 2720, 240, 3560, 280)
@@ -870,8 +925,8 @@ def _sip_tea(grid, pose, paint):
             jaw=face.jaw * (1 - close),
             mouth_style=mouth_style,
             down=_blend(face.down, 0.65 * lean_in, lean_in),
-            lift=_blend(face.lift, 0.22 * sip + 0.26 * sip_bob + 0.30 * sigh, max(sip, sigh)),
-            lean=_blend(face.lean, 0.16 * sip + 0.28 * sway, max(sip, after)),
+            lift=_blend(face.lift, 0.20 * sip + 0.22 * sip_bob + 0.30 * sigh, max(sip, sigh)),
+            lean=_blend(face.lean, 0.28 * sway, after),
         ),
         crouch=crouch,
         bob=bob,
@@ -882,18 +937,14 @@ def _sip_tea(grid, pose, paint):
     )
     props = Stage(grid)
     picture, overflow, soles = props.actor(paint, pose)
-    cup_row = 71.0 - 14.6 * sip - 0.7 * sip_bob + 0.6 * body_shift
-    cup_x = 50.0 + 2.0 * min(1.0, tilt)
-    angle = -0.42 * tilt
-    ca, sa = cos(angle), sin(angle)
+    cup_row = 71.0 - 14.8 * sip - 0.9 * sip_bob + 0.6 * body_shift
+    cup_x = 50.0
+    hand_y = 1.4 - 0.7 * tilt
     wrists = []
-    for sign, local_x, local_y in ((-1, -7.8, 2.0), (1, 9.0, 0.8)):
+    for sign, local_x in ((-1, -8.0), (1, 8.4)):
         shoulder = (50 + sign * 13, 63 + body_shift)
         rest = (50 + sign * 19, 75 + body_shift)
-        hold = (
-            cup_x + grip * (local_x * ca - local_y * sa),
-            cup_row + grip * (local_x * sa + local_y * ca),
-        )
+        hold = (cup_x + grip * local_x, cup_row + grip * hand_y)
         wrist = _safe_wrist(
             shoulder,
             (rest[0] + grip * (hold[0] - rest[0]), rest[1] + grip * (hold[1] - rest[1])),
@@ -1499,4 +1550,9 @@ STORIES = {
     "sip_tea": _sip_tea,
     "cheer": _cheer,
     "reminisce": _reminisce,
+    **ENTRANCE_STORIES,
+    **PLAYFUL_STORIES,
+    **COMEDY_STORIES,
+    **POETIC_STORIES,
+    **PORTAL_STORIES,
 }

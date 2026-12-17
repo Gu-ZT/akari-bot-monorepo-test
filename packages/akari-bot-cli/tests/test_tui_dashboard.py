@@ -1059,32 +1059,43 @@ async def _test_remove_modal_resets_on_highlight_change():
 
 
 async def _test_polling_keeps_pending_confirm():
-    # 周期轮询仅更新显示，不清除待确认状态或重复打开确认框。
+    # 周期轮询仅就地更新变化条目或跳过无变化刷新，同时保留现有列表与待确认状态。
     listed = _ChangingListSource(_instance_rows())
     runner = _RecordingRunner()
 
     async def body(app, page, pilot, source, listed, control):
         list_view = page.query_one("#instance-list", compat.ListView)
+        setup_actions = page.query_one("#setup-actions", compat.ButtonFlow)
         list_view.index = 0
         await pilot.pause()
         page.request_remove_instance()
         await pilot.pause()
         before = page.instance_rows[0].running
-        page.refresh_instances(polling=True)
-        await pilot.pause()
-        flipped = page.instance_rows[0].running != before
-        restored = compat.highlighted_index(list_view)
+        with (
+            mock.patch.object(compat, "rebuild_rows", wraps=compat.rebuild_rows) as spy_rebuild,
+            mock.patch.object(setup_actions, "relayout", wraps=setup_actions.relayout) as spy_relayout,
+        ):
+            page.refresh_instances(polling=True)
+            await pilot.pause()
+            flipped = page.instance_rows[0].running != before
+            restored = compat.highlighted_index(list_view)
+            # 再次轮询且数据保持一致时，保持现有列表与按钮流式布局不变。
+            page.refresh_instances(polling=True)
+            page.refresh_running()
+            await pilot.pause()
+            no_rebuild = spy_rebuild.call_count == 0
+            no_relayout = spy_relayout.call_count == 0
         page.request_remove_instance()
         await pilot.pause()
         opened = len(app.screen_stack)
         await pilot.press("escape")
         await pilot.pause()
         await pilot.press("q")
-        return flipped, restored, opened, list(runner.calls)
+        return flipped, restored, opened, list(runner.calls), no_rebuild, no_relayout
 
     with mock.patch.object(compat.PendingConfirm, "debounce", 10.0):
-        flipped, restored, opened, calls = await _with_page(body, instances=listed, cli=runner)
-    return flipped is True and restored == 0 and opened == 2 and calls == []
+        flipped, restored, opened, calls, no_rebuild, no_relayout = await _with_page(body, instances=listed, cli=runner)
+    return flipped is True and restored == 0 and opened == 2 and calls == [] and no_rebuild and no_relayout
 
 
 async def _test_service_confirm_resets_on_status_reread():

@@ -11,6 +11,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
+from akaribot.cli.tui import layout_tree
 from akaribot.cli.tui.client import (
     CliClient,
     CliClientError,
@@ -51,6 +52,24 @@ _DEFAULT_LEVELS = {"port": LEVEL_ERROR, "credential": LEVEL_ERROR, "orphan": LEV
 
 PAGE_DASHBOARD = "dashboard"
 PAGE_ADAPTERS = "adapters"
+
+_DOCTOR_WORKSPACE_ID = "page-doctor"
+_DOCTOR_DEFAULT_TREE: layout_tree.DockNode = layout_tree.DockSplit(
+    "doctor-root",
+    "y",
+    0.55,
+    layout_tree.DockLeaf("list"),
+    layout_tree.DockLeaf("detail"),
+    fixed_second=7,
+)
+_DOCTOR_NARROW_TREE: layout_tree.DockNode = layout_tree.DockSplit(
+    "doctor-root",
+    "y",
+    0.62,
+    layout_tree.DockLeaf("list"),
+    layout_tree.DockLeaf("detail"),
+    fixed_second=3,
+)
 
 _PAGE_BY_KIND = {
     "module": "modules",
@@ -433,9 +452,12 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
+    DoctorPage #doctor-body {
+        height: 1fr;
+    }
     DoctorPage #conflict-list {
         height: 1fr;
-        min-height: 4;
+        min-height: 3;
         border: round $primary;
     }
     DoctorPage #conflict-list > ListItem {
@@ -464,8 +486,8 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         margin: 0;
     }
     DoctorPage #detail {
+        width: 1fr;
         height: 1fr;
-        max-height: 6;
         padding: 0 1;
         color: $text-muted;
         text-wrap: nowrap;
@@ -493,19 +515,50 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
-
         yield compat.Static(i18n.t("cli.tui.doctor.summary_pending"), id="summary", markup=False)
         yield compat.Static(i18n.t("cli.tui.doctor.verdict_pending"), id="verdict", markup=False)
         with compat.Horizontal(id="controls"):
             yield compat.Checkbox(i18n.t("cli.tui.doctor.strict_option"), id="strict")
-        yield _ConflictListView(id="conflict-list")
-        yield compat.Static(i18n.t("cli.tui.doctor.detail_placeholder"), id="detail", markup=False)
+        initial_tree = compat.load_page_layout(self, _DOCTOR_WORKSPACE_ID, _DOCTOR_DEFAULT_TREE)
+        with compat.DockWorkspace(
+            _DOCTOR_WORKSPACE_ID,
+            _DOCTOR_DEFAULT_TREE,
+            initial_tree=initial_tree,
+            compact_min_width=70,
+            compact_min_height=10,
+            compact_hide_splitters=True,
+            narrow_tree=_DOCTOR_NARROW_TREE,
+            narrow_width=70,
+            on_layout_changed=self._on_layout_changed,
+            id="doctor-body",
+        ):
+            with compat.DockPane(
+                "list",
+                i18n.t("cli.tui.dock.pane_doctor_list"),
+                min_width=24,
+                min_height=4,
+                id="pane-doctor-list",
+            ):
+                yield _ConflictListView(id="conflict-list")
+            with compat.DockPane(
+                "detail",
+                i18n.t("cli.tui.dock.pane_doctor_detail"),
+                min_width=24,
+                min_height=2,
+                id="pane-doctor-detail",
+            ):
+                yield compat.Static(i18n.t("cli.tui.doctor.detail_placeholder"), id="detail", markup=False)
         with compat.Horizontal(id="actions"):
             yield compat.Button(
                 compat.key_hint(i18n.t("cli.tui.doctor.action_open"), "enter"), id="open-conflict", variant="primary"
             )
             yield compat.Button(compat.key_hint(i18n.t("cli.tui.doctor.action_refresh"), "r"), id="refresh")
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
+
+    def _on_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, _DOCTOR_WORKSPACE_ID, tree, _DOCTOR_DEFAULT_TREE)
+        if self._loaded_at and compat.mounted(self):
+            self.call_after_refresh(self._render_report)
 
     def on_mount(self) -> None:
 

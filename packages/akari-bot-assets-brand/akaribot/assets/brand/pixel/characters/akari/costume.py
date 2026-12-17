@@ -1,9 +1,12 @@
 from copy import copy
-from math import hypot
+from math import floor, hypot
 
-from pixel_actor.layout import pixel, project
+from pixel_actor.layout import pixel
 
 from .ink import Ink
+
+_OUTSIDE_LUT = [255] + [0] * 255
+_SIDE_CUSTOM_ARMS = frozenset(("water", "mirror_prank", "fishing_portal"))
 
 
 def direction(angle):
@@ -21,14 +24,25 @@ class Brush:
         self.rows = (grid.crown + 1, grid.chin + shoulder, grid.waist + waist, grid.hem + hem, grid.ground - 1)
 
     def point(self, column, row):
-        across = pixel(self.axis + (column - 50) * self.scale)
-        return (across if self.sign > 0 else self.grid.axis2 - across, project(row, (4, 58, 68, 84, 97), self.rows))
+        across = floor(self.axis + (column - 50) * self.scale + 0.5)
+        r0, r1, r2, r3, r4 = self.rows
+        if row <= 58:
+            y = r0 + (r1 - r0) * (row - 4) / 54
+        elif row <= 68:
+            y = r1 + (r2 - r1) * (row - 58) / 10
+        elif row <= 84:
+            y = r2 + (r3 - r2) * (row - 68) / 16
+        else:
+            y = r3 + (r4 - r3) * (row - 84) / 13
+        return (across if self.sign > 0 else self.grid.axis2 - across, y)
 
     def fill(self, key, *points):
-        self.ink.fill(key, *(self.point(*point) for point in points))
+        pt = self.point
+        self.ink.fill(key, *[pt(col, row) for col, row in points])
 
     def line(self, key, *points, weight=1):
-        self.ink.line(key, *(self.point(*point) for point in points), width=max(1, pixel(weight * self.scale)))
+        pt = self.point
+        self.ink.line(key, *[pt(col, row) for col, row in points], width=max(1, floor(weight * self.scale + 0.5)))
 
     def flower(self, column, row, radius=4, edge="d"):
         center, level = (pixel(value) for value in self.point(column, row))
@@ -290,7 +304,7 @@ def _arm(brush, pose, near):
 
     ribbon = sleeve_point(-2.5, 5), sleeve_point(2.5, 6)
     sleeve = brush.ink.image
-    outside = sleeve.point([255] + [0] * 255) if swing else None
+    outside = sleeve.point(_OUTSIDE_LUT) if swing else None
     brush.line("U" if right else "r", *ribbon, weight=3)
     brush.line("l" if right else "P", *ribbon)
     if outside is not None:
@@ -382,7 +396,7 @@ def costume(ink, grid, pose, shoulder, waist, hem):
         layer.paste(sleeve.ink)
 
     skirt = Brush(layer, grid, pose.skirt, shoulder, waist, hem)
-    if pose.gesture != "water":
+    if pose.gesture not in _SIDE_CUSTOM_ARMS:
         arm(False)
     if pose.shoulder == 4:
         arm(True)
@@ -391,6 +405,6 @@ def costume(ink, grid, pose, shoulder, waist, hem):
     _dress(skirt, pose)
     if skirt.view >= 3:
         back_bow(skirt, pose)
-    if pose.shoulder != 4 and pose.gesture != "water":
+    if pose.shoulder != 4 and pose.gesture not in _SIDE_CUSTOM_ARMS:
         arm(True)
     ink.paste(layer, outline=True)

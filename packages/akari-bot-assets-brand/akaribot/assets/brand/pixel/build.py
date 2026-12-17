@@ -4,7 +4,16 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from characters.akari import akari
+from characters.akari.expressions_active import EXPRESSION_MOMENTS_ACTIVE
+from characters.akari.expressions_comedy import EXPRESSION_MOMENTS_COMEDY
+from characters.akari.expressions_creative import EXPRESSION_MOMENTS_CREATIVE
+from characters.akari.expressions_kinetic import EXPRESSION_MOMENTS_KINETIC
 from characters.akari.scenes import SCENES, clips, compact_jump
+from characters.akari.stories_comedy import COMEDY_STORY_MOMENTS
+from characters.akari.stories_entrances import ENTRANCE_STORY_MOMENTS
+from characters.akari.stories_playful import PLAYFUL_STORY_MOMENTS
+from characters.akari.stories_poetic import POETIC_STORY_MOMENTS
+from characters.akari.stories_portals import PORTAL_STORY_MOMENTS
 from pixel_actor.export import animation, export_library, pack_library, save_animation
 from pixel_actor.layout import layout, pixel
 from pixel_actor.model import DIRECTIONS, Pose
@@ -32,6 +41,10 @@ EXPRESSION_MOMENTS = {
     "eureka": 640,
     "sleepy": 960,
     "revive": 1040,
+    **EXPRESSION_MOMENTS_COMEDY,
+    **EXPRESSION_MOMENTS_ACTIVE,
+    **EXPRESSION_MOMENTS_KINETIC,
+    **EXPRESSION_MOMENTS_CREATIVE,
 }
 STORY_MOMENTS = (
     ("read", (360, 960, 1240, 1680, 2400)),
@@ -44,6 +57,11 @@ STORY_MOMENTS = (
     ("sip_tea", (640, 1160, 1960, 2960, 3560)),
     ("cheer", (320, 920, 1800, 2560, 3160)),
     ("reminisce", (640, 1800, 2920, 3360, 3960)),
+    *ENTRANCE_STORY_MOMENTS,
+    *PLAYFUL_STORY_MOMENTS,
+    *COMEDY_STORY_MOMENTS,
+    *POETIC_STORY_MOMENTS,
+    *PORTAL_STORY_MOMENTS,
 )
 
 

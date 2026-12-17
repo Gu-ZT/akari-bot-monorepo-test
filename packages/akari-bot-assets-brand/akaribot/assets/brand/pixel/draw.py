@@ -634,7 +634,7 @@ def _skirt():
     return skirt.image
 
 
-def _bodice(sprite):
+def _bodice(sprite, include_bag=True):
     sprite.fill("x", 39, 49, 60, 49, 57, 60, 57, 62, 42, 62, 42, 60)
     sprite.fill("e", 40, 50, 59, 50, 56, 61, 43, 61)
     sprite.fill("T", 41, 52, 58, 52, 55, 61, 44, 61)
@@ -689,25 +689,26 @@ def _bodice(sprite):
         ..xx..
     """,
     )
-    sprite.fill("U", 41, 67, 41, 64, 56, 60, 58, 60, 58, 62, 55, 63)
-    sprite.line("l", 41, 65, 57, 61)
-    sprite.line("v", 41, 66, 56, 62)
-    sprite.stamp(
-        36,
-        61,
-        """
-        ....UUUU...
-        ..UULLllUU.
-        ..UlllllvU.
-        .UllvvvvvU.
-        .UllUWUvU..
-        .UlvWYWvU..
-        UlvvUWUvU..
-        UvvvVVVVU..
-        .UUvvvVU...
-        ...UUUU....
-    """,
-    )
+    if include_bag:
+        sprite.fill("U", 41, 67, 41, 64, 56, 60, 58, 60, 58, 62, 55, 63)
+        sprite.line("l", 41, 65, 57, 61)
+        sprite.line("v", 41, 66, 56, 62)
+        sprite.stamp(
+            36,
+            61,
+            """
+            ....UUUU...
+            ..UULLllUU.
+            ..UlllllvU.
+            .UllvvvvvU.
+            .UllUWUvU..
+            .UlvWYWvU..
+            UlvvUWUvU..
+            UvvvVVVVU..
+            .UUvvvVU...
+            ...UUUU....
+        """,
+        )
     sprite.stamp(
         54,
         56,
@@ -725,13 +726,13 @@ def _bodice(sprite):
     )
 
 
-def _large_layers():
+def _large_layers(include_bag=True):
     yield "leg", _legs(), 0
     yield "pony", _ponytails(), 3
     yield "skirt", _skirt(), 3
     yield "arm", _sleeves(), 5
     torso = Sprite(100)
-    _bodice(torso)
+    _bodice(torso, include_bag=include_bag)
     yield "collar", torso.image, 7
     sprite = Sprite(100)
     _bob(sprite)
@@ -768,7 +769,7 @@ def _large():
     return character.outline()
 
 
-def _medium():
+def _medium(include_bag=True):
     sprite = Sprite(50)
     sprite.stamp(
         5,
@@ -895,20 +896,21 @@ def _medium():
     sprite.stamp(*MEDIUM_SMILE)
     sprite.stamp(24, 30, "Wh\ntP")
     sprite.stamp(30, 30, "xWP\nRPp\nRr.")
-    sprite.line("U", 20, 34, 29, 32)
-    sprite.line("v", 20, 35, 29, 33)
-    sprite.stamp(
-        18,
-        34,
-        """
-        ..UUU
-        .UllvU
-        UlvWvU
-        UvWYvU
-        .UvvU.
-        ..UU..
-    """,
-    )
+    if include_bag:
+        sprite.line("U", 20, 34, 29, 32)
+        sprite.line("v", 20, 35, 29, 33)
+        sprite.stamp(
+            18,
+            34,
+            """
+            ..UUU
+            .UllvU
+            UlvWvU
+            UvWYvU
+            .UvvU.
+            ..UU..
+        """,
+        )
     sprite.stamp(28, 31, ".W..\nWYW.\n.WU.\n.UvU")
     sprite.stamp(23, 39, "WddW\ndYYd\nWppW")
     sprite.stamp(21, 42, "xFSx\nWWnx\nxPPx\npppx\nWnWx\nPppx")
@@ -916,7 +918,7 @@ def _medium():
     return sprite.image
 
 
-def _small():
+def _small(include_bag=True):
     sprite = Sprite(25)
     sprite.stamp(
         0,
@@ -949,6 +951,16 @@ def _small():
         ..... ....# ##.## #.... .....
     """,
     )
+    if not include_bag:
+        sprite.stamp(
+            7,
+            16,
+            """
+            etUU
+            ettt
+            EWTT
+        """,
+        )
     return sprite.image
 
 

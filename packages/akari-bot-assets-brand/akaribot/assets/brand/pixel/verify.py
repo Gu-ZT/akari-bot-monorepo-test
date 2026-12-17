@@ -1,7 +1,9 @@
 import argparse
 import base64
 import json
+import os
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, replace
 from io import BytesIO
 from math import dist
@@ -10,12 +12,22 @@ from unittest.mock import patch
 
 from PIL import Image, ImageChops, ImageFilter, ImageSequence
 
-from characters.akari import _figure, akari
+from characters.akari import _figure, _has_face_transform, akari
 from characters.akari.features import eye
 from characters.akari.gestures import book, gesture_pose
-from characters.akari.ink import Ink
+from characters.akari.ink import PAD, Ink
 from characters.akari.scenes import SCENES, clips, compact_jump, preview_scene
 from characters.akari.stories import STORIES, Stage
+from characters.akari.stories_comedy import COMEDY_ALLOW_SCALING, COMEDY_RESTING_START_MS
+from characters.akari.stories_entrances import ENTRANCE_RESTING_START_MS, ENTRANCE_SCALING_END_MS
+from characters.akari.stories_playful import PLAYFUL_RESTING_START_MS
+from characters.akari.stories_poetic import POETIC_ALLOW_SCALING, POETIC_RESTING_START_MS
+from characters.akari.stories_portals import (
+    PORTAL_EMPTY_START_MS,
+    PORTAL_RESTING_START_MS,
+    PORTAL_SCALING_END_MS,
+    PORTAL_SCALING_START_MS,
+)
 from draw import COLORS
 from pixel_actor.export import animation, bounds, export_library, stage
 from pixel_actor.layout import layout, pixel
@@ -96,7 +108,6 @@ def _static():
                     inhale = inhale.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
                 _chest_bow(grid, inhale, (size, angle, "inhale"), profile)
                 setback = grid.at(1, 1, 2) + lift
-                lip = grid.at(12, 26, 52) - lift
                 bottom = grid.eye_bottom - lift
                 level = grid.at(11, 26, 52) - lift
                 edge = next(col for col in range(size // 3, size) if view.getpixel((col, level))[:3] == COLORS["f"])
@@ -130,6 +141,7 @@ def _static():
                 assert any(color[:3] == COLORS["f"] for color in part.get_flattened_data()), (size, angle, "parting")
                 assert max(edges[:-3]) - min(edges[:-3]) <= 1, (size, angle, "bridge")
                 assert edges[-4] + 1 == edges[-3] == edges[-2] == edges[-1] + 1, (size, angle, "nose")
+                lip = grid.at(12, 26, 53) - lift
                 edge = view.crop((0, lip, size, lip + 1)).getbbox()[2] - 2
                 corner = edge - grid.at(2, 3, 4) + 1
                 assert view.getpixel((edge, lip))[:3] == COLORS["m"], (size, angle, "lip")
@@ -137,7 +149,7 @@ def _static():
                 profiles.append(edges)
             if oblique:
                 center = pixel(grid.axis2 / 2 + pixel(0.11 * size)) - setback
-                lip -= int(size >= 77)
+                lip = grid.at(12, 26, 52) - lift - int(size >= 77)
                 assert view.getpixel((center, lip))[:3] in (COLORS["x"], COLORS["m"]), (size, angle, "lip")
                 eyes = [
                     max(
@@ -204,6 +216,7 @@ def _static():
             assert all(current - last in (0, 1) for current, last in zip(edges, previous))
             previous = edges
         assert profiles[0] == profiles[1], (size, "profile symmetry")
+        _eye_highlights(grid)
     for size in reversed(range(25, 101)):
         _same(RENDERER.render(Pose(), size).image, fronts[size], size)
     for filename in STATIC_OVERVIEWS:
@@ -357,8 +370,8 @@ def _replay(size):
                 assert list(box) == library.clips[name]["stage"]
                 assert list(bounds(clip.samples, True)) == library.clips[name]["bounds"]
                 with Image.open(folder / f"{name}.apng") as animated:
-                    if name in ("mirror_in", "mirror_out"):
-                        entering = name == "mirror_in"
+                    if "empty" in (clip.entry, clip.exit):
+                        entering = clip.exit == "empty"
                         assert animated.info["loop"] == 1
                         assert (clip.entry, clip.exit) == (("front", "empty") if entering else ("empty", "front"))
                         start = library.at(name, 0)
@@ -432,7 +445,7 @@ def _preview_gif(params, samples):
     box = bounds(samples)
     with Image.open(BytesIO(response)) as animated:
         assert mime == "image/gif" and animated.format == "GIF"
-        assert animated.info.get("loop") == (None if name in ("mirror_in", "mirror_out") else 0)
+        assert animated.info.get("loop") == (None if "empty" in (SCENES[name].entry, SCENES[name].exit) else 0)
         elapsed = 0
         for image in ImageSequence.Iterator(animated):
             duration = image.info["duration"]
@@ -503,7 +516,12 @@ def _preview():
                 box = frame.image.getbbox()
                 assert box is None or box[3] <= grid.ground + 1, (size, pose.time_ms, pose.gesture)
             elif pose.gesture != "peek":
-                _body_seams(grid, frame.image, (size, pose.time_ms, "random"))
+                body = (
+                    _figure(grid, pose, apply_transform=False)[0]
+                    if not pose.gesture and _has_face_transform(pose.face)
+                    else frame.image
+                )
+                _body_seams(grid, body, (size, pose.time_ms, "random"))
     for name in ("read", "peek", "walk_jump", *STORIES):
         size = 32 if name == "walk_jump" else 37
         params = {"clip": name, "face": "love", "size": str(size)}
@@ -512,17 +530,52 @@ def _preview():
         atlas = Image.open(BytesIO(base64.b64decode(data["atlas"].split(",")[1])))
         assert mime == "application/json" and data["size"] == size
         assert sum(frame["duration_ms"] for frame in data["clip"]["frames"]) == SCENES[name].duration
-        samples = preview_scene(name, "love")[0].clip(size).samples
-        if name in ("walk_jump", "mirror_in", "mirror_out"):
+        scene_obj = preview_scene(name, "love")[0]
+        scene_poses = list(scene_obj.poses())
+        samples = scene_obj.clip(size).samples
+        if name == "walk_jump" or "empty" in (SCENES[name].entry, SCENES[name].exit):
             _preview_gif(params, samples)
         elapsed = 0
         for frame in data["clip"]["frames"]:
             left, top, width, height = data["rectangles"][frame["image"]]
             image = atlas.crop((left, top, left + width, top + height))
+            sample_pose = scene_poses[elapsed // 40][0]
             _same(image, samples[elapsed // 40].frame.image, (name, elapsed, "dynamic"))
             if name != "peek" and name not in STORIES:
-                _body_seams(layout(size), image, (name, elapsed, "dynamic"))
+                body = (
+                    _figure(layout(size), sample_pose, apply_transform=False)[0]
+                    if not sample_pose.gesture and _has_face_transform(sample_pose.face)
+                    else image
+                )
+                _body_seams(layout(size), body, (name, elapsed, "dynamic"))
             elapsed += frame["duration_ms"]
+
+
+def _eye_highlights(grid):
+    width, height = grid.eye_width, grid.eye_bottom - grid.eye_top + 1
+    starts = grid.pair(grid.eye, width)
+    iris = tuple(ord(key) for key in "ijk")
+    for name, face in akari.expressions.items():
+        if max(face.heart, face.star, face.spiral) >= 0.5 or face.eye_style in ("tight", "dull", "dot"):
+            continue
+        bright = (
+            (ord("W"), ord("w"))
+            if face.eye_style == "watery" or face.tear > 0.4
+            else (ord("W"), ord("h"), ord("l"))
+            if face.eye_style == "dazed"
+            else (ord("W"), ord("Y"), ord("G"))
+            if face.eye_style in ("spark", "fire")
+            else (ord("W"),)
+        )
+        for side, start in enumerate(starts):
+            if (face.left if side else face.right) <= 0.18:
+                continue
+            layer = Ink(grid.size)
+            eye(layer, face, side, start, grid.eye_top, width, height)
+            box = layer.image.crop((start + PAD, grid.eye_top + PAD, start + width + PAD, grid.eye_bottom + 1 + PAD))
+            values = set(box.get_flattened_data())
+            if any(code in values for code in iris):
+                assert any(code in values for code in bright), (grid.size, name, side, "eye highlight")
 
 
 def _symbol_eyes(grid):
@@ -561,9 +614,9 @@ def _page_turn(grid):
     assert moving, (grid.size, "page turn")
 
 
-def _checked_sleeve(stage, shoulder, wrist, sign, scale=1, folded=False):
+def _checked_sleeve(stage, shoulder, wrist, sign, scale=1, folded=False, spine=None):
     assert dist(shoulder, wrist) <= 18 * scale, (stage.grid.size, shoulder, wrist, "arm reach")
-    _sleeve(stage, shoulder, wrist, sign, scale, folded)
+    _sleeve(stage, shoulder, wrist, sign, scale, folded, spine)
 
 
 _sleeve = Stage.sleeve
@@ -574,7 +627,11 @@ def _story(grid, pose, frame):
     context = size, name, moment
     image = frame.image
     assert image.size == (size, size), context
-    if (name == "mirror_in" and moment >= 2000) or (name == "mirror_out" and moment == 0):
+    if (
+        (name == "mirror_in" and moment >= 2000)
+        or (name in PORTAL_EMPTY_START_MS and moment >= PORTAL_EMPTY_START_MS[name])
+        or (SCENES[name].entry == "empty" and moment == 0)
+    ):
         assert image.getbbox() is None and not frame.soles and frame.offset == (0, 0), context
         return
     assert image.getbbox() and image.getbbox()[3] <= grid.ground + 1, context
@@ -676,22 +733,157 @@ def _story(grid, pose, frame):
                 context,
                 "reminisce land",
             )
+    if name in ENTRANCE_RESTING_START_MS and moment >= ENTRANCE_RESTING_START_MS[name]:
+        standing = RENDERER.render(replace(pose, gesture=""), size)
+        _same(image, standing.image, (context, "entrance resting"))
+    if name == "book_portal_in":
+        if moment == 800:
+            assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "portal light")
+        if moment == 1480:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "portal leap")
+    if name == "petal_drop_in":
+        if moment in (480, 1040):
+            assert not any(color[:3] in IRIS for _, color in colors), (context, "petals before morph")
+        if moment == 2360:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "petal bloom hop")
+    if name == "clockwork_in":
+        if moment == 680:
+            assert not any(color[:3] in IRIS for _, color in colors), (context, "gears before doll")
+            assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "gear gold")
+        if moment == 2280:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "clockwork wake hop")
+    if name == "parasol_rain":
+        if moment == 1280:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "parasol swing air")
+            assert any(color[:3] in (COLORS["g"], COLORS["u"], COLORS["w"]) for _, color in colors), (context, "rain")
+        if moment == 2240:
+            assert frame.offset == (0, 0) and frame.soles, (context, "parasol land")
+            assert any(color[:3] in (COLORS["g"], COLORS["u"], COLORS["w"]) for _, color in colors), (context, "rain")
+    if name in PLAYFUL_RESTING_START_MS and (moment == 0 or moment >= PLAYFUL_RESTING_START_MS[name]):
+        standing = RENDERER.render(replace(pose, gesture=""), size)
+        _same(image, standing.image, (context, "playful resting"))
+    if name == "bag_rummage" and moment == 2800:
+        assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "bag crystal")
+    if name == "butterfly_play" and moment == 2720:
+        assert frame.offset[1] < 0 and not frame.soles, (context, "butterfly hop")
+    if name == "windup_reboot":
+        if moment == 1800:
+            assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "windup key")
+        if moment == 3440:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "windup jump")
+    if name == "paper_plane" and moment == 2360:
+        assert any(color[:3] == COLORS["W"] for _, color in colors), (context, "paper plane")
+    if name in COMEDY_RESTING_START_MS and (moment == 0 or moment >= COMEDY_RESTING_START_MS[name]):
+        standing = RENDERER.render(replace(pose, gesture=""), size)
+        _same(image, standing.image, (context, "comedy resting"))
+    if name == "book_avalanche":
+        if moment == 2960:
+            assert not frame.soles, (context, "book avalanche buried")
+            assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "book pile")
+        if moment == 3800:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "book avalanche hop")
+    if name == "mirror_prank":
+        if moment == 2480:
+            assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "mirror frame")
+        if moment == 3640:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "mirror prank hop")
+    if name == "fishing_portal":
+        if moment == 1880:
+            assert any(color[:3] in (COLORS["g"], COLORS["u"], COLORS["w"]) for _, color in colors), (
+                context,
+                "fishing water",
+            )
+        if moment == 3240:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "fishing catch hop")
+    if name == "snack_summon" and moment == 2200:
+        assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "snack pudding")
+    if name == "magnifier_hunt":
+        if moment == 2520:
+            assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "magnifier rim")
+        if moment == 3400:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "magnifier eureka hop")
+    if name in POETIC_RESTING_START_MS and (moment == 0 or moment >= POETIC_RESTING_START_MS[name]):
+        standing = RENDERER.render(replace(pose, gesture=""), size)
+        _same(image, standing.image, (context, "poetic resting"))
+    if name == "music_box" and moment == 2320:
+        assert not frame.soles, (context, "music box pedestal")
+        assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "music box gold")
+    if name == "starlight_lantern" and moment == 1720:
+        assert frame.offset[1] < 0 and not frame.soles, (context, "lantern tiptoe")
+        assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "lantern glow")
+    if name == "flower_crown" and moment == 1960:
+        assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "flower crown")
+    if name == "dandelion_wish" and moment == 1920:
+        assert any(color[:3] == COLORS["W"] for _, color in colors), (context, "dandelion fluff")
+    if name == "ghost_sheet":
+        if moment == 1480:
+            assert any(color[:3] == COLORS["W"] for _, color in colors), (context, "ghost sheet")
+            assert any(color[:3] in IRIS for _, color in colors), (context, "ghost sheet eyes")
+        if moment == 3200:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "ghost toss hop")
+    if name in PORTAL_RESTING_START_MS and moment >= PORTAL_RESTING_START_MS[name]:
+        standing = RENDERER.render(replace(pose, gesture=""), size)
+        _same(image, standing.image, (context, "portal entrance resting"))
+    if name in PORTAL_EMPTY_START_MS and moment == 0:
+        standing = RENDERER.render(replace(pose, gesture=""), size)
+        _same(image, standing.image, (context, "portal exit start"))
+    if name == "bubble_float_in":
+        if moment == 1280:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "bubble float air")
+            assert any(color[:3] in (COLORS["g"], COLORS["u"], COLORS["w"]) for _, color in colors), (
+                context,
+                "soap bubble",
+            )
+        if moment == 2120:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "bubble pop")
+        if moment == 2880:
+            assert frame.offset == (0, 0) and frame.soles, (context, "bubble land")
+    if name == "book_portal_out":
+        if moment == 520:
+            assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "portal book")
+        if moment == 1120:
+            assert frame.offset[1] < 0 and not frame.soles, (context, "portal dive leap")
+        if moment == 2360:
+            assert not any(color[:3] in IRIS for _, color in colors), (context, "after book vanish")
+            assert any(color[:3] in (COLORS["G"], COLORS["O"]) for _, color in colors), (context, "spinning grimoire")
+    if name == "puddle_melt_out":
+        if moment == 1680:
+            assert not any(color[:3] in IRIS for _, color in colors), (context, "melted puddle")
+        if moment == 2720:
+            assert not any(color[:3] in IRIS for _, color in colors), (context, "sakura drop")
 
 
-@patch.object(Stage, "sleeve", _checked_sleeve)
-def _all_sizes():
+def _check_size_guarded(size):
+    allow_scaling = (
+        frozenset(("swing", "butterfly_play", "windup_reboot")) | COMEDY_ALLOW_SCALING | POETIC_ALLOW_SCALING
+    )
+    scaling_end_map = {**ENTRANCE_SCALING_END_MS, **PORTAL_SCALING_END_MS}
+
     def checked_figure(local, pose, **options):
         image, overflow, soles = _figure(local, pose, **options)
         if pose.gesture in STORIES:
             context = size, pose.gesture, pose.gesture_ms
-            if pose.gesture != "mirror_out" or pose.gesture_ms >= 2120:
+            scaling_end = 2120 if pose.gesture == "mirror_out" else scaling_end_map.get(pose.gesture, 0)
+            scaling_start = PORTAL_SCALING_START_MS.get(pose.gesture)
+            in_exit_scaling = scaling_start is not None and pose.gesture_ms >= scaling_start
+            if pose.gesture not in allow_scaling and pose.gesture_ms >= scaling_end and not in_exit_scaling:
                 assert local.size == size, (context, "figure size")
             _body_seams(local, image, context)
         return image, overflow, soles
 
-    with patch("characters.akari._figure", checked_figure):
+    with patch.object(Stage, "sleeve", _checked_sleeve), patch("characters.akari._figure", checked_figure):
+        _check_size(size)
+
+
+def _all_sizes(jobs=None):
+    workers = max(1, (os.cpu_count() or 1) if jobs is None else int(jobs))
+    if workers == 1:
         for size in range(25, 101):
-            _check_size(size)
+            _check_size_guarded(size)
+        return
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        for _ in pool.map(_check_size_guarded, range(25, 101)):
+            pass
 
 
 def _check_size(size):
@@ -715,6 +907,7 @@ def _check_size(size):
                 continue
             assert frame.image.getbbox()[3] == grid.ground + 1, (size, name, pose.time_ms)
             body = frame.image
+            check_ref = reference
             if pose.gesture == "peek":
                 body = RENDERER.render(replace(gesture_pose(pose), gesture=""), size).image
                 if pose.gesture_weight == 1:
@@ -728,7 +921,10 @@ def _check_size(size):
                         assert hand[:3] == COLORS["f"], (size, level, "grip")
                     lower = frame.image.crop((0, grid.hem, edge, size)).getbbox()
                     assert lower and lower[0] > frame.image.getbbox()[0], (size, "lean")
-            _body_seams(grid, body, (size, name, pose.time_ms), reference)
+            elif not pose.gesture and _has_face_transform(pose.face):
+                body = _figure(grid, pose, apply_transform=False)[0]
+                check_ref = None
+            _body_seams(grid, body, (size, name, pose.time_ms), check_ref)
     jump = list(compact_jump(size))
     assert all(image.size == (size, size) for image, _ in jump)
     assert jump[0][0].getbbox()[3] - jump[8][0].getbbox()[3] == pixel(size * akari.peak)
@@ -737,6 +933,7 @@ def _check_size(size):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--all-sizes", action="store_true")
+    parser.add_argument("-j", "--jobs", type=int, default=None)
     args = parser.parse_args()
     _static()
     _time()
@@ -745,5 +942,5 @@ if __name__ == "__main__":
     for resolution in (25, 32, 50, 100):
         _replay(resolution)
     if args.all_sizes:
-        _all_sizes()
+        _all_sizes(args.jobs)
     print(f"76 x 8 poses, 20/25/50 fps, 4 x {len(SCENES)} clips, dynamic preview: OK")

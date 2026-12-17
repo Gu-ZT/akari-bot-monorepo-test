@@ -461,6 +461,8 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 <CliCommandOptions command="tui" />
 
+指定 `--mascot`、`--no-mascot`、`--mascot-size`、`--mascot-render` 或 `--mascot-placement` 时，仅覆盖当前会话的角色装饰开关、初始像素分辨率、渲染方式（支持 `auto`、`image`、`block` 与 `half`）与显示位置模式（支持 `shell`、`page`、`floating` 与 `pet`）。未指定时读取 `~/.akaribot/tui.toml` 中的本机偏好，偏好文件所在目录可通过环境变量 `AKARIBOT_HOME` 修改。
+
 ## logs
 
 读取实例 `logs/` 目录下最新日志（文件名形如 `<进程>[_debug]_<日期>.log`）。
@@ -484,7 +486,7 @@ akaribot migrate legacy <旧项目> -I <新实例目录> --dry-run
 | 变量 | 作用 |
 | --- | --- |
 | `AKARI_INSTANCE_DIR` | 未传入 `--instance` 时的默认实例根目录（命令行明确指定的参数优先） |
-| `AKARIBOT_HOME` | 实例注册表所在目录，默认为 `~/.akaribot` |
+| `AKARIBOT_HOME` | 本机实例注册表与界面偏好文件所在目录，默认为 `~/.akaribot` |
 | `AKARIBOT_PYTHON` | 非托管模式下启动实例子进程所用的 Python 解释器 |
 | `AKARIBOT_CLI_BIN` | TUI 调用 CLI 时使用的可执行文件路径（打包产物可据此指向二进制文件） |
 | `VISUAL` / `EDITOR` | `config open` 打开文件时按此顺序选择的外部编辑器 |

@@ -11,7 +11,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import context
+from akaribot.cli.tui import context, layout_tree
 from akaribot.cli.tui.client import CliClient, CliClientError, tail_text
 
 STATE_RUNNING = "running"
@@ -419,6 +419,9 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
         layout: vertical;
         height: 1fr;
     }
+    RunPage #run-body {
+        height: 1fr;
+    }
     RunPage #table-pane {
         height: 1fr;
         border: round $primary;
@@ -466,9 +469,31 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
         self._init_status_log()
 
+    _WORKSPACE_ID = "page-run"
+    _DEFAULT_LAYOUT: layout_tree.DockNode = layout_tree.DockLeaf("table")
+
     def compose(self) -> compat.ComposeResult:
-        with compat.VerticalScroll(id="table-pane"):
-            yield compat.Static(i18n.t("cli.tui.run.table_loading"), id="table", markup=False)
+        initial_tree = compat.load_page_layout(self, self._WORKSPACE_ID, self._DEFAULT_LAYOUT)
+        with compat.DockWorkspace(
+            self._WORKSPACE_ID,
+            self._DEFAULT_LAYOUT,
+            initial_tree=initial_tree,
+            compact_min_width=64,
+            compact_min_height=16,
+            compact_hide_splitters=True,
+            on_layout_changed=self._on_workspace_layout_changed,
+            id="run-body",
+        ):
+            with compat.DockPane(
+                "table",
+                i18n.t("cli.tui.dock.pane_run_table"),
+                min_width=24,
+                min_height=6,
+                show_header=False,
+                id="pane-run-table",
+            ):
+                with compat.VerticalScroll(id="table-pane"):
+                    yield compat.Static(i18n.t("cli.tui.run.table_loading"), id="table", markup=False)
         yield compat.ButtonFlow(
             ("start", compat.key_hint(i18n.t("cli.tui.run.label_start"), "s"), "primary"),
             ("restart", compat.key_hint(i18n.t("cli.tui.run.label_restart"), "ctrl+r"), "warning"),
@@ -478,6 +503,9 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
             id="actions",
         )
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
+
+    def _on_workspace_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, self._WORKSPACE_ID, tree, self._DEFAULT_LAYOUT)
 
     def on_mount(self) -> None:
         compat.set_text_selection(self, False)
@@ -758,6 +786,8 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
         if width > 0:
             lines = [compat.truncate_cells(line, width) for line in lines]
         text = "\n".join(lines)
+        if text == self._table_rendered:
+            return
         self._table_rendered = text
         self.query_one("#table", compat.Static).update(compat.plain_text(text))
 
@@ -788,6 +818,8 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
     def _set_status(self, text: str) -> None:
         width = self._inner_width()
         clipped = compat.truncate_cells(text, width) if width > 0 else text
+        if clipped == self._status_rendered:
+            return
         self._status_rendered = clipped
         self.query_one("#status", compat.Static).update(compat.plain_text(clipped))
         self._append_log_line(text, dedupe_last=True)

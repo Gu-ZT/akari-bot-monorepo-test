@@ -10,6 +10,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
+from akaribot.cli.tui import layout_tree
 from akaribot.cli.tui.client import (
     CliClient,
     CliClientError,
@@ -56,6 +57,38 @@ ACTION_NEW = "new"
 
 TARGET_MODULE = "module"
 TARGET_ADAPTER = "adapter"
+
+_DEV_WORKSPACE_ID = "page-dev"
+_DEV_DEFAULT_TREE: layout_tree.DockNode = layout_tree.DockSplit(
+    "dev-root",
+    "y",
+    0.85,
+    layout_tree.DockSplit(
+        "dev-upper",
+        "y",
+        0.62,
+        layout_tree.DockLeaf("packages"),
+        layout_tree.DockLeaf("output"),
+        fixed_second=9,
+    ),
+    layout_tree.DockLeaf("detail"),
+    fixed_second=3,
+)
+_DEV_NARROW_TREE: layout_tree.DockNode = layout_tree.DockSplit(
+    "dev-root",
+    "y",
+    0.88,
+    layout_tree.DockSplit(
+        "dev-upper",
+        "y",
+        0.60,
+        layout_tree.DockLeaf("packages"),
+        layout_tree.DockLeaf("output"),
+        fixed_second=8,
+    ),
+    layout_tree.DockLeaf("detail"),
+    fixed_second=2,
+)
 
 _COLUMN_KEYS: tuple[str, ...] = (
     "cli.tui.dev.col_package",
@@ -823,6 +856,9 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         layout: vertical;
         height: 1fr;
     }
+    DevPage #dev-body {
+        height: 1fr;
+    }
     DevPage #workspace {
         height: 4;
         padding: 0 1;
@@ -865,7 +901,8 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         width: 1fr;
     }
     DevPage #action-panel {
-        height: auto;
+        width: 1fr;
+        height: 1fr;
     }
     DevPage #action-output-title {
         height: 1;
@@ -875,8 +912,8 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         text-overflow: ellipsis;
     }
     DevPage #action-output {
-        height: auto;
-        max-height: 7;
+        width: 1fr;
+        height: 1fr;
         border: round $primary;
         padding: 0 1;
     }
@@ -884,7 +921,8 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         width: 1fr;
     }
     DevPage #detail {
-        height: 2;
+        width: 1fr;
+        height: 1fr;
         padding: 0 1;
         color: $text-muted;
         text-wrap: nowrap;
@@ -920,21 +958,57 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         self._action_rendered: str = ""
         self._output_title_rendered: str = ""
         self._output_revealed: bool = False
+        self._output_pane_visible: bool | None = None
         self._action_result: ActionResult | None = None
         self._cancel_requested: bool = False
         self._new_kind: str = TARGET_MODULE
         self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
-
-        yield compat.Static(i18n.t("cli.tui.dev.workspace_pending"), id="workspace", markup=False)
-        yield compat.Static("", id="columns", markup=False)
-        yield compat.ListView(id="package-list")
-        with compat.Vertical(id="action-panel"):
-            yield compat.Static("", id="action-output-title", markup=False)
-            with compat.VerticalScroll(id="action-output"):
-                yield compat.Static(i18n.t("cli.tui.dev.output_empty"), id="action-output-text", markup=False)
-        yield compat.Static(i18n.t("cli.tui.dev.detail_placeholder"), id="detail", markup=False)
+        initial_tree = compat.load_page_layout(self, _DEV_WORKSPACE_ID, _DEV_DEFAULT_TREE)
+        with compat.DockWorkspace(
+            _DEV_WORKSPACE_ID,
+            _DEV_DEFAULT_TREE,
+            initial_tree=initial_tree,
+            compact_min_width=70,
+            compact_min_height=16,
+            compact_hide_splitters=True,
+            narrow_tree=_DEV_NARROW_TREE,
+            narrow_width=70,
+            on_layout_changed=self._on_layout_changed,
+            id="dev-body",
+        ):
+            with compat.DockPane(
+                "packages",
+                i18n.t("cli.tui.dock.pane_dev_packages"),
+                min_width=24,
+                min_height=6,
+                id="pane-dev-packages",
+            ):
+                yield compat.Static(i18n.t("cli.tui.dev.workspace_pending"), id="workspace", markup=False)
+                yield compat.Static("", id="columns", markup=False)
+                yield compat.ListView(id="package-list")
+            pane_output = compat.DockPane(
+                "output",
+                i18n.t("cli.tui.dock.pane_dev_output"),
+                min_width=24,
+                min_height=5,
+                id="pane-dev-output",
+            )
+            pane_output.display = False
+            with pane_output:
+                with compat.Vertical(id="action-panel"):
+                    yield compat.Static("", id="action-output-title", markup=False)
+                    with compat.VerticalScroll(id="action-output"):
+                        yield compat.Static(i18n.t("cli.tui.dev.output_empty"), id="action-output-text", markup=False)
+            with compat.DockPane(
+                "detail",
+                i18n.t("cli.tui.dock.pane_dev_detail"),
+                min_width=24,
+                min_height=2,
+                id="pane-dev-detail",
+            ):
+                yield compat.Static(i18n.t("cli.tui.dev.detail_placeholder"), id="detail", markup=False)
         with compat.Horizontal(id="test-path-row"):
             yield compat.Static(i18n.t("cli.tui.dev.test_path_label"), id="test-path-label", markup=False)
             yield compat.Input(placeholder=i18n.t("cli.tui.dev.test_path_placeholder"), id="test-path")
@@ -947,6 +1021,15 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
             id="actions",
         )
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
+
+    def _on_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, _DEV_WORKSPACE_ID, tree, _DEV_DEFAULT_TREE)
+        if (self._snapshot.packages or self._loaded_at) and compat.mounted(self):
+            self.call_after_refresh(self._render_all)
+
+    def _dock_workspace(self) -> compat.DockWorkspace | None:
+        widget = self._action_widget("#dev-body")
+        return widget if isinstance(widget, compat.DockWorkspace) else None
 
     def on_mount(self) -> None:
 
@@ -1419,8 +1502,11 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         self.query_one("#new-package", compat.Button).disabled = running
 
     def _render_action_panel(self) -> None:
-
         visible = bool(self._action_kind or self._action_lines or self._output_revealed)
+        workspace = self._dock_workspace()
+        if workspace is not None and self._output_pane_visible is not visible:
+            self._output_pane_visible = visible
+            workspace.set_pane_visible("output", visible)
         for selector in ("#action-output-title", "#action-output"):
             widget = self._action_widget(selector)
             if widget is not None:

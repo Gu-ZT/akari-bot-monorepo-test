@@ -12,6 +12,7 @@ from typing import Any, Protocol, runtime_checkable
 from akaribot.cli import i18n
 from akaribot.cli.instance import INSTANCE_ID_PATTERN
 from akaribot.cli.tui import _compat as compat
+from akaribot.cli.tui import layout_tree
 from akaribot.cli.tui.client import (
     CliClient,
     CliClientError,
@@ -48,6 +49,24 @@ CLIENT_MAX_WIDTH = 18
 LISTEN_MAX_WIDTH = 24
 COLUMN_GAP = 2
 ROW_INDENT = 2
+
+_ADAPTERS_WORKSPACE_ID = "page-adapters"
+_ADAPTERS_DEFAULT_TREE: layout_tree.DockNode = layout_tree.DockSplit(
+    "adapters-root",
+    "y",
+    0.84,
+    layout_tree.DockLeaf("list"),
+    layout_tree.DockLeaf("detail"),
+    fixed_second=3,
+)
+_ADAPTERS_NARROW_TREE: layout_tree.DockNode = layout_tree.DockSplit(
+    "adapters-root",
+    "y",
+    0.86,
+    layout_tree.DockLeaf("list"),
+    layout_tree.DockLeaf("detail"),
+    fixed_second=2,
+)
 
 
 def _column_titles() -> tuple[str, ...]:
@@ -800,6 +819,9 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         layout: vertical;
         height: 1fr;
     }
+    AdaptersPage #adapters-body {
+        height: 1fr;
+    }
     AdaptersPage #summary {
         height: 2;
         padding: 0 1;
@@ -833,7 +855,8 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         padding: 0 0 0 1;
     }
     AdaptersPage #detail {
-        height: 2;
+        width: 1fr;
+        height: 1fr;
         padding: 0 1;
         color: $text-muted;
         text-wrap: nowrap;
@@ -874,11 +897,37 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
-
-        yield compat.Static(i18n.t("cli.tui.adapters.summary_pending"), id="summary", markup=False)
-        yield compat.Static("", id="columns", markup=False)
-        yield compat.ListView(id="adapter-list")
-        yield compat.Static(i18n.t("cli.tui.adapters.detail_placeholder"), id="detail", markup=False)
+        initial_tree = compat.load_page_layout(self, _ADAPTERS_WORKSPACE_ID, _ADAPTERS_DEFAULT_TREE)
+        with compat.DockWorkspace(
+            _ADAPTERS_WORKSPACE_ID,
+            _ADAPTERS_DEFAULT_TREE,
+            initial_tree=initial_tree,
+            compact_min_width=70,
+            compact_min_height=16,
+            compact_hide_splitters=True,
+            narrow_tree=_ADAPTERS_NARROW_TREE,
+            narrow_width=70,
+            on_layout_changed=self._on_layout_changed,
+            id="adapters-body",
+        ):
+            with compat.DockPane(
+                "list",
+                i18n.t("cli.tui.dock.pane_adapters_list"),
+                min_width=24,
+                min_height=6,
+                id="pane-adapters-list",
+            ):
+                yield compat.Static(i18n.t("cli.tui.adapters.summary_pending"), id="summary", markup=False)
+                yield compat.Static("", id="columns", markup=False)
+                yield compat.ListView(id="adapter-list")
+            with compat.DockPane(
+                "detail",
+                i18n.t("cli.tui.dock.pane_adapters_detail"),
+                min_width=24,
+                min_height=2,
+                id="pane-adapters-detail",
+            ):
+                yield compat.Static(i18n.t("cli.tui.adapters.detail_placeholder"), id="detail", markup=False)
         yield compat.ButtonFlow(
             ("toggle", compat.key_hint(i18n.t("cli.tui.adapters.action_toggle"), "e"), "primary"),
             ("add-instance", compat.key_hint(i18n.t("cli.tui.adapters.action_add_instance"), "n")),
@@ -888,6 +937,11 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
             id="actions",
         )
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
+
+    def _on_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, _ADAPTERS_WORKSPACE_ID, tree, _ADAPTERS_DEFAULT_TREE)
+        if self._snapshot.instances and compat.mounted(self):
+            self.call_after_refresh(self._render_all)
 
     def on_mount(self) -> None:
 
@@ -1275,8 +1329,8 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
                 )
             parts.append(i18n.t("cli.tui.adapters.detail_install_hint"))
             text = i18n.t("cli.tui.common.error_separator").join(parts)
-            self._detail_rendered = self._fit_page_width(text)
-            self.query_one("#detail", compat.Static).update(compat.plain_text(self._detail_rendered))
+            self._detail_rendered = text
+            self.query_one("#detail", compat.Static).update(compat.plain_text(self._fit_page_width(text)))
             return
         status = self._peers.status_for(record.client_name)
         notes = [item for item in (status.detail, status.error) if item]
@@ -1300,9 +1354,9 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         if record.client_name_inferred:
             parts.append(i18n.t("cli.tui.adapters.detail_client_name_inferred"))
         second = i18n.t("cli.tui.common.error_separator").join(parts)
-        text = f"{self._fit_page_width(first)}\n{self._fit_page_width(second)}"
-        self._detail_rendered = text
-        self.query_one("#detail", compat.Static).update(compat.plain_text(text))
+        self._detail_rendered = f"{first}\n{second}"
+        fitted = f"{self._fit_page_width(first)}\n{self._fit_page_width(second)}"
+        self.query_one("#detail", compat.Static).update(compat.plain_text(fitted))
 
     def _sync_actions(self) -> None:
         toggle = self.query_one("#toggle", compat.Button)

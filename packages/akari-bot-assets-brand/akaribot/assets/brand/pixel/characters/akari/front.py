@@ -6,7 +6,12 @@ import draw
 from pixel_actor.layout import layout, pixel, project
 
 from .arms import use_expression_arms
-from .ink import PAD, RGB, Ink
+from .ink import PAD, RGB, Ink, _MASK_LUT
+from .stories_comedy import COMEDY_CUSTOM_ARMS, COMEDY_CUSTOM_LEGS
+from .stories_entrances import ENTRANCE_CUSTOM_ARMS, ENTRANCE_CUSTOM_LEGS
+from .stories_playful import PLAYFUL_CUSTOM_ARMS, PLAYFUL_CUSTOM_LEGS
+from .stories_poetic import POETIC_CUSTOM_ARMS, POETIC_CUSTOM_LEGS
+from .stories_portals import PORTAL_CUSTOM_ARMS, PORTAL_CUSTOM_LEGS
 
 
 EYE_BOX = {25: (8, 8, 11), 50: (16, 18, 23), 100: (33, 37, 46)}
@@ -55,10 +60,10 @@ def _small_part(size, column, row):
     return "collar" if row < layout(size).waist else "skirt"
 
 
-def _artwork(size):
+def _artwork(size, hide_bag=False):
     cells = [[[] for _ in range(size)] for _ in range(size)]
     if size == 100:
-        for name, image, offset in draw._large_layers():
+        for name, image, offset in draw._large_layers(include_bag=not hide_bag):
             sprite = draw.Sprite(size)
             sprite.image.alpha_composite(image, (0, offset))
             mask = sprite.image.getchannel("A").tobytes()
@@ -73,7 +78,7 @@ def _artwork(size):
                 cell.append(("tail" if tail else name, RGB[color[:3]]))
         return cells
 
-    image = draw._small() if size == 25 else draw._medium()
+    image = draw._small(include_bag=not hide_bag) if size == 25 else draw._medium(include_bag=not hide_bag)
     for index, color in enumerate(image.get_flattened_data()):
         if color[3]:
             row, column = divmod(index, size)
@@ -88,8 +93,8 @@ def _artwork(size):
 
 
 @cache
-def master(size):
-    cells = _artwork(size)
+def master(size, hide_bag=False):
+    cells = _artwork(size, hide_bag=hide_bag)
     start, top, end = EYE_BOX[size]
     mouth, lip, pattern = MOUTH[size]
     eyes = [[], []]
@@ -170,13 +175,13 @@ def _compact_legs(mapped, grid, row):
 
 
 @cache
-def components(grid):
+def components(grid, hide_bag=False):
     result = defaultdict(list)
     for row in range(grid.crown, grid.ground + 1):
         scale = _detail_size(grid, row)
         source = layout(scale)
         original = pixel(project(row, grid.rows, source.rows))
-        line = master(scale)[0][original]
+        line = master(scale, hide_bag=hide_bag)[0][original]
         columns = range(scale) if scale == grid.size else _row_map(grid, source, row, original)
         mapped = []
         for column, index in enumerate(columns):
@@ -186,7 +191,7 @@ def components(grid):
             mapped.append(cell[-1] if cell else ("", "."))
         if scale != grid.size:
             if row < grid.at(2, 4, 8) and pixel(project(row + 1, grid.rows, source.rows)) > original + 1:
-                skipped = master(scale)[0][original + 1]
+                skipped = master(scale, hide_bag=hide_bag)[0][original + 1]
                 for column, index in enumerate(columns):
                     if (
                         0 <= index < scale
@@ -223,18 +228,107 @@ def _split(grid, start, end):
         yield max(start, grid.size // 2), end, 1
 
 
-def _rows(original, offset):
+@cache
+def _part_layer(grid, part, hide_bag=False):
+    spans = components(grid, hide_bag=hide_bag)[part]
+    if not spans:
+        return None
+    layer = Ink(grid.size)
+    for row, start, end, key in spans:
+        layer.span(key, start, end, row)
+    bbox = layer.image.getbbox()
+    if bbox is None:
+        return None
+    cropped = layer.image.crop(bbox)
+    mask = cropped.point(_MASK_LUT)
+    rows = tuple(dict.fromkeys(row for row, _, _, _ in spans))
+    return cropped, mask, bbox[0], bbox[1], bbox[2], rows
+
+
+@cache
+def _part_split_rows(grid, part, hide_bag=False):
+    grouped = []
+    for row, items in groupby(components(grid, hide_bag=hide_bag)[part], key=lambda item: item[0]):
+        split_spans = []
+        for _, start, end, key in items:
+            code = ord(key)
+            for left, right, sign in _split(grid, start, end):
+                split_spans.append((left, right, sign, code))
+        grouped.append((row, tuple(split_spans)))
+    return tuple(grouped)
+
+
+def _paste_part(ink, grid, part, dx=0, dy=0, *, hide_bag=False):
+    layer = _part_layer(grid, part, hide_bag=hide_bag)
+    if layer is not None:
+        cropped, mask, x0, y0, _, _ = layer
+        ink.image.paste(cropped, (x0 + dx, y0 + dy), mask)
+
+
+def _paste_shifted_rows(ink, grid, part, shift_fn, *, hide_bag=False):
+    layer = _part_layer(grid, part, hide_bag=hide_bag)
+    if layer is None:
+        return
+    cropped, mask, x0, y0, x1, rows = layer
+    width = x1 - x0
+    dest = ink.image
+    pad = PAD
     previous = None
     previous_target = 0
-    for row, start, end, key in original:
-        if previous is None or row != previous:
-            target = row + offset(row)
-            first = previous_target + 1 if previous == row - 1 else target
-            first = min(first, target)
-            previous_target = target
-            previous = row
-        for level in range(first, target + 1):
-            yield row, level, start, end, key
+    band_start = None
+    band_end = None
+    band_dx = 0
+    band_dy = 0
+
+    def flush():
+        if band_start is None:
+            return
+        top = band_start + pad - y0
+        bottom = band_end + 1 + pad - y0
+        if top == 0 and bottom == cropped.height:
+            dest.paste(cropped, (x0 + band_dx, y0 + band_dy), mask)
+        else:
+            box = (0, top, width, bottom)
+            dest.paste(cropped.crop(box), (x0 + band_dx, band_start + pad + band_dy), mask.crop(box))
+
+    for row in rows:
+        dy, dx = shift_fn(row)
+        target = row + dy
+        first = previous_target + 1 if previous == row - 1 else target
+        first = min(first, target)
+        previous_target = target
+        previous = row
+        if first == target:
+            if band_start is not None and row == band_end + 1 and dx == band_dx and dy == band_dy:
+                band_end = row
+            else:
+                flush()
+                band_start = row
+                band_end = row
+                band_dx = dx
+                band_dy = dy
+        else:
+            flush()
+            band_start = None
+            box = (0, row + pad - y0, width, row + 1 + pad - y0)
+            row_img = cropped.crop(box)
+            row_mask = mask.crop(box)
+            dst_x = x0 + dx
+            for level in range(first, target + 1):
+                dest.paste(row_img, (dst_x, level + pad), row_mask)
+    flush()
+
+
+def _iter_row_levels(grouped, offset):
+    previous = None
+    previous_target = 0
+    for row, spans in grouped:
+        target = row + offset(row)
+        first = previous_target + 1 if previous == row - 1 else target
+        first = min(first, target)
+        previous_target = target
+        previous = row
+        yield row, first, target, spans
 
 
 def _raised_arms(ink, grid, shoulder, spread):
@@ -253,33 +347,69 @@ def _raised_arms(ink, grid, shoulder, spread):
     return sleeves
 
 
-def front_body(ink, grid, pose, shoulder, waist, hem, drop):
-    data = components(grid)
+_CUSTOM_LEG_GESTURES = (
+    frozenset(("swing", "mirror_out", "cheer", "reminisce"))
+    | ENTRANCE_CUSTOM_LEGS
+    | PLAYFUL_CUSTOM_LEGS
+    | COMEDY_CUSTOM_LEGS
+    | POETIC_CUSTOM_LEGS
+    | PORTAL_CUSTOM_LEGS
+)
+_CUSTOM_ARM_GESTURES = (
+    frozenset(("mirror_out", "swing", "summon", "sip_tea", "cheer", "reminisce"))
+    | ENTRANCE_CUSTOM_ARMS
+    | PLAYFUL_CUSTOM_ARMS
+    | COMEDY_CUSTOM_ARMS
+    | POETIC_CUSTOM_ARMS
+    | PORTAL_CUSTOM_ARMS
+)
+
+
+def front_body(ink, grid, pose, shoulder, waist, hem, drop, *, hide_bag=False):
     size = grid.size
     center = grid.axis2 / 2
     stretch = pixel(pose.crouch * size * 0.032 + abs(pose.hem_swing) * size * 0.018)
     reach = pixel((pose.height * 0.50 - pose.crouch * 0.024) * size)
+    span_code = ink.span_code
     if not pose.feet:
+        if hem == 0 and pose.ribbon_lift == 0 and pose.ribbon_swing == 0:
+            _paste_part(ink, grid, "tail")
+        else:
+            tail_den = grid.ground - grid.hem
 
-        def tail_offset(row):
-            progress = max(0, row - grid.hem) / (grid.ground - grid.hem)
-            return pixel(hem * (1 - progress) - size * progress * pose.ribbon_lift * 0.036)
+            def tail_shift(row):
+                progress = max(0, row - grid.hem) / tail_den
+                dy = pixel(hem * (1 - progress) - size * progress * pose.ribbon_lift * 0.036)
+                dx = pixel(size * progress * pose.ribbon_swing * 0.08)
+                return dy, dx
 
-        for row, level, start, end, key in _rows(data["tail"], tail_offset):
-            progress = max(0, row - grid.hem) / (grid.ground - grid.hem)
-            drift = pixel(size * progress * pose.ribbon_swing * 0.08)
-            ink.span(key, start + drift, end + drift, level)
-        for row, start, end, key in data["leg"]:
-            progress = min(1, max(0, row - grid.hem) / (grid.ground - grid.hem) * 2)
-            inward = pixel(pose.height * size * 0.09 * progress)
-            for left, right, sign in _split(grid, start, end):
-                shift = -sign * inward
-                lift = 0
-                if pose.gesture in ("swing", "mirror_out", "cheer", "reminisce"):
-                    step, rise = (pose.right_step, pose.right_lift) if sign < 0 else (pose.left_step, pose.left_lift)
-                    shift += pixel(step * size * progress)
-                    lift = pixel(rise * size * progress)
-                ink.span(key, left + shift, right + shift, row - lift)
+            _paste_shifted_rows(ink, grid, "tail", tail_shift)
+
+        custom_legs = pose.gesture in _CUSTOM_LEG_GESTURES
+        if pose.height == 0 and not custom_legs:
+            _paste_part(ink, grid, "leg")
+        else:
+            leg_den = grid.ground - grid.hem
+            for row, spans in _part_split_rows(grid, "leg"):
+                progress = min(1, max(0, row - grid.hem) / leg_den * 2)
+                inward = pixel(pose.height * size * 0.09 * progress)
+                if custom_legs:
+                    r_shift = pixel(pose.right_step * size * progress)
+                    l_shift = pixel(pose.left_step * size * progress)
+                    r_lift = pixel(pose.right_lift * size * progress)
+                    l_lift = pixel(pose.left_lift * size * progress)
+                    for left, right, sign, code in spans:
+                        if sign < 0:
+                            shift = inward + r_shift
+                            lift = r_lift
+                        else:
+                            shift = -inward + l_shift
+                            lift = l_lift
+                        span_code(code, left + shift, right + shift, row - lift)
+                else:
+                    for left, right, sign, code in spans:
+                        shift = -sign * inward
+                        span_code(code, left + shift, right + shift, row)
     if pose.skirt:
         return
 
@@ -293,55 +423,84 @@ def front_body(ink, grid, pose, shoulder, waist, hem, drop):
             return hem
         return pixel(project(row, (chest, grid.waist, grid.hem), (collar, waist, hem)))
 
+    def dress_shift(row):
+        return dress_offset(row), 0
+
+    arm_span_den = grid.at(18, 37, 75) - grid.chin
+
     def arm_progress(row):
-        return min(1, max(0, (row - grid.chin) / (grid.at(18, 37, 75) - grid.chin)))
+        return min(1, max(0, (row - grid.chin) / arm_span_den))
 
     def arm_offset(row):
         return shoulder - pixel(max(0, reach) * arm_progress(row) / 2)
 
     cuffs = None
     for part in ("skirt", "arm", "collar"):
-        if part == "arm" and (
-            pose.gesture in ("mirror_out", "swing", "summon", "sip_tea", "cheer", "reminisce")
-            or (pose.gesture == "peek" and pose.gesture_weight == 1)
-            or use_expression_arms(pose)
-        ):
-            if pose.gesture == "mirror_out" and pose.gesture_weight:
-                cuffs = _raised_arms(ink, grid, shoulder, pose.gesture_weight)
+        if part == "arm":
+            if (
+                pose.gesture in _CUSTOM_ARM_GESTURES
+                or (pose.gesture == "peek" and pose.gesture_weight == 1)
+                or use_expression_arms(pose)
+            ):
+                if pose.gesture == "mirror_out" and pose.gesture_weight:
+                    cuffs = _raised_arms(ink, grid, shoulder, pose.gesture_weight)
+                continue
+            if reach == 0:
+                _paste_part(ink, grid, "arm", 0, shoulder)
+            else:
+                for row, first, target, spans in _iter_row_levels(_part_split_rows(grid, "arm"), arm_offset):
+                    arm_shift = pixel(reach * arm_progress(row))
+                    for level in range(first, target + 1):
+                        for left, right, sign, code in spans:
+                            shift = arm_shift * sign
+                            span_code(code, left + shift, right + shift, level)
             continue
-        for row, level, start, end, key in _rows(data[part], arm_offset if part == "arm" else dress_offset):
-            ratio = max(0, (row - grid.waist) / (grid.hem - grid.waist))
-            for left, right, sign in _split(grid, start, end):
-                if part == "arm":
-                    shift = pixel(reach * arm_progress(row)) * sign
-                    ink.span(key, left + shift, right + shift, level)
-                    continue
-                amount = stretch * ratio * 3.8 / size if part == "skirt" else 0
-                first = pixel(left + (left - center - 0.5) * amount)
-                last = pixel(right + (right - center + 0.5) * amount)
-                ink.span(key, first, last, level)
+        if part == "collar" or stretch == 0:
+            if collar == waist == hem:
+                _paste_part(ink, grid, part, 0, collar, hide_bag=hide_bag)
+            else:
+                _paste_shifted_rows(ink, grid, part, dress_shift, hide_bag=hide_bag)
+            continue
+        skirt_den = grid.hem - grid.waist
+        scale_stretch = stretch * 3.8 / size
+        for row, first, target, spans in _iter_row_levels(
+            _part_split_rows(grid, "skirt", hide_bag=hide_bag), dress_offset
+        ):
+            amount = max(0, (row - grid.waist) / skirt_den) * scale_stretch
+            if amount == 0:
+                for level in range(first, target + 1):
+                    for left, right, _, code in spans:
+                        span_code(code, left, right, level)
+            else:
+                for level in range(first, target + 1):
+                    for left, right, _, code in spans:
+                        first_col = pixel(left + (left - center - 0.5) * amount)
+                        last_col = pixel(right + (right - center + 0.5) * amount)
+                        span_code(code, first_col, last_col, level)
     return cuffs
 
 
 def front_ponies(ink, grid, pose, offset):
-    data = components(grid)
     shift, drop = offset
+    margin = grid.at(0, 5, 11)
+    if pose.hair_lift == 0 and pose.hair_swing == 0:
+        drift = min(margin, max(-margin, shift))
+        _paste_part(ink, grid, "pony", drift, drop)
+        return
     root = grid.at(14, 31, 63)
     curl = grid.at(18, 37, 73)
-    margin = grid.at(0, 5, 11)
+    span_den = curl - root
+    lift_scale = pose.hair_lift * grid.size * 0.038
+    swing_scale = pose.hair_swing * grid.size * 0.04
 
-    def progress(row):
-        return min(1, max(0, (row - root) / (curl - root)))
+    def pony_shift(row):
+        progress = min(1, max(0, (row - root) / span_den))
+        dy = drop - pixel(progress * lift_scale)
+        dx = min(margin, max(-margin, pixel(swing_scale * progress) + shift))
+        return dy, dx
 
-    def pony_offset(row):
-        return drop - pixel(progress(row) * pose.hair_lift * grid.size * 0.038)
-
-    for row, level, start, end, key in _rows(data["pony"], pony_offset):
-        drift = min(margin, max(-margin, pixel(pose.hair_swing * progress(row) * grid.size * 0.04) + shift))
-        ink.span(key, start + drift, end + drift, level)
+    _paste_shifted_rows(ink, grid, "pony", pony_shift)
 
 
 def front_hair(ink, grid, offset):
-    shift, drop = offset
-    for row, start, end, key in components(grid)["hair"]:
-        ink.span(key, start + shift, end + shift, row + drop)
+    _paste_part(ink, grid, "hair", offset[0], offset[1])

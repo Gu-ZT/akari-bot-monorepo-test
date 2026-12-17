@@ -25,6 +25,7 @@ from tomlkit.items import Table
 from akaribot.cli import config_files, i18n
 from akaribot.cli.config_files import editor_argv, editor_setting
 from akaribot.cli.tui import _compat as compat
+from akaribot.cli.tui import layout_tree
 from akaribot.cli.tui.client import CliClient, CliClientError, tail_text
 
 KIND_BOOL = "bool"
@@ -72,6 +73,16 @@ _TABLE_LABEL_KEYS = {
     "smtp": "cli.tui.config.table_label_smtp",
     "webrender": "cli.tui.config.table_label_webrender",
 }
+
+_WORKSPACE_ID = "page-config"
+_DEFAULT_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
+    "config-root",
+    "x",
+    0.28,
+    layout_tree.DockLeaf("tables"),
+    layout_tree.DockLeaf("editor"),
+    fixed_first=26,
+)
 
 
 # region 外部编辑器。
@@ -1369,8 +1380,9 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         height: 1fr;
     }
     ConfigPage #table-list {
-        width: 26;
-        min-width: 18;
+        width: 1fr;
+        height: 1fr;
+        min-width: 0;
         border: round $primary;
     }
     ConfigPage #table-list > ListItem {
@@ -1495,18 +1507,44 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
             yield compat.Static(
                 compat.plain_text(i18n.t("cli.tui.config.caption_unloaded")), id="config-caption", markup=False
             )
-        with compat.Horizontal(id="config-body"):
-            yield compat.ListView(id="table-list")
-            with compat.Vertical(id="right-pane"):
-                with compat.Horizontal(id="form-filter-row"):
-                    yield compat.Input(placeholder=i18n.t("cli.tui.config.search_placeholder"), id="field-search")
-                    yield compat.Checkbox(i18n.t("cli.tui.config.placeholders_only"), id="placeholders-only")
-                with compat.VerticalScroll(id="form-pane"):
-                    yield compat.Static(
-                        compat.plain_text(i18n.t("cli.tui.config.form_hint_loading")), id="form-hint", markup=False
-                    )
-                with compat.VerticalScroll(id="raw-pane", classes="hidden"):
-                    yield RawTextEditor("", id="raw-editor")
+        initial_tree = compat.load_page_layout(self, _WORKSPACE_ID, _DEFAULT_LAYOUT)
+        with compat.DockWorkspace(
+            _WORKSPACE_ID,
+            _DEFAULT_LAYOUT,
+            initial_tree=initial_tree,
+            compact_min_width=70,
+            compact_min_height=14,
+            compact_hide_splitters=True,
+            on_layout_changed=self._on_workspace_layout_changed,
+            id="config-body",
+        ):
+            with compat.DockPane(
+                "tables",
+                i18n.t("cli.tui.dock.pane_config_tables"),
+                min_width=18,
+                min_height=5,
+                id="pane-config-tables",
+            ):
+                yield compat.ListView(id="table-list")
+            with compat.DockPane(
+                "editor",
+                i18n.t("cli.tui.dock.pane_config_editor"),
+                min_width=28,
+                min_height=5,
+                id="pane-config-editor",
+            ):
+                with compat.Vertical(id="right-pane"):
+                    with compat.Horizontal(id="form-filter-row"):
+                        yield compat.Input(placeholder=i18n.t("cli.tui.config.search_placeholder"), id="field-search")
+                        yield compat.Checkbox(i18n.t("cli.tui.config.placeholders_only"), id="placeholders-only")
+                    with compat.VerticalScroll(id="form-pane"):
+                        yield compat.Static(
+                            compat.plain_text(i18n.t("cli.tui.config.form_hint_loading")),
+                            id="form-hint",
+                            markup=False,
+                        )
+                    with compat.VerticalScroll(id="raw-pane", classes="hidden"):
+                        yield RawTextEditor("", id="raw-editor")
         yield compat.ButtonFlow(
             ("save", compat.key_hint(i18n.t("cli.tui.config.action_save"), "ctrl+s"), "primary"),
             ("open-editor", compat.key_hint(i18n.t("cli.tui.config.action_open_editor"), "o")),
@@ -1514,6 +1552,14 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
             id="actions",
         )
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"), status_id="config-status")
+
+    def _on_workspace_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, _WORKSPACE_ID, tree, _DEFAULT_LAYOUT)
+        self.call_after_refresh(self._refresh_table_widths)
+
+    def _refresh_table_widths(self) -> None:
+        if compat.mounted(self) and self._tables:
+            self._render_tables()
 
     def on_mount(self) -> None:
         """挂载后仅装配控件。读取数据推迟至首次显示。"""

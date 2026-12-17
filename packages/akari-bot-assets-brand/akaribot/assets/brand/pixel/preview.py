@@ -2,6 +2,7 @@ import argparse
 import json
 from base64 import b64encode
 from dataclasses import asdict
+from functools import lru_cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
@@ -19,6 +20,23 @@ from pixel_actor.render import Renderer
 
 ROOT = Path(__file__).parent / "review"
 ICON = Path(__file__).parent / "akari_50.png"
+_RENDERER = Renderer(akari)
+
+
+@lru_cache(maxsize=32)
+def _cached_preview_scene(name, face, seed):
+    return preview_scene(name, face, seed)
+
+
+@lru_cache(maxsize=8)
+def _cached_timeline(name, face, seed):
+    scene, markers = _cached_preview_scene(name, face, seed)
+    poses = []
+    events = []
+    for pose, _, emitted in scene.poses():
+        poses.append(pose)
+        events.extend(emitted)
+    return scene, markers, tuple(poses), tuple(events)
 
 
 def _json(data):
@@ -31,17 +49,23 @@ def _png_url(image):
     return "data:image/png;base64," + b64encode(output.getvalue()).decode("ascii")
 
 
-def _frame(scene, markers, size, time_ms):
+def _frame(name, face, seed, size, time_ms):
+    scene, markers = _cached_preview_scene(name, face, seed)
     if not 0 <= time_ms < scene.duration:
         raise ValueError(time_ms)
-    pose, _, events = next(scene.poses(start_ms=time_ms))
-    renderer = Renderer(akari)
+    if time_ms % 40 == 0:
+        _, _, poses, all_events = _cached_timeline(name, face, seed)
+        pose = poses[time_ms // 40]
+        recent_events = [asdict(event) for event in all_events if time_ms - 180 < event.time_ms <= time_ms]
+    else:
+        pose, _, events = next(scene.poses(start_ms=time_ms))
+        recent_events = [asdict(event) for event in events if event.time_ms > time_ms - 180]
     sizes = tuple(dict.fromkeys((size, 25, 50, 100)))
     strip = Image.new("RGBA", (sum(sizes), max(sizes)))
     samples = {}
     left = 0
     for number in sizes:
-        frame = renderer.render(pose, number)
+        frame = _RENDERER.render(pose, number)
         strip.paste(frame.image, (left, 0))
         samples[number] = {
             "rect": (left, 0, number, number),
@@ -56,7 +80,7 @@ def _frame(scene, markers, size, time_ms):
             "time_ms": time_ms,
             "duration_ms": scene.duration,
             "markers": markers,
-            "events": [asdict(event) for event in events if event.time_ms > time_ms - 180],
+            "events": recent_events,
             "samples": samples,
             "atlas": _png_url(strip),
         }
@@ -70,11 +94,10 @@ def render_request(path, params):
     layout(size)
     output = BytesIO()
     if path == "/api/angles.png":
-        renderer = Renderer(akari)
         angles = [params["direction"]] if "direction" in params else DIRECTIONS
         strip = Image.new("RGBA", (size * len(angles), size))
         for index, direction in enumerate(angles):
-            strip.paste(renderer.render(Pose.standing(direction), size).image, (size * index, 0))
+            strip.paste(_RENDERER.render(Pose.standing(direction), size).image, (size * index, 0))
         strip.save(output, format="PNG")
         return "image/png", output.getvalue()
     name = params.get("clip", "read")
@@ -86,9 +109,9 @@ def render_request(path, params):
         raise ValueError(face)
     if not 0 <= seed <= 2**32 - 1:
         raise ValueError(seed)
-    scene, markers = preview_scene(name, face, seed)
     if path == "/api/frame":
-        return _frame(scene, markers, size, int(params.get("time_ms", "0")))
+        return _frame(name, face, seed, size, int(params.get("time_ms", "0")))
+    scene, markers = _cached_preview_scene(name, face, seed)
     clip = scene.clip(size)
     one_shot = "empty" in (clip.entry, clip.exit)
     if path == "/api/animation.gif":

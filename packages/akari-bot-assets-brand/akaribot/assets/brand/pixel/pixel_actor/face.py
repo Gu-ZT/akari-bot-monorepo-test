@@ -1,13 +1,32 @@
 from dataclasses import fields, replace
 from math import cos, tau
+from operator import attrgetter
 from random import Random
 
 from .model import Face
 
 _DISCRETE_FIELDS = frozenset(("eye_style", "mouth_style", "arm_fold"))
 _DELAYED_FIELDS = frozenset(("jaw", "smile", "blush"))
+_PROP_FIELDS = frozenset(("accent", "arm_prop"))
 _DEFAULT_NO_BLINK = frozenset(("happy", "laugh", "wink", "sleepy", "sad", "cry"))
 _DEFAULT_DURATIONS = {"happy": 220, "sleepy": 240, "wink": 120, "surprise": 120}
+
+_KIND_LINEAR = 0
+_KIND_DELAYED = 1
+_KIND_DISCRETE = 2
+_KIND_PROP = 3
+_FACE_FIELD_NAMES = tuple(field.name for field in fields(Face))
+_FACE_FIELD_KINDS = tuple(
+    _KIND_DISCRETE
+    if name in _DISCRETE_FIELDS
+    else _KIND_PROP
+    if name in _PROP_FIELDS
+    else _KIND_DELAYED
+    if name in _DELAYED_FIELDS
+    else _KIND_LINEAR
+    for name in _FACE_FIELD_NAMES
+)
+_GET_FACE_FIELDS = attrgetter(*_FACE_FIELD_NAMES)
 
 
 def smooth(value):
@@ -16,29 +35,34 @@ def smooth(value):
 
 
 def blend(source, target, elapsed, duration=160):
-    result = {}
+    if source is target or source == target:
+        return target
+    if elapsed <= 0:
+        return source
+    if elapsed >= duration and elapsed >= 41:
+        return target
     base = smooth(elapsed / max(1, duration))
-    for field in fields(Face):
-        name = field.name
-        origin = getattr(source, name)
-        goal = getattr(target, name)
-        if name in _DISCRETE_FIELDS:
-            result[name] = goal if base >= 0.5 else origin
-            continue
-        if name in ("accent", "arm_prop"):
+    delayed = smooth((elapsed - 40) / max(1, duration - 40))
+    origins = _GET_FACE_FIELDS(source)
+    goals = _GET_FACE_FIELDS(target)
+    values = []
+    for kind, origin, goal in zip(_FACE_FIELD_KINDS, origins, goals):
+        if kind == _KIND_LINEAR:
+            values.append(origin + (goal - origin) * base)
+        elif kind == _KIND_DELAYED:
+            values.append(origin + (goal - origin) * delayed)
+        elif kind == _KIND_DISCRETE:
+            values.append(goal if base >= 0.5 else origin)
+        else:
             if origin == goal:
-                result[name] = origin
+                values.append(origin)
             elif origin and not goal:
-                result[name] = "" if base >= 0.99 else origin
+                values.append("" if base >= 0.99 else origin)
             elif not origin and goal:
-                result[name] = goal if base > 0 else ""
+                values.append(goal if base > 0 else "")
             else:
-                result[name] = goal if base >= 0.5 else origin
-            continue
-        delay = 40 if name in _DELAYED_FIELDS else 0
-        progress = smooth((elapsed - delay) / max(1, duration - delay)) if delay else base
-        result[name] = origin + (goal - origin) * progress
-    return Face(**result)
+                values.append(goal if base >= 0.5 else origin)
+    return Face(*values)
 
 
 def blink(elapsed):

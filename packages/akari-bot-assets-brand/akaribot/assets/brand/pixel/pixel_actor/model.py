@@ -44,6 +44,10 @@ class Face:
     arm_ry: float = 72.0
     arm_fold: str = ""
     arm_prop: str = ""
+    body_scale: float = 1.0
+    body_angle: float = 0.0
+    head_angle: float = 0.0
+    squash: float = 0.0
 
 
 @dataclass(frozen=True)

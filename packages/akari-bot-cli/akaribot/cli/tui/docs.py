@@ -20,6 +20,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
+from akaribot.cli.tui import layout_tree
 from akaribot.cli.tui.client import CliClient, CliClientError, OperationResult, extract_json, tail_text
 
 QUERY_TIMEOUT_SECONDS = 120.0
@@ -35,6 +36,15 @@ STREAM_TAIL_LINES = 40
 
 CHOICE_DRY_RUN = "dry"
 CHOICE_DEPLOY = "deploy"
+
+_DOCS_WORKSPACE_ID = "page-docs"
+_DOCS_DEFAULT_TREE: layout_tree.DockNode = layout_tree.DockSplit(
+    "docs-root",
+    "x",
+    0.44,
+    layout_tree.DockLeaf("list"),
+    layout_tree.DockLeaf("detail"),
+)
 
 
 def _text(value: Any) -> str:
@@ -964,8 +974,9 @@ class DocsPage(compat.Vertical):
         height: 1fr;
     }
     DocsPage #list-pane {
-        width: 44%;
-        min-width: 28;
+        width: 1fr;
+        height: 1fr;
+        min-width: 0;
     }
     DocsPage #columns {
         height: 1;
@@ -987,6 +998,7 @@ class DocsPage(compat.Vertical):
     }
     DocsPage #detail-pane {
         width: 1fr;
+        height: 1fr;
         border: round $primary;
         padding: 0 1;
     }
@@ -1078,12 +1090,36 @@ class DocsPage(compat.Vertical):
         with compat.Horizontal(id="search-row"):
             yield compat.Input(placeholder=i18n.t("cli.tui.docs.search_placeholder"), id="search")
         yield compat.Static(i18n.t("cli.tui.docs.status_loading"), id="count", markup=False)
-        with compat.Horizontal(id="body"):
-            with compat.Vertical(id="list-pane"):
-                yield compat.Static("", id="columns", markup=False)
-                yield compat.ListView(id="docs-list")
-            with compat.VerticalScroll(id="detail-pane"):
-                yield compat.Static(i18n.t("cli.tui.docs.detail_placeholder"), id="detail", markup=False)
+        initial_tree = compat.load_page_layout(self, _DOCS_WORKSPACE_ID, _DOCS_DEFAULT_TREE)
+        with compat.DockWorkspace(
+            _DOCS_WORKSPACE_ID,
+            _DOCS_DEFAULT_TREE,
+            initial_tree=initial_tree,
+            compact_min_width=70,
+            compact_min_height=12,
+            compact_hide_splitters=True,
+            on_layout_changed=self._on_layout_changed,
+            id="body",
+        ):
+            with compat.DockPane(
+                "list",
+                i18n.t("cli.tui.dock.pane_docs_list"),
+                min_width=28,
+                min_height=5,
+                id="pane-docs-list",
+            ):
+                with compat.Vertical(id="list-pane"):
+                    yield compat.Static("", id="columns", markup=False)
+                    yield compat.ListView(id="docs-list")
+            with compat.DockPane(
+                "detail",
+                i18n.t("cli.tui.dock.pane_docs_detail"),
+                min_width=24,
+                min_height=5,
+                id="pane-docs-detail",
+            ):
+                with compat.VerticalScroll(id="detail-pane"):
+                    yield compat.Static(i18n.t("cli.tui.docs.detail_placeholder"), id="detail", markup=False)
         with compat.VerticalScroll(id="log-pane"):
             yield compat.Static("", id="log", markup=False)
         yield compat.ButtonFlow(
@@ -1098,6 +1134,11 @@ class DocsPage(compat.Vertical):
         with compat.Horizontal(id="status-row"):
             yield compat.Static(i18n.t("cli.tui.docs.status_ready"), id="status", markup=False)
             yield compat.LogToggle("", id="log-toggle", markup=False)
+
+    def _on_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, _DOCS_WORKSPACE_ID, tree, _DOCS_DEFAULT_TREE)
+        if self._view is not None and compat.mounted(self):
+            self.call_after_refresh(self._render_list)
 
     def on_mount(self) -> None:
         """挂载后仅装配控件。读取数据推迟至首次显示。"""

@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
+import asyncio
 import hashlib
+from random import Random
 import time
+from collections.abc import Mapping, Set as AbstractSet
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from akaribot.cli import i18n
 from akaribot.cli.instances import InstanceRegistry
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import context
+from akaribot.cli.tui import context, layout_tree, slots
 from akaribot.cli.tui.adapters import AdaptersPage
 from akaribot.cli.tui.config import ConfigPage
 from akaribot.cli.tui.dashboard import DashboardPage
@@ -22,9 +24,38 @@ from akaribot.cli.tui.environment import EnvironmentPage
 from akaribot.cli.tui.dev import DevPage
 from akaribot.cli.tui.doctor import DoctorPage
 from akaribot.cli.tui.logs import LogsPage
+from akaribot.cli.tui.mascot import (
+    DEFAULT_FLOAT_HEIGHT,
+    DEFAULT_FLOAT_WIDTH,
+    MASCOT_PLACEMENT_MODES,
+    MASCOT_RENDER_MODES,
+    MIN_CONTENT_WIDTH,
+    MIN_DOCK_WIDTH,
+    MIN_STAGE_HEIGHT,
+    MIN_TERM_HEIGHT,
+    MIN_TERM_WIDTH,
+    NAV_WIDTH,
+    SPLITTER_WIDTH,
+    MascotDock,
+    auto_content_min_width,
+    clamp_float_geometry,
+    clamp_pet_geometry,
+    collect_page_context,
+    detect_graphics_protocol,
+    mascot_split_ratio,
+    pet_floor_y,
+    terminal_prefers_block_mode,
+    width_for_pixel_size,
+)
 from akaribot.cli.tui.misc import MiscPage
 from akaribot.cli.tui.modules import ModuleSource, ModulesPage, SubprocessModuleSource
 from akaribot.cli.tui.run import RunPage
+from akaribot.cli.tui_prefs import TuiPrefsStore, crash_log_path, normalize_placement_mode, normalize_render_mode
+
+_UNSET = object()
+# 底部透明桌宠每秒移动的终端列数与起步转身引导时长。
+_PET_WALK_SPEED_COLS = 6.0
+_PET_TURN_LEAD_SECONDS = 0.18
 
 # key 同时用于控件 id（page-<key> / nav-<key>），第二项为侧边栏标题的文案键。
 PAGES: tuple[tuple[str, str, type], ...] = (
@@ -114,6 +145,7 @@ class _NavList(compat.ListView):
 INLINE_CSS = """
 Screen {
     layout: vertical;
+    layers: base mascot-float;
 }
 
 Header {
@@ -129,7 +161,12 @@ TuiApp #shell {
 }
 
 TuiApp #nav {
-    width: 18;
+    width: 1fr;
+    height: 1fr;
+    border-right: none;
+}
+
+TuiApp #shell.-compact #nav {
     border-right: solid $panel;
 }
 
@@ -158,10 +195,49 @@ TuiApp #nav:focus ListItem.-highlight .nav-group {
 
 TuiApp #content {
     width: 1fr;
+    height: 1fr;
 }
 
 TuiApp .page {
     height: 1fr;
+}
+
+TuiApp .mascot-dock {
+    width: 1fr;
+    height: 1fr;
+    background: $surface;
+    padding: 0 1;
+}
+
+TuiApp .mascot-title {
+    color: $primary;
+    text-style: bold;
+}
+
+TuiApp DockPaneHeader.-dragging .mascot-title {
+    color: $background;
+}
+
+TuiApp .mascot-stage {
+    width: 1fr;
+    height: 1fr;
+    background: $surface;
+}
+
+TuiApp .mascot-canvas {
+    width: 1fr;
+    height: 1fr;
+    background: $surface;
+}
+
+TuiApp .mascot-dock.-transparent-bg {
+    background: transparent;
+    padding: 0;
+}
+
+TuiApp .mascot-stage.-transparent-bg,
+TuiApp .mascot-canvas.-transparent-bg {
+    background: transparent;
 }
 """
 
@@ -182,12 +258,23 @@ def stylesheet_summary() -> dict[str, str | int]:
     }
 
 
-class TuiApp(compat.App[int]):
+class TuiApp(compat.FatalAppBase):
     """AkariBot 交互界面。
 
     :param source: 模块数据源，默认为 :class:`SubprocessModuleSource`。
+    :param sources: 各页面数据源映射，键为页面标识。
     :param boot_started_at: 启动计时起点。
+    :param cache_ttl: 页面缓存有效秒数。
+    :param initial_page: 初始页面标识。
     :param boot_note: 界面启动时显示的通知内容。
+    :param mascot_enabled: 本次会话是否启用角色装饰，为 ``None`` 时读取本机偏好。
+    :param mascot_size: 角色装饰的初始像素分辨率，指定时覆盖本次会话的偏好设置。
+    :param mascot_render: 本次会话的角色装饰渲染模式（``auto``、``image``、``block`` 或 ``half``），为 ``None`` 时读取本机偏好。
+    :param mascot_placement: 本次会话的角色显示位置模式（``shell``、``page``、``floating`` 或 ``pet``），为 ``None`` 时读取本机偏好。
+    :param mascot_provider: 角色装饰插槽提供者，未传入时自动由入口发现，传入 ``None`` 则跳过装饰区。
+    :param prefs_store: 本机界面偏好存储实例。
+    :param persist_prefs: 交互变更角色装饰开关与尺寸时是否写入偏好文件。
+    :param mouse_enabled: 是否启用鼠标交互提示。
     """
 
     # 文案在类定义时解析，因为 main.py 的 --lang 早于界面模块导入，更改语言后必须重启进程。
@@ -202,6 +289,11 @@ class TuiApp(compat.App[int]):
         ("question_mark", "show_help", i18n.t("cli.tui.app.bind_help")),
         ("f1", "show_help", i18n.t("cli.tui.app.bind_help")),
         ("ctrl+t", "toggle_theme", i18n.t("cli.tui.app.bind_toggle_theme"), False),
+        ("ctrl+b", "toggle_mascot", i18n.t("cli.tui.app.bind_toggle_mascot"), False),
+        ("f6", "interact_mascot", i18n.t("cli.tui.app.bind_interact_mascot"), False),
+        ("f7", "choose_mascot_render", i18n.t("cli.tui.app.bind_mascot_render"), False),
+        ("f8", "reset_layout", i18n.t("cli.tui.app.bind_reset_layout"), False),
+        ("f9", "choose_mascot_placement", i18n.t("cli.tui.app.bind_mascot_placement"), False),
         # 页脚空间有限，页面切换快捷键仅在帮助界面中展示。
         ("ctrl+right", "next_page", i18n.t("cli.tui.app.bind_next_page"), False),
         ("ctrl+left", "previous_page", i18n.t("cli.tui.app.bind_previous_page"), False),
@@ -216,6 +308,14 @@ class TuiApp(compat.App[int]):
         cache_ttl: float = 30.0,
         initial_page: str = "dashboard",
         boot_note: str = "",
+        mascot_enabled: bool | None = None,
+        mascot_size: int | None = None,
+        mascot_render: str | None = None,
+        mascot_placement: str | None = None,
+        mascot_provider: Any = _UNSET,
+        prefs_store: TuiPrefsStore | None = None,
+        persist_prefs: bool = True,
+        mouse_enabled: bool = True,
     ) -> None:
         super().__init__()
         # 首次解析样式表前必须注册主题，以提供 $primary 等变量。
@@ -227,6 +327,7 @@ class TuiApp(compat.App[int]):
         self.boot_note = boot_note
         self.initial_page = initial_page if any(key == initial_page for key, _, _ in PAGES) else "dashboard"
         self.active_page = self.initial_page
+        self._pages: dict[str, compat.Widget] = {}
         self.instance_root = context.active_root()
         self.startup_ms: float = 0.0
         self.first_paint_ms: float = 0.0
@@ -235,6 +336,107 @@ class TuiApp(compat.App[int]):
         # 折叠状态仅在当前会话内有效，切换实例不重建侧边栏，相关状态随之保留。
         self._collapsed_groups: set[str] = set()
         self._boot_started_at = boot_started_at if boot_started_at is not None else time.monotonic()
+        self._explicit_prefs_store = prefs_store is not None
+        self._host_prefs_isolated = False
+        self._mascot_enabled_arg = mascot_enabled
+        self._mascot_size_arg = mascot_size
+        self._mascot_render_arg = normalize_render_mode(mascot_render) if mascot_render is not None else None
+        if mascot_placement is not None:
+            raw_placement = mascot_placement.strip().lower()
+            if raw_placement == "pet":
+                self._mascot_placement_arg: str | None = "floating"
+                self._mascot_pet_arg: bool | None = True
+            else:
+                self._mascot_placement_arg = normalize_placement_mode(raw_placement)
+                self._mascot_pet_arg = False
+        else:
+            self._mascot_placement_arg = None
+            self._mascot_pet_arg = None
+        self._mascot_provider_injected = mascot_provider is not _UNSET
+        self._prefs_store = prefs_store if prefs_store is not None else TuiPrefsStore()
+        self._persist_prefs = bool(persist_prefs)
+        self._mouse_enabled = bool(mouse_enabled)
+        prefs = self._prefs_store.load()
+        self._mascot_slot: slots.MascotSlotProvider | None = (
+            slots.load_mascot_slot() if mascot_provider is _UNSET else mascot_provider
+        )
+        self._mascot_enabled: bool = prefs.mascot.enabled if mascot_enabled is None else bool(mascot_enabled)
+        self._mascot_render: str = (
+            prefs.mascot.render_mode if self._mascot_render_arg is None else self._mascot_render_arg
+        )
+        self._mascot_placement: str = (
+            prefs.mascot.placement if self._mascot_placement_arg is None else self._mascot_placement_arg
+        )
+        self._mascot_float_x: int = prefs.mascot.float_x
+        self._mascot_float_y: int = prefs.mascot.float_y
+        self._mascot_float_width: int = prefs.mascot.float_width
+        self._mascot_float_height: int = prefs.mascot.float_height
+        self._mascot_float_pet: bool = (
+            prefs.mascot.float_pet if self._mascot_pet_arg is None else bool(self._mascot_pet_arg)
+        )
+        self._pet_rng = Random()
+        self._pet_walk_state: str = "resting"
+        self._pet_walk_dir: int = 1
+        self._pet_walk_pos_x: float = 0.0
+        self._pet_walk_target_x: int = 0
+        self._pet_walk_timer_s: float = 2.4
+        self._pet_walk_lead_s: float = 0.0
+        self._pet_slot_notified: bool = False
+        if mascot_size is not None:
+            descriptor = getattr(self._mascot_slot, "descriptor", None)
+            min_px = int(getattr(descriptor, "min_size", 25))
+            max_px = int(getattr(descriptor, "max_size", 100))
+            width_mode = (
+                "block"
+                if self._mascot_render == "block"
+                or (
+                    self._mascot_render in ("auto", "image")
+                    and not detect_graphics_protocol()
+                    and terminal_prefers_block_mode()
+                )
+                else "half"
+            )
+            self._mascot_width = width_for_pixel_size(
+                mascot_size, min_size=min_px, max_size=max_px, render_mode=width_mode
+            )
+            self._mascot_initial_size: int | None = max(min_px, min(max_px, int(mascot_size)))
+        else:
+            self._mascot_width = prefs.mascot.width
+            self._mascot_initial_size = None
+        self._drag_origin_pixel_size = 0
+        self._mascot_mounted = False
+        self._mascot_entered = False
+        self._mascot_host_workspace_id = "shell"
+        self._shell_mascot_dock: MascotDock | None = None
+        self._floating_overlay: compat.FloatingMascotOverlay | None = None
+        self._floating_dock: MascotDock | None = None
+        self._page_mascot_providers: dict[str, slots.MascotSlotProvider] = {}
+        self._page_mascot_panes: dict[str, tuple[compat.DockPane, MascotDock]] = {}
+        self._page_mascot_entered: set[str] = set()
+        self._page_mascot_mount_seq: dict[str, int] = {}
+        self._mascot_mount_lock: asyncio.Lock | None = None
+
+    def crash_context(self) -> dict[str, Any]:
+        """采集界面当前运行状态摘要，写入致命错误崩溃报告。"""
+        drag_sources: list[str] = []
+        try:
+            for workspace in self.query(compat.DockWorkspace):
+                source = getattr(workspace, "_drag_source", None)
+                if source:
+                    drag_sources.append(f"{workspace.workspace_id}:{source}")
+        except Exception:  # noqa: BLE001 - 采集崩溃上下文不得抛出二次异常。
+            pass
+        captured = getattr(self, "mouse_captured", None)
+        size = getattr(self, "size", None)
+        return {
+            "page": self.active_page,
+            "mascot_host": self._mascot_host_workspace_id,
+            "mascot_placement": self._mascot_placement,
+            "mascot_enabled": self._mascot_enabled,
+            "terminal_size": f"{int(size.width)}x{int(size.height)}" if size is not None else "unknown",
+            "mouse_captured": repr(captured) if captured is not None else "None",
+            "active_drags": ", ".join(drag_sources) if drag_sources else "none",
+        }
 
     def _instance_label(self) -> str:
         # 实例名称优先采用注册表记录，未记录时使用目录名称。
@@ -276,7 +478,7 @@ class TuiApp(compat.App[int]):
 
     def action_show_help(self) -> None:
         """列出当前页与全局键位的键位动作。"""
-        page = self.query_one(f"#page-{self.active_page}")
+        page = self.page(self.active_page)
         rows: list[tuple[str, str]] = []
         seen: set[str] = set()
         for binding in [*getattr(page, "BINDINGS", ()), *self.BINDINGS]:
@@ -311,16 +513,1379 @@ class TuiApp(compat.App[int]):
             severity="information",
             title=i18n.t("cli.tui.app.bind_toggle_theme"),
         )
+        self.emit_slot_event("theme_changed", {"dark": chosen == compat.AKARI_THEME_DARK})
+        for dock in self._all_mascot_docks():
+            if dock.display:
+                dock.refresh_canvas()
+
+    def action_toggle_mascot(self) -> None:
+        """启用或停用右侧角色装饰停靠区的键位动作。"""
+        if self._mascot_slot is None:
+            compat.notify(self, i18n.t("cli.tui.app.mascot_unavailable"), severity="warning")
+            return
+        self._mascot_enabled = not self._mascot_enabled
+        if self._persist_prefs:
+            try:
+                self._prefs_store.update_mascot(enabled=self._mascot_enabled)
+            except OSError:
+                pass
+        if self._mascot_enabled and not self._mascot_fits():
+            self._sync_mascot_layout(play_entrance=False)
+            compat.notify(self, i18n.t("cli.tui.app.mascot_narrow"), severity="warning")
+            return
+        if self._mascot_enabled:
+            # 启用提示在停靠区激活之前发送，避免通知反馈打断登场演出。
+            compat.notify(
+                self, i18n.t("cli.tui.app.mascot_enabled", title=self._mascot_title()), severity="information"
+            )
+            self._sync_mascot_layout(play_entrance=True)
+            return
+        self._sync_mascot_layout(play_entrance=False)
+        compat.notify(self, i18n.t("cli.tui.app.mascot_disabled"), severity="information")
+
+    def action_interact_mascot(self) -> None:
+        """触发当前可见角色装饰点击互动的键位动作。"""
+        if self._mascot_slot is None:
+            return
+        dock = self.mascot_dock()
+        if dock is None or not dock.display:
+            return
+        if self.mascot_pet_mode:
+            self._stop_pet_walk(notify_slot=True)
+            self._pet_walk_timer_s = 4.0
+        dock.interact("click")
+
+    def set_mascot_render_mode(self, mode: str) -> None:
+        """设置角色装饰画布渲染方式，按需保存偏好并显示通知提示。
+
+        :param mode: 目标渲染模式，支持 ``auto``、``image``、``block`` 与 ``half``。
+        """
+        if self._mascot_slot is None:
+            return
+        self._mascot_render = normalize_render_mode(mode, self._mascot_render)
+        if self._persist_prefs:
+            try:
+                self._prefs_store.update_mascot(render_mode=self._mascot_render)
+            except OSError:
+                pass
+        dock = self.mascot_dock()
+        effective = "half"
+        for instance in self._all_mascot_docks():
+            result = instance.set_render_mode(self._mascot_render)
+            if instance is dock:
+                effective = result
+        if dock is None and self._all_mascot_docks():
+            effective = self._all_mascot_docks()[0].effective_render_mode
+        if self._mascot_render == "image" and effective != "image":
+            compat.notify(
+                self,
+                i18n.t("cli.tui.app.mascot_render_image_fallback", fallback=self._mascot_render_name(effective)),
+                severity="warning",
+            )
+            return
+        if self._mascot_render == "block" and effective != "block" and dock is not None:
+            compat.notify(
+                self,
+                i18n.t("cli.tui.app.mascot_render_block_narrow", width=dock.min_size * 2, height=dock.min_size),
+                severity="warning",
+            )
+            return
+        compat.notify(
+            self,
+            i18n.t("cli.tui.app.mascot_render_switched", mode=self._mascot_render_name(self._mascot_render)),
+            severity="information",
+        )
+
+    def action_choose_mascot_render(self) -> None:
+        """打开角色渲染方式选择弹窗的键位动作。"""
+        if self._mascot_slot is None:
+            compat.notify(self, i18n.t("cli.tui.app.mascot_unavailable"), severity="warning")
+            return
+        dock = self.mascot_dock()
+        effective = dock.effective_render_mode if dock is not None else "half"
+        protocol = dock.graphics_protocol if dock is not None else detect_graphics_protocol()
+        protocol_key = (
+            f"cli.tui.mascot.render_protocol_{protocol}" if protocol else "cli.tui.mascot.render_protocol_none"
+        )
+        current_tag = i18n.t("cli.tui.mascot.render_current_tag")
+        options: list[tuple[str, str]] = []
+        for mode in MASCOT_RENDER_MODES:
+            label = i18n.t(f"cli.tui.mascot.render_option_{mode}")
+            if mode == self._mascot_render:
+                label = f"{label}{current_tag}"
+            options.append((mode, label))
+        screen = compat.ChoiceScreen(
+            title=i18n.t("cli.tui.mascot.render_dialog_title"),
+            hint=i18n.t(
+                "cli.tui.mascot.render_dialog_hint",
+                current=self._mascot_render_name(self._mascot_render),
+                effective=self._mascot_render_name(effective),
+                protocol=i18n.t(protocol_key),
+            ),
+            options=options,
+            cancel_label=i18n.t("cli.tui.mascot.render_dialog_cancel"),
+            id="mascot-render-screen",
+        )
+        compat.push_screen(self, screen, self._apply_mascot_render_choice)
+
+    def _apply_mascot_render_choice(self, chosen: str | None) -> None:
+        if chosen in MASCOT_RENDER_MODES:
+            self.set_mascot_render_mode(chosen)
+
+    @property
+    def mascot_placement(self) -> str:
+        """返回当前角色显示位置模式（``shell``、``page`` 或 ``floating``）。"""
+        return self._mascot_placement
+
+    @property
+    def mascot_pet_mode(self) -> bool:
+        """返回独立浮层当前是否处于底部透明桌宠模式。"""
+        return self._mascot_placement == "floating" and self._mascot_float_pet
+
+    def floating_mascot_overlay(self) -> compat.FloatingMascotOverlay | None:
+        """返回独立自由浮层控件，未启用品牌角色插槽或尚未挂载时返回 ``None``。"""
+        return self._floating_overlay
+
+    def _mascot_placement_name(self, mode: str | None = None) -> str:
+        chosen = self._mascot_placement if mode is None else mode
+        return i18n.t(f"cli.tui.mascot.placement_name_{chosen}")
+
+    def action_choose_mascot_placement(self) -> None:
+        """打开角色显示位置选择弹窗的键位动作。"""
+        if self._mascot_slot is None:
+            compat.notify(self, i18n.t("cli.tui.app.mascot_unavailable"), severity="warning")
+            return
+        current_tag = i18n.t("cli.tui.mascot.render_current_tag")
+        shell = self.shell_workspace()
+        under_nav = (
+            self._mascot_placement == "shell"
+            and shell is not None
+            and layout_tree.pane_axis_to_peer(shell.tree, "mascot", "nav") == "y"
+        )
+        is_pet = self.mascot_pet_mode
+        choices: tuple[tuple[str, str, bool], ...] = (
+            ("sidebar", "cli.tui.mascot.placement_option_sidebar", under_nav),
+            ("shell", "cli.tui.mascot.placement_option_shell", self._mascot_placement == "shell" and not under_nav),
+            ("page", "cli.tui.mascot.placement_option_page", self._mascot_placement == "page"),
+            (
+                "floating",
+                "cli.tui.mascot.placement_option_floating",
+                self._mascot_placement == "floating" and not is_pet,
+            ),
+            ("pet", "cli.tui.mascot.placement_option_pet", is_pet),
+        )
+        options = [
+            (value, f"{i18n.t(label_key)}{current_tag if is_current else ''}")
+            for value, label_key, is_current in choices
+        ]
+        current_key = "pet" if is_pet else ("sidebar" if under_nav else self._mascot_placement)
+        current_label = self._mascot_placement_name(current_key)
+        screen = compat.ChoiceScreen(
+            title=i18n.t("cli.tui.mascot.placement_dialog_title"),
+            hint=i18n.t("cli.tui.mascot.placement_dialog_hint", current=current_label),
+            options=options,
+            cancel_label=i18n.t("cli.tui.mascot.placement_dialog_cancel"),
+            id="mascot-placement-screen",
+        )
+        compat.push_screen(self, screen, self._apply_mascot_placement_choice)
+
+    def _apply_mascot_placement_choice(self, chosen: str | None) -> None:
+        if chosen == "sidebar":
+            self.set_mascot_placement("shell", sidebar_bottom=True)
+        elif chosen == "pet":
+            self.set_mascot_placement("floating", pet_mode=True)
+        elif chosen == "floating":
+            self.set_mascot_placement("floating", pet_mode=False)
+        elif chosen in MASCOT_PLACEMENT_MODES:
+            self.set_mascot_placement(chosen)
+
+    def set_mascot_placement(
+        self,
+        mode: str,
+        *,
+        sidebar_bottom: bool = False,
+        pet_mode: bool = False,
+        float_pos: tuple[int, int] | None = None,
+        notify_user: bool = True,
+    ) -> None:
+        """切换角色组件的显示位置模式并同步持久化偏好。
+
+        :param mode: 目标位置模式，支持 ``shell``、``page`` 与 ``floating``。
+        :param sidebar_bottom: 切换至 ``shell`` 模式时是否将角色直接停靠在侧边导航栏下方。
+        :param pet_mode: 切换至 ``floating`` 模式时是否启用底部透明桌宠模式。
+        :param float_pos: 切换至 ``floating`` 模式时的可选屏幕坐标 ``(x, y)``。
+        :param notify_user: 是否在界面顶部发送切换结果通知。
+        """
+        if self._mascot_slot is None:
+            return
+        chosen = normalize_placement_mode(mode, self._mascot_placement)
+        self._mascot_placement = chosen
+        next_pet = bool(pet_mode) if chosen == "floating" else False
+        if not next_pet:
+            self._stop_pet_walk(notify_slot=True)
+        self._mascot_float_pet = next_pet
+        shell = self.shell_workspace()
+        if chosen == "shell":
+            self._strip_mascot_from_all_pages(notify=True)
+            if shell is not None:
+                if sidebar_bottom:
+                    nav = shell.pane("nav")
+                    nw = int(nav.region.width) if nav is not None and nav.region.width > 0 else NAV_WIDTH
+                    nh = int(nav.region.height) if nav is not None and nav.region.height > 0 else int(self.size.height)
+                    ratio = mascot_split_ratio(nw, nh, "bottom")
+                    shell.insert_external_pane("mascot", "nav", "bottom", ratio=ratio, notify=True)
+                elif not shell.has_pane_in_tree("mascot"):
+                    shell.insert_external_pane("mascot", "content", "right", ratio=0.74, notify=True)
+                elif layout_tree.pane_axis_to_peer(shell.tree, "mascot", "nav") == "y":
+                    shell.move_pane("mascot", "content", "right", ratio=0.74)
+        elif chosen == "floating":
+            sw, sh = max(1, int(self.size.width)), max(1, int(self.size.height))
+            if next_pet:
+                target_x = float_pos[0] if float_pos is not None else self._mascot_float_x
+                fx, fy, fw, fh = clamp_pet_geometry(
+                    sw, sh, target_x, self._mascot_float_width, self._mascot_float_height
+                )
+                self._mascot_float_x, self._mascot_float_y = fx, fy
+                self._mascot_float_width, self._mascot_float_height = fw, fh
+                self._pet_walk_state = "resting"
+                self._pet_walk_pos_x = float(fx)
+                self._pet_walk_timer_s = 2.0
+            elif float_pos is not None:
+                fx, fy, fw, fh = clamp_float_geometry(
+                    sw,
+                    sh,
+                    float_pos[0],
+                    float_pos[1],
+                    self._mascot_float_width,
+                    self._mascot_float_height,
+                )
+                self._mascot_float_x, self._mascot_float_y = fx, fy
+                self._mascot_float_width, self._mascot_float_height = fw, fh
+        self._persist_mascot_placement()
+        self._sync_mascot_layout(play_entrance=False)
+        if notify_user:
+            label_key = "pet" if next_pet else ("sidebar" if (chosen == "shell" and sidebar_bottom) else chosen)
+            label = self._mascot_placement_name(label_key)
+            compat.notify(
+                self,
+                i18n.t("cli.tui.app.mascot_placement_switched", mode=label),
+                severity="information",
+            )
+
+    def _persist_mascot_placement(self) -> None:
+        if not self._persist_prefs:
+            return
+        try:
+            self._prefs_store.update_mascot(
+                placement=self._mascot_placement,
+                float_x=self._mascot_float_x,
+                float_y=self._mascot_float_y,
+                float_width=self._mascot_float_width,
+                float_height=self._mascot_float_height,
+                float_pet=self._mascot_float_pet,
+            )
+        except OSError:
+            return
+
+    def action_reset_layout(self) -> None:
+        """将主工作区、各页内容框与角色位置恢复为默认布局的键位动作。"""
+        shell = self.shell_workspace()
+        if shell is not None:
+            shell.reset_layout(notify=False)
+        self._stop_pet_walk(notify_slot=True)
+        self._mascot_width = 0
+        self._mascot_placement = "shell"
+        self._mascot_float_x = -1
+        self._mascot_float_y = -1
+        self._mascot_float_width = DEFAULT_FLOAT_WIDTH
+        self._mascot_float_height = DEFAULT_FLOAT_HEIGHT
+        self._mascot_float_pet = False
+        self._strip_mascot_from_all_pages(notify=True)
+        try:
+            page = self.page(self.active_page)
+        except Exception:  # noqa: BLE001 - 页面尚未挂载时跳过页内重置。
+            page = None
+        if page is not None:
+            for workspace in page.query(compat.DockWorkspace):
+                workspace.reset_layout(notify=False)
+                self.save_workspace_layout(workspace.workspace_id, workspace.default_tree, workspace.default_tree)
+        if shell is not None:
+            self.save_workspace_layout(shell.workspace_id, shell.default_tree, shell.default_tree)
+        if self._persist_prefs:
+            try:
+                self._prefs_store.update_mascot(
+                    width=0,
+                    height=0,
+                    placement="shell",
+                    float_x=-1,
+                    float_y=-1,
+                    float_width=DEFAULT_FLOAT_WIDTH,
+                    float_height=DEFAULT_FLOAT_HEIGHT,
+                    float_pet=False,
+                )
+            except OSError:
+                pass
+        self._sync_mascot_layout(play_entrance=False)
+        compat.notify(self, i18n.t("cli.tui.app.layout_reset"), severity="information")
+
+    def shell_workspace(self) -> compat.DockWorkspace | None:
+        """返回主工作区内容框容器，尚未挂载时返回 ``None``。"""
+        try:
+            return self.query_one("#shell", compat.DockWorkspace)
+        except Exception:  # noqa: BLE001 - 主工作区尚未挂载时返回空值。
+            return None
+
+    def _active_page_workspace(self) -> compat.DockWorkspace | None:
+        try:
+            page = self.page(self.active_page)
+        except Exception:  # noqa: BLE001 - 当前页面尚未挂载时返回空值。
+            return None
+        for workspace in page.query(compat.DockWorkspace):
+            return workspace
+        return None
+
+    def _workspace_by_id(self, workspace_id: str) -> compat.DockWorkspace | None:
+        if workspace_id == "shell":
+            return self.shell_workspace()
+        for key, _, _ in PAGES:
+            try:
+                page = self.page(key)
+            except Exception:  # noqa: BLE001 - 页面尚未挂载时跳过。
+                continue
+            for workspace in page.query(compat.DockWorkspace):
+                if workspace.workspace_id == workspace_id:
+                    return workspace
+        return None
+
+    def mascot_host_workspace(self) -> compat.DockWorkspace | None:
+        """返回当前容纳角色内容框的工作区容器，处于独立自由浮层模式时返回 ``None``。"""
+        if self._mascot_slot is None or self._mascot_placement == "floating":
+            return None
+        if self._mascot_placement == "page":
+            return self._active_page_workspace()
+        return self.shell_workspace()
+
+    def portable_drop_workspaces(self) -> tuple[compat.DockWorkspace | None, compat.DockWorkspace | None]:
+        """返回跨工作区拖拽时的主工作区与当前活跃页面内部工作区。"""
+        return self.shell_workspace(), self._active_page_workspace()
+
+    def portable_split_ratio(
+        self,
+        pane_id: str,
+        width: int,
+        height: int,
+        zone: layout_tree.DropZone,
+    ) -> float | None:
+        """为可跨区停靠的内容框计算接近正方形的初始分割比例。"""
+        if pane_id != "mascot":
+            return None
+        return mascot_split_ratio(width, height, zone)
+
+    def _provider_for_page(self, page_key: str) -> slots.MascotSlotProvider:
+        assert self._mascot_slot is not None
+        existing = self._page_mascot_providers.get(page_key)
+        if existing is not None:
+            return existing
+        if not self._mascot_provider_injected:
+            seed = (sum(ord(ch) for ch in page_key) * 31) % 997 + 17
+            created = slots.load_mascot_slot(seed=seed)
+            provider = created if created is not None else self._mascot_slot
+        elif not self._page_mascot_providers:
+            # 注入单个插槽提供者用于测试时，首个激活页面复用该实例，其余页面优先创建独立实例。
+            provider = self._mascot_slot
+        else:
+            seed = (sum(ord(ch) for ch in page_key) * 31) % 997 + 17
+            created = slots.load_mascot_slot(seed=seed)
+            provider = (
+                created if (created is not None and type(created) is type(self._mascot_slot)) else self._mascot_slot
+            )
+        self._page_mascot_providers[page_key] = provider
+        return provider
+
+    def _build_mascot_pane(
+        self,
+        *,
+        manual_layout: bool,
+        page_key: str | None = None,
+    ) -> tuple[compat.DockPane, MascotDock]:
+        assert self._mascot_slot is not None
+        provider = self._mascot_slot if page_key is None else self._provider_for_page(page_key)
+        pane_id_attr = "pane-mascot" if page_key is None else f"pane-mascot-{page_key}"
+        dock_id_attr = "mascot-dock" if page_key is None else f"mascot-dock-{page_key}"
+        title_id_attr = "mascot-title" if page_key is None else f"mascot-title-{page_key}"
+        stage_id_attr = "mascot-stage" if page_key is None else f"mascot-stage-{page_key}"
+        canvas_id_attr = "mascot-canvas" if page_key is None else f"mascot-canvas-{page_key}"
+        pane_holder: list[compat.DockPane] = []
+
+        def _sync_title(title: str) -> None:
+            if pane_holder:
+                pane_holder[0].set_title(title)
+
+        poll_cb = self._active_page_context if page_key is None else (lambda key=page_key: self._page_context_for(key))
+        dock = MascotDock(
+            provider,
+            initial_size=self._mascot_initial_size,
+            render_mode=self._mascot_render,
+            manual_layout=manual_layout,
+            on_title_changed=_sync_title,
+            on_open_render_menu=self.action_choose_mascot_render,
+            on_open_placement_menu=self.action_choose_mascot_placement,
+            on_size_step=self._on_mascot_size_step,
+            on_escape=self.focus_active_page,
+            on_poll_page_context=poll_cb,
+            stage_id=stage_id_attr,
+            canvas_id=canvas_id_attr,
+            id=dock_id_attr,
+        )
+        pane_mascot = compat.DockPane(
+            "mascot",
+            dock.header_text,
+            min_width=MIN_DOCK_WIDTH,
+            min_height=MIN_STAGE_HEIGHT,
+            portable=True,
+            title_id=title_id_attr,
+            actions=(("mascot-close", i18n.t("cli.tui.mascot.action_close")),),
+            on_action=self._on_mascot_header_action,
+            id=pane_id_attr,
+            classes="mascot-pane",
+        )
+        pane_holder.append(pane_mascot)
+        return pane_mascot, dock
+
+    def _build_floating_mascot(self) -> tuple[compat.FloatingMascotOverlay, MascotDock]:
+        assert self._mascot_slot is not None
+        overlay_holder: list[compat.FloatingMascotOverlay] = []
+
+        def _sync_title(title: str) -> None:
+            if overlay_holder:
+                overlay_holder[0].set_title(title)
+
+        dock = MascotDock(
+            self._mascot_slot,
+            initial_size=self._mascot_initial_size,
+            render_mode=self._mascot_render,
+            manual_layout=False,
+            floating=True,
+            transparent_bg=self._mascot_float_pet,
+            on_title_changed=_sync_title,
+            on_open_render_menu=self.action_choose_mascot_render,
+            on_open_placement_menu=self.action_choose_mascot_placement,
+            on_size_step=self._on_mascot_size_step,
+            on_escape=self.focus_active_page,
+            on_poll_page_context=self._active_page_context,
+            on_tick_step=self._on_floating_tick_step,
+            stage_id="mascot-stage-floating",
+            canvas_id="mascot-canvas-floating",
+            id="mascot-dock-floating",
+        )
+        overlay = compat.FloatingMascotOverlay(
+            dock.header_text,
+            close_label=i18n.t("cli.tui.mascot.action_close"),
+            on_close=self.action_toggle_mascot,
+            on_clamp_geometry=self._clamp_floating_geometry,
+            on_geometry_changed=self._on_floating_geometry_changed,
+            on_drag_probe=self._probe_floating_drop,
+            on_dock_drop=self.dock_floating_mascot,
+            on_check_bottom_pet=self._check_bottom_pet_zone,
+            on_pet_mode_changed=self._on_floating_pet_mode_changed,
+            on_pet_click=self._on_pet_click,
+            on_pet_drag_start=self._on_pet_drag_start,
+            on_pet_drag_end=self._on_pet_drag_end,
+            on_transparent_preview=self._on_floating_transparent_preview,
+            id="mascot-float",
+        )
+        overlay_holder.append(overlay)
+        return overlay, dock
+
+    def _clamp_floating_geometry(self, x: int, y: int, width: int, height: int) -> tuple[int, int, int, int]:
+        sw = max(1, int(self.size.width))
+        sh = max(1, int(self.size.height))
+        if self._mascot_float_pet and self._floating_overlay is not None and not self._floating_overlay.is_interacting:
+            return clamp_pet_geometry(sw, sh, x, width, height)
+        return clamp_float_geometry(sw, sh, x, y, width, height)
+
+    def _check_bottom_pet_zone(self, fx: int, fy: int, fw: int, fh: int, sx: int, sy: int) -> bool:
+        del fx, fw, sx
+        sh = max(1, int(self.size.height))
+        floor_y = pet_floor_y(sh, fh)
+        return fy >= floor_y or sy >= max(1, sh - 2)
+
+    def _on_floating_transparent_preview(self, active: bool) -> None:
+        if self._floating_dock is not None:
+            self._floating_dock.set_transparent_bg(active)
+
+    def _on_floating_pet_mode_changed(self, active: bool, x: int, y: int, width: int, height: int) -> None:
+        sw = max(1, int(self.size.width))
+        sh = max(1, int(self.size.height))
+        self._mascot_float_pet = bool(active)
+        if self._mascot_float_pet:
+            fx, fy, fw, fh = clamp_pet_geometry(sw, sh, x, width, height)
+            self._mascot_float_x, self._mascot_float_y = fx, fy
+            self._mascot_float_width, self._mascot_float_height = fw, fh
+            self._pet_walk_state = "resting"
+            self._pet_walk_pos_x = float(fx)
+            self._pet_walk_timer_s = 1.6
+        else:
+            self._stop_pet_walk(notify_slot=True)
+            fx, fy, fw, fh = clamp_float_geometry(sw, sh, x, y, width, height)
+            self._mascot_float_x, self._mascot_float_y = fx, fy
+            self._mascot_float_width, self._mascot_float_height = fw, fh
+        self._persist_mascot_placement()
+        self._sync_mascot_layout(play_entrance=False)
+
+    def _on_pet_click(self, is_double: bool) -> None:
+        if self._floating_dock is None:
+            return
+        self._stop_pet_walk(notify_slot=True)
+        self._pet_walk_timer_s = 9.0 if is_double else 4.0
+        self._floating_dock.interact("double_click" if is_double else "click")
+
+    def _on_pet_drag_start(self) -> None:
+        self._stop_pet_walk(notify_slot=True)
+        if self._floating_dock is not None:
+            self._floating_dock.handle_event("drag_start")
+
+    def _on_pet_drag_end(self) -> None:
+        self._pet_walk_pos_x = float(self._mascot_float_x)
+        self._pet_walk_timer_s = 2.0
+        if self._floating_dock is not None:
+            self._floating_dock.handle_event("drag_end")
+
+    def _stop_pet_walk(self, *, notify_slot: bool) -> None:
+        was_walking = self._pet_walk_state == "walking"
+        self._pet_walk_state = "resting"
+        self._pet_walk_lead_s = 0.0
+        if notify_slot and was_walking and self._floating_dock is not None:
+            self._floating_dock.handle_event("pet_stop", {"facing": "front"})
+
+    def _on_floating_tick_step(self, dt_s: float, mood: str) -> None:
+        self.advance_pet_walk(dt_s, mood=mood)
+
+    def _is_pet_busy_mood(self, mood: str) -> bool:
+        if not mood or mood in ("idle", "walk"):
+            return False
+        if mood == "entrance":
+            return True
+        descriptor = getattr(self._mascot_slot, "descriptor", None)
+        stories = getattr(descriptor, "stories", ()) or ()
+        return mood in stories
+
+    def advance_pet_walk(self, dt_s: float, *, mood: str = "idle") -> bool:
+        """推进底部透明桌宠的自主漫步状态机并在移动时更新浮层横坐标。
+
+        :param dt_s: 距上一帧的时间步长，单位为秒。
+        :param mood: 角色当前情绪或场景状态。
+        :return: 本步是否发生了浮层横坐标位移。
+        """
+        step_s = max(0.0, float(dt_s))
+        if step_s <= 0.0 or not self.mascot_pet_mode:
+            return False
+        overlay = self._floating_overlay
+        dock = self._floating_dock
+        if overlay is None or dock is None or not overlay.display or overlay.is_interacting:
+            return False
+        try:
+            if self.screen is not self.screen_stack[0]:
+                return False
+        except Exception:  # noqa: BLE001 - 屏幕栈尚未就绪时跳过漫步更新。
+            return False
+        if self._is_pet_busy_mood(mood):
+            if self._pet_walk_state == "walking":
+                self._stop_pet_walk(notify_slot=False)
+            return False
+
+        sw = max(1, int(self.size.width))
+        sh = max(1, int(self.size.height))
+        fw = self._mascot_float_width
+        fh = self._mascot_float_height
+        max_x = max(0, sw - fw)
+        if max_x < 6:
+            if self._pet_walk_state == "walking":
+                self._stop_pet_walk(notify_slot=True)
+            self._pet_walk_timer_s = 3.0
+            return False
+
+        if self._pet_walk_state == "resting":
+            self._pet_walk_timer_s -= step_s
+            if self._pet_walk_timer_s > 0.0:
+                return False
+            curr_x = max(0, min(max_x, int(self._mascot_float_x)))
+            left_span = curr_x
+            right_span = max_x - curr_x
+            if left_span < 8 and right_span < 8:
+                self._pet_walk_timer_s = 3.0
+                return False
+            if left_span < 8:
+                direction = 1
+            elif right_span < 8:
+                direction = -1
+            elif curr_x < max_x * 0.25:
+                direction = 1
+            elif curr_x > max_x * 0.75:
+                direction = -1
+            else:
+                direction = self._pet_rng.choice((-1, 1))
+            span = right_span if direction > 0 else left_span
+            stride = self._pet_rng.randint(8, max(8, min(42, span)))
+            self._pet_walk_dir = direction
+            self._pet_walk_target_x = max(0, min(max_x, curr_x + direction * stride))
+            self._pet_walk_pos_x = float(curr_x)
+            self._pet_walk_state = "walking"
+            self._pet_walk_lead_s = _PET_TURN_LEAD_SECONDS
+            dock.handle_event("pet_walk", {"direction": "right" if direction > 0 else "left"})
+            return False
+
+        if self._pet_walk_lead_s > 0.0:
+            self._pet_walk_lead_s = max(0.0, self._pet_walk_lead_s - step_s)
+            return False
+
+        self._pet_walk_pos_x += self._pet_walk_dir * _PET_WALK_SPEED_COLS * step_s
+        arrived = (self._pet_walk_dir > 0 and self._pet_walk_pos_x >= self._pet_walk_target_x) or (
+            self._pet_walk_dir < 0 and self._pet_walk_pos_x <= self._pet_walk_target_x
+        )
+        raw_x = self._pet_walk_target_x if arrived else round(self._pet_walk_pos_x)
+        next_x = max(0, min(max_x, int(raw_x)))
+        if next_x == 0 and self._pet_walk_dir < 0:
+            arrived = True
+        elif next_x == max_x and self._pet_walk_dir > 0:
+            arrived = True
+
+        moved = next_x != self._mascot_float_x
+        if moved:
+            fx, fy, fw, fh = overlay.apply_geometry(next_x, pet_floor_y(sh, fh), fw, fh)
+            self._mascot_float_x, self._mascot_float_y = fx, fy
+        if arrived:
+            self._stop_pet_walk(notify_slot=True)
+            self._pet_walk_timer_s = self._pet_rng.uniform(3.0, 6.5)
+            self._persist_mascot_placement()
+        return moved
+
+    def _on_floating_geometry_changed(self, x: int, y: int, width: int, height: int) -> None:
+        if self._mascot_float_pet:
+            sw = max(1, int(self.size.width))
+            sh = max(1, int(self.size.height))
+            fx, fy, fw, fh = clamp_pet_geometry(sw, sh, x, width, height)
+            if self._floating_overlay is not None:
+                fx, fy, fw, fh = self._floating_overlay.apply_geometry(fx, fy, fw, fh)
+            self._mascot_float_x, self._mascot_float_y = fx, fy
+            self._mascot_float_width, self._mascot_float_height = fw, fh
+            self._pet_walk_pos_x = float(fx)
+        else:
+            self._mascot_float_x = int(x)
+            self._mascot_float_y = int(y)
+            self._mascot_float_width = int(width)
+            self._mascot_float_height = int(height)
+        self._persist_mascot_placement()
+
+    def _probe_floating_drop(
+        self,
+        screen_x: int,
+        screen_y: int,
+    ) -> tuple[compat.DockWorkspace, str, layout_tree.DropZone, layout_tree.Rect] | None:
+        shell = self.shell_workspace()
+        if shell is None:
+            return None
+        return shell.resolve_floating_drop("mascot", screen_x, screen_y)
+
+    def _schedule_page_mascot_mount(self, page_key: str, *, play_entrance: bool = False) -> None:
+        if self._mascot_slot is None:
+            return
+        seq = self._page_mascot_mount_seq.get(page_key, 0) + 1
+        self._page_mascot_mount_seq[page_key] = seq
+        self.call_later(self._mount_page_mascot, page_key, seq, play_entrance)
+
+    async def _mount_page_mascot(self, page_key: str, seq: int, play_entrance: bool) -> None:
+        if (
+            seq != self._page_mascot_mount_seq.get(page_key)
+            or self._mascot_slot is None
+            or not compat.mounted(self)
+            or self._mascot_placement != "page"
+        ):
+            return
+        if self._mascot_mount_lock is None:
+            self._mascot_mount_lock = asyncio.Lock()
+        async with self._mascot_mount_lock:
+            if (
+                seq != self._page_mascot_mount_seq.get(page_key)
+                or self._mascot_slot is None
+                or not compat.mounted(self)
+                or self._mascot_placement != "page"
+            ):
+                return
+            page_ws = self._workspace_by_id(f"page-{page_key}")
+            if page_ws is None or not compat.mounted(page_ws):
+                return
+            existing = page_ws.pane("mascot")
+            if existing is not None:
+                dock = existing.query_one(MascotDock)
+                self._page_mascot_panes[page_key] = (existing, dock)
+                self._sync_mascot_layout(play_entrance=play_entrance)
+                return
+            pane_mascot, dock = self._build_mascot_pane(manual_layout=True, page_key=page_key)
+            pane_mascot.display = False
+            dock.display = False
+            await page_ws.mount(pane_mascot)
+            await pane_mascot.mount(dock)
+            self._page_mascot_panes[page_key] = (pane_mascot, dock)
+            self._sync_mascot_layout(play_entrance=play_entrance)
+
+    def _strip_mascot_from_all_pages(self, *, notify: bool) -> None:
+        for key, _, _ in PAGES:
+            ws = self._workspace_by_id(f"page-{key}")
+            if ws is not None:
+                ws.remove_external_pane("mascot", notify=notify)
+                ws.set_pane_visible("mascot", False)
+            entry = self._page_mascot_panes.get(key)
+            if entry is not None:
+                pane, dock = entry
+                if pane.header is not None:
+                    pane.header._finish_drag(pane.header._origin_x, pane.header._origin_y, commit=False)
+                dock.set_active(False)
+                dock.display = False
+                pane.display = False
+        if notify and self._persist_prefs:
+            try:
+                saved = self._prefs_store.load().layouts
+                for ws_id, raw in list(saved.items()):
+                    if not ws_id.startswith("page-"):
+                        continue
+                    # 清除已保存布局中未挂载页面残留的 mascot 节点，防止外层模式下切换页面时重新显示页内角色。
+                    if isinstance(raw, Mapping) and "mascot" in str(raw):
+                        self._prefs_store.update_layout(ws_id, None)
+            except OSError:
+                pass
+
+    def _ensure_page_mascot_tree(self, page_ws: compat.DockWorkspace) -> None:
+        if page_ws.has_pane_in_tree("mascot"):
+            return
+        width = int(page_ws.region.width) if page_ws.region.width > 0 else max(60, int(self.size.width) - NAV_WIDTH)
+        height = int(page_ws.region.height) if page_ws.region.height > 0 else max(18, int(self.size.height) - 4)
+        ratio = mascot_split_ratio(width, height, "root_right")
+        page_ws.insert_external_pane("mascot", "", "root_right", ratio=ratio, notify=False)
+
+    def _release_page_mascot_drag(self, page_key: str) -> None:
+        entry = self._page_mascot_panes.get(page_key)
+        if entry is None:
+            return
+        pane, _ = entry
+        if pane.header is not None:
+            pane.header._finish_drag(pane.header._origin_x, pane.header._origin_y, commit=False)
+
+    def _drop_ratio(
+        self,
+        pane_id: str,
+        target_ws: compat.DockWorkspace,
+        target_id: str,
+        zone: layout_tree.DropZone,
+    ) -> float | None:
+        if zone in layout_tree.ROOT_DROP_ZONES:
+            width, height = int(target_ws.region.width), int(target_ws.region.height)
+        else:
+            pane = target_ws.pane(target_id)
+            width = int(pane.region.width) if pane is not None else int(target_ws.region.width)
+            height = int(pane.region.height) if pane is not None else int(target_ws.region.height)
+        return self.portable_split_ratio(pane_id, width, height, zone)
+
+    def transfer_portable_pane(
+        self,
+        pane_id: str,
+        source_ws: compat.DockWorkspace,
+        target_ws: compat.DockWorkspace,
+        target_id: str,
+        zone: layout_tree.DropZone,
+    ) -> bool:
+        """将可跨区停靠的内容框在主工作区与页面内部工作区之间转移并更新布局树与位置模式。"""
+        if pane_id != "mascot" or self._mascot_slot is None:
+            return False
+        shell = self.shell_workspace()
+        if shell is None:
+            return False
+        ratio = self._drop_ratio(pane_id, target_ws, target_id, zone)
+
+        if target_ws is shell:
+            self._mascot_placement = "shell"
+            self._strip_mascot_from_all_pages(notify=True)
+            shell.insert_external_pane(pane_id, target_id, zone, ratio=ratio, notify=True)
+            self._persist_mascot_placement()
+            self._sync_mascot_layout(play_entrance=False)
+            return True
+
+        self._mascot_placement = "page"
+        if source_ws is not shell and source_ws is not target_ws:
+            source_ws.remove_external_pane(pane_id, notify=True)
+        target_ws.insert_external_pane(pane_id, target_id, zone, ratio=ratio, notify=True)
+        shell.set_pane_visible(pane_id, False)
+        self._persist_mascot_placement()
+        self._sync_mascot_layout(play_entrance=False)
+        return True
+
+    def detach_portable_pane(self, pane_id: str, screen_x: int, screen_y: int) -> bool:
+        """将已停靠的角色内容框脱离平铺布局框架，在指针位置切换为独立自由浮层。"""
+        if pane_id != "mascot" or self._mascot_slot is None:
+            return False
+        self._mascot_placement = "floating"
+        self._mascot_float_pet = False
+        self._stop_pet_walk(notify_slot=True)
+        sw = max(1, int(self.size.width))
+        sh = max(1, int(self.size.height))
+        fx, fy, fw, fh = clamp_float_geometry(
+            sw,
+            sh,
+            int(screen_x) - self._mascot_float_width // 2,
+            int(screen_y),
+            self._mascot_float_width,
+            self._mascot_float_height,
+        )
+        self._mascot_float_x, self._mascot_float_y = fx, fy
+        self._mascot_float_width, self._mascot_float_height = fw, fh
+        self._persist_mascot_placement()
+        self._sync_mascot_layout(play_entrance=False)
+        return True
+
+    def dock_floating_mascot(
+        self,
+        target_ws: compat.DockWorkspace,
+        target_id: str,
+        zone: layout_tree.DropZone,
+    ) -> None:
+        """将独立自由浮层吸附停靠至外层主工作区或活跃页面内部工作区。"""
+        shell = self.shell_workspace()
+        if shell is None or self._mascot_slot is None:
+            return
+        self._stop_pet_walk(notify_slot=True)
+        self._mascot_float_pet = False
+        ratio = self._drop_ratio("mascot", target_ws, target_id, zone)
+        if target_ws is shell:
+            self._mascot_placement = "shell"
+            self._strip_mascot_from_all_pages(notify=True)
+            shell.insert_external_pane("mascot", target_id, zone, ratio=ratio, notify=True)
+        else:
+            self._mascot_placement = "page"
+            target_ws.insert_external_pane("mascot", target_id, zone, ratio=ratio, notify=True)
+            shell.set_pane_visible("mascot", False)
+        self._persist_mascot_placement()
+        self._sync_mascot_layout(play_entrance=False)
+
+    def load_workspace_layout(
+        self,
+        workspace_id: str,
+        valid_ids: AbstractSet[str],
+    ) -> layout_tree.DockNode | None:
+        """从本机偏好读取并校验指定工作区的内容框布局树。
+
+        :param workspace_id: 工作区或页面标识。
+        :param valid_ids: 该工作区允许的内容框标识集合。
+        :return: 校验通过的布局树，无自定义布局或本机偏好被隔离时返回 ``None``。
+        """
+        if self._host_prefs_isolated:
+            return None
+        try:
+            raw = self._prefs_store.load().layouts.get(workspace_id)
+        except OSError:
+            return None
+        if raw is None:
+            return None
+        optional_ids = frozenset({"mascot"}) if workspace_id.startswith("page-") else frozenset()
+        parsed = layout_tree.deserialize_tree(raw, valid_ids, optional_ids=optional_ids)
+        if parsed is None:
+            return None
+        if self._mascot_slot is None and "mascot" in layout_tree.collect_leaf_ids(parsed):
+            return layout_tree.remove_pane(parsed, "mascot")
+        return parsed
+
+    def save_workspace_layout(
+        self,
+        workspace_id: str,
+        tree: layout_tree.DockNode,
+        default_tree: layout_tree.DockNode,
+    ) -> None:
+        """保存或清除指定工作区的内容框布局树。
+
+        :param workspace_id: 工作区或页面标识。
+        :param tree: 当前布局树。
+        :param default_tree: 默认布局树，与当前树相同时清除自定义记录。
+        """
+        if not self._persist_prefs:
+            return
+        payload = None if tree == default_tree else layout_tree.serialize_tree(tree)
+        try:
+            self._prefs_store.update_layout(workspace_id, payload)
+        except OSError:
+            return
+
+    def _default_shell_tree(self) -> layout_tree.DockNode:
+        if self._mascot_slot is None:
+            return layout_tree.DockSplit(
+                "shell-nav",
+                "x",
+                0.16,
+                layout_tree.DockLeaf("nav"),
+                layout_tree.DockLeaf("content"),
+                fixed_first=NAV_WIDTH,
+            )
+        return layout_tree.DockSplit(
+            "shell-nav",
+            "x",
+            0.16,
+            layout_tree.DockLeaf("nav"),
+            layout_tree.DockSplit(
+                "shell-main",
+                "x",
+                0.74,
+                layout_tree.DockLeaf("content"),
+                layout_tree.DockLeaf("mascot"),
+            ),
+            fixed_first=NAV_WIDTH,
+        )
+
+    def _initial_shell_tree(self) -> layout_tree.DockNode:
+        default_tree = self._default_shell_tree()
+        valid_ids = {"nav", "content", "mascot"} if self._mascot_slot is not None else {"nav", "content"}
+        if self._mascot_slot is not None and self._mascot_size_arg is not None:
+            return layout_tree.DockSplit(
+                "shell-nav",
+                "x",
+                0.16,
+                layout_tree.DockLeaf("nav"),
+                layout_tree.DockSplit(
+                    "shell-main",
+                    "x",
+                    0.74,
+                    layout_tree.DockLeaf("content"),
+                    layout_tree.DockLeaf("mascot"),
+                    fixed_second=self._mascot_width,
+                ),
+                fixed_first=NAV_WIDTH,
+            )
+        saved = self.load_workspace_layout("shell", valid_ids)
+        if saved is not None:
+            return saved
+        if self._mascot_slot is not None and self._mascot_width > 0:
+            return layout_tree.DockSplit(
+                "shell-nav",
+                "x",
+                0.16,
+                layout_tree.DockLeaf("nav"),
+                layout_tree.DockSplit(
+                    "shell-main",
+                    "x",
+                    0.74,
+                    layout_tree.DockLeaf("content"),
+                    layout_tree.DockLeaf("mascot"),
+                    fixed_second=self._mascot_width,
+                ),
+                fixed_first=NAV_WIDTH,
+            )
+        return default_tree
+
+    def emit_slot_event(self, kind: str, payload: Mapping[str, Any] | None = None) -> None:
+        """向当前可见的角色装饰插槽派发界面事件。
+
+        :param kind: 事件类型标识。
+        :param payload: 可选事件负载。
+        """
+        if self._mascot_slot is None:
+            return
+        dock = self.mascot_dock()
+        if dock is None or not dock.display:
+            return
+        dock.handle_event(kind, payload)
+
+    def _all_mascot_docks(self) -> list[MascotDock]:
+        docks: list[MascotDock] = []
+        if self._shell_mascot_dock is not None and compat.mounted(self._shell_mascot_dock):
+            docks.append(self._shell_mascot_dock)
+        if self._floating_dock is not None and compat.mounted(self._floating_dock):
+            docks.append(self._floating_dock)
+        for _, dock in self._page_mascot_panes.values():
+            if compat.mounted(dock):
+                docks.append(dock)
+        return docks
+
+    def mascot_dock(self) -> MascotDock | None:
+        """返回当前激活的角色装饰控件，未安装插槽或尚未挂载时返回 ``None``。"""
+        if self._mascot_slot is None:
+            return None
+        if self._mascot_placement == "floating":
+            return (
+                self._floating_dock
+                if (self._floating_dock is not None and compat.mounted(self._floating_dock))
+                else None
+            )
+        if self._mascot_placement == "page":
+            entry = self._page_mascot_panes.get(self.active_page)
+            if entry is not None and compat.mounted(entry[1]):
+                return entry[1]
+            return None
+        if self._shell_mascot_dock is not None and compat.mounted(self._shell_mascot_dock):
+            return self._shell_mascot_dock
+        try:
+            return self.query_one("#mascot-dock", MascotDock)
+        except Exception:  # noqa: BLE001 - 停靠区未挂载时返回空值。
+            return None
+
+    def _isolate_host_prefs(self) -> None:
+        # 未明确传入偏好存储的无界面测试隔离本机偏好文件，避免本机偏好影响测试结果或被写入。
+        if self._explicit_prefs_store:
+            return
+        self._host_prefs_isolated = True
+        self._persist_prefs = False
+        self._mascot_enabled = True if self._mascot_enabled_arg is None else bool(self._mascot_enabled_arg)
+        self._mascot_render = "auto" if self._mascot_render_arg is None else self._mascot_render_arg
+        self._mascot_placement = "shell" if self._mascot_placement_arg is None else self._mascot_placement_arg
+        self._mascot_float_x = -1
+        self._mascot_float_y = -1
+        self._mascot_float_width = DEFAULT_FLOAT_WIDTH
+        self._mascot_float_height = DEFAULT_FLOAT_HEIGHT
+        self._mascot_float_pet = False if self._mascot_pet_arg is None else bool(self._mascot_pet_arg)
+        if self._mascot_size_arg is None:
+            self._mascot_width = 0
+
+    def _is_mascot_default_side_by_side(self) -> bool:
+        if self._mascot_placement != "shell":
+            return False
+        if self._mascot_width > 0 or self._mascot_size_arg is not None:
+            return False
+        shell = self.shell_workspace()
+        if shell is None:
+            return True
+        if shell.is_custom_layout:
+            return False
+        return layout_tree.pane_axis_to_peer(shell.tree, "mascot", "content") == "x"
+
+    def _mascot_fits(self, width: int | None = None, height: int | None = None) -> bool:
+        term_width = int(self.size.width if width is None else width)
+        term_height = int(self.size.height if height is None else height)
+        if self._mascot_placement == "floating":
+            return term_width >= MIN_DOCK_WIDTH + 6 and term_height >= MIN_TERM_HEIGHT
+        if self._mascot_placement == "page":
+            return term_width >= 72 and term_height >= MIN_TERM_HEIGHT
+        if term_width < MIN_TERM_WIDTH or term_height < MIN_TERM_HEIGHT:
+            return False
+        if not self._is_mascot_default_side_by_side():
+            return True
+        content_floor = auto_content_min_width(self.active_page)
+        # 主工作区包含导航与主内容两侧两条分隔条，为宽表与多栏页面保留完整内容宽度。
+        available = term_width - NAV_WIDTH - SPLITTER_WIDTH * 2 - content_floor
+        return available >= MIN_DOCK_WIDTH
+
+    def _mascot_title(self) -> str:
+        descriptor = getattr(self._mascot_slot, "descriptor", None)
+        return str(
+            getattr(descriptor, "title", "")
+            or getattr(descriptor, "provider_id", "")
+            or i18n.t("cli.tui.mascot.default_title")
+        )
+
+    def _page_context_for(self, page_key: str) -> dict[str, Any] | None:
+        try:
+            page = self.page(page_key)
+        except Exception:  # noqa: BLE001 - 目标页面未挂载时跳过状态采集。
+            return None
+        return collect_page_context(page_key, page)
+
+    def _active_page_context(self) -> dict[str, Any] | None:
+        return self._page_context_for(self.active_page)
+
+    def _mascot_render_name(self, mode: str | None = None) -> str:
+        chosen = self._mascot_render if mode is None else mode
+        return i18n.t(f"cli.tui.mascot.render_name_{chosen}")
+
+    def _on_mascot_header_action(self, action_id: str) -> None:
+        if action_id == "mascot-close":
+            self.action_toggle_mascot()
+
+    def _sync_content_pane_title(self, page_key: str) -> None:
+        shell = self.shell_workspace()
+        if shell is None:
+            return
+        pane = shell.pane("content")
+        if pane is not None:
+            pane.set_title(i18n.t(self._page_title_key(page_key)))
+
+    def _pause_hidden_page_mascots(self, *, keep_page: str | None = None) -> None:
+        for key, (pane, dock) in list(self._page_mascot_panes.items()):
+            if key == keep_page:
+                continue
+            dock.set_active(False)
+            if self._mascot_placement != "page":
+                dock.display = False
+                pane.display = False
+                ws = self._workspace_by_id(f"page-{key}")
+                if ws is not None:
+                    ws.set_pane_visible("mascot", False)
+
+    def _sync_mascot_layout(
+        self,
+        *,
+        play_entrance: bool = False,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> None:
+        if self._mascot_slot is None:
+            return
+        shell = self.shell_workspace()
+        if shell is None:
+            return
+        term_width = int(self.size.width if width is None else width)
+        term_height = int(self.size.height if height is None else height)
+        visible = self._mascot_enabled and self._mascot_fits(term_width, term_height)
+        shell_dock = self._shell_mascot_dock
+        float_overlay = self._floating_overlay
+        float_dock = self._floating_dock
+
+        if self._mascot_placement == "floating":
+            self._mascot_host_workspace_id = "floating"
+            shell.set_class(False, "-mascot-open")
+            shell.set_pane_visible("mascot", False)
+            if shell_dock is not None:
+                shell_dock.display = False
+                shell_dock.set_active(False)
+            self._pause_hidden_page_mascots(keep_page=None)
+            if float_overlay is not None and float_dock is not None:
+                is_pet = self._mascot_float_pet
+                float_overlay.set_pet_mode(is_pet)
+                float_dock.set_transparent_bg(is_pet)
+                if is_pet != self._pet_slot_notified:
+                    self._pet_slot_notified = is_pet
+                    float_dock.handle_event("pet_mode", {"active": is_pet})
+                float_overlay.display = visible
+                float_dock.display = visible
+                if visible:
+                    if is_pet:
+                        fx, fy, fw, fh = clamp_pet_geometry(
+                            term_width,
+                            term_height,
+                            self._mascot_float_x,
+                            self._mascot_float_width,
+                            self._mascot_float_height,
+                        )
+                    else:
+                        fx, fy, fw, fh = clamp_float_geometry(
+                            term_width,
+                            term_height,
+                            self._mascot_float_x,
+                            self._mascot_float_y,
+                            self._mascot_float_width,
+                            self._mascot_float_height,
+                        )
+                    fx, fy, fw, fh = float_overlay.apply_geometry(fx, fy, fw, fh)
+                    self._mascot_float_x, self._mascot_float_y = fx, fy
+                    self._mascot_float_width, self._mascot_float_height = fw, fh
+                    if is_pet:
+                        self._pet_walk_pos_x = float(fx)
+                    should_enter = play_entrance or not self._mascot_entered
+                    self._mascot_entered = True
+                    float_dock.set_active(True, play_entrance=should_enter, instance_name=self._instance_label())
+                else:
+                    self._stop_pet_walk(notify_slot=True)
+                    float_dock.set_active(False)
+            return
+
+        if float_overlay is not None and float_dock is not None:
+            self._stop_pet_walk(notify_slot=True)
+            if self._pet_slot_notified:
+                self._pet_slot_notified = False
+                float_dock.handle_event("pet_mode", {"active": False})
+            float_overlay.set_pet_mode(False)
+            float_dock.set_transparent_bg(False)
+            float_overlay.display = False
+            float_dock.display = False
+            float_dock.set_active(False)
+
+        if self._mascot_placement == "page":
+            page_ws = self._active_page_workspace()
+            self._mascot_host_workspace_id = page_ws.workspace_id if page_ws is not None else f"page-{self.active_page}"
+            shell.set_class(False, "-mascot-open")
+            shell.set_pane_visible("mascot", False)
+            if shell_dock is not None:
+                shell_dock.display = False
+                shell_dock.set_active(False)
+            self._pause_hidden_page_mascots(keep_page=self.active_page)
+            if page_ws is None:
+                return
+            if visible:
+                self._ensure_page_mascot_tree(page_ws)
+                entry = self._page_mascot_panes.get(self.active_page)
+                if entry is None or page_ws.pane("mascot") is None:
+                    self._schedule_page_mascot_mount(self.active_page, play_entrance=play_entrance)
+                    return
+                pane, dock = entry
+                pane.display = True
+                dock.display = True
+                page_ws.set_pane_visible("mascot", True)
+                should_enter = play_entrance or (self.active_page not in self._page_mascot_entered)
+                self._page_mascot_entered.add(self.active_page)
+                dock.set_manual_layout(True)
+                dock.set_active(True, play_entrance=should_enter, instance_name=self._instance_label())
+            else:
+                page_ws.set_pane_visible("mascot", False)
+                entry = self._page_mascot_panes.get(self.active_page)
+                if entry is not None:
+                    entry[1].display = False
+                    entry[1].set_active(False)
+            return
+
+        self._mascot_host_workspace_id = "shell"
+        self._pause_hidden_page_mascots(keep_page=None)
+        shell.set_class(visible, "-mascot-open")
+        shell.set_pane_visible("mascot", visible)
+        if shell_dock is None:
+            return
+        shell_dock.display = visible
+        if visible:
+            should_enter = play_entrance or not self._mascot_entered
+            self._mascot_entered = True
+            manual = shell.is_custom_layout or self._mascot_width > 0
+            shell_dock.set_manual_layout(manual)
+            shell_dock.set_active(True, play_entrance=should_enter, instance_name=self._instance_label())
+        else:
+            shell_dock.set_active(False)
+
+    def _on_shell_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        shell = self.shell_workspace()
+        if shell is None:
+            return
+        self.save_workspace_layout("shell", tree, shell.default_tree)
+        dock = self.mascot_dock()
+        if dock is not None:
+            dock.set_manual_layout(shell.is_custom_layout)
+        if not shell.is_custom_layout:
+            self._mascot_width = 0
+            if self._persist_prefs:
+                try:
+                    self._prefs_store.update_mascot(width=0, height=0)
+                except OSError:
+                    pass
+
+    def _on_shell_split_drag_start(self, split_id: str) -> None:
+        del split_id
+        dock = self.mascot_dock()
+        if dock is None or not dock.display:
+            return
+        self._drag_origin_pixel_size = dock.pixel_size
+        dock.handle_event("drag_start")
+
+    def _on_shell_split_drag_end(self, split_id: str) -> None:
+        del split_id
+        dock = self.mascot_dock()
+        if dock is None or not dock.display:
+            return
+        old_size = self._drag_origin_pixel_size
+        new_size = dock.pixel_size
+        dock.handle_event("drag_end")
+        if old_size > 0 and new_size != old_size:
+            dock.handle_event("resize", {"size": new_size, "delta": new_size - old_size})
+
+    def _on_mascot_size_step(self, delta: int) -> None:
+        dock = self.mascot_dock()
+        if dock is None or not dock.display:
+            return
+        if self._mascot_placement == "floating" and self._floating_overlay is not None:
+            old_size = dock.pixel_size
+            if delta == 0:
+                self._mascot_float_x = -1
+                self._mascot_float_y = -1
+                self._mascot_float_width = DEFAULT_FLOAT_WIDTH
+                self._mascot_float_height = DEFAULT_FLOAT_HEIGHT
+                fx, fy, fw, fh = self._floating_overlay.apply_geometry(
+                    -1, -1, DEFAULT_FLOAT_WIDTH, DEFAULT_FLOAT_HEIGHT
+                )
+                self._mascot_float_x, self._mascot_float_y = fx, fy
+                self._mascot_float_width, self._mascot_float_height = fw, fh
+                if self._mascot_float_pet:
+                    self._pet_walk_pos_x = float(fx)
+                self._persist_mascot_placement()
+                dock.handle_event("resize", {"size": dock.pixel_size, "delta": 0, "reset": True})
+                return
+            step_w = 4 if delta > 0 else -4
+            step_h = 2 if delta > 0 else -2
+            fx, fy, fw, fh = self._floating_overlay.apply_geometry(
+                self._mascot_float_x,
+                self._mascot_float_y,
+                self._mascot_float_width + step_w,
+                self._mascot_float_height + step_h,
+            )
+            self._mascot_float_x, self._mascot_float_y = fx, fy
+            self._mascot_float_width, self._mascot_float_height = fw, fh
+            if self._mascot_float_pet:
+                self._pet_walk_pos_x = float(fx)
+            self._persist_mascot_placement()
+            new_size = dock.pixel_size
+            if new_size != old_size:
+                dock.handle_event("resize", {"size": new_size, "delta": new_size - old_size})
+            return
+        host = self.mascot_host_workspace()
+        if host is None:
+            return
+        if delta == 0:
+            self._mascot_width = 0
+            if host.workspace_id != "shell":
+                self.action_reset_layout()
+            else:
+                host.reset_layout(notify=True)
+            dock.handle_event("resize", {"size": dock.pixel_size, "delta": 0, "reset": True})
+            return
+        old_size = dock.pixel_size
+        step_ratio = 0.05 if delta > 0 else -0.05
+        host.adjust_pane_size("mascot", step_ratio, notify=True)
+        new_size = dock.pixel_size
+        if new_size != old_size:
+            dock.handle_event("resize", {"size": new_size, "delta": new_size - old_size})
 
     def compose(self) -> compat.ComposeResult:
-        """装配侧边栏与全部页面。"""
+        """初始化主平铺工作区，包含导航框、主内容框与可选角色内容框。"""
         yield compat.Header()
-        with compat.Horizontal(id="shell"):
-            yield _NavList(*self._nav_items(), id="nav")
-            with compat.Vertical(id="content"):
-                for key, _, page_class in PAGES:
-                    yield self._build_page(key, page_class)
+        default_tree = self._default_shell_tree()
+        initial_tree = self._initial_shell_tree()
+        splitter_ids = {"shell-main": "mascot-splitter"} if self._mascot_slot is not None else None
+        with compat.DockWorkspace(
+            "shell",
+            default_tree,
+            initial_tree=initial_tree,
+            compact_min_width=MIN_TERM_WIDTH,
+            compact_min_height=MIN_TERM_HEIGHT,
+            compact_hide_splitters=True,
+            splitter_ids=splitter_ids,
+            on_layout_changed=self._on_shell_layout_changed,
+            on_split_drag_start=self._on_shell_split_drag_start,
+            on_split_drag_end=self._on_shell_split_drag_end,
+            id="shell",
+        ):
+            with compat.DockPane(
+                "nav",
+                i18n.t("cli.tui.dock.pane_nav"),
+                min_width=16,
+                min_height=6,
+                id="pane-nav",
+            ):
+                yield _NavList(*self._nav_items(), id="nav")
+            with compat.DockPane(
+                "content",
+                i18n.t(self._page_title_key(self.initial_page)),
+                min_width=MIN_CONTENT_WIDTH,
+                min_height=10,
+                id="pane-content",
+            ):
+                with compat.Vertical(id="content"):
+                    for key, _, page_class in PAGES:
+                        yield self._build_page(key, page_class)
+            if self._mascot_slot is not None:
+                pane_mascot, dock = self._build_mascot_pane(manual_layout=initial_tree != default_tree)
+                self._shell_mascot_dock = dock
+                dock.display = False
+                pane_mascot.display = False
+                with pane_mascot:
+                    yield dock
         yield compat.Footer()
+        if self._mascot_slot is not None:
+            float_overlay, float_dock = self._build_floating_mascot()
+            self._floating_overlay = float_overlay
+            self._floating_dock = float_dock
+            float_overlay.display = False
+            float_dock.display = False
+            with float_overlay:
+                yield float_dock
 
     def _nav_items(self) -> list[compat.ListItem]:
         # 分组标题支持高亮，选中时折叠或展开对应分组，不切换页面。
@@ -366,8 +1931,11 @@ class TuiApp(compat.App[int]):
             page = page_class(source, id=f"page-{key}")
         # 各页面自行声明 __init__ 签名（不接受 classes），因此样式类在此追加。
         page.add_class("page")
+        # 仅保留当前活跃页面可见，避免在挂载阶段触发隐藏页面的布局计算。
+        page.display = key == self.active_page
         # 统一保护渲染入口，避免异步读取在页面卸载后访问控件。
         compat.guard_renders(page)
+        self._pages[key] = page
         return page
 
     def switch_instance(self, root: Path) -> None:
@@ -398,10 +1966,18 @@ class TuiApp(compat.App[int]):
         context.set_active_root(root)
         self.instance_root = Path(root).expanduser().resolve()
         self._sync_subtitle()
+        self.emit_slot_event("instance_switched", {"name": self._instance_label()})
         content = self.query_one("#content", compat.Vertical)
         self.run_worker(self._remount_pages(content), group="switch-instance", exclusive=True)
 
     async def _remount_pages(self, content: compat.Vertical) -> None:
+        for pane, dock in self._page_mascot_panes.values():
+            if pane.header is not None:
+                pane.header._finish_drag(pane.header._origin_x, pane.header._origin_y, commit=False)
+            dock.set_active(False)
+        self._page_mascot_panes.clear()
+        self._page_mascot_mount_seq.clear()
+        self._pages.clear()
         await content.remove_children()
         await content.mount_all([self._build_page(key, page_class) for key, _, page_class in PAGES])
         self.show_page(self.active_page)
@@ -413,9 +1989,23 @@ class TuiApp(compat.App[int]):
         self._collapse_default_groups()
         self.show_page(self.initial_page)
         self._announce_boot_note()
+        self._mascot_mounted = True
+        # 兼容仅在页内布局树中写入 mascot 节点但尚未声明 placement 字段的旧版偏好文件。
+        if self._mascot_slot is not None and self._mascot_placement_arg is None and self._mascot_placement == "shell":
+            active_ws = self._active_page_workspace()
+            if active_ws is not None and active_ws.has_pane_in_tree("mascot"):
+                self._mascot_placement = "page"
+        self._sync_mascot_layout(play_entrance=True)
         self.call_after_refresh(self._mark_first_paint)
         # Textual 的默认聚焦发生在挂载后，页面焦点需要在首帧之后设置。
         self.call_after_refresh(self.focus_active_page)
+
+    def on_resize(self, event: compat.events.Resize) -> None:
+        """终端尺寸变化时同步角色装饰停靠区可见性与列宽。"""
+        if not self._mascot_mounted:
+            return
+        # 缩放事件回调触发时 self.size 尚未刷新，必须直接读取 event.size。
+        self._sync_mascot_layout(play_entrance=False, width=int(event.size.width), height=int(event.size.height))
 
     def _collapse_default_groups(self) -> None:
         # 开发与迁移分组面向进阶用户，默认折叠以降低普通用户的导航密度。
@@ -435,7 +2025,7 @@ class TuiApp(compat.App[int]):
     def _reset_pending(self, key: str) -> None:
         # 待确认状态由实现 reset_pending() 的页面管理。
         try:
-            page = self.query_one(f"#page-{key}")
+            page = self.page(key)
         except Exception:  # noqa: BLE001 - 页面尚未挂载时无需重置状态。
             return
         reset = getattr(page, "reset_pending", None)
@@ -447,7 +2037,7 @@ class TuiApp(compat.App[int]):
         notes: list[str] = []
         for key, _, _ in PAGES:
             try:
-                page = self.query_one(f"#page-{key}")
+                page = self.page(key)
             except Exception:  # noqa: BLE001 - 未挂载页面无编辑状态。
                 continue
             probe = getattr(page, "dirty_note", None)
@@ -460,7 +2050,7 @@ class TuiApp(compat.App[int]):
 
     def focus_active_page(self) -> None:
         """将焦点移至当前页面的主控件。"""
-        focus_primary = getattr(self.query_one(f"#page-{self.active_page}"), "focus_primary", None)
+        focus_primary = getattr(self.page(self.active_page), "focus_primary", None)
         if callable(focus_primary):
             focus_primary()
 
@@ -469,11 +2059,15 @@ class TuiApp(compat.App[int]):
 
         :param key: 页面键，取自 :data:`PAGES`。
         """
-        target = self.query_one(f"#page-{key}")
+        target = self.page(key)
+        previous_page = self.active_page
+        if previous_page != key:
+            self._release_page_mascot_drag(previous_page)
         # 切换页面会改变操作上下文，必须清除待确认状态。
-        self._reset_pending(self.active_page)
+        self._reset_pending(previous_page)
         # 先显示并聚焦目标页面，避免隐藏旧页面时 Textual 将焦点分配给隐藏容器。
-        target.display = True
+        if not target.display:
+            target.display = True
         self.active_page = key
         # 仅激活可见页面，避免隐藏页面执行无关的读取与轮询。
         activate = getattr(target, "activate", None)
@@ -481,9 +2075,17 @@ class TuiApp(compat.App[int]):
             activate()
         self.focus_active_page()
         for page_key, _, _ in PAGES:
-            if page_key != key:
-                self.query_one(f"#page-{page_key}").display = False
+            if page_key == key:
+                continue
+            other = self.page(page_key)
+            if other.display:
+                other.display = False
         self._sync_nav(key)
+        self._sync_content_pane_title(key)
+        if self._mascot_mounted:
+            self._sync_mascot_layout(play_entrance=False)
+        self.emit_slot_event("page_changed", {"page": key})
+        self.emit_slot_event("page_state", collect_page_context(key, target))
 
     def nav_highlight_position(self, key: str) -> int:
         """返回页面在侧边栏中应高亮的位置，所属分组折叠时落在分组标题。"""
@@ -535,15 +2137,20 @@ class TuiApp(compat.App[int]):
             self.show_page(key)
 
     def page(self, key: str) -> compat.Widget:
-        """按 key 获取页面控件，供测试与键位动作使用。"""
-        return self.query_one(f"#page-{key}")
+        """按 ``key`` 获取页面控件，供测试与键位动作使用。"""
+        cached = self._pages.get(key)
+        if cached is not None and compat.mounted(cached):
+            return cached
+        widget = self.query_one(f"#page-{key}")
+        self._pages[key] = widget
+        return widget
 
     def _mark_first_paint(self) -> None:
         self.first_paint_ms = (time.monotonic() - self._boot_started_at) * 1000.0
 
     def modules_page(self) -> ModulesPage:
         """返回模块管理页面控件。"""
-        return self.query_one(ModulesPage)
+        return self.page("modules")  # type: ignore[return-value]
 
     def action_quit(self) -> None:
         """退出应用。未保存更改或后台任务存在时请求确认。"""
@@ -604,12 +2211,16 @@ class TuiRunResult:
     :param startup_ms: 从进入 ``run_tui`` 到 ``on_mount`` 的毫秒数，含 Textual 导入与样式解析。
     :param first_paint_ms: 到首帧渲染完成的毫秒数。
     :param total_ms: 应用运行的总毫秒数。
+    :param error_traceback: 发生致命异常时的完整 traceback 报告文本，正常退出时为空字符串。
+    :param crash_log: 崩溃日志写入路径，未发生异常或写入失败时为 ``None``。
     """
 
     exit_code: int
     startup_ms: float
     first_paint_ms: float
     total_ms: float
+    error_traceback: str = ""
+    crash_log: Path | None = None
 
     def summary(self) -> str:
         """返回单行文字摘要。"""
@@ -622,6 +2233,59 @@ class TuiRunResult:
         )
 
 
+def run_tui_app(
+    app: TuiApp,
+    *,
+    mouse: bool = True,
+    headless: bool = False,
+    crash_log: Path | None = None,
+    started_at: float | None = None,
+) -> TuiRunResult:
+    """运行已构造的 TUI 应用实例，并在发生未捕获异常时输出 traceback 与写入崩溃日志。
+
+    :param app: 已构造的应用实例。
+    :param mouse: 是否启用鼠标追踪。
+    :param headless: 是否以无界面模式运行。
+    :param crash_log: 可选崩溃日志路径，未指定时写入默认路径。
+    :param started_at: 可选启动时间戳，默认以调用时刻为准。
+    :return: 运行统计与异常信息。
+    """
+    started = time.monotonic() if started_at is None else started_at
+    value = compat.run_app(app, mouse=mouse, headless=headless)
+    total_ms = (time.monotonic() - started) * 1000.0
+    fatal_errors = compat.extract_fatal_errors(app)
+    app_return_code = getattr(app, "return_code", None)
+    if fatal_errors:
+        exit_code = app_return_code if isinstance(app_return_code, int) and app_return_code != 0 else 1
+        report = compat.format_fatal_report(fatal_errors, context=app.crash_context())
+        log_target = crash_log if crash_log is not None else crash_log_path()
+        written = compat.write_crash_log(report, log_target)
+        header = (
+            i18n.t("cli.tui.app.fatal_crash_logged", path=str(written))
+            if written is not None
+            else i18n.t("cli.tui.app.fatal_crash")
+        )
+        compat.emit_fatal_stderr(header, report)
+        return TuiRunResult(
+            exit_code=exit_code,
+            startup_ms=app.startup_ms,
+            first_paint_ms=app.first_paint_ms,
+            total_ms=total_ms,
+            error_traceback=report,
+            crash_log=written,
+        )
+    if isinstance(app_return_code, int) and app_return_code != 0:
+        exit_code = app_return_code
+    else:
+        exit_code = value if isinstance(value, int) else 0
+    return TuiRunResult(
+        exit_code=exit_code,
+        startup_ms=app.startup_ms,
+        first_paint_ms=app.first_paint_ms,
+        total_ms=total_ms,
+    )
+
+
 def run_tui(
     source: ModuleSource | None = None,
     *,
@@ -630,6 +2294,11 @@ def run_tui(
     mouse: bool = True,
     headless: bool = False,
     boot_note: str = "",
+    mascot_enabled: bool | None = None,
+    mascot_size: int | None = None,
+    mascot_render: str | None = None,
+    mascot_placement: str | None = None,
+    crash_log: Path | None = None,
 ) -> TuiRunResult:
     """启动 TUI 并阻塞至退出。
 
@@ -639,6 +2308,11 @@ def run_tui(
     :param mouse: 是否启用鼠标追踪。
     :param headless: 是否以无界面模式运行，用于自检。
     :param boot_note: 启动通知。空字符串表示不显示通知。
+    :param mascot_enabled: 本次会话是否启用角色装饰，为 ``None`` 时读取本机偏好。
+    :param mascot_size: 角色装饰的初始像素分辨率，指定时覆盖本次会话的偏好设置。
+    :param mascot_render: 本次会话的角色装饰渲染模式（``auto``、``image``、``block`` 或 ``half``），为 ``None`` 时读取本机偏好。
+    :param mascot_placement: 本次会话的角色显示位置模式（``shell``、``page``、``floating`` 或 ``pet``），为 ``None`` 时读取本机偏好。
+    :param crash_log: 可选崩溃日志写入路径。
     :return: 运行统计。
     """
     started = time.monotonic()
@@ -648,13 +2322,10 @@ def run_tui(
         initial_page=initial_page,
         boot_started_at=started,
         boot_note=boot_note,
+        mascot_enabled=mascot_enabled,
+        mascot_size=mascot_size,
+        mascot_render=mascot_render,
+        mascot_placement=mascot_placement,
+        mouse_enabled=mouse,
     )
-    value = compat.run_app(app, mouse=mouse, headless=headless)
-    total_ms = (time.monotonic() - started) * 1000.0
-    exit_code = value if isinstance(value, int) else 0
-    return TuiRunResult(
-        exit_code=exit_code,
-        startup_ms=app.startup_ms,
-        first_paint_ms=app.first_paint_ms,
-        total_ms=total_ms,
-    )
+    return run_tui_app(app, mouse=mouse, headless=headless, crash_log=crash_log, started_at=started)

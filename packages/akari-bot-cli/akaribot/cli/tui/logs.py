@@ -20,7 +20,7 @@ from akaribot.cli.logs import (
     read_tail,
 )
 from akaribot.cli.tui import _compat as compat
-from akaribot.cli.tui import context
+from akaribot.cli.tui import context, layout_tree
 
 ALL_PROCESSES = "all"
 """全部进程的内部标识。显示文案按当前语言解析。"""
@@ -38,6 +38,16 @@ _DEBUG_MODE_KEYS = {
     "info": "cli.tui.logs.debug_info",
     "debug": "cli.tui.logs.debug_debug",
 }
+
+_WORKSPACE_ID = "page-logs"
+_DEFAULT_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
+    "logs-root",
+    "x",
+    0.28,
+    layout_tree.DockLeaf("processes"),
+    layout_tree.DockLeaf("viewer"),
+    fixed_first=24,
+)
 
 
 def _filter_name(process: str | None) -> str:
@@ -236,8 +246,9 @@ class LogsPage(compat.Vertical):
         height: 1fr;
     }
     LogsPage #process-list {
-        width: 24;
-        min-width: 16;
+        width: 1fr;
+        height: 1fr;
+        min-width: 0;
         border: round $primary;
     }
     LogsPage #process-list > ListItem {
@@ -249,6 +260,7 @@ class LogsPage(compat.Vertical):
     }
     LogsPage #log-pane {
         width: 1fr;
+        height: 1fr;
         border: round $primary;
         padding: 0 1;
     }
@@ -318,10 +330,34 @@ class LogsPage(compat.Vertical):
         yield compat.Static(i18n.t("cli.tui.logs.target_none"), id="target", markup=False)
         with compat.Horizontal(id="filter-row"):
             yield compat.Input(placeholder=i18n.t("cli.tui.logs.filter_placeholder"), id="filter")
-        with compat.Horizontal(id="body"):
-            yield compat.ListView(id="process-list")
-            with compat.VerticalScroll(id="log-pane"):
-                yield compat.Static(i18n.t("cli.tui.logs.reading"), id="log-view", markup=False)
+        initial_tree = compat.load_page_layout(self, _WORKSPACE_ID, _DEFAULT_LAYOUT)
+        with compat.DockWorkspace(
+            _WORKSPACE_ID,
+            _DEFAULT_LAYOUT,
+            initial_tree=initial_tree,
+            compact_min_width=70,
+            compact_min_height=12,
+            compact_hide_splitters=True,
+            on_layout_changed=self._on_workspace_layout_changed,
+            id="body",
+        ):
+            with compat.DockPane(
+                "processes",
+                i18n.t("cli.tui.dock.pane_logs_processes"),
+                min_width=16,
+                min_height=4,
+                id="pane-logs-processes",
+            ):
+                yield compat.ListView(id="process-list")
+            with compat.DockPane(
+                "viewer",
+                i18n.t("cli.tui.dock.pane_logs_viewer"),
+                min_width=24,
+                min_height=4,
+                id="pane-logs-viewer",
+            ):
+                with compat.VerticalScroll(id="log-pane"):
+                    yield compat.Static(i18n.t("cli.tui.logs.reading"), id="log-view", markup=False)
         yield compat.ButtonFlow(
             ("pause", compat.key_hint(i18n.t("cli.tui.logs.action_pause"), "space"), "primary"),
             ("clear", compat.key_hint(i18n.t("cli.tui.logs.action_clear"), "c")),
@@ -330,6 +366,11 @@ class LogsPage(compat.Vertical):
             id="actions",
         )
         yield compat.Static(i18n.t("cli.tui.common.status_ready"), id="status", markup=False)
+
+    def _on_workspace_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, _WORKSPACE_ID, tree, _DEFAULT_LAYOUT)
+        if not self._paused:
+            self.call_after_refresh(self._pin_to_end)
 
     def on_mount(self) -> None:
         compat.set_text_selection(self, False)

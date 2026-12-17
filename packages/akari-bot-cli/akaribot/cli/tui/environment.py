@@ -10,6 +10,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
+from akaribot.cli.tui import layout_tree
 from akaribot.cli.tui.client import CliClient, CliClientError, OperationResult
 
 # 虚拟环境操作包含依赖解析与安装过程，超时上限高于状态查询。
@@ -29,6 +30,24 @@ DRY_RUN_SUFFIX = ":dry-run"
 
 GROUP_MODULE = "akaribot.modules"
 GROUP_ADAPTER = "akaribot.adapters"
+
+_ENVIRONMENT_WORKSPACE_ID = "page-environment"
+_ENVIRONMENT_DEFAULT_TREE: layout_tree.DockNode = layout_tree.DockSplit(
+    "env-root",
+    "y",
+    0.34,
+    layout_tree.DockLeaf("overview"),
+    layout_tree.DockLeaf("packages"),
+    fixed_first=9,
+)
+_ENVIRONMENT_NARROW_TREE: layout_tree.DockNode = layout_tree.DockSplit(
+    "env-root",
+    "y",
+    0.32,
+    layout_tree.DockLeaf("overview"),
+    layout_tree.DockLeaf("packages"),
+    fixed_first=6,
+)
 
 
 @dataclass(frozen=True)
@@ -443,8 +462,12 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         layout: vertical;
         height: 1fr;
     }
+    EnvironmentPage #environment-body {
+        height: 1fr;
+    }
     EnvironmentPage #fields-pane {
-        height: 6;
+        width: 1fr;
+        height: 1fr;
         border: round $primary;
         padding: 0 1;
     }
@@ -488,12 +511,6 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
     EnvironmentPage #actions {
         height: auto;
         padding: 0 0 0 1;
-    }
-    EnvironmentPage.spacious #fields-pane {
-        height: 9;
-    }
-    EnvironmentPage.compact #fields-pane {
-        height: 5;
     }
     EnvironmentPage.compact #actions Button {
         height: 1;
@@ -565,15 +582,48 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         return self._columns_rendered
 
     def compose(self) -> compat.ComposeResult:
-
-        with compat.VerticalScroll(id="fields-pane"):
-            yield compat.Static(i18n.t("cli.tui.environment.fields_placeholder"), id="fields", markup=False)
-        with compat.Horizontal(id="search-row"):
-            yield compat.Input(placeholder=i18n.t("cli.tui.environment.search_placeholder"), id="package-search")
-            yield compat.Checkbox(i18n.t("cli.tui.environment.recorded_only"), id="recorded-only")
-        yield compat.Static("", id="count", markup=False)
-        yield compat.Static("", id="columns", markup=False)
-        yield compat.ListView(id="package-list")
+        initial_tree = compat.load_page_layout(self, _ENVIRONMENT_WORKSPACE_ID, _ENVIRONMENT_DEFAULT_TREE)
+        with compat.DockWorkspace(
+            _ENVIRONMENT_WORKSPACE_ID,
+            _ENVIRONMENT_DEFAULT_TREE,
+            initial_tree=initial_tree,
+            compact_min_width=70,
+            compact_min_height=18,
+            compact_hide_splitters=True,
+            narrow_tree=_ENVIRONMENT_NARROW_TREE,
+            narrow_width=70,
+            on_layout_changed=self._on_layout_changed,
+            id="environment-body",
+        ):
+            with compat.DockPane(
+                "overview",
+                i18n.t("cli.tui.dock.pane_env_overview"),
+                min_width=24,
+                min_height=5,
+                id="pane-env-overview",
+            ):
+                with compat.VerticalScroll(id="fields-pane"):
+                    yield compat.Static(
+                        i18n.t("cli.tui.environment.fields_placeholder"),
+                        id="fields",
+                        markup=False,
+                    )
+            with compat.DockPane(
+                "packages",
+                i18n.t("cli.tui.dock.pane_env_packages"),
+                min_width=24,
+                min_height=10,
+                id="pane-env-packages",
+            ):
+                with compat.Horizontal(id="search-row"):
+                    yield compat.Input(
+                        placeholder=i18n.t("cli.tui.environment.search_placeholder"),
+                        id="package-search",
+                    )
+                    yield compat.Checkbox(i18n.t("cli.tui.environment.recorded_only"), id="recorded-only")
+                yield compat.Static("", id="count", markup=False)
+                yield compat.Static("", id="columns", markup=False)
+                yield compat.ListView(id="package-list")
         # 包管理与解释器操作分组排列，窄屏幕终端优先在组间换行。
         yield compat.ButtonFlow(
             ("install", compat.key_hint(i18n.t("cli.tui.environment.button_install"), "i"), "primary"),
@@ -583,6 +633,11 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
             id="actions",
         )
         yield from self.compose_status_log(i18n.t("cli.tui.common.status_ready"))
+
+    def _on_layout_changed(self, tree: layout_tree.DockNode) -> None:
+        compat.save_page_layout(self, _ENVIRONMENT_WORKSPACE_ID, tree, _ENVIRONMENT_DEFAULT_TREE)
+        if compat.mounted(self):
+            self.call_after_refresh(self._render_all)
 
     def on_mount(self) -> None:
 
@@ -1133,9 +1188,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
             button.styles.line_pad = line_pad
 
     def on_resize(self, event: compat.events.Resize) -> None:
-
         self._sync_compact_buttons(event.size.height < 22)
-        self.set_class(event.size.height >= 30, "spacious")
         self._render_all()
 
     def action_toggle_recorded_only(self) -> None:
