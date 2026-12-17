@@ -4,7 +4,7 @@ from akaribot.core.component import module
 from akaribot.core.database.models import TargetUnionInfo
 
 post_whitelist = module(
-    "post-whitelist", alias="post_whitelist", required_superuser=True, base=True, doc=True, available_for="QQ"
+    "post-whitelist", alias="post_whitelist", required_superuser=True, base=True, available_for="QQ"
 )
 
 

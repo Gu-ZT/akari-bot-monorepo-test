@@ -1,4 +1,4 @@
-"""Wiki 手动章节锚点识别、摘要抑制与 WebRender 转交测试。"""
+"""Wiki 手动章节锚点识别、摘要抑制与 WebRender 传递测试。"""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch

@@ -16,8 +16,8 @@ from akaribot.core.api import Info, Logger, ServerAPI
 from akaribot.core.paths import Paths
 from .auth import verify_jwt
 
-# 更新流程的工作目录采用实例目录，源码克隆形态下即仓库根目录，独立部署下即部署者维护的实例树。
-# 按文件深度反推仓库根目录时，在 wheel 分发形态下会解析至 site-packages 之外。
+# 更新流程以实例目录为工作目录（源码部署时为仓库根目录，独立部署时为实例根目录）。
+# 若按文件层级反推仓库根目录，在 wheel 包安装形式下会解析至 site-packages 之外。
 ROOT_DIR = Paths.instance
 
 GIT_TIMEOUT = 120

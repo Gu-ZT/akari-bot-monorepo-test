@@ -14,11 +14,13 @@
 
 ## 安装与定位
 
-需要绘制中文图片的模块（如 `cytoid`、`phigros`、`maimai`、`wordle`）在依赖中声明本包，安装模块时一并安装。也可以单独安装：
+需要绘制中文图片的模块（如 `cytoid`、`phigros`、`maimai`、`wordle`）在依赖中声明该包，安装模块时自动安装。也可以单独安装：
 
 ```sh
 uv pip install akari-bot-assets-fonts
 ```
+
+调用方通过 `fonts_dir()` 获取字体资源根目录。所有字体文件均直接存放在该目录下，无子目录：
 
 ```python
 from akaribot.assets.fonts import fonts_dir
@@ -26,27 +28,25 @@ from akaribot.assets.fonts import fonts_dir
 bold = fonts_dir() / "Noto Sans CJK Bold.otf"
 ```
 
-`fonts_dir()` 返回本包资源的根目录，调用方不得假定其中包含子目录。
-
 ## 查找顺序
 
-core 的 `find_font(name)` 按三级查找：
+core 的 `find_font(name)` 按以下 3 级顺序查找字体：
 
-1. 本资源包。
-2. 实例 `data/fonts/`，供部署者自备字体。
+1. 该资源包。
+2. 实例 `data/fonts/` 目录，供部署者自备字体。
 3. 系统字体，按已知字族候选查找。
 
-三级均未找到时，`find_font` 抛出 `FontNotFoundError`。异常消息中列出安装资源包、将字体放入实例目录、安装系统字族三种解决方案。
+3 级均未找到时，`find_font` 抛出 `FontNotFoundError`。异常消息中列出安装资源包、将字体放入实例目录、安装系统字族 3 种解决方案。
 
-Docker 镜像已安装 `fonts-noto-cjk` 等系统字体，可在第三级匹配到对应字族。因此即使未安装本资源包，图片仍可能渲染成功。缺少汉字字形的字族不会进入候选列表，以避免中文被渲染为方框。
+Docker 镜像已安装 `fonts-noto-cjk` 等系统字体，可以在第 3 级匹配到对应字族。因此即使未安装该资源包，图片仍可能渲染成功。缺少汉字字形的字族不会进入候选列表，以避免中文被渲染为方框。
 
 ## 维护约定
 
 - 字体按原样分发，保留原始编码与完整字形表，以保证渲染兼容性。
-- 新增字体时，必须同步更新 `find_font` 的已知字族映射（`core/utils/font.py` 中的 `SYSTEM_FAMILIES`），否则在系统字体层级将无法查询到该字体。
+- 新增字体时，必须同步更新 `find_font` 的已知字族映射（`core/utils/font.py` 中的 `SYSTEM_FAMILIES`），否则在系统字体层级无法查询到该字体。
 - `find_font` 按文件名查找字体，重命名会影响所有调用方。
 - `LICENSE` 必须随资源一同分发。
 
 ## 许可证
 
-字体取自 [noto-cjk](https://github.com/googlefonts/noto-cjk) 与 [source-han-sans](https://github.com/adobe-fonts/source-han-sans)，版权归 Google, Inc. 与 Adobe, Inc. 所有，按 SIL Open Font License 1.1 授权。本包许可证为 `OFL-1.1`，与本仓库主体的 AGPL-3.0 协议不同。`LICENSE` 中的全文与来源说明必须保留。
+字体取自 [noto-cjk](https://github.com/googlefonts/noto-cjk) 与 [source-han-sans](https://github.com/adobe-fonts/source-han-sans)，版权归 Google, Inc. 与 Adobe, Inc. 所有，按 SIL Open Font License 1.1 授权。该包许可证为 `OFL-1.1`，与仓库主体的 AGPL-3.0 协议不同。`LICENSE` 中的全文与来源说明必须保留。

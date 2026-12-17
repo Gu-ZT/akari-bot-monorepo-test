@@ -10,12 +10,11 @@ from akaribot.core.registry import PackageRegistry
 
 
 def iter_config_template_modules() -> list[str]:
-    """列出全部配置模板的模块名。
+    """列出全部配置模板的模块名称。
 
-    清单由发现层提供（``PackageRegistry.config_template_paths()``），该处同样以文件是否
-    存在判断模板是否存在，不导入包。
+    清单由 ``PackageRegistry.config_template_paths()`` 提供，仅通过检查文件是否存在识别模板，避免导入包。
 
-    :return: 配置模板的模块名列表，核心配置排在最前。
+    :return: 配置模板的模块名称列表，核心配置位于最前。
     """
     return PackageRegistry.config_template_paths()
 
@@ -23,7 +22,7 @@ def iter_config_template_modules() -> list[str]:
 def scan_config_templates() -> list[str]:
     """导入全部配置模板，补全配置文件中缺失的键。
 
-    :return: 加载失败的配置模板模块名列表，空列表表示全部成功。
+    :return: 加载失败的配置模板模块名称列表，空列表表示全部成功。
     """
     bootstrap_config()
     failed = []

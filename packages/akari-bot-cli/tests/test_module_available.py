@@ -1,7 +1,7 @@
 """``akaribot module available`` 可安装集合列举测试。
 
-``add`` 仅识别包名称，无法查看可用名称来源。该命令将可安装集合连同是否已安装一并列出。工作区模式下
-安装一律使用本地源码，registry 无法提供本地成员列表，因此集合取自本地成员。
+``add`` 仅接受包名，该命令将可安装包集合连同安装状态一并列出。
+工作区模式下安装一律使用工作区源码，registry 不包含工作区成员，因此可安装集合读取自工作区成员。
 """
 
 import contextlib
@@ -56,7 +56,7 @@ def _instance(tmp: Path, workspace_root: Path, *, installed: tuple[str, ...] = (
 
 
 def _run(instance, **kwargs) -> str:
-    # 表格通过 ``rich.console.Console`` 输出，JSON 通过 ``sys.stdout`` 输出，两路输出合并捕获。
+    # 表格通过 `rich.console.Console` 输出，JSON 通过 `sys.stdout` 输出，2 路输出合并捕获。
     # 调宽显示宽度，避免表格截断长包名导致检查失真。
     buffer = io.StringIO()
     console = Console(file=buffer, width=200, force_terminal=False)

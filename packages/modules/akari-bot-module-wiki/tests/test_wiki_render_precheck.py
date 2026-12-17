@@ -306,7 +306,7 @@ async def _test_langlinks_section_checks_renderable_with_target_wiki():
 
 @func_case
 async def test_wiki_render_precheck(tester: Tester):
-    """Wiki 跨 Wiki 跳转后仍判定目标页面的可渲染性。"""
+    """Wiki 跨 Wiki 跳转后判定目标页面可渲染性测试。"""
     await tester.test(_test_interwiki_checks_renderable_on_target_wiki, "Interwiki 跳转后在目标 wiki 上判定可渲染性")
     await tester.test(_test_langlinks_checks_renderable_on_target_wiki, "语言版本跳转后在目标 wiki 上判定可渲染性")
     await tester.test(

@@ -129,7 +129,7 @@ def _test_fresh_process_generates_all_grouped_core_templates():
         with (tmp / "webrender.toml").open("rb") as webrender_file:
             webrender_values = tomllib.load(webrender_file)
         jobqueue_text = (tmp / "jobqueue.toml").read_text(encoding="utf-8")
-        # core 内置的语言文件按照包位置定位。由于当前用例随包发布，按测试文件上溯会在安装布局下失准。
+        # core 内置的语言文件按照包位置定位。由于当前用例随包发布，按测试文件路径向上查找会在安装环境中定位错误。
         locale_path = Path(akaribot.core.__file__).resolve().parent / "locales" / "zh_cn.json"
         locale = json.loads(locale_path.read_text(encoding="utf-8"))
         comment_keys = JobQueueConfig.__config_fields__["jobqueue_backend"]["standalone_comment_keys"]
@@ -166,7 +166,7 @@ def _test_scan_covers_all_directories_with_config_templates():
     listed = set(iter_config_template_modules())
     expected = set()
     for package in (akaribot.adapters, akaribot.modules):
-        # 命名空间包横跨多个 distribution，__path__ 的每一项均需遍历，若仅检查首项会导致遗漏成员包。
+        # 命名空间包横跨多个包，必须遍历 __path__ 的每一项，仅检查首项会遗漏成员包。
         for root in package.__path__:
             for entry in Path(root).iterdir():
                 if entry.is_dir() and not entry.name.startswith((".", "_")) and (entry / "config.py").is_file():

@@ -14,7 +14,6 @@ setup = module(
     "setup",
     base=True,
     desc="{I18N:core.help.setup.desc}",
-    doc=True,
     alias={
         "toggle": "setup",
         "prefix": "setup prefix",
@@ -78,8 +77,8 @@ async def _(msg: Bot.MessageSession, offset: str):
     await msg.finish(I18NContext("core.message.setup.timeoffset.success", offset="" if value == "+0" else value))
 
 
-# 不添加 available_for，因为框架仅能按平台名称过滤命令，无法按会话特性过滤。如果改用平台名称，
-# 将来其他平台声明了 support_markdown_toggle，面板会出现“有此行、命令却不可用”的无效行。
+# 框架仅能按平台名称过滤命令，无法按会话特性过滤，此处未设置 available_for。
+# 若按平台名称过滤，新增声明 support_markdown_toggle 的平台会出现命令不可用的无效行。
 # 以能力标志作为唯一判断依据可避免该情形，代价是其他平台的帮助列表中仍会列出这条命令。
 @setup.command("markdown {{I18N:core.help.setup.markdown}}")
 async def _(msg: Bot.MessageSession):
@@ -144,14 +143,15 @@ class SettingRow:
     """
     面板中的一行设置。
 
-    各字段均为已翻译的字符串。模块运行于服务端进程，会话语言在此已经确定，就地翻译
-    可使渲染阶段仅关注排版。配置取值如果作为消息元素保留，还会在充当 :class:`I18NContext` 的
-    参数时被强制转换为字符串字面量（参见 ``akaribot/core/builtins/message/chain.py`` 的参数翻译部分）。
+    各字段均为已翻译的字符串。模块运行于服务端进程，会话语言在此已经确定，就地翻译可使渲染阶段仅关注排版。
+
+    配置取值若作为消息元素保留，在充当 :class:`I18NContext` 参数时会被强制转换为字符串字面量
+    （参见 ``akaribot/core/builtins/message/chain.py`` 的参数翻译部分）。
 
     :param label: 设置名称。
     :param value: 当前取值。
     :param action: 交互入口上展示的文案。
-    :param command: 不包含前缀的完整命令，尽量携带当前取值，前缀通过渲染阶段补充。
+    :param command: 不包含前缀的完整命令，尽量携带当前取值，前缀由渲染阶段补充。
     """
 
     label: str
@@ -161,7 +161,6 @@ class SettingRow:
 
 
 def _toggle_row(locale: Locale, name_key: str, enabled: bool, command: str) -> SettingRow:
-    # 构建开关型设置行，其取值与入口文案按当前状态选定。
     name = locale.t(name_key)
     return SettingRow(
         label=name,
@@ -302,7 +301,6 @@ def build_sender_rows(msg: Bot.MessageSession) -> list[SettingRow]:
 
 
 def _ends_with_inline_entry(elements: list) -> bool:
-    # 判断元素列表是否以行内入口结尾。
     # 适配器会将紧随行内入口之后的文本并入同一行，因此其后的元素需要包含前导换行。
     return bool(elements) and isinstance(elements[-1], ActionTextElement)
 
@@ -317,22 +315,24 @@ def render_rows(
     """
     将设置行渲染为消息元素。
 
-    每一行都在行尾附加指令操作，点击后即可将命令连同当前取值填入输入框。开关不另设底部按钮，
-    因为按钮虽能一键切换，却与所属的设置行相隔一段距离，需要用户自行对应。将入口统一置于对应的行内，
-    整个面板的呈现逻辑才保持一致。对于不支持指令操作的平台，通过消息链自动降级为纯文本，
-    模块方不需要额外分支处理。
+    每一行都在行尾附加操作文本，点击后即可将命令连同当前取值填入输入框。开关统一置于行内，
+    既方便与所属设置行对应，也保持面板呈现一致。
 
-    换行符的处理方式随平台而分。指令操作在支持它的平台上会作为独立元素留给适配器，而适配器会将
-    紧随其后的文本一并合并至上一行（参见 ``akaribot/adapters/qqbot/context.py`` 的 ``inline_pending``），
-    换行如果转交适配器按元素处理，整个面板会合并为一行，因此此路径下需要将换行符写入文本自身。
-    降级平台上指令操作已在消息链阶段并入前一个文本元素，各行本就是独立元素，再次写入换行符反而
-    会产生多余的空行。标题同样以纯文本构建而非 :class:`I18NContext`，目的是在其前方补充换行符。
+    在不支持操作文本的平台上，操作文本由消息链自动回退为纯文本，模块自身无需额外分支处理。
+
+    换行符的处理随平台而异。在支持操作文本的平台上，操作文本作为独立元素交由适配器处理，
+    适配器会将紧随其后的文本合并至上一行（参见 ``akaribot/adapters/qqbot/context.py``）。
+
+    若交由适配器按元素换行，整个面板会合并为一行，因此该路径需要将换行符写入文本自身。
+    在回退平台上，操作文本已在消息链阶段并入前一个文本元素，各行各自独立，无需额外写入换行符。
+
+    标题同样以纯文本构建，便于在需要时直接添加前导换行符。
 
     :param msg: 消息会话。
     :param title_key: 分组标题的多语言键。
     :param rows: 设置行列表。
-    :param can_edit: 当前用户是否可以修改这一组设置。
-    :param after_inline: 本组之前是否紧跟着一个行内入口，为 True 时标题需要包含前导换行。
+    :param can_edit: 当前发送者是否可以修改这一组设置。
+    :param after_inline: 该组之前是否紧跟着一个行内入口，为 ``True`` 时标题需要包含前导换行。
     :return: 消息元素列表。
     """
     session_info = msg.session_info
@@ -347,10 +347,10 @@ def render_rows(
 
     for row in rows:
         text = locale.t("core.message.setup.list.row", name=row.label, value=row.value)
-        # 首行紧随标题，标题不是行内入口，不会被并入。其后各行才需要包含前导换行。
+        # 首行紧随标题，标题属于独立纯文本而非行内入口。其后各行才需要包含前导换行。
         lead = "\n" if manual_newline and _ends_with_inline_entry(elements) else ""
-        # 保留行尾空格，因为指令操作无论以元素形态并入还是降级为纯文本，都不会自行补充定界符。
-        # disable_joke 也不可省略，降级后的命令原文会并入当前元素，被替换后就无法直接复制了。
+        # 操作文本无论以元素形式并入还是回退为纯文本，都不会自行补充定界符，此处保留行尾空格。
+        # disable_joke 不可省略，回退后的命令原文会并入当前元素，避免被文本替换破坏而无法直接复制。
         elements.append(Plain(f"{lead}{text} " if can_edit else f"{lead}{text}", disable_joke=True))
         if can_edit:
             elements.append(ActionText(f"{prefix}{row.command}", show=row.action))
@@ -363,7 +363,7 @@ def build_jump_buttons(msg: Bot.MessageSession, show_target: bool, show_sender: 
     :param msg: 消息会话。
     :param show_target: 本次是否列出了场景域。
     :param show_sender: 本次是否列出了个人域。
-    :return: （标签，命令）序列。
+    :return: ``(标签, 命令)`` 序列。
     """
     if not msg.session_info.support_button or show_target == show_sender:
         return []
@@ -384,11 +384,11 @@ def build_jump_buttons(msg: Bot.MessageSession, show_target: bool, show_sender: 
 async def _(msg: Bot.MessageSession):
     show_target = "target" in msg.parsed_msg
     show_sender = "sender" in msg.parsed_msg
-    # 不指定域时两域同列，一条命令即可完整查看。
+    # 省略域参数时两域同列，一条命令即可完整查看。
     if not show_target and not show_sender:
         show_target = show_sender = True
 
-    # 只读模式展示面向所有用户开放，是否具备修改权限通过权限规则判定。
+    # 只读模式展示默认开放，是否具备修改权限通过权限规则判定。
     is_admin = await msg.check_permission()
     elements = []
 

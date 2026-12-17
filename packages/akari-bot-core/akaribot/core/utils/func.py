@@ -7,7 +7,7 @@ import orjson
 
 
 def convert_bool(v: Any, default: bool = False) -> bool:
-    """将常见真值或假值转换为布尔值，无法识别时返回默认值。"""
+    """将常见的布尔字符串或数值转换为布尔值，无法识别时返回默认值。"""
     TRUTHY = {"true", "yes", "y", "on", "t"}
     FALSEY = {"false", "no", "n", "off", "f"}
     if v is None:
@@ -18,7 +18,7 @@ def convert_bool(v: Any, default: bool = False) -> bool:
         return bool(v)
     text = str(v).strip().lower()
     if is_float(text):
-        # 读取数值布尔状态而非字符串布尔状态，因为字符串 "0" 非空，bool() 会将其判定为 True。
+        # 按数值判断布尔状态，因为字符串 "0" 非空，`bool("0")` 会将其判定为 True。
         return bool(float(text))
     if text in TRUTHY:
         return True
@@ -130,7 +130,7 @@ def unflatten_dict(flat_dict: dict[str, Any], sep: str = ".") -> dict[str, Any]:
 
 
 def is_float(obj: Any) -> bool:
-    """检查对象是否符合 `float` 类型。"""
+    """检查对象能否转换为 ``float`` 类型。"""
     try:
         float(str(obj))
         return True
@@ -139,7 +139,7 @@ def is_float(obj: Any) -> bool:
 
 
 def is_int(obj: Any) -> bool:
-    """检查对象是否符合 `int` 类型。"""
+    """检查对象能否转换为 ``int`` 类型。"""
     try:
         if isinstance(obj, float):
             return obj.is_integer()
@@ -158,9 +158,10 @@ def camel_to_snake(text: str, abbr_map: dict[str, str] | None = None) -> str:
 
 
 def snake_to_camel(text: str, upper: bool = True, abbr_map: dict[str, str] | None = None) -> str:
-    """蛇形命名转驼峰命名。
+    """将蛇形命名转换为驼峰命名。
 
-    :param upper: 是否转为大驼峰。（默认 True）"""
+    :param upper: 是否转换为大驼峰，默认为 True。
+    """
     if abbr_map:
         for k, v in abbr_map.items():
             text = text.replace(v, k)
@@ -171,8 +172,10 @@ def snake_to_camel(text: str, upper: bool = True, abbr_map: dict[str, str] | Non
 
 
 def normalize_space(text: str) -> str:
-    """压缩空白。
-    合并空格与制表符，去除各行首尾及整个字符串首尾的空白。"""
+    """压缩空白字符。
+
+    合并连续空格与制表符，并去除各行首尾及整个字符串首尾的空白。
+    """
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"[^\S\n]+", " ", text)
     return "\n".join(line.strip() for line in text.split("\n")).strip()
@@ -259,7 +262,7 @@ def generate_progress_bar(
 
     :param current: 当前进度。
     :param total: 目标数字。
-    :param length: 进度条长度
+    :param length: 进度条长度。
     :param fill: 填充字符。
     :param empty: 空白字符。
     :param show_percent: 是否显示百分比。

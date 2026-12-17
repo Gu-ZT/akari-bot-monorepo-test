@@ -1,7 +1,7 @@
 """文档目录采集，从实例获取包清单并合并 CLI 自身文档。
 
 目录优先使用 core 的 ``docs list`` 入口。该入口不可用时回退至 ``registry`` 的已安装包清单，
-使用 ``<包根目录>/docs`` 构造最小条目，并将降级原因记录至警告。
+使用 ``<包根目录>/docs`` 构造最小条目，并将回退原因记录至警告列表。
 """
 
 from __future__ import annotations
@@ -35,9 +35,9 @@ def load_catalog(
 ) -> DocCatalog:
     """读取实例可用的文档目录。
 
-    :param instance: 带 ``root`` 与 ``run_core_capture`` 的实例。
+    :param instance: 包含 ``root`` 与 ``run_core_capture`` 属性的实例。
     :param include_cli: 是否合并 CLI 自身文档。
-    :param labels: 界面文案，用于首页与开发页的默认标题，默认取随包默认值。
+    :param labels: 界面文案，用于首页与开发页的默认标题，默认使用内置的默认值。
     :param locales: 非默认语言标签，其目录不进入默认语言的页面清单。
     :return: 已按 ``order`` 排序的目录。
     """
@@ -77,7 +77,7 @@ def _load_remote(
 def _fetch_docs(instance: Any, warnings: list[str]) -> Mapping[str, Any] | None:
     try:
         proc = instance.run_core_capture("docs", "list", "--json", timeout=60.0)
-    except Exception as exc:  # noqa: BLE001 - 子进程形态取决于实例实现，任何失败均仅影响目录来源。
+    except Exception as exc:  # noqa: BLE001 - 子进程行为取决于实例实现，任何失败均仅影响目录来源。
         warnings.append(f"docs 入口不可用，已回退 registry：{_reason(exc)}")
         return None
     if proc.returncode != 0:
@@ -258,7 +258,7 @@ def _load_local_cli(labels: Mapping[str, str], tags: Sequence[str]) -> DocPackag
         return None
     try:
         version = metadata.version(CLI_DIST)
-    except Exception:  # noqa: BLE001 - 冻结产物可能缺失 metadata，版本回退至包内常量。
+    except Exception:  # noqa: BLE001 - 使用 Nuitka 打包后的产物可能缺失 metadata，版本回退至包内常量。
         version = __version__
     return DocPackage(
         key=CLI_KEY,

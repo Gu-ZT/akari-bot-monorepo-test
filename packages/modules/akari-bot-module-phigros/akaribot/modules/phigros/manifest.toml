@@ -5,5 +5,5 @@ locales = "locales"
 assets = "assets"
 migrations = "migrations"
 provides_modules = ["phigros"]
-# 供 --purge-data 使用。取自 database/models.py 的 Meta.table。
+# 供 --purge-data 使用，来自 database/models.py 的 Meta.table。
 owned_tables = ["module_phigros_bind_info"]

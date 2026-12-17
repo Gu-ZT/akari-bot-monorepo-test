@@ -27,7 +27,7 @@ class Features:
 
     support_markdown: bool = False
 
-    # Markdown 扩展支持，指示会话是否支持渲染表格、代码块与 LaTeX 等内容。
+    # 指示会话是否支持渲染表格、代码块与 LaTeX 等 Markdown 扩展内容。
     support_markdown_extension: bool = False
 
     support_reaction: bool = False
@@ -40,7 +40,7 @@ class Features:
 
     support_wait: bool = False
 
-    # 处理消息节点支持，指示会话是否具备独立处理消息节点的能力。
+    # 指示会话是否支持独立处理消息节点。
     support_handle_message_nodes: bool = False
 
     support_private_msg: bool = False

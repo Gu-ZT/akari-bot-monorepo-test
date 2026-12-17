@@ -1,19 +1,14 @@
 # 权限
 
-本文介绍 AkariBot 的四层权限模型、代码声明方式与运行时管理命令。阅读前建议先通过[模块开发](module-development.md)了解模块与命令注册方式。
+本文介绍 AkariBot 的权限分层模型、代码声明方式与运行时管理命令。阅读前建议先通过[模块开发](module-development.md)了解模块与命令注册方式。
 
 ## 权限分层速查
 
-权限由低到高分为四层，按使用场景选择对应门槛即可：
+权限由低到高分为 <DocMetric name="core.permission_levels" /> 层，按使用场景选择对应门槛即可：
 
-| 角色层级 | 适用场景 | 获得方式 | 代码声明参数 |
-| --- | --- | --- | --- |
-| 普通用户 | 面向所有聊天成员开放 | 默认角色，无需授予 | 无需声明 |
-| 场景管理员 | 管理当前群组或频道行为（如启用与停用模块） | 平台原生管理员、场景自定义管理员或超级用户 | `required_admin=True` |
-| 超级用户 | 控制机器人自身状态（如修改配置、重启） | 数据库 `SenderUnionInfo.superuser` 标志，或 `~auth` 单模块授权 | `required_superuser=True` |
-| 基础超级用户 | 最高级别敏感操作 | `config.toml` 中 `[config].base_superuser` 名单精确匹配 | `required_base_superuser=True` |
+<FactList source="core.permission_levels" />
 
-框架按 `required_base_superuser` → `required_superuser` → `required_admin` 的顺序执行校验，任一项未通过即拒绝执行。
+框架按 `required_base_superuser` → `required_superuser` → `required_admin` 的顺序校验，任一项未通过即拒绝执行。
 
 ## 在代码中声明权限
 
@@ -34,7 +29,7 @@ demo = module("demo", required_admin=True)
 
 ### 命令级权限
 
-`@<模块>.command()` 与 `@<模块>.regex()` 接受同名的三个布尔参数，用于为单个入口追加更严格的要求：
+`@<模块>.command()` 与 `@<模块>.regex()` 接受同名的 3 个布尔参数，用于为单个入口追加更严格的要求：
 
 ```python
 @demo.command("export <target>", required_superuser=True)
@@ -44,7 +39,7 @@ async def _(msg, target: str):
 
 命令级权限仅能在模块级权限的基础上提高要求，不能降低限制门槛。
 
-运行时也可调用 `await msg.check_permission()` 或 `msg.check_super_user()` 执行动态判断。
+运行时也可调用 `await msg.check_permission()` 或 `msg.check_super_user()` 动态判断权限。
 
 ### 机器人平台权限
 
@@ -54,18 +49,9 @@ async def _(msg, target: str):
 demo = module("demo", required_bot_permissions=["can_manage_messages"])
 ```
 
-可选字段对应 `BotState` 属性，按类别说明如下：
+可选字段对应 `BotState` 的 <DocMetric name="core.platform_permissions" /> 个属性，按类别说明如下：
 
-| 类别 | 字段 | 含义 |
-| --- | --- | --- |
-| 身份与基础 | `available` / `joined` | 机器人是否可用、是否已加入当前场景 |
-| 身份与基础 | `is_owner` / `is_admin` | 机器人是否为当前场景群主或管理员 |
-| 消息能力 | `can_read_messages` / `can_read_all_messages` | 能否读取常规消息，或读取当前场景内的全部消息（不限于 @ 机器人） |
-| 消息能力 | `can_send_messages` / `can_send_proactive_messages` | 能否回复当前消息，或主动推送消息（如定时与 RSS） |
-| 消息能力 | `can_send_private_messages` / `can_react` | 能否发送私聊消息，或对消息添加表情回应 |
-| 管理能力 | `can_manage_messages` | 能否撤回或管理场景消息 |
-| 管理能力 | `can_manage_members` / `can_restrict_members` | 能否移除、封禁成员，或禁止成员发言 |
-| 平台扩展 | `permissions.<名称>` | 校验特定平台的原生权限标识 |
+<FactList source="core.platform_permissions" />
 
 说明：
 
@@ -88,16 +74,16 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 ### 超级用户与基础超级用户
 
-超级用户由 `superuser` 模块（别名 `su`）管理，`<user>` 必须为形如 `QQ|123456` 的完整用户 ID：
+超级用户由 `superuser` 模块（别名 `su`）管理，`<user>` 必须为形如 `QQ|284719305` 的完整用户 ID：
 
 | 命令 | 说明 |
 | --- | --- |
 | `~superuser add <user>` | 标记为超级用户（数据库中尚无记录时先交互确认并初始化 Union） |
 | `~superuser remove <user>` | 撤销超级用户标志（移除自己时要求确认） |
 
-`base_superuser` 仅能通过 `config.toml` 的 `[config]` 表维护（支持列表或单个字符串）。
+`base_superuser` 仅能通过 `config.toml` 的 `[config]` 配置表维护（支持列表或单个字符串）。
 
-在 pre-init 阶段，名单中的账号会自动写入数据库并标记为超级用户。
+在初始化前阶段（`pre-init`），名单中的账号会自动写入数据库并标记为超级用户。
 
 <NoticeBox type="danger" title="谨慎授予超级用户">
 
@@ -113,7 +99,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 | 命令 | 说明 |
 | --- | --- |
-| `~auth add <user> <module>` | 授予指定模块的超级用户执行权（要求确认口令，按模块名匹配） |
+| `~auth add <user> <module>` | 授予指定模块的超级用户执行权（要求确认口令，按模块名称匹配） |
 | `~auth remove <user> <module>` | 撤销当前发送者授予的权限 |
 | `~auth list <user>` | 列出该用户持有的模块授权 |
 

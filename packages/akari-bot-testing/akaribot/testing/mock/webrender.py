@@ -11,11 +11,11 @@ from urllib.parse import urlparse
 from akaribot.core.logger import Logger
 from akaribot.core.paths import Paths
 
-# 语料目录属源码仓库，与 Paths.tests 同源。按本文件深度推算会在包布局调整后失准。
+# 语料目录位于源码仓库内，直接复用 Paths.tests 定位，避免依赖该文件目录层级。
 FIXTURE_DIR = Paths.tests / "fixtures" / "webrender"
 
-# 1x1 透明 PNG 的 base64 文本。截图类方法返回的是 base64 字符串而不是二进制，
-# 调用方（如 cb64imglst）会直接对其解码，因此占位值必须保持同一形态。
+# 1×1 透明 PNG 的 base64 文本。截图方法固定返回 base64 字符串供调用方（如 cb64imglst）直接解码，
+# 因此占位图必须采用相同格式。
 PLACEHOLDER_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
 
@@ -73,7 +73,7 @@ class WebRenderMock:
 
     @classmethod
     def get(cls, url: str) -> str | None:
-        """按 URL 取回语料。
+        """按 URL 获取语料。
 
         :param url: 请求的 URL。
         :return: 对应源码，未注册时返回 None。
@@ -135,7 +135,7 @@ class WebRenderMock:
 
 
 def load_webrender_fixtures(fixture_dir: Path | None = None) -> int:
-    """加载全部 WebRender 语料并接管 `web_render.source`。
+    """加载全部 WebRender 语料并接管 ``web_render.source``。
 
     :param fixture_dir: 语料目录，默认为 tests/fixtures/webrender/。
     :return: 加载的语料数量。

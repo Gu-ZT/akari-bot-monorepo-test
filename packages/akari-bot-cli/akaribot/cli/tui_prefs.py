@@ -52,10 +52,10 @@ def crash_log_path() -> Path:
 
 
 def normalize_render_mode(raw: object, default: str = "auto") -> str:
-    """将角色装饰渲染模式配置规范化为合法标识。
+    """将角色装饰渲染模式配置规范化为有效标识。
 
     :param raw: 原始模式值。
-    :param default: 非法值时回退的默认模式。
+    :param default: 无效值时回退的默认模式。
     :return: ``auto``、``image``、``block`` 或 ``half``。
     """
     fallback = default if default in MASCOT_RENDER_MODES else "auto"
@@ -66,10 +66,10 @@ def normalize_render_mode(raw: object, default: str = "auto") -> str:
 
 
 def normalize_placement_mode(raw: object, default: str = "shell") -> str:
-    """将角色显示位置模式规范化为合法标识。
+    """将角色显示位置模式规范化为有效标识。
 
     :param raw: 原始位置模式值。
-    :param default: 非法值时回退的默认模式。
+    :param default: 无效值时回退的默认模式。
     :return: ``shell``、``page`` 或 ``floating``。
     """
     fallback = default if default in MASCOT_PLACEMENT_MODES else "shell"

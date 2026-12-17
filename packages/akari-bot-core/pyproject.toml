@@ -4,9 +4,9 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-core"
-version = "0.1.5"
+version = "0.2.0"
 readme = "README.md"
-description = "AkariBot 核心运行时：机器人主程序、模块加载与公共设施"
+description = "AkariBot 核心运行时，包括机器人主程序、模块加载与公共组件"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
@@ -28,9 +28,9 @@ dependencies = [
     "packaging>=26.0",
     "Pillow>=13.0.0,<13.1.0",
     "psutil>=7.0.0,<8.0.0",
-    # bundled modules/core 的 ~ping 顶层导入，按 T4.2 §3 裁决 1 留在必需依赖。
+    # 内置模块 ~ping 在顶层导入，作为必需依赖保留。
     "py-cpuinfo>=9.0.0,<10.0.0",
-    # bundled modules/core 的 analytics.py 顶层导入，根 pyproject 未声明（T4.2 §7.12）。
+    # 内置模块 analytics.py 在顶层导入，作为必需依赖声明。
     "python-dateutil>=2.9.0.post0",
     "python-dotenv>=1.2.1,<2.0.0",
     "rapidfuzz>=3.14.5",
@@ -55,12 +55,11 @@ packages = ["akaribot"]
 [project.optional-dependencies]
 s3 = ["boto3>=1.35.0,<2.0.0"]
 mysql = ["tortoise-orm[asyncmy]>=1.1.2,<1.2.0"]
-# matplotlib 体积大且 ~analytics 支持降级，按照 T4.2 §3 裁决 2 归入 extra。chart 是 plan:591 的历史名称，保留为别名。
+# matplotlib 体积较大且 ~analytics 支持文本回退，因此归入可选依赖。chart 为 image 的兼容别名。
 image = ["matplotlib>=3.6.3,<4.0.0"]
 chart = ["matplotlib>=3.6.3,<4.0.0"]
-# CLI 的默认安装集合（T3.3）包含 s3 / mysql / image 三个常规 extra 加上 emotes 与 brand 两个资源包，与
-# Dockerfile 的 --all-extras 开箱依赖一致，chart 与 image 同义，不重复列出。`akaribot init --minimal` 仅安装最小
-# core，跳过完整套件；此时 ~about 不携带配图、SMTP 报告不携带标志，其余功能正常（参见 core/utils/brand.py）。
+# CLI 默认安装集合包含 s3、mysql、image 可选依赖及 emotes、brand 资源包（chart 与 image 同义，已省略）。
+# 使用 akaribot init --minimal 仅安装核心包时，~about 与 SMTP 报告不附带品牌图片，其余功能正常。
 full = [
     "akari-bot-assets-brand>=0.1.0,<1.0",
     "akari-bot-assets-emotes>=0.1.0,<1.0",

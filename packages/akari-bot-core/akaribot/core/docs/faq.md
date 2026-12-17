@@ -8,10 +8,10 @@
 
 在会话中发送 `~help` 查看模块列表，发送 `~help <module>` 查看指定模块的命令语法与权限要求：
 
-- `--legacy`：显式输出纯文本或表格版本。
-- `--img`：显式输出图片渲染版本（平台不支持图片时自动回退至纯文本）。
+- `--legacy`：明确输出纯文本或表格版本。
+- `--img`：明确输出图片渲染版本（平台不支持图片时自动回退至纯文本）。
 
-本地预览或构建文档站点可执行：
+在本机预览或构建文档站点可执行：
 
 ```sh
 akaribot docs list
@@ -25,7 +25,7 @@ akaribot docs serve
 
 ### 模块无响应或未启用
 
-模块是否生效取决于以下三项独立状态，请按表逐项确认：
+模块是否生效取决于以下 3 项独立状态，请按表逐项确认：
 
 | 状态 | 检查命令 | 修改命令 |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ akaribot docs serve
 
 ### 提示权限不足
 
-权限分为普通用户、场景管理员、超级用户与基础超级用户四层（参见[权限](permissions.md)）：
+权限分为普通用户、场景管理员、超级用户与基础超级用户 <DocMetric name="core.permission_levels" /> 层（参见[权限](permissions.md)）：
 
 - 场景管理命令被拒绝时，可由现有场景管理员执行 `~admin add <用户 ID>`，或由平台原生管理员操作。
 - 超级用户命令被拒绝时，可由现有超级用户执行 `~superuser add <用户 ID>`。
@@ -66,7 +66,7 @@ akaribot run
 说明：
 
 - `akaribot init` 默认安装品牌资产、表情与常规可选依赖。指定 `--minimal` 时仅安装最小核心依赖。
-- 按 `config schema` 输出填写适配器登录信息，通过 `akaribot config set <字段> <值> --table <表名称>` 写入的值会自动按模板类型转换。
+- 按 `config schema` 输出填写适配器登录信息，通过 `akaribot config set <字段> <值> --table <表名>` 写入的值会自动按模板类型转换。
 - 模块通过 `akaribot module add <名>` 安装。历史部署迁移参见[命令参考中的 migrate](../../../../akari-bot-cli/akaribot/cli/docs/commands.md#migrate)。
 
 ### 更新实例
@@ -98,7 +98,7 @@ akaribot module update --all
 
 ### 许可证
 
-不同组件采用各自对应的许可协议，具体条款以各包 `pyproject.toml` 与 `LICENSE` 文件为准：
+不同组件采用各自对应的许可协议，具体条款以各成员包 `pyproject.toml` 与 `LICENSE` 文件为准：
 
 - `core`、官方内置模块与平台适配器：AGPL-3.0-only
 - 字体资产：OFL-1.1
@@ -110,5 +110,5 @@ akaribot module update --all
 ## 相关文档
 
 - 核心文档总入口，参见[核心运行时](index.md)。
-- 本地开发与提交流程，参见[开发流程](development-workflow.md)。
+- 开发环境与提交流程，参见[开发流程](development-workflow.md)。
 - 权限分层与授权命令，参见[权限](permissions.md)。

@@ -22,7 +22,7 @@ from akaribot.modules.core.common_tools.about import (
     read_credits,
 )
 
-# 立绘通过 akari-bot-assets-brand 资源包分发。实例 assets/ 可覆盖，因此按照同一入口获取期望路径。
+# 立绘通过 akari-bot-assets-brand 资源包分发。实例 assets/ 可覆盖默认值，因此通过同一入口获取期望路径。
 CHARACTER_IMAGE_PATH = find_brand_asset("character_marked.png")
 
 

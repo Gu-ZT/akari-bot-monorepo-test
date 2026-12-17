@@ -38,7 +38,7 @@ class Credentials:
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Credentials:
         """从环境变量读取登录信息。
 
-        :param environ: 环境变量映射。默认为读取 ``os.environ``。
+        :param environ: 环境变量映射，默认读取 ``os.environ``。
         :return: 登录信息。
         :raises DocsDeployError: Access Key ID 或 Secret Access Key 缺失。
         """
@@ -65,7 +65,7 @@ def canonical_uri(path: str) -> str:
 
 
 def canonical_query(pairs: Iterable[tuple[str, str]]) -> str:
-    """把查询参数编码并按 AWS 规则排序。
+    """对查询参数编码并按 AWS 规则排序。
 
     排序依据是编码后的键与值，空值保留为 ``key=``。
     """
@@ -84,17 +84,17 @@ def sign_request(
     payload_hash: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, str]:
-    """为一次请求生成签名头。
+    """为单次请求生成签名请求标头。
 
     :param method: HTTP 方法。
     :param url: 完整请求地址，路径可以已编码。
     :param credentials: 签名登录信息。
     :param region: 区域。
-    :param service: 服务名，S3 固定为 ``s3``。
-    :param headers: 参与签名的附加请求头。
+    :param service: 服务名称，S3 固定为 ``s3``。
+    :param headers: 参与签名的附加请求标头。
     :param payload_hash: 请求体的 SHA-256 摘要，默认按空请求体处理。
-    :param now: 签名时间，默认取当前 UTC 时间。
-    :return: 可直接发送的请求头，含 ``Authorization``、``Host`` 与 ``x-amz-*``。
+    :param now: 签名时间，默认使用当前 UTC 时间。
+    :return: 可直接发送的请求标头，包含 ``Authorization``、``Host`` 与 ``x-amz-*``。
     """
     parsed = urlsplit(url)
     host = parsed.netloc.rsplit("@", 1)[-1]

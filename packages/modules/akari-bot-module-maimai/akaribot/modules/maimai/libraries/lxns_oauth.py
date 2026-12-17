@@ -78,7 +78,7 @@ def _extract_bind_code(text: str) -> str:
 
 
 def unwrap(resp: Any) -> Any:
-    """取出落雪接口响应中被 `data` 包裹的结果。
+    """提取落雪接口响应中被 `data` 包裹的结果。
 
     :param resp: 响应体。
     :return: `data` 字段的内容。响应未被包裹时原样返回。
@@ -96,7 +96,7 @@ def _expires_in(resp: dict, default: float = 900.0) -> float:
 
 
 async def _token_request(payload: dict) -> dict:
-    # 令牌端点仅接受一次性的授权码或 refresh token，重复发送可能导致首个已签发的令牌失效，因此不执行重试。
+    # 令牌端点仅接受一次性授权码或 refresh token，禁用重试以免使首个已签发的令牌失效。
     # 错误信息通过响应体中的 `error` 字段体现，因此传入 `status_code=None` 以读取 4xx 响应体。
     try:
         resp = await post_url(
@@ -144,9 +144,9 @@ async def refresh_access_token(refresh_token: str) -> dict:
     """以 refresh token 换取新的访问令牌。
 
     :param refresh_token: 当前持有的 refresh token。
-    :return: 令牌响应，含轮换后的 `refresh_token`。
-    :raise LxnsTokenRevoked: 该 refresh token 已失效，用户需要重新绑定。
-    :raise LxnsOAuthError: 其它刷新错误。
+    :return: 令牌响应，包含轮换后的 `refresh_token`。
+    :raises LxnsTokenRevoked: 该 refresh token 已失效，用户需要重新绑定。
+    :raises LxnsOAuthError: 其他刷新错误。
     """
     _check_client_config()
     payload = {
@@ -180,12 +180,12 @@ def drop_access_token(union_id: str) -> None:
 
 
 async def get_access_token(bind_info: LxnsProberBindInfo) -> str:
-    """取得代表该绑定用户的 access token，未过期时复用进程内缓存。
+    """获取代表该绑定用户的 access token，未过期时复用进程内缓存。
 
     :param bind_info: 该用户的绑定记录。
     :return: access token。
-    :raise LxnsTokenRevoked: refresh token 已失效，用户需要重新绑定。
-    :raise LxnsOAuthError: 其它刷新错误。
+    :raises LxnsTokenRevoked: refresh token 已失效，用户需要重新绑定。
+    :raises LxnsOAuthError: 其他刷新错误。
     """
     union_id = bind_info.union_id
     cached = _access_token_cache.get(union_id)
@@ -242,7 +242,7 @@ async def request_player_data(
     try:
         return await _send(token)
     except Exception as e:
-        # 401 表示令牌无效、已过期，或 Authorization 请求头格式有误，执行一次刷新后重试。
+        # 401 表示令牌无效、已过期或 Authorization 请求标头格式有误，刷新一次后重试。
         if not str(e).startswith("401"):
             raise
     drop_access_token(bind_info.union_id)
@@ -256,7 +256,7 @@ async def request_developer_data(url: str, params: dict[str, Any] | None = None)
     :param url: 端点地址。
     :param params: 查询参数。
     :return: 响应体解析所得的 JSON。
-    :raise ConfigValueError: 未配置开发者密钥。
+    :raises ConfigValueError: 未配置开发者密钥。
     """
     if not LXNS_DEVELOPER_ENABLED:
         raise ConfigValueError("{I18N:error.config.secret.not_found}")
@@ -271,11 +271,11 @@ async def request_developer_data(url: str, params: dict[str, Any] | None = None)
 
 
 async def fetch_player_field(bind_info: LxnsProberBindInfo, field: str, url: str = LXNS_MAIMAI_PLAYER_URL) -> str:
-    """取得该账号在落雪个人资料里的某个字段。
+    """获取该账号在落雪个人资料中的指定字段。
 
     :param bind_info: 该用户的绑定记录。
-    :param field: 字段名称，如 `name`、`friend_code`。
-    :param url: 舞萌或中二的玩家信息端点。
+    :param field: 字段名称，例如 `name`、`friend_code`。
+    :param url: 舞萌 DX 或 CHUNITHM 的玩家信息端点。
     :return: 字段值的字符串形式。获取失败或字段缺失时返回空字符串。
     """
     try:
@@ -297,8 +297,8 @@ async def bind_account(msg, code: str | None = None, cmd=None) -> None:
     """以授权码流程完成一次落雪账号绑定。
 
     :param msg: 消息会话。
-    :param code: 用户提交的授权码，或含授权码的回调地址。为空时仅返回授权链接。
-    :param cmd: 发回授权码所用的命令（`ActionText`），用于提示用户。
+    :param code: 用户提交的授权码，或包含授权码的回调地址。为空时仅返回授权链接。
+    :param cmd: 提交授权码所用的命令（`ActionText`），用于提示用户。
     """
     if not LXNS_OAUTH_ENABLED:
         await msg.finish(I18NContext("maimai.message.oauth.lx.not_configured"))
@@ -323,9 +323,9 @@ async def bind_account(msg, code: str | None = None, cmd=None) -> None:
         await msg.finish(I18NContext("maimai.message.oauth.failed"))
 
     union_id = msg.session_info.sender_union_id
-    # 令牌中的 `sub` 仅作为展示账号的备用来源，落雪端不写入数据库（落雪通过 refresh token 自行轮换）。
+    # 令牌中的 `sub` 仅作为展示账号的备用来源，落雪绑定记录无需保存该字段（通过 refresh token 自行轮换）。
     subject = token.get("sub")
-    # 令牌已成功获取，且同一授权码无法重复使用，必须先写入磁盘再执行其他操作。
+    # 令牌已成功获取，且同一授权码无法重复使用，必须先写入数据库再继续后续操作。
     if not await LxnsProberBindInfo.set_bind_info(
         union_id=union_id,
         refresh_token=str(token["refresh_token"]),
@@ -338,7 +338,7 @@ async def bind_account(msg, code: str | None = None, cmd=None) -> None:
 
 
 async def unbind_account(msg) -> None:
-    """删除本地绑定记录。
+    """删除数据库中的绑定记录。
 
     :param msg: 消息会话。
     """

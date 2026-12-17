@@ -1,6 +1,6 @@
 """构建编排流程，依次执行目录采集、配置读取、工具链检查、站点生成与 VitePress 构建。
 
-构建校验信息覆盖所选文档内容、模板版本、VitePress 版本与基路径。校验信息未变且输出仍在时直接复用，
+构建校验信息覆盖所选文档内容、模板版本、VitePress 版本与基础路径。校验信息未变且构建产物仍存在时直接复用，
 避免每次预览都重新执行完整构建。
 """
 
@@ -13,8 +13,16 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from .catalog import load_catalog
+from .chat_i18n import locale_files_for_package
 from .config import DocsConfig, load_config, site_asset_path
-from .generator import collect_files, footer_digest, generate, home_digest, snippets_digest
+from .generator import (
+    collect_files,
+    footer_digest,
+    generate,
+    generated_components_digest,
+    home_digest,
+    snippets_digest,
+)
 from .model import BuildResult, DocCatalog, DocsError, doc_meta_paths
 from .state import load_state, save_build_state
 from .theme import ThemeSpec, bundled_theme, resolve_theme
@@ -33,10 +41,10 @@ def build(
 ) -> BuildResult:
     """构建实例的文档站点。
 
-    :param instance: 带 ``root`` 与 ``run_core_capture`` 的实例。
+    :param instance: 包含 ``root`` 与 ``run_core_capture`` 属性的实例。
     :param keys: 仅构建这些包，``None`` 表示全部。
-    :param force: 设为 True 时忽略指纹与既有输出。
-    :param offline: 设为 True 时禁止安装 Node 依赖。
+    :param force: 设为 ``True`` 时忽略构建校验信息与既有构建产物，强制重新构建。
+    :param offline: 设为 ``True`` 时跳过在线安装 Node 依赖。
     :param reporter: 阶段回调，参数为 ``toolchain`` / ``generate`` / ``build`` / ``done``。
     :param log: 子进程输出行的回调，覆盖依赖安装与 VitePress 构建。
     :return: 构建结果。
@@ -72,7 +80,11 @@ def build(
     docs_dir = ensure_toolchain(cache_dir, offline=offline, theme=theme, log=log)
     notify("generate")
     src_dir = config.cache_docs_dir / "src"
-    generate(catalog, src_dir, config, theme=theme, link_packages=full_catalog.packages)
+    warnings: list[str] = []
+    generate(catalog, src_dir, config, theme=theme, link_packages=full_catalog.packages, warnings=warnings)
+    if log is not None:
+        for item in warnings:
+            log(f"[warn] {item}")
     notify("build")
     output = run_build(docs_dir, src_dir, out_dir, log=log)
     if not (out_dir / "index.html").is_file():
@@ -96,9 +108,9 @@ def build(
 
 
 def fingerprint_catalog(catalog: DocCatalog, config: DocsConfig, theme: ThemeSpec | None = None) -> str:
-    """计算构建输入指纹。
+    """计算构建校验信息。
 
-    文档文件按内容参与摘要，因此改写页面、增删图片、切换主题或调整基路径都会触发重建。
+    文档文件按内容参与摘要，因此修改页面、增删图片、切换主题或调整基础路径都会触发重建。
     """
     spec = theme or bundled_theme()
     digest = hashlib.sha256()
@@ -110,6 +122,7 @@ def fingerprint_catalog(catalog: DocCatalog, config: DocsConfig, theme: ThemeSpe
         "home_digest": home_digest(),
         "footer_digest": footer_digest(),
         "snippets_digest": snippets_digest(),
+        "generated_components_digest": generated_components_digest(),
         "vitepress": spec.vitepress_version,
         "base": config.base,
         "pyodide_url": config.pyodide_url,
@@ -160,6 +173,11 @@ def fingerprint_catalog(catalog: DocCatalog, config: DocsConfig, theme: ThemeSpe
         for relative, path in collect_files(package.doc_path):
             digest.update(f"file\0{relative}\0".encode("utf-8"))
             digest.update(_file_digest(path))
+        locales_root = Path(package.doc_path).expanduser().resolve().parent / "locales"
+        for locale_path in locale_files_for_package(package.doc_path):
+            relative_locale = locale_path.resolve().relative_to(locales_root).as_posix()
+            digest.update(f"locale\0{relative_locale}\0".encode("utf-8"))
+            digest.update(_file_digest(locale_path))
     return digest.hexdigest()
 
 

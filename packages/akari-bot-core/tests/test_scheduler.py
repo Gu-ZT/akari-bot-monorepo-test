@@ -189,7 +189,7 @@ async def _test_scheduler_maintenance_cancels_and_waits_running_job():
         await asyncio.wait_for(started.wait(), timeout=1)
         async with SchedulerLifecycle.maintenance_window():
             waited_before_yield = stopped.is_set() and task.done()
-            # 同一 Task 重入必须直接进入，不得在维护锁上自锁。
+            # 同一 Task 重入必须直接进入，避免在维护锁上发生死锁。
             async with SchedulerLifecycle.maintenance_window():
                 nested = True
         return waited_before_yield and nested and SchedulerLifecycle._accepting_jobs

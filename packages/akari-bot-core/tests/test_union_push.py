@@ -9,10 +9,10 @@ from akaribot.core.builtins.message.internal import Plain
 from akaribot.core.database.models import TargetUnionBind, TargetUnionInfo
 from akaribot.testing import func_case, Tester
 
-# 各用例使用的客户端名称。保活表由测试自行提供，因此无需为真实存在的平台。
+# 各用例使用的客户端名称。在线状态表由测试自行提供，因此无需为真实存在的平台。
 _CLIENTS = ("UPUSHA", "UPUSHB", "UPUSHC")
 
-# 保活表的最简形态，键为客户端名称，前缀用于由场景 ID 反向查找客户端。
+# 在线状态表的最简结构，键为客户端名称，前缀用于由场景 ID 反向查找客户端。
 _ALIVE = {c: {"target_prefix_list": [c]} for c in _CLIENTS}
 
 
@@ -48,7 +48,7 @@ async def _test_dedups_within_channel():
         calls = await _push(union_id, Plain("x"))
         if len(calls) != 1:
             return False
-        # 队首承担推送，同通道的其余会话降为发送失败时的下一跳。
+        # 队首负责推送，同通道的其余会话作为发送失败时的备用会话。
         session = calls[0][0]
         return session.target_id == "UPUSHA|Group|dedup" and session.next_hops == ["UPUSHB|Group|dedup"]
 
@@ -69,9 +69,9 @@ async def _test_higher_priority_wins():
 
 async def _test_equal_priority_keeps_binding_order():
     try:
-        # 先绑定的 UPUSHB 场景 ID 在字典序上更大，同分时仍应优先发送。
+        # 先绑定的 UPUSHB 场景 ID 字典序更大，优先级相同时仍应优先发送。
         union_id = await _bind("priority-tie", ("UPUSHB", 1), ("UPUSHA", 1))
-        # 绑定时间由时钟写入，粗粒度时钟上两次绑定可能处于同一微秒。按绑定顺序显式赋值。
+        # 绑定时间由时钟写入，粗粒度时钟上 2 次绑定可能处于同一微秒，按绑定顺序明确赋值。
         base = datetime(2024, 1, 1, tzinfo=UTC)
         for index, target in enumerate(("UPUSHB|Group|priority-tie", "UPUSHA|Group|priority-tie")):
             await TargetUnionBind.filter(target_id=target).update(bound_at=base + timedelta(seconds=index))
@@ -135,7 +135,7 @@ async def _test_message_factory_receives_session():
             return Plain(session.target_id)
 
         calls = await _push(union_id, _build)
-        # 两个通道分别生成消息，且工厂接收实际承担推送的会话。
+        # 2 个通道分别生成消息，且消息工厂接收实际负责推送的会话。
         return (
             sorted(seen) == ["UPUSHA|Group|factory", "UPUSHC|Group|factory"]
             and len(calls) == 2
@@ -153,7 +153,6 @@ async def _test_message_factory_may_skip():
 
         async def _build(session):
             seen.append(session.target_id)
-            # 仅其中一条通道存在待发送内容。
             return Plain("x") if session.target_id.startswith("UPUSHA") else None
 
         calls = await _push(union_id, _build)
@@ -166,7 +165,7 @@ async def _test_message_factory_may_skip():
 async def _test_report_targets_dedup():
     try:
         await _bind("report", ("UPUSHA", 1), ("UPUSHB", 1))
-        # 上报场景按平台场景 ID 配置，同一现实场景的两个平台均已配置。
+        # 上报场景按平台场景 ID 配置，同一现实场景的 2 个平台均已配置。
         targets = ["UPUSHA|Group|report", "UPUSHB|Group|report"]
         sent = []
 

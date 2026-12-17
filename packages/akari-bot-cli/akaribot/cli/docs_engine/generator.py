@@ -1,6 +1,6 @@
 """VitePress 站点源码生成。
 
-生成器仅读取目录、配置与各包文档目录，生成产物全部位于 ``<实例根目录>/cache/docs/src`` 下。重建前先清空
+生成器仅读取目录、配置与各个包的文档目录，生成产物全部位于 ``<实例根目录>/cache/docs/src`` 下。重建前先清空
 该目录，且仅接受位于 ``<实例根目录>/cache/docs`` 内的目标路径。
 """
 
@@ -18,15 +18,16 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from .chat_i18n import LocaleBundle, compile_chat_examples, inject_module_fact_props, locale_dirs_for_packages
 from .config import DEFAULT_ASSETS_DIR, DocsConfig, DocsLocaleConfig, site_asset_path
-from .facts import collect_cli_commands
+from .facts import collect_cli_commands, collect_cli_facts, collect_cli_groups
 from .model import DocCatalog, DocPackage, DocPage, DocsError, page_url, read_doc_meta
 from .theme import ThemeSpec, bundled_theme
 
 IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif"})
 ATTACHMENT_SUFFIXES = frozenset({".txt", ".pdf"})
 ALLOWED_SUFFIXES = frozenset({".md"}) | IMAGE_SUFFIXES | ATTACHMENT_SUFFIXES
-# 文档中的 ``{{I18N:key}}`` 为机器人模板语法。Vue 会将双花括号视为插值，行内代码需要明确设置 v-pre。
+# 文档中的 `{{I18N:key}}` 为机器人模板语法。Vue 会将双花括号视为插值，行内代码需要明确设置 v-pre。
 V_PRE_RULE = """const render = md.renderer.rules.code_inline
 if (!render) return
 md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
@@ -54,7 +55,15 @@ HOME_DIR = Path(__file__).resolve().parent / "home"
 HOME_CONFIG = HOME_DIR / "home.json"
 FOOTER_DIR = Path(__file__).resolve().parent / "footer"
 SNIPPETS_DIR = Path(__file__).resolve().parent / "snippets"
-# 生成组件的文案键统一使用该前缀标记，在构建阶段从 ``[labels]`` 复制至主题配置。
+TEMPLATE_COMPONENTS_DIR = Path(__file__).resolve().parent / "template" / "theme" / "components"
+GENERATED_COMPONENT_FILES = (
+    "DocMetric.vue",
+    "PackageCatalog.vue",
+    "CliCommandList.vue",
+    "FactList.vue",
+    "generated.ts",
+)
+# 生成组件的文案键统一使用该前缀标记，在构建阶段从 `[labels]` 复制至主题配置。
 GENERATED_LABEL_PREFIX = "gen_"
 
 
@@ -65,15 +74,17 @@ def generate(
     *,
     theme: ThemeSpec | None = None,
     link_packages: Iterable[DocPackage] | None = None,
+    warnings: list[str] | None = None,
 ) -> None:
-    """按目录与配置生成整个站点源目录。
+    """按目录与配置生成整个站点源码目录。
 
     :param catalog: 参与构建的文档目录。
-    :param src_dir: 目标源目录，必须位于实例的 ``cache/docs`` 下。
+    :param src_dir: 目标源码目录，必须位于实例的 ``cache/docs`` 下。
     :param config: 实例文档配置。
-    :param theme: 主题。默认使用 CLI 内置主题。
+    :param theme: 主题，默认使用 CLI 内置主题。
     :param link_packages: 用于跨包链接重写的全部包，默认仅使用 ``catalog``。子集构建时传入完整目录，
-        使指向未选包的源码相对链接仍能折算为站点地址。
+        使指向未选包的源码相对链接仍能转换为站点地址。
+    :param warnings: 编译期告警收集列表，省略时忽略告警输出。
     :raises DocsError: 目标路径越界、包 key 无效或源文件通过符号链接逃逸。
     """
     spec = theme or bundled_theme()
@@ -82,7 +93,9 @@ def generate(
         _remove_tree(source)
     source.mkdir(parents=True)
 
-    roots = {Path(package.doc_path).resolve(): package for package in (link_packages or catalog.packages)}
+    all_packages = tuple(link_packages) if link_packages is not None else catalog.packages
+    roots = {Path(package.doc_path).resolve(): package for package in all_packages}
+    locale_dirs = locale_dirs_for_packages(all_packages)
     tags = [locale.tag for locale in config.locales]
     views: list[_LocaleView] = []
     for locale in config.locales:
@@ -95,7 +108,16 @@ def generate(
         for group, items in groups.items():
             _write_group_page(target, group, items, config, locale)
         for package in packages:
-            _copy_package(source, target, package, roots, locale, tags)
+            _copy_package(
+                source,
+                target,
+                package,
+                roots,
+                locale,
+                tags,
+                locale_dirs=locale_dirs,
+                warnings=warnings,
+            )
         views.append(_LocaleView(locale=locale, prefix=prefix, packages=packages, groups=groups, target=target))
     assets = _prepare_site_assets(source, config, catalog.packages)
     _copy_theme_public(source, spec)
@@ -108,7 +130,7 @@ def collect_files(doc_path: Path, *, exclude: Sequence[str] = ()) -> list[tuple[
     """列出包文档目录下允许发布的文件。
 
     :param doc_path: 包文档目录。
-    :param exclude: 不进入的顶层目录名，用于跳过语言子目录。
+    :param exclude: 需要跳过的顶层目录名，用于排除语言子目录。
     :return: ``(相对路径, 已解析的源文件)`` 列表，按相对路径排序。
     :raises DocsError: 文件或目录符号链接指向文档目录之外。
     """
@@ -154,8 +176,8 @@ def _checked_source_dir(src_dir: Path, config: DocsConfig) -> Path:
 
 
 def _remove_tree(path: Path) -> None:
-    # 从只读安装目录复制来的目录会继承只读权限，导致构建时无法删除其中的条目。
-    # 因此先为每个目录补充属主写权限，再整体删除。
+    # 从只读安装目录复制的目录会继承只读权限，导致重建时无法删除其中的条目。
+    # 因此先为每个目录补充属主写入权限，再整体删除。
     for root, _dirs, _files in os.walk(path):
         os.chmod(root, stat.S_IRWXU)
     shutil.rmtree(path)
@@ -719,6 +741,9 @@ def _copy_package(
     roots: dict[Path, DocPackage],
     locale: DocsLocaleConfig,
     tags: Sequence[str],
+    *,
+    locale_dirs: Mapping[str, Path] | None = None,
+    warnings: list[str] | None = None,
 ) -> None:
     key = _checked_key(package.key)
     doc_dir = Path(package.doc_path)
@@ -729,6 +754,8 @@ def _copy_package(
     destination = target / key
     destination.mkdir(parents=True, exist_ok=True)
     exclude = tags if doc_dir == Path(package.doc_path) else ()
+    prefix = "" if target == source else f"/{locale.tag}"
+    bundle = LocaleBundle.from_packages(locale.tag, package.key, locale_dirs or {})
     copied: set[str] = set()
     for relative, path in collect_files(doc_dir, exclude=exclude):
         suffix = path.suffix.lower()
@@ -746,8 +773,10 @@ def _copy_package(
         page.parent.mkdir(parents=True, exist_ok=True)
         if suffix == ".md":
             text = path.read_text(encoding="utf-8")
-            text = _rewrite_links(text, path, package, roots, prefix="" if target == source else f"/{locale.tag}")
+            text = _rewrite_links(text, path, package, roots, prefix=prefix)
             text = _escape_inline_includes(text)
+            text = inject_module_fact_props(text, package.facts)
+            text = compile_chat_examples(text, bundle, source=f"{package.key}/{relative}", warnings=warnings)
             if relative == "index.md" and doc_dir == Path(package.doc_path):
                 text = _inject_module_meta(text, package.doc_path)
             if package.key == "core" and relative != "api-reference.md":
@@ -771,6 +800,8 @@ def _copy_package(
             if path.suffix.lower() == ".md":
                 text = _rewrite_links(path.read_text(encoding="utf-8"), path, package, roots, prefix=f"/{locale.tag}")
                 text = _escape_inline_includes(text)
+                text = inject_module_fact_props(text, package.facts)
+                text = compile_chat_examples(text, bundle, source=f"{package.key}/{relative}", warnings=warnings)
                 page.write_text(text, encoding="utf-8")
             else:
                 shutil.copy2(path, page)
@@ -803,7 +834,7 @@ def _rewrite_links(
 
 
 def _escape_inline_includes(text: str) -> str:
-    # VitePress 2 在解析行内代码前全局展开 ``<!-- @include: ... -->``，因此该函数将文档中的行内示例转换为 HTML 代码标签。
+    # VitePress 2 在解析行内代码前全局展开 `<!-- @include: ... -->`，因此该函数将文档中的行内示例转换为 HTML 代码标签。
     lines = text.splitlines(keepends=True)
     fenced = False
     for index, line in enumerate(lines):
@@ -1196,7 +1227,7 @@ def _brand_provider(packages: Sequence[DocPackage]) -> DocPackage | None:
     for package in packages:
         if package.brand:
             return package
-    # 兼容仍使用旧字段声明站点标志的包。显式 brand 提供者始终优先。
+    # 兼容仍使用旧字段声明站点标志的包，明确声明 brand 的提供方始终优先。
     for package in packages:
         if package.logo or package.avatar:
             return package
@@ -1342,20 +1373,138 @@ def _publish_asset(
     return f"{config.base}{name}" if prefix else f"/{name}"
 
 
-def _generated_facts(packages: Sequence[DocPackage]) -> dict[str, object]:
+def _is_fact_dataset(value: object) -> bool:
+    return isinstance(value, Mapping) and isinstance(value.get("columns"), list) and isinstance(value.get("rows"), list)
+
+
+def _collect_fact_datasets(packages: Sequence[DocPackage], *, locale: str = "zh_cn") -> dict[str, dict[str, object]]:
+    datasets: dict[str, dict[str, object]] = dict(collect_cli_facts(locale))
+    fact_namespaces = (
+        ("core_enums", "core"),
+        ("brand_catalog", "brand"),
+        ("color_catalog", "color"),
+    )
+    for package in packages:
+        if not isinstance(package.facts, Mapping):
+            continue
+        for fact_key, namespace in fact_namespaces:
+            section = package.facts.get(fact_key)
+            if not isinstance(section, Mapping):
+                continue
+            for name, dataset in section.items():
+                if _is_fact_dataset(dataset):
+                    datasets[f"{namespace}.{name}"] = dict(dataset)
+    return datasets
+
+
+def _collect_metrics(
+    packages: Sequence[DocPackage],
+    commands: Mapping[str, object],
+    datasets: Mapping[str, Mapping[str, object]],
+) -> dict[str, int]:
+    languages: Mapping[str, object] = {}
+    for package in packages:
+        if package.languages:
+            languages = package.languages
+            break
+    builtin_pages = sum(
+        1 for package in packages if package.group == "builtin" for page in package.pages if page.path != "index.md"
+    )
+    builtin_count = builtin_pages if builtin_pages else sum(1 for package in packages if package.group == "builtin")
+    metrics: dict[str, int] = {
+        "packages": len(packages),
+        "modules": sum(1 for package in packages if package.group in {"module", "modules"}),
+        "builtin_modules": builtin_count,
+        "adapters": sum(1 for package in packages if package.group in {"adapter", "adapters"}),
+        "assets": sum(1 for package in packages if package.group in {"asset", "assets"}),
+        "cli_commands": len(commands),
+        "languages": len(languages),
+        "pages": sum(len(package.pages) for package in packages),
+    }
+    for source_id, dataset in datasets.items():
+        rows = dataset.get("rows")
+        metrics[source_id] = len(rows) if isinstance(rows, list) else 0
+    return metrics
+
+
+def _build_catalog_index(packages: Sequence[DocPackage], prefix: str = "") -> dict[str, object]:
+    groups: dict[str, list[dict[str, object]]] = {}
+    by_package: dict[str, dict[str, object]] = {}
+    for package in packages:
+        manifest = package.facts.get("manifest") if isinstance(package.facts, Mapping) else None
+        raw_provides = manifest.get("provides_modules") if isinstance(manifest, Mapping) else None
+        if isinstance(raw_provides, (list, tuple)) and raw_provides:
+            provides = [str(item).strip() for item in raw_provides if str(item).strip()]
+        elif package.group in {"module", "modules"} and package.name:
+            provides = [package.name]
+        else:
+            provides = []
+        pages = [
+            {
+                "title": page.title,
+                "path": page.path,
+                "link": _site_link(prefix, package.key, page.path),
+                **({"submenu": page.submenu} if page.submenu else {}),
+            }
+            for page in package.pages
+        ]
+        entry: dict[str, object] = {
+            "key": package.key,
+            "dist": package.dist,
+            "name": package.name,
+            "title": package.title,
+            "summary": package.summary,
+            "group": package.group,
+            "category": package.category,
+            "categoryOrder": package.category_order,
+            "link": _site_link(prefix, package.key, _package_entry(package)),
+            "provides": provides,
+            "pages": pages,
+        }
+        groups.setdefault(package.group, []).append(entry)
+        by_package[package.key] = entry
+        if package.dist:
+            by_package[package.dist] = entry
+        if package.name:
+            by_package.setdefault(package.name, entry)
+    return {"groups": groups, "packages": by_package}
+
+
+def _generated_facts(packages: Sequence[DocPackage], *, locale: str = "zh_cn") -> dict[str, object]:
     package_facts = {package.key: {"facts": dict(package.facts)} for package in packages if package.facts}
     commands = collect_cli_commands()
-    if not package_facts and not commands:
-        return {}
-    return {"packages": package_facts, "cli": commands}
+    cli_groups = collect_cli_groups(commands)
+    datasets = _collect_fact_datasets(packages, locale=locale)
+    metrics = _collect_metrics(packages, commands, datasets)
+    result: dict[str, object] = {
+        "packages": package_facts,
+        "cli": commands,
+        "cliGroups": cli_groups,
+        "facts": datasets,
+        "metrics": metrics,
+    }
+    return result
 
 
-def _generated_payload(facts: dict[str, object], labels: Mapping[str, str]) -> dict[str, object]:
-    # 文案按语言视图各取一份，事实在视图之间共用，避免重复采集。
+def _generated_payload(
+    facts: dict[str, object],
+    labels: Mapping[str, str],
+    *,
+    view: _LocaleView | None = None,
+    default_locale_tag: str = "",
+) -> dict[str, object]:
+    # 文案与语言前缀目录按语言视图各自组装，结构化数据在各语言视图之间共享，避免重复采集。
+    payload = dict(facts)
+    if view is not None:
+        payload["catalog"] = _build_catalog_index(view.packages, view.prefix)
+        if default_locale_tag and view.locale.tag != default_locale_tag and isinstance(payload.get("facts"), Mapping):
+            localized_facts = dict(payload["facts"])
+            localized_facts.update(collect_cli_facts(view.locale.tag))
+            payload["facts"] = localized_facts
     resolved = {key: value for key, value in labels.items() if key.startswith(GENERATED_LABEL_PREFIX)}
-    if not resolved:
-        return facts
-    return {**facts, "labels": resolved}
+    if resolved:
+        payload["labels"] = resolved
+    return payload
 
 
 def _attach_generated(theme_config: dict[str, object], generated: dict[str, object], theme_key: str) -> None:
@@ -1413,11 +1562,15 @@ def _write_vitepress_config(
     if not isinstance(search, Mapping):
         search = {"provider": "local"}
     default_view = views[0]
-    # 结构化数据在构建阶段仅采集一次，默认语言与其余语言复用同一份数据，文案按语言各自读取。
-    generated = _generated_facts(default_view.packages)
+    # 结构化数据在构建阶段仅采集一次，默认语言与其余语言复用同一份数据，文案与目录链接按语言各自组装。
+    generated = _generated_facts(default_view.packages, locale=default_view.locale.tag)
     pixel_preview = _pixel_preview_payload(brand, config)
     theme_config = _locale_theme(default_view, config, theme_key, brand, color, dict(search), source)
-    _attach_generated(theme_config, _generated_payload(generated, default_view.locale.labels), theme_key)
+    _attach_generated(
+        theme_config,
+        _generated_payload(generated, default_view.locale.labels, view=default_view),
+        theme_key,
+    )
     _attach_pixel_preview(theme_config, pixel_preview, theme_key)
     head_tags: list[list[object]] = []
     if favicon:
@@ -1427,7 +1580,16 @@ def _write_vitepress_config(
     locales: dict[str, object] = {"root": {"label": default_view.locale.label, "lang": default_view.locale.tag}}
     for view in views[1:]:
         locale_theme = _locale_theme(view, config, theme_key, brand, color, dict(search), source)
-        _attach_generated(locale_theme, _generated_payload(generated, view.locale.labels), theme_key)
+        _attach_generated(
+            locale_theme,
+            _generated_payload(
+                generated,
+                view.locale.labels,
+                view=view,
+                default_locale_tag=default_view.locale.tag,
+            ),
+            theme_key,
+        )
         _attach_pixel_preview(locale_theme, pixel_preview, theme_key)
         locales[view.locale.tag] = {
             "label": view.locale.label,
@@ -1625,7 +1787,7 @@ def _footer_section(
     if footer.text:
         about["text"] = list(footer.text)
     image = _brand_site_url(source, config, footer.image, "footer-image") if footer.image else ""
-    # 未单独配置配图时使用角色立绘，品牌包缺失时由引擎预置的占位图代替。
+    # 未单独配置配图时使用角色立绘，品牌包缺失时由引擎预置的占位图片代替。
     if image or brand.character:
         about["image"] = image or brand.character
     if footer.links:
@@ -1876,7 +2038,7 @@ def _native_page_items(
     pages = list(package.pages)
     parallel = akari and _uses_parallel_tabs(package)
     if parallel:
-        # Akari 主题用标签切换开发页，开发页不进入侧边栏。其他主题保留全部页面。
+        # Akari 主题使用标签切换开发页，开发页不进入侧边栏，其他主题保留全部页面。
         pages = [page for page in pages if Path(page.path).name != "development.md"]
 
     def page_item(page: DocPage) -> dict[str, object]:
@@ -1916,6 +2078,12 @@ def _write_footer_theme(directory: Path) -> None:
     target.mkdir(parents=True, exist_ok=True)
     for name in ("DocsFooter.vue", "FooterIcon.vue"):
         shutil.copy2(FOOTER_DIR / name, target / name)
+    generated_dir = directory / "generated"
+    generated_dir.mkdir(parents=True, exist_ok=True)
+    for name in GENERATED_COMPONENT_FILES:
+        source_file = TEMPLATE_COMPONENTS_DIR / name
+        if source_file.is_file():
+            shutil.copy2(source_file, generated_dir / name)
     entry.replace(directory / "theme-entry.ts")
     shutil.copy2(FOOTER_DIR / "site-entry.ts", entry)
 
@@ -1944,6 +2112,18 @@ def footer_digest() -> str:
 
 def snippets_digest() -> str:
     return _directory_digest(SNIPPETS_DIR)
+
+
+def generated_components_digest() -> str:
+    """计算注入外部主题的自动生成组件文件摘要。"""
+    digest = hashlib.sha256()
+    for name in GENERATED_COMPONENT_FILES:
+        path = TEMPLATE_COMPONENTS_DIR / name
+        if not path.is_file():
+            continue
+        digest.update(f"{name}\0".encode("utf-8"))
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def _directory_digest(directory: Path) -> str:

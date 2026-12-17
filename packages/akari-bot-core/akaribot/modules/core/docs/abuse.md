@@ -12,13 +12,18 @@ order: 15
 
 <CommandUsage usage="abuse check <user>" :params="['user=带平台前缀的用户完整 ID']" permission="superuser" :aliases="['ae check']" />
 
-此命令用于查看用户的警告次数、临时封禁与黑白名单状态。用户尚无 union 记录时，机器人先要求确认，再创建记录。
+此命令用于查看用户的警告次数、临时封禁与黑白名单状态。数据库中尚无该用户的 Union 记录时，机器人会先要求确认，再创建记录。
 
 <ChatExample
-  :log="[
-    '用户：~abuse check QQ|123456',
-    '机器人：用户 QQ|123456 已被警告 2 次。',
-    '（此用户已处于黑名单）',
+  :messages="[
+    { role: 'user', text: '~abuse check QQ|284719305' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'core.message.abuse.check.warns', params: { sender: 'QQ|284719305', warns: 2 } },
+        { key: 'core.message.abuse.check.banned' },
+      ],
+    },
   ]"
 />
 
@@ -31,9 +36,9 @@ order: 15
 临时封禁时长由 `tos_temp_ban_time` 控制，封禁操作通过 `tos` Hook 执行（参见 [tos](tos.md)）。
 
 <ChatExample
-  :log="[
-    '用户：~abuse warn QQ|123456',
-    '机器人：成功警告用户 QQ|123456 1 次。此用户已被警告 3 次。',
+  :messages="[
+    { role: 'user', text: '~abuse warn QQ|284719305' },
+    { role: 'bot', key: 'core.message.abuse.warn.success', params: { sender: 'QQ|284719305', count: 1, warn_count: 3 } },
   ]"
 />
 
@@ -44,9 +49,9 @@ order: 15
 此命令用于减少警告次数，`<count>` 默认为 1。
 
 <ChatExample
-  :log="[
-    '用户：~abuse revoke QQ|123456',
-    '机器人：成功移除用户 QQ|123456 的 1 次警告。此用户已被警告 2 次。',
+  :messages="[
+    { role: 'user', text: '~abuse revoke QQ|284719305' },
+    { role: 'bot', key: 'core.message.abuse.revoke.success', params: { sender: 'QQ|284719305', count: 1, warn_count: 2 } },
   ]"
 />
 
@@ -57,9 +62,9 @@ order: 15
 此命令将用户的警告次数清零。
 
 <ChatExample
-  :log="[
-    '用户：~abuse clear QQ|123456',
-    '机器人：成功清除用户 QQ|123456 的警告。',
+  :messages="[
+    { role: 'user', text: '~abuse clear QQ|284719305' },
+    { role: 'bot', key: 'core.message.abuse.clear.success', params: { sender: 'QQ|284719305' } },
   ]"
 />
 
@@ -70,9 +75,9 @@ order: 15
 此命令用于解除临时封禁，具体处理交由 `tos.remove_temp_ban` Hook 执行。
 
 <ChatExample
-  :log="[
-    '用户：~abuse untempban QQ|123456',
-    '机器人：成功解除用户 QQ|123456 的临时封禁。',
+  :messages="[
+    { role: 'user', text: '~abuse untempban QQ|284719305' },
+    { role: 'bot', key: 'core.message.abuse.untempban.success', params: { sender: 'QQ|284719305' } },
   ]"
 />
 
@@ -85,9 +90,9 @@ order: 15
 此命令将用户加入黑名单，同时移出白名单。
 
 <ChatExample
-  :log="[
-    '用户：~abuse ban QQ|123456',
-    '机器人：成功将用户 QQ|123456 加入黑名单。',
+  :messages="[
+    { role: 'user', text: '~abuse ban QQ|284719305' },
+    { role: 'bot', key: 'core.message.abuse.ban.success', params: { sender: 'QQ|284719305' } },
   ]"
 />
 
@@ -98,9 +103,9 @@ order: 15
 此命令将用户移出黑名单。
 
 <ChatExample
-  :log="[
-    '用户：~abuse unban QQ|123456',
-    '机器人：成功将用户 QQ|123456 移除黑名单。',
+  :messages="[
+    { role: 'user', text: '~abuse unban QQ|284719305' },
+    { role: 'bot', key: 'core.message.abuse.unban.success', params: { sender: 'QQ|284719305' } },
   ]"
 />
 
@@ -111,9 +116,9 @@ order: 15
 此命令将用户加入白名单，同时移出黑名单。白名单中的用户不会因警告而被封禁。
 
 <ChatExample
-  :log="[
-    '用户：~abuse trust QQ|123456',
-    '机器人：成功将用户 QQ|123456 加入白名单。',
+  :messages="[
+    { role: 'user', text: '~abuse trust QQ|284719305' },
+    { role: 'bot', key: 'core.message.abuse.trust.success', params: { sender: 'QQ|284719305' } },
   ]"
 />
 
@@ -124,9 +129,9 @@ order: 15
 此命令将用户移出白名单。
 
 <ChatExample
-  :log="[
-    '用户：~abuse distrust QQ|123456',
-    '机器人：成功将用户 QQ|123456 移除白名单。',
+  :messages="[
+    { role: 'user', text: '~abuse distrust QQ|284719305' },
+    { role: 'bot', key: 'core.message.abuse.distrust.success', params: { sender: 'QQ|284719305' } },
   ]"
 />
 
@@ -136,12 +141,13 @@ order: 15
 
 <CommandUsage usage="abuse block <target>" :params="['target=带 QQ|Group| 前缀的场景 ID']" permission="superuser" platforms="QQ" :aliases="['ae block']" />
 
-此命令仅在 QQ 平台可用，用于屏蔽指定场景。`<target>` 需要为带有 `QQ|Group|` 前缀的完整 ID，并且不可指定为当前场景。
+此命令仅在 QQ 平台可用，用于屏蔽指定场景。`<target>` 需要为带有 `QQ|Group|` 前缀的完整 ID，且禁止指定为当前场景。
 
 <ChatExample
-  :log="[
-    '用户：~abuse block QQ|Group|987654321',
-    '机器人：成功将群聊 QQ|Group|987654321 加入黑名单。',
+  scope="qq.group"
+  :messages="[
+    { role: 'user', text: '~abuse block QQ|Group|736194825' },
+    { role: 'bot', key: 'core.message.abuse.block.success', params: { target: 'QQ|Group|736194825' } },
   ]"
 />
 
@@ -152,8 +158,9 @@ order: 15
 此命令仅在 QQ 平台可用，用于解除对指定场景的屏蔽。
 
 <ChatExample
-  :log="[
-    '用户：~abuse unblock QQ|Group|987654321',
-    '机器人：成功将群聊 QQ|Group|987654321 移除黑名单。',
+  scope="qq.group"
+  :messages="[
+    { role: 'user', text: '~abuse unblock QQ|Group|736194825' },
+    { role: 'bot', key: 'core.message.abuse.unblock.success', params: { target: 'QQ|Group|736194825' } },
   ]"
 />

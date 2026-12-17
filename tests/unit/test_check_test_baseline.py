@@ -1,8 +1,8 @@
-"""tools/check_test_baseline.py 的失败的用例清单对比测试。
+"""tools/check_test_baseline.py 的失败用例清单对比测试。
 
-失败的用例清单必须与基准按名称一一对应，因此此处固定四种判定。一致才通过，新增、消失、错误文本变化都
-必须失败。仅比数量会让“修好一个、坏掉一个”蒙混过关，也会让第二轮测试因退出码直接变红而
-根本不被执行。
+失败用例清单必须与基准按名称一一对应，仅在完全一致时通过，新增、消失与错误文本变化均判定失败。
+
+仅比对数量会遗漏新增与修复相互抵消的情况，也会使第二轮测试因退出码非零而中断执行。
 """
 
 import importlib.util
@@ -148,7 +148,7 @@ def _test_malformed_baseline_line_is_an_input_error():
 
 @func_case
 async def test_check_test_baseline(tester: Tester):
-    """tools.check_test_baseline 失败的用例清单对比测试。"""
+    """tools.check_test_baseline 失败用例清单对比测试。"""
     await tester.test(_test_identical_sets_pass, "逐名一致时通过")
     await tester.test(_test_new_failure_fails, "新增失败判失败")
     await tester.test(_test_vanished_failure_fails, "基线残留判失败")

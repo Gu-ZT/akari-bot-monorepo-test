@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-captcha"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
-description = "为新加入 QQ 群聊的成员执行按钮验证码校验。"
+description = "为新加入 QQ 群聊的成员提供按钮验证码验证。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    # captcha_held 的 25 张表情在资源包中（T3.3），缺失时按钮验证码无法生成题目，因此作为直接依赖。
+    # captcha_held 的 25 张表情位于资源包中，缺失时按钮验证码无法生成题目，因此作为直接依赖。
     "akari-bot-assets-emotes>=0.1.0,<1.0",
     "akari-bot-core>=0.1.0,<1.0",
     "tortoise-orm>=1.1.2,<1.2.0",

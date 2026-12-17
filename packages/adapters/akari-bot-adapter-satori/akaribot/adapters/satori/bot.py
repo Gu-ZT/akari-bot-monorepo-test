@@ -52,8 +52,8 @@ ignored_sender = CoreConfig.ignored_sender
 enable_tos = CoreConfig.enable_tos
 mention_required = CoreConfig.mention_required
 
-# 退役实例已停止服务，对机器人自身的不友好行为不予追究。迁移期间双方身份同属一个 union，
-# 在此处封禁会连带波及用户在新平台上的身份。
+# 该平台退役后不再追究针对机器人自身的不友好行为。新旧平台的账号与场景同属同一 Union，
+# 若在此处封禁会连带波及新平台身份。
 client_retired = is_retired_client(client_name)
 
 enable_listening_self_message = SatoriConfig.satori_enable_listening_self_message
@@ -207,7 +207,7 @@ async def guild_member_removed_handler(account: Account, event: Event) -> None:
         return
     operator = event.operator
     if operator is None:
-        # 自主退群或协议端未提供操作者时无法确定责任人，不视为不友好行为。
+        # 自主退出群聊或协议端未提供操作者时无法确定责任人，直接忽略该事件。
         return
 
     platform = event.platform or account.platform or "satori"
@@ -264,7 +264,7 @@ async def on_lifecycle(account: Account, state: LoginStatus) -> None:
         Logger.info(f"Satori account {account.self_id} ({account.platform}) is {state.name.lower()}.")
         return
     if state == LoginStatus.OFFLINE and not _shutting_down:
-        # SDK 在鉴权失败、服务端下线或重连次数耗尽后停止重连，交由守护进程重启本进程。
+        # SDK 在鉴权失败、服务端下线或重连次数耗尽后停止重连，交由守护进程重启当前进程。
         Logger.error(f"Satori account {account.self_id} went offline and will not reconnect, exiting.")
         _fatal.set()
         return

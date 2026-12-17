@@ -57,7 +57,7 @@ _OPERATION_SUBCOMMANDS = {
     "load": "load",
     "unload": "unload",
 }
-# 界面弹窗确认后附加 ``--yes``，避免子进程等待重复的交互确认。
+# 界面弹窗确认后附加 `--yes`，避免子进程等待重复的交互确认。
 _OPERATION_EXTRA_ARGS = {"update": ("--yes",), "uninstall": ("--yes",)}
 # 批量卸载要求输入目标包数量，以严格确认操作影响范围。
 _UNINSTALL_COUNT_THRESHOLD = 10
@@ -73,7 +73,7 @@ _PROGRESS_PHASES = 4.0
 _STREAM_TAIL_LINES = 40
 # 底部可展开操作日志面板最多保留的行数，与文档页保持一致。
 _LOG_LINE_LIMIT = 400
-# 查询命令保持较短超时；安装、卸载与更新可能耗时较长，与环境页保持一致采用 30 分钟超时。
+# 查询命令保持较短超时。安装、卸载与更新可能耗时较长，与环境页保持一致采用 30 分钟超时。
 QUERY_TIMEOUT_SECONDS = 120.0
 ACTION_TIMEOUT_SECONDS = 1800.0
 
@@ -92,7 +92,7 @@ class ModuleRecord:
     """单条模块记录，字段名称按 CLI JSON 格式约定规范化生成。
 
     :param name: 模块名称，即注册名称。
-    :param dist: 分发包名称，安装与卸载以该名称为目标。
+    :param dist: 分发名，安装与卸载以该名称为目标。
     :param version: 版本号，未知时为空字符串。
     :param summary: 简介。
     :param state: ``installed`` / ``available`` / ``unknown``。
@@ -101,9 +101,9 @@ class ModuleRecord:
     :param origin: 记录来源说明，供详情面板展示。
     :param kind: ``module`` / ``adapter`` / ``core`` / ``testing``，未知时为空字符串。
     :param developers: 模块作者，取自包的 ``pyproject.toml``。
-    :param provides_modules: 该包注册的模块名。
+    :param provides_modules: 该包注册的模块名称。
     :param owned_tables: 该包拥有的数据表。
-    :param config_table: 该包在 ``config/`` 下的扁平配置表名。无配置时为空字符串。
+    :param config_table: 该包在 ``config/`` 下的配置表名。无配置时为空字符串。
     """
 
     name: str
@@ -153,7 +153,7 @@ class ModuleRecord:
     def matches(self, query: str) -> bool:
         """按空白分词执行子串匹配，全部词均匹配时才判定为匹配。
 
-        :param query: 搜索词。中文按子串处理，无需分词。
+        :param query: 搜索词。中文直接按子串匹配。
         :return: 是否命中。
         """
         tokens = query.casefold().split()
@@ -168,14 +168,14 @@ class ModuleSourceError(RuntimeError):
 
 
 class StaticModuleSource:
-    """固定数据的模拟数据源，供自动化检查与自检使用，不产生任何子进程。
+    """固定数据的进程内模拟数据源，供自动化检查与自检使用。
 
     :param records: ``list_modules`` 直接返回的记录序列。
     :param available: ``list_available`` 直接返回的记录序列。
     :param install_result: 安装返回值。默认为成功。
     :param uninstall_result: 卸载返回值。默认为成功。
-    :param stream_lines: ``stream_operation`` 逐行上报的假输出。
-    :param load_states: ``load_states`` 返回的模块装载状态。
+    :param stream_lines: ``stream_operation`` 逐行上报的模拟输出。
+    :param load_states: ``load_states`` 返回的模块加载状态。
     """
 
     def __init__(
@@ -205,28 +205,28 @@ class StaticModuleSource:
         self.stream_calls: list[tuple[str, str, tuple[str, ...], bool]] = []
 
     def list_modules(self) -> Sequence[ModuleRecord]:
-        """见 :meth:`ModuleSource.list_modules`。"""
+        """参见 :meth:`ModuleSource.list_modules`。"""
         self.calls["list"] += 1
         return self._records
 
     def list_available(self) -> Sequence[ModuleRecord]:
-        """见 :meth:`ModuleSource.list_available`。"""
+        """参见 :meth:`ModuleSource.list_available`。"""
         self.calls["available"] += 1
         return self._available
 
     def load_states(self) -> Mapping[str, bool | None]:
-        """见 :meth:`ModuleSource.load_states`。"""
+        """参见 :meth:`ModuleSource.load_states`。"""
         self.calls["status"] += 1
         return dict(self._load_states)
 
     def install(self, record: ModuleRecord) -> OperationResult:
-        """见 :meth:`ModuleSource.install`。"""
+        """参见 :meth:`ModuleSource.install`。"""
         self.calls["install"] += 1
         self.installed.append(record.dist or record.name)
         return self._install_result
 
     def uninstall(self, record: ModuleRecord) -> OperationResult:
-        """见 :meth:`ModuleSource.uninstall`。"""
+        """参见 :meth:`ModuleSource.uninstall`。"""
         self.calls["uninstall"] += 1
         self.uninstalled.append(record.dist or record.name)
         return self._uninstall_result
@@ -240,7 +240,7 @@ class StaticModuleSource:
         extra_args: Sequence[str] = (),
         positional: bool = True,
     ) -> OperationResult:
-        """见 :meth:`ModuleSource.stream_operation`。模拟数据源直接回放固定输出。"""
+        """参见 :meth:`ModuleSource.stream_operation`。模拟数据源直接回放固定输出。"""
         self.stream_calls.append((kind, record.dist or record.name, tuple(extra_args), positional))
         for line in self._stream_lines:
             on_line(line)
@@ -262,7 +262,7 @@ class ModuleSource(Protocol):
         """返回可安装的模块记录，包含尚未安装的项。"""
 
     def load_states(self) -> Mapping[str, bool | None]:
-        """返回模块名到全局加载状态的映射。``None`` 表示尚无记录。"""
+        """返回模块名称到全局加载状态的映射。``None`` 表示尚无记录。"""
 
     def install(self, record: ModuleRecord) -> OperationResult:
         """安装给定记录。"""
@@ -279,13 +279,13 @@ class ModuleSource(Protocol):
         extra_args: Sequence[str] = (),
         positional: bool = True,
     ) -> OperationResult:
-        """执行安装或卸载，并把子进程输出逐行交给 ``on_line``。
+        """安装或卸载指定包，并将子进程输出逐行传递至 ``on_line`` 回调。
 
         :param kind: ``install`` 或 ``uninstall``。
         :param record: 目标记录。
         :param on_line: 输出行回调，供界面显示进度。
-        :param extra_args: 追加在目标名之后的 CLI 参数，如卸载的 ``--purge-data``。
-        :param positional: 是否把记录的分发名作为位置参数。``False`` 表示目标完全由 ``extra_args``
+        :param extra_args: 追加在目标名称之后的 CLI 参数，如卸载的 ``--purge-data``。
+        :param positional: 是否将记录的分发名作为位置参数。``False`` 表示目标完全由 ``extra_args``
             描述（git 与可编辑安装）。
         :return: 操作结果。
         """
@@ -297,13 +297,13 @@ def _operation_action(kind: str) -> str:
 
 
 def _is_git_address(text: str) -> bool:
-    # ``module add`` 仅接受名称或 git 直接引用，包含协议头的输入一律按仓库地址传入 CLI 的 ``--git`` 选项。
+    # `module add` 仅接受名称或 git 直接引用，包含协议前缀的输入一律按仓库地址传入 CLI 的 `--git` 选项。
     return text.startswith(("git+", "git@", "ssh://", "git://")) or "://" in text
 
 
 def _split_git_address(text: str) -> tuple[str, str, str]:
-    # 提取地址中的 ref 与 subdirectory 片段传递给 CLI 同名选项。末段中的 ``@`` 才是 ref，
-    # ``git@host`` 中的 ``@`` 属于 userinfo，解析规则与引擎一致。
+    # 提取地址中的 ref 与 subdirectory 片段传递给 CLI 同名选项。末段中的 `@` 才是 ref，
+    # `git@host` 中的 `@` 属于 userinfo，解析规则与引擎一致。
     head, _, fragment = text.partition("#")
     subdir = ""
     for part in fragment.split("&"):
@@ -382,7 +382,7 @@ def _record_from_mapping(dist: str, info: Any) -> ModuleRecord:
 def normalize_records(payload: Any) -> list[ModuleRecord]:
     """将对端 JSON 规范化为记录列表并排序。
 
-    支持三种输入形态，包括记录数组、以分发包名称为键的映射以及 ``{"modules": [...]}`` 这类包装对象。
+    支持 3 种输入格式，包括记录数组、以分发名为键的映射以及 ``{"modules": [...]}`` 这类包装对象。
     记录默认视为已安装，与列表命令的输出范围一致。
 
     :param payload: ``json.loads`` 的结果。
@@ -412,9 +412,9 @@ class SubprocessModuleSource:
     """通过 CLI 子进程读取模块数据。读取失败时使用实例清单。
 
     :param root: 实例根目录，默认当前工作目录。
-    :param timeout: 查询类子进程的超时秒数。显式传入且未指定 ``action_timeout`` 时同时作为操作超时。
+    :param timeout: 查询类子进程的超时秒数。明确传入且未指定 ``action_timeout`` 时同时作为操作超时。
     :param action_timeout: 安装、卸载、更新等耗时操作的超时秒数，默认采用 30 分钟。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     :param instance_factory: ``Instance`` 的构造回调，供测试注入模拟对象。
     """
 
@@ -439,11 +439,11 @@ class SubprocessModuleSource:
 
     @property
     def root(self) -> Path:
-        """返回实例根目录路径，明确给定优先，其次为界面当前选中的实例，最后自动定位。"""
+        """返回实例根目录路径，明确指定的路径优先，其次为界面当前选中的实例，最后自动定位。"""
         return self._client.root
 
     def list_modules(self) -> Sequence[ModuleRecord]:
-        """见 :meth:`ModuleSource.list_modules`。"""
+        """参见 :meth:`ModuleSource.list_modules`。"""
         self.calls["list"] += 1
         errors: list[str] = []
         for strategy in (self._list_from_cli_json, self._list_from_instance):
@@ -461,13 +461,13 @@ class SubprocessModuleSource:
         return normalize_records(payload)
 
     def install(self, record: ModuleRecord) -> OperationResult:
-        """见 :meth:`ModuleSource.install`。"""
+        """参见 :meth:`ModuleSource.install`。"""
         self.calls["install"] += 1
         name = record.dist or record.name
         return self._run_cli(("module", "add", name), i18n.t("cli.tui.modules.label_install", name=name))
 
     def uninstall(self, record: ModuleRecord) -> OperationResult:
-        """见 :meth:`ModuleSource.uninstall`。"""
+        """参见 :meth:`ModuleSource.uninstall`。"""
         self.calls["uninstall"] += 1
         name = record.dist or record.name
         return self._run_cli(("module", "remove", name), i18n.t("cli.tui.modules.label_uninstall", name=name))
@@ -602,7 +602,7 @@ class SubprocessModuleSource:
             return Instance(root)
         except ModuleSourceError:
             raise
-        except Exception as error:  # noqa: BLE001 - 实例构造失败同样仅作为降级原因返回。
+        except Exception as error:  # noqa: BLE001 - 实例构造失败同样仅作为回退原因返回。
             raise ModuleSourceError(
                 i18n.t("cli.tui.modules.src_instance_failed", kind=type(error).__name__, error=error)
             ) from error
@@ -626,11 +626,11 @@ class SubprocessModuleSource:
 
 @dataclass(frozen=True)
 class ModuleLayout:
-    """模块列表的列宽计划。
+    """模块列表的列宽配置。
 
     :param name_width: 名称列宽。
     :param version_width: 版本列宽。
-    :param load_width: 装载列宽。``0`` 表示本屏没有这一列。
+    :param load_width: 加载状态列宽。``0`` 表示本屏没有这一列。
     :param show_summary: 是否显示简介列。
     """
 
@@ -647,7 +647,7 @@ class ModulesPage(compat.Vertical):
     :param cache_ttl: 缓存有效期秒数。安装/卸载成功后立即失效，与有效期无关。
     """
 
-    # 页面键位仅在本页生效，避免隐藏页面响应操作。低频键位由详情区提示以控制页脚宽度。
+    # 页面键位仅在该页生效，避免隐藏页面响应操作。低频键位由详情区提示以控制页脚宽度。
     BINDINGS = compat.bindings(
         ("r", "refresh", i18n.t("cli.tui.modules.action_refresh")),
         ("slash", "focus_search", i18n.t("cli.tui.modules.bind_search")),
@@ -800,10 +800,10 @@ class ModulesPage(compat.Vertical):
         self._selected_key: str | None = None
         self._busy: bool = False
         self._installed_only: bool = False
-        # 多选模式按照包名记录选区，刷新后仅保留仍然存在的项，_anchor 为 Shift 扩展选择的起点。
+        # 多选模式按照包名记录已选项，刷新后仅保留仍然存在的项，_anchor 为 Shift 扩展选择的起点。
         self._selected: set[str] = set()
         self._anchor: str | None = None
-        # 确认对话框执行防抖检查，避免鼠标双击或键盘连续触发产生重复弹窗。
+        # 确认对话框启用防抖检查，避免鼠标双击或键盘连续触发产生重复弹窗。
         self._confirm = compat.PendingConfirm()
         self._available_error: str = ""
         self._load_states: dict[str, bool | None] = {}
@@ -818,7 +818,7 @@ class ModulesPage(compat.Vertical):
         self._columns_rendered: str = ""
 
     def compose(self) -> compat.ComposeResult:
-        """装配页面控件树。"""
+        """初始化页面控件树。"""
         with compat.Horizontal(id="search-row"):
             yield compat.Input(placeholder=i18n.t("cli.tui.modules.search_placeholder"), id="search")
             yield compat.Checkbox(i18n.t("cli.tui.modules.installed_only"), id="installed-only")
@@ -877,7 +877,7 @@ class ModulesPage(compat.Vertical):
             self._render_list()
 
     def on_mount(self) -> None:
-        """挂载后仅装配控件。读取数据推迟至首次显示。"""
+        """挂载后仅初始化控件。读取数据推迟至首次显示。"""
         compat.set_text_selection(self, False)
         self.query_one("#log-pane", compat.VerticalScroll).border_title = i18n.t("cli.tui.modules.log_title")
         self._sync_log_toggle()
@@ -893,7 +893,7 @@ class ModulesPage(compat.Vertical):
 
     @property
     def records(self) -> tuple[ModuleRecord, ...]:
-        """返回缓存中的全部记录，不触发子进程。"""
+        """仅返回缓存中的全部记录。"""
         return self._records
 
     @property
@@ -962,7 +962,7 @@ class ModulesPage(compat.Vertical):
     def refresh_records(self, *, force: bool = False) -> None:
         """读取模块列表。
 
-        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内只重绘不读取数据。
+        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内仅重绘不读取数据。
         """
         # 刷新可能改变目标集合，必须清除待确认状态。
         self._confirm.reset()
@@ -1020,7 +1020,7 @@ class ModulesPage(compat.Vertical):
         # 加载状态表可能不存在，读取失败时仍正常展示已安装列表。
         try:
             states = await asyncio.to_thread(self.source.load_states)
-        except Exception as error:  # noqa: BLE001 - 数据源任意异常均仅执行降级。
+        except Exception as error:  # noqa: BLE001 - 数据源任意异常均直接回退。
             self._load_states = {}
             self._load_error = i18n.t("cli.tui.modules.status_load_unavailable", error=error)
             return
@@ -1028,7 +1028,7 @@ class ModulesPage(compat.Vertical):
         self._load_error = ""
 
     def load_state_text(self, record: ModuleRecord) -> str:
-        """返回某条记录的加载状态文本，供列表与详情展示。"""
+        """返回指定记录的加载状态文本，供列表与详情展示。"""
         modules = [name for name in record.provides_modules if name in self._load_states]
         if not modules:
             return i18n.t("cli.tui.modules.load_cell_unknown")
@@ -1083,7 +1083,7 @@ class ModulesPage(compat.Vertical):
         return self._columns_rendered
 
     def _render_columns(self, layout: ModuleLayout, inner_width: int) -> None:
-        # 表头与数据行共用列宽计划，确保隐藏列后仍保持对齐。
+        # 表头与数据行共用列宽配置，确保隐藏列后仍保持对齐。
         cells = [
             f"{' ' * 4}{compat.fit_cells(i18n.t('cli.tui.modules.column_name'), layout.name_width)}",
             compat.fit_cells(i18n.t("cli.tui.modules.column_version"), layout.version_width),
@@ -1235,10 +1235,10 @@ class ModulesPage(compat.Vertical):
 
     def _sync_actions(self) -> None:
         uninstall_target = self._uninstall_target()
-        # 安装按钮允许输入新的目标，不受当前选中包的安装状态限制。
+        # 无论当前选中包是否已安装，安装按钮始终允许输入新目标。
         self.query_one("#install", compat.Button).disabled = self._busy
         self.query_one("#uninstall", compat.Button).disabled = self._busy or uninstall_target is None
-        # 更新始终可用，全量更新不依赖光标与选区。
+        # 更新始终可用，全量更新不依赖光标与已选项。
         self.query_one("#update", compat.Button).disabled = self._busy
         self.query_one("#toggle-load", compat.Button).disabled = self._busy or not self._load_targets()
 
@@ -1248,7 +1248,7 @@ class ModulesPage(compat.Vertical):
         self.query_one("#status", compat.Static).update(compat.plain_text(text))
 
     def on_resize(self, event: compat.events.Resize) -> None:
-        """终端尺寸变化时按缓存重新排列，不重新读取数据。"""
+        """终端尺寸变化时仅按缓存重新排列。"""
         if self._records:
             self._render_list()
 
@@ -1329,7 +1329,7 @@ class ModulesPage(compat.Vertical):
         return None
 
     def request_install(self) -> None:
-        """安装选区或未安装的高亮项。无可安装目标时打开安装输入框。"""
+        """安装已选项或未安装的高亮项。无可安装目标时打开安装输入框。"""
         targets = self._batch_targets("install")
         if targets:
             self._confirm_install(targets)
@@ -1379,7 +1379,7 @@ class ModulesPage(compat.Vertical):
     def on_install_spec_entered(self, spec: str | None) -> None:
         """输入框回调，按输入内容提供可用的安装方式。
 
-        :param spec: 用户输入的模块名、仓库地址或目录。取消时为 ``None``。
+        :param spec: 输入的模块名称、仓库地址或目录。取消时为 ``None``。
         """
         text = (spec or "").strip()
         if not text:
@@ -1463,7 +1463,7 @@ class ModulesPage(compat.Vertical):
     def start_update(self, targets: Sequence[ModuleRecord], mode: str | None) -> None:
         """按选定范围更新。
 
-        :param targets: 选区（无选区时为当前项）中的已安装包。为空表示仅能全量更新。
+        :param targets: 已选项（无已选项时为当前项）中的已安装包。为空表示仅能全量更新。
         :param mode: ``selected`` / ``all``。``None`` 表示取消。
         """
         # 关闭确认框后清除防抖记录，允许重新发起新的操作。
@@ -1475,7 +1475,7 @@ class ModulesPage(compat.Vertical):
             self._set_status(i18n.t("cli.tui.modules.update_cancelled"))
             return
         name = i18n.t("cli.tui.modules.update_all_target")
-        # 全量更新的目标名仅用于展示，实际目标由 CLI 的 ``--all`` 枚举。
+        # 全量更新的目标名称仅用于展示，实际目标由 CLI 的 `--all` 枚举。
         self._start_operation(
             "update",
             [ModuleRecord(name=name, dist=name, state=STATE_INSTALLED)],
@@ -1486,7 +1486,7 @@ class ModulesPage(compat.Vertical):
     def request_uninstall(self) -> None:
         """发起卸载，弹出确认框选择数据与依赖的处置方式。
 
-        大批量操作要求输入目标数量。清理配置与数据表另需输入确认文字。
+        大批量操作要求输入目标数量。清理配置与数据表另需要输入确认文字。
         """
         targets = self._batch_targets("uninstall")
         if not targets:
@@ -1524,7 +1524,7 @@ class ModulesPage(compat.Vertical):
         """数量输入回调，输入数值与目标数量一致时才继续执行。
 
         :param targets: 待卸载的目标。
-        :param value: 用户输入的数量。取消时为 ``None``。
+        :param value: 输入的数量。取消时为 ``None``。
         """
         self._confirm.reset()
         text = (value or "").strip()
@@ -1630,10 +1630,10 @@ class ModulesPage(compat.Vertical):
         return [record for record in records if record.installed and record.provides_modules]
 
     def _batch_targets(self, kind: str) -> list[ModuleRecord]:
-        # 批量目标按安装状态筛选，避免对同一选区执行无效操作。
+        # 批量目标按安装状态筛选，避免对同一已选项执行无效操作。
         if not self._selected:
             single = self._install_target() if kind == "install" else self._uninstall_target()
-            return [single] if single is not None else []  # 仅卸载当前选中的目标包，不处理反向依赖。
+            return [single] if single is not None else []  # 卸载范围限定为当前选中的目标包，保留反向依赖包。
         wanted = [record for record in self._records if record.dist in self._selected]
         if kind == "install":
             return [record for record in wanted if not record.installed]
@@ -1662,7 +1662,7 @@ class ModulesPage(compat.Vertical):
         self._render_list()
 
     def action_clear_selection(self) -> None:
-        """清空选区的键位动作。"""
+        """清空已选项的键位动作。"""
         # 模块安装会修改运行环境并补充配置，必须弹窗确认。
         self._confirm.reset()
         if not self._selected:
@@ -1672,11 +1672,11 @@ class ModulesPage(compat.Vertical):
         self._render_list()
 
     def action_extend_up(self) -> None:
-        """光标上移并扩展选区的键位动作。"""
+        """光标上移并扩展已选项的键位动作。"""
         self._move_cursor(-1, extend=True)
 
     def action_extend_down(self) -> None:
-        """光标下移并扩展选区的键位动作。"""
+        """光标下移并扩展已选项的键位动作。"""
         self._move_cursor(1, extend=True)
 
     def _move_cursor(self, step: int, *, extend: bool) -> None:
@@ -1714,7 +1714,7 @@ class ModulesPage(compat.Vertical):
         self._sync_log_toggle()
 
     def action_toggle_installed_only(self) -> None:
-        """切换“仅看已安装”筛选复选框。"""
+        """切换“仅已安装”筛选复选框的键位动作。"""
         checkbox = self.query_one("#installed-only", compat.Checkbox)
         checkbox.value = not checkbox.value
 
@@ -1747,7 +1747,7 @@ class ModulesPage(compat.Vertical):
         self._set_log_visible(not self._log_visible)
 
     def on_click(self, event: compat.events.Click) -> None:
-        """处理状态栏展开日志及列表选择，普通点击单选，Ctrl 点击切换，Shift 点击扩展选择。"""
+        """处理状态栏展开日志及列表选择，常规点击单选，Ctrl 点击切换，Shift 点击扩展选择。"""
         clicked = event.widget
         if clicked is None:
             return
@@ -1843,7 +1843,7 @@ class ModulesPage(compat.Vertical):
                     extra_args=extra_args,
                     positional=positional,
                 )
-            except Exception as error:  # noqa: BLE001 - 数据源任意异常都转成结果展示。
+            except Exception as error:  # noqa: BLE001 - 数据源任意异常均转换为结果展示。
                 result = OperationResult(
                     False,
                     i18n.t("cli.tui.common.failed_label", label=label),
@@ -1857,7 +1857,7 @@ class ModulesPage(compat.Vertical):
         await self._finish_operation(kind, targets, succeeded, failed, bar)
 
     def _on_operation_line(self, line: str) -> None:
-        # 回调由工作线程之外的异步读取循环调用，因此仅写入字段并直接刷新控件，不触发读取数据。
+        # 回调由工作线程之外的异步读取循环调用，因此仅更新字段并刷新控件。
         self._stream_line = line
         self._stream_lines.append(line)
         self._append_log_line(line)
@@ -1874,7 +1874,7 @@ class ModulesPage(compat.Vertical):
         compat.progress_phase(bar, 3.0, _PROGRESS_PHASES)
         self._selected_key = targets[0].dist
         if succeeded:
-            # 操作成功的目标移出当前选区，保留失败目标以便重试。
+            # 操作成功的目标移出当前已选项，保留失败目标以便重试。
             self._selected.difference_update(name for name, _ in succeeded)
             self._set_status(i18n.t("cli.tui.modules.refreshing", message=""))
             self.invalidate_cache()
@@ -1923,7 +1923,7 @@ class ModulesPage(compat.Vertical):
         compat.focus_first(self, "#module-list")
 
     def reset_pending(self) -> None:
-        """重置待确认状态。切换页面或本页状态发生变化时调用。"""
+        """重置待确认状态。切换页面或该页状态发生变化时调用。"""
         self._confirm.reset()
 
     def action_refresh(self) -> None:
@@ -1961,5 +1961,5 @@ class ModulesPage(compat.Vertical):
     # endregion
 
     async def wait_for_idle(self) -> None:
-        """等待本页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)

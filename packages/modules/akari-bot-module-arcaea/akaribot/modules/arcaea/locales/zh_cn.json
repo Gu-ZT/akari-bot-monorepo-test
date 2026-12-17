@@ -3,8 +3,8 @@
     "arcaea.help.desc": "查询 Arcaea 相关内容。",
     "arcaea.help.download": "获取最新版本的游戏 APK。",
     "arcaea.help.random": "随机抽取一首歌曲。",
-    "arcaea.help.rank.free": "查看当前免费歌曲游玩排行。",
-    "arcaea.help.rank.paid": "查看当前付费歌曲游玩排行。",
+    "arcaea.help.rank.free": "查看当前免费歌曲游玩排行榜。",
+    "arcaea.help.rank.paid": "查看当前付费歌曲游玩排行榜。",
     "arcaea.message.download": "当前最新版本：${version}\n下载地址：${url}",
     "arcaea.message.get_failed": "获取失败。"
 }

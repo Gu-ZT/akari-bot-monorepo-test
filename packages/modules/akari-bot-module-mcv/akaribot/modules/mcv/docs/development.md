@@ -6,7 +6,7 @@ title: 安装与开发
 
 <!-- @include: @/_snippets/developer-notice.md -->
 
-本页说明 mcv 的安装、配置、数据表与运行依赖。
+本页说明 `mcv` 的安装、配置、数据表与运行依赖。
 
 ## 安装
 
@@ -24,7 +24,7 @@ akaribot module add akari-bot-module-mcv
 
 ## 权限与平台能力
 
-`mcv` 与 `mcv mcbv` 两条命令均未声明管理员或超级用户限制，普通用户可以直接执行。模块未声明平台限制，`available_for` 使用默认值 `*`。执行查询时，运行环境的网络需要能够访问 Mojang、Google Play 与 `store.rg-adguard.net`。
+`mcv` 与 `mcv mcbv` 2 条命令对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。执行查询时，运行环境的网络需要能够访问 Mojang、Google Play 与 `store.rg-adguard.net`。
 
 ## 数据表
 
@@ -38,4 +38,4 @@ akaribot module add akari-bot-module-mcv
 
 - **`piston-meta.mojang.com`**：提供 Java 版版本清单。
 - **Google Play**：提供 `com.mojang.minecraftpe` 版本号。
-- **`store.rg-adguard.net`**：查询 Microsoft Store 商品 `9NBLGGH2JHXJ` 的 RP 环安装包版本。
+- **`store.rg-adguard.net`**：查询 Microsoft Store 商品 `9NBLGGH2JHXJ` 的发布预览通道（RP）安装包版本。

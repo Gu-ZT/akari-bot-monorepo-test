@@ -1,7 +1,7 @@
 name: Deploy Docs
 
-# 文档构建与测试拆分为两个独立工作流。测试耗时较长，测试失败或超时不会影响文档发布。
-# 手动发布时，在 Actions 页面选择本工作流并运行。也可以直接向默认分支推送。
+# 文档构建与测试拆分为 2 个独立工作流。测试耗时较长，测试失败或超时不会影响文档发布。
+# 手动发布时，在 Actions 页面选择该工作流并运行，也可以直接向默认分支推送。
 permissions:
   contents: read
 
@@ -11,8 +11,8 @@ on:
 
 jobs:
   build:
-    # 默认分支名称从事件中获取，分支重命名后无需改动本文件。PR 与其他分支的构建产物不属于
-    # 发布内容，也不应获取发布权限。deploy 依赖本 job，条件不成立时两者一并跳过。
+    # 默认分支名称从事件中获取，分支重命名后无需改动该文件。PR 与其他分支的构建产物不属于
+    # 发布内容，也不应获取发布权限。deploy 依赖该 job，条件不成立时两者一并跳过。
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
@@ -58,14 +58,14 @@ jobs:
       - name: Build documentation site
         shell: bash
         env:
-          # 项目站点的基础路径由此确定，构建阶段会写入侧栏与资源地址。构建后修改该值需要
+          # 项目站点的基础路径由此确定，构建阶段会写入侧边栏与资源地址。构建后修改该值需要
           # 重新构建。
           AKARIBOT_DOCS_BASE: ${{ steps.pages.outputs.base_path }}/
           # 非托管模式默认使用系统解释器运行 core 入口。此处将解释器固定为工作区 venv，
           # 避免 runner 上的其他 python3 被优先调用。
           AKARIBOT_PYTHON: ${{ github.workspace }}/.venv/bin/python
         run: |
-          # 引擎以“实例”为单位工作，此处仅需要一个最小的实例根目录，产物放在它的 cache/docs/site。
+          # 引擎以“实例”为单位工作，此处仅需要一个最小的实例根目录，生成产物位于该目录的 cache/docs/site。
           mkdir -p .ci-docs
           printf 'schema = 1\n' > .ci-docs/akaribot.toml
           uv run akaribot docs build -I .ci-docs --force
@@ -79,14 +79,14 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    # 产物列表接口在上传结束后仍可能返回空结果，而 deploy-pages 对这次查询不做重试。
-    # 发布因此放在单独的 job 中。两个 job 之间的调度间隔足以覆盖这段延迟。
+    # 产物列表接口在上传结束后仍可能返回空结果，而 deploy-pages 对这次查询不会重试。
+    # 发布因此放在单独的 job 中，2 个 job 之间的调度间隔足以覆盖这段延迟。
     timeout-minutes: 15
     permissions:
       contents: read
       pages: write
       id-token: write
-    # 同一时间仅允许一个发布进入 Pages 环境。新的发布排队等待，正在进行的部署不会被取消。
+    # 同一时间仅允许一个发布进入 Pages 环境。新的发布排队等待，正在执行的部署不会被取消。
     concurrency:
       group: docs-pages
       cancel-in-progress: false

@@ -31,11 +31,11 @@ akaribot tui
 
 | 字段 | 本次填写 | 说明 |
 | --- | --- | --- |
-| 名称 | `greet` | 模块名称，建议使用小写字母、数字和下划线，不得包含空格或斜杠 |
+| 名称 | `greet` | 模块名称，建议使用小写字母、数字和下划线，禁止包含空格或斜杠 |
 | 类型 | 模块 | 保持默认值“模块” |
 | 目标目录 | `akari-modules` | 相对工作区根目录（未配置时相对实例根目录），生成 `akari-bot-module-greet/` |
-| 生成配置 | 不勾选 | 后续按需补充 `config.py` |
-| 生成数据库 | 不勾选 | 后续按需补充 `database/` |
+| 生成配置 | 未勾选 | 后续按需补充 `config.py` |
+| 生成数据库 | 未勾选 | 后续按需补充 `database/` |
 | 生成测试 | 勾选 | 保留一条默认集成测试 |
 
 按 `Tab` 键切换输入项，按 `Space` 键切换复选框，按 `Enter` 键提交（按 `Esc` 键取消）。生成完成后按 `o` 键可查看完整日志。
@@ -56,7 +56,7 @@ akari-modules/akari-bot-module-greet/
 | 文件 | 用途 |
 | --- | --- |
 | `pyproject.toml` | 包名、依赖与 `akaribot.modules` 入口点 |
-| `manifest.toml` | 包清单，声明语言目录与提供的模块名 |
+| `manifest.toml` | 包清单，声明语言目录与提供的模块名称 |
 | `akaribot/modules/greet/__init__.py` | 模块声明与默认命令实现 |
 | `locales/zh_cn.json` | 帮助文本与回复文案 |
 | `tests/test_greet.py` | 核对默认命令回复的集成测试 |
@@ -79,7 +79,6 @@ from akaribot.core.api import (
 greet = module(
     "greet",
     desc="{I18N:greet.help.desc}",
-    doc=True,
 )
 
 
@@ -88,11 +87,11 @@ async def _(msg: Bot.MessageSession):
     await msg.finish(I18NContext("greet.message.hello"))
 ```
 
-- `module()` 声明模块名与帮助简介。
+- `module()` 声明模块名称与帮助简介。
 - `@greet.command()` 未传入模板时注册默认命令，调用形式为 `~greet`。
 - `msg.finish()` 发送 `I18NContext` 渲染的本地化文案并结束当前会话。
 
-打开 `locales/zh_cn.json`，将默认问候语改为中文：
+打开 `locales/zh_cn.json`，将默认问候语修改为中文：
 
 ```json
 {
@@ -102,7 +101,7 @@ async def _(msg: Bot.MessageSession):
 }
 ```
 
-若生成时勾选了测试，同步更新 `tests/test_greet.py` 中的断言文案：
+若生成时勾选了测试，同步更新 `tests/test_greet.py` 中的验证文案：
 
 ```python
 @func_case
@@ -120,7 +119,7 @@ async def test_greet_default(tester: Tester):
 
 在 TUI 中切换至侧边栏“模块”页面。
 
-![模块页：搜索 greet 后，右侧显示发行包、安装状态与装载状态](assets/tui-modules-greet.png)
+![模块页：搜索 greet 后，右侧显示包、安装状态与加载状态](assets/tui-modules-greet.png)
 
 1. 按 `i` 键打开安装对话框，输入输出区显示的包绝对路径。
 2. 选择“下一步”并选用“可编辑安装本地目录”。可编辑安装直接引用源码，后续修改代码无需重复安装。
@@ -130,11 +129,11 @@ async def test_greet_default(tester: Tester):
 启用后在聊天中测试效果：
 
 <ChatExample
-  :log="[
-    '用户：~module enable greet',
-    '机器人：成功：开启模块“greet”。',
-    '用户：~greet',
-    '机器人：你好，世界！',
+  :messages="[
+    { role: 'user', text: '~module enable greet' },
+    { role: 'bot', key: 'core.message.module.enable.success', params: { module: 'greet' } },
+    { role: 'user', text: '~greet' },
+    { role: 'bot', text: '你好，世界！' },
   ]"
 />
 
@@ -155,7 +154,6 @@ greet = module(
     "greet",
     alias=["hi"],
     desc="{I18N:greet.help.desc}",
-    doc=True,
 )
 ```
 
@@ -183,8 +181,8 @@ async def _(msg: Bot.MessageSession, name: str, loud: bool = False):
 
 - `<name>`：位置参数，映射至同名函数参数，未传入时使用默认值或 `None`。
 - `[flag]`：标志选项，标注为 `bool` 时解析为布尔值。
-- `[-b]`、`[--foo <bar>]`：连字符选项，`-l` 与 `--l` 等价，选项名中的下划线自动按连字符匹配。仅包含单个子参数时可直接以子参数名称接收，无法作为标识符的元素使用 `Param` 标注。
-- `{{I18N:key}}`：置于模板末尾的帮助文案键，不参与参数解析。
+- `[-b]`、`[--foo <bar>]`：以连字符开头的选项，`-l` 与 `--l` 等价，选项名称中的下划线自动按连字符匹配。仅包含单个子参数时可直接以子参数名接收，无法作为标识符的元素使用 `Param` 标注。
+- `{{I18N:key}}`：置于模板末尾的帮助文案键，仅由帮助系统读取。
 - `int`、`float`、`bool` 按函数类型标注自动转换，失败时抛出 `InvalidCommandFormatError`。
 - 单个命令可注册多个模板，通过 `priority` 控制匹配优先级（数值越大越优先）。标注为 `Bot.MessageSession` 的参数由框架自动注入，解析结果同时保存在 `msg.parsed_msg`。
 - 非基础模块默认需要在场景中启用后才可调用。若需要在未启用时也能触发，可声明 `available_without_enable=True`：
@@ -201,12 +199,14 @@ async def _(msg: Bot.MessageSession, token: str):
 | --- | --- |
 | `module_name` | 命令首词，同时作为模块唯一标识 |
 | `alias` | 别名，支持字符串、列表或 `{别名: 完整命令}` 映射 |
-| `desc` / `doc` / `hidden` | 帮助简介、在线文档开关与隐藏标记 |
+| `desc` / `hidden` | 帮助简介与隐藏标记 |
 | `recommend_modules` / `base` / `load` | 推荐模块、强制启用（基础模块）与加载开关 |
 | `rss` / `regex` / `event` | 声明依赖的平台能力，影响场景是否允许启用 |
 | `required_admin` / `required_superuser` / `required_base_superuser` | 模块级权限门槛 |
 | `required_bot_permissions` | 启用前要求机器人具备的平台权限 |
 | `suppress_invalid_prompt` / `available_for` / `exclude_from` | 提示开关与适用平台范围 |
+
+模块是否存在在线文档由框架自动检测，包内存在 `docs/index.md` 时自动生效，无需在 `module()` 中手动声明。
 
 ## 第三步：为 `greet` 添加多轮对话交互
 
@@ -220,6 +220,8 @@ async def _(msg: Bot.MessageSession, token: str):
 | `wait_anyone()` | 收集场景内任意成员的回复 | `MessageSession` |
 
 等待方法默认超时 120 秒，等待期间释放执行锁并在返回前重新获取。超时、取消或重新获取锁失败时抛出 `WaitCancelException`。仅需定时暂停时调用 `await msg.sleep(3)`。
+
+导入所需符号：
 
 ```python
 from akaribot.core.api import Bot, I18NContext, WaitCancelException
@@ -344,7 +346,7 @@ async def _(msg: Bot.MessageSession):
 
 ### 正则匹配（`@greet.regex`）
 
-无需命令前缀、直接按文本模式触发时，使用 `@greet.regex()`（需要在 `module()` 中声明 `regex=True`）：
+直接按文本模式匹配消息并触发时，使用 `@greet.regex()`（需要在 `module()` 中声明 `regex=True`）：
 
 ```python
 import re
@@ -416,15 +418,17 @@ async def weekly_report():
 周一上午 9 点，所有启用了 `greet` 模块的场景会自动收到主动推送：
 
 <ChatExample
-  :log="[
-    '用户：~module enable greet',
-    '机器人：成功：开启模块“greet”。',
-    '--- 周一 09:00 ---',
-    '机器人：新的一周开始啦，早安各位！发送 `~greet` 开始今天的问候吧。',
+  :messages="[
+    { role: 'user', text: '~module enable greet' },
+    { role: 'bot', key: 'core.message.module.enable.success', params: { module: 'greet' } },
+    { role: 'divider', text: '周一 09:00' },
+    { role: 'bot', text: '新的一周开始啦，早安各位！发送 `~greet` 开始今天的问候吧。' },
   ]"
 />
 
-`@greet.schedule()` 支持 `CronTrigger`、`IntervalTrigger`、`DateTrigger` 以及 `AndTrigger`、`OrTrigger` 组合触发器，同一函数可叠加多个 `@schedule`。`IntervalTrigger` 按 `schedule_interval_multiplier` 倍数调整触发间隔，便于测试时缩短周期。
+`@greet.schedule()` 支持 `CronTrigger`、`IntervalTrigger`、`DateTrigger` 以及 `AndTrigger`、`OrTrigger` 组合触发器，同一函数可叠加多个 `@schedule`。
+
+`IntervalTrigger` 按 `schedule_interval_multiplier` 倍数调整触发间隔，便于测试时缩短周期。
 
 ## 第五步：挂载 Hook 与订阅平台事件
 
@@ -451,7 +455,7 @@ async def _(ctx: Bot.ParserHookContext):
         return ctx.Stop()
 
 
-# 3. 统一兜底已知异常（返回 ctx.Handled() 阻止默认错误日志）
+# 3. 统一处理已知异常（返回 ctx.Handled() 阻止默认错误日志）
 @greet.hook(point=HookPoint.EXECUTION_ERROR, priority=90, name="friendly_error", timeout=0)
 async def _(ctx: Bot.ParserHookContext):
     if ctx.module_name != "greet":
@@ -466,7 +470,7 @@ async def _(ctx: Bot.ParserHookContext):
 
 - `priority` 越小越先执行（默认 `100`），`timeout` 默认 5 秒（小于或等于 0 表示不限制执行时间）。
 - `server_scope=True` 的 Hook 不受场景模块开关限制，仍受全局停用与平台范围限制。
-- 带名称的 Hook 按 `模块名.钩子名` 注册。`Bot.Hook.trigger("greet.count")` 仅调用该模块回调，名称不包含点号时广播至全部同名 Hook。
+- 带名称的 Hook 按 `<模块名称>.<钩子名称>` 注册。`Bot.Hook.trigger("greet.count")` 仅调用对应回调，传入模块名称（如 `"greet"`）时按优先级执行该模块全部带名称的 Hook。
 
 ### 订阅平台事件（`@greet.event`）
 
@@ -492,35 +496,15 @@ async def _(event: Bot.EventInfo):
 
 ### `HookPoint` 阶段速查
 
-下表按消息从进入系统到发回平台的顺序，列出各阶段 Hook 的触发时机与常见用途：
+核心解析器当前提供 <DocMetric name="core.hook_points" /> 个阶段入口，按消息从进入系统到发回平台的顺序排列如下：
 
-| 阶段 | HookPoint | 触发时机 | 常见用途 |
-| --- | --- | --- | --- |
-| 会话与消息 | `SESSION_READY` | 会话信息刷新后、等待任务前 | 入站过滤或补充临时状态 |
-| 会话与消息 | `SESSION_BEFORE_WAIT` | 入站策略通过后、投递至等待任务前 | 调整等待任务路由 |
-| 会话与消息 | `MESSAGE_NORMALIZED` | 消息文本规范化后、前缀判断前 | 自定义别名等触发文本改写 |
-| 命令处理 | `COMMAND_PREPARE` | 命中候选命令后、权限检查前 | 冷却或临时封禁拦截 |
-| 命令处理 | `COMMAND_BEFORE_PARSE` | 模块策略通过后、参数模板解析前 | 解析前计数或检查 |
-| 命令处理 | `COMMAND_BEFORE_EXECUTE` | 参数解析完成后、命令函数调用前 | 命令级权限与平台策略拦截 |
-| 命令处理 | `COMMAND_ROUTE` | 命令解析后、通道认领前 | 命令路由与迁移策略 |
-| 命令处理 | `COMMAND_UNMATCHED` | 未匹配到任何模块或模板时 | 提供命令纠错建议 |
-| 正则匹配 | `REGEX_ROUTE` | 消息规范化后、遍历正则候选前 | 跳过禁用前缀或拦截禁止发言场景 |
-| 正则匹配 | `REGEX_CANDIDATE` | 每个正则模块匹配前 | 模块级正则路由过滤 |
-| 正则匹配 | `CHANNEL_CLAIM` | 候选策略通过后、通道认领前 | 多实例通道避让 |
-| 正则匹配 | `REGEX_PREPARE` | 正则匹配并去重后 | 正则触发的权限检查或临时封禁 |
-| 正则匹配 | `REGEX_BEFORE_EXECUTE` | 正则冷却检查后、获取执行锁前 | 正则触发计数 |
-| 执行结果 | `EXECUTION_FINISHED` | 命令或正则函数执行结束后 | 统计与日志观察 |
-| 执行结果 | `EXECUTION_ERROR` | 执行抛出可分类异常时 | 默认异常提示或异常上报 |
-| 执行结果 | `FINISHED` | 单条消息处理流程清理结束后 | 消息级汇总计数 |
-| 出站发送 | `OUTGOING_BEFORE_SEND` | 安全检查后、实际发往平台前 | 改写消息链或拦截主动发言 |
-| 出站发送 | `OUTGOING_SENT` | 平台返回发送成功后 | 出站统计观察 |
-| 出站发送 | `OUTGOING_FAILED` | 平台发送失败后 | 失败日志记录与告警 |
+<FactList source="core.hook_points" />
 
 ## 第六步：完善包结构、扩展能力与常用工具
 
 ### 完整包结构与清单
 
-当 `greet` 演进为包含配置表与数据库的完整模块时，典型目录结构如下：
+当 `greet` 需要包含配置表与数据库时，完整目录结构如下：
 
 ```text
 akari-bot-module-greet/
@@ -560,7 +544,7 @@ provides_modules = ["greet"]
 | `migrations`、`config_migrations` | 数据库迁移与配置迁移目录 |
 | `config_table`、`config_schema_version` | 配置表名与新配置初始结构版本（默认 `1`） |
 | `provides_modules` | 该包提供的模块名称列表 |
-| `owned_tables` | 数据清理时属于本包的数据表列表 |
+| `owned_tables` | 数据清理时属于该包的数据表列表 |
 | `credential_fields` | 启动前用于检查多实例重复的登录信息字段 |
 
 模块代码仅需从 `akaribot.core.api` 导入所需公开接口。包的依赖排序、热重载与失败排查细节，参见[架构](architecture.md)。
@@ -578,7 +562,7 @@ provides_modules = ["greet"]
 
 ### 常用业务工具
 
-核心库内置了冷却、花瓣积分与小游戏状态三个高频工具，可直接在命令中调用。例如，为 `~greet` 加上 30 秒冷却：
+核心库内置了冷却、花瓣积分与小游戏状态 3 个高频工具，可直接在命令中调用。例如，为 `~greet` 加上 30 秒冷却：
 
 ```python
 from akaribot.core.api import Bot, CoolDown, I18NContext
@@ -599,11 +583,11 @@ async def _(msg: Bot.MessageSession):
 | 花瓣工具 | 查询、签到获取或增减用户的花瓣余额并发送提示 | `gained_petal()`、`lost_petal()`、`cost_petal()`、`sign_get_petal()`、`reset_petals_if_due()` |
 | `PlayState` | 按会话保存小游戏的运行状态（默认 3600 秒过期） | `PlayState(game, msg)`，`running()` 标记运行中，`disable()` 取消等待中的交互 |
 
-使用 `PlayState.update()` 写入自定义字段时，不得覆盖 `_status`、`_generation` 与 `_session` 这三个保留键。
+使用 `PlayState.update()` 写入自定义字段时，禁止覆盖 `_status`、`_generation` 与 `_session` 这 3 个保留键。
 
 ### 管理运行时资源
 
-若模块需要在内存中保存跨重载的状态、管理缓存目录或启动后台协程，请优先使用模块对象提供的资源管理接口（`greet.*`），由框架统一处理重载与退出清理：
+若模块需要保存跨重载的内存状态、管理缓存目录或启动后台协程，请优先使用模块对象提供的资源管理接口（`greet.*`）。这些资源由框架在重载与退出时统一清理：
 
 | 方法 | 用途 |
 | --- | --- |

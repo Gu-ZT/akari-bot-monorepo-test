@@ -31,7 +31,7 @@ kook_headers = {"Authorization": f"Bot {kook_token}"}
 
 @dataclass(slots=True)
 class KOOKReactionContext:
-    """KOOK Reaction 事件中执行回复与删除所需的平台字段。"""
+    """KOOK Reaction 事件中回复与删除消息所需的平台字段。"""
 
     origin_message_id: str
     emoji: str

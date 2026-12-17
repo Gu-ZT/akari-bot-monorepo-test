@@ -5,7 +5,7 @@ from akaribot.core.builtins.message.internal import I18NContext
 from akaribot.core.component import module
 from akaribot.core.utils.web_render import check_web_render_status, close_web_render, init_web_render, web_render
 
-wr = module("webrender", required_superuser=True, base=True, doc=True)
+wr = module("webrender", required_superuser=True, base=True)
 
 
 @wr.command("status {{I18N:core.help.webrender.status}}")

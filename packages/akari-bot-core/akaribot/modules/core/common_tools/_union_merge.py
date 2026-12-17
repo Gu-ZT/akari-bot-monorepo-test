@@ -21,12 +21,12 @@ from akaribot.core.api import (
     WaitCancelException,
 )
 
-# 以下若干名称未纳入 core.api。表名称工具函数是否成为第三方公开接口待 P5 复核。日志路径常量仅为兼容入口，
-# 计划在阶段 4 删除，纳入公开接口会将待删除的名称写入稳定接口清单。
+# 以下内部辅助符号与兼容日志路径常量属于 core 内部接口，未纳入公开接口模块 core.api。
 from akaribot.core.constants.path import union_merge_logs_path
 from akaribot.core.database.models import collect_union_conflicts, get_table_name, get_union_module_name
 
-BIND_CODE_EXPIRED = 300  # 绑定码有效期（秒）。
+# 绑定码有效时长（单位为秒）。
+BIND_CODE_EXPIRED = 300
 BIND_CODE_LENGTH = 6
 BIND_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ1234567890"
 
@@ -57,11 +57,11 @@ def generate_code(store: ExpiringTempDict, union_id: str, holder_id: str, extra:
 
 
 def take_code(code: str, stores: tuple[tuple[str, ExpiringTempDict], ...]) -> tuple[str, dict] | None:
-    """取出并核销一枚绑定码，同时判断它属于哪一个 union 域。
+    """取出并核销一枚绑定码，同时判断它属于哪一个 Union 域。
 
-    :param code: 用户输入的绑定码。
-    :param stores: ``(union 域， 存储)`` 的序列，按顺序查找。
-    :return: ``(union 域， 绑定码信息)``，无效或已过期时为 None。
+    :param code: 传入的绑定码。
+    :param stores: ``(Union 域, 存储)`` 的序列，按顺序查找。
+    :return: ``(Union 域, 绑定码信息)``，无效或已过期时为 ``None``。
     """
     code = code.strip().upper()
     for scope, store in stores:
@@ -85,15 +85,15 @@ async def issue_code(
     code_key: str = "core.message.bind.code",
     command: str = "bind token",
 ) -> None:
-    """生成绑定码并私信发送给发起方，随后在当前场景中返回提示。
+    """生成绑定码并通过私聊发送给发起方，随后在当前场景中返回提示。
 
     :param store: 绑定码存储。
     :param union_id: 发起方所属的组 ID。
     :param holder_id: 发起方的平台 ID。
-    :param prompt_key: 私信中绑定用法提示的 i18n 键。
+    :param prompt_key: 私聊中绑定用法提示的 i18n 键。
     :param extra: 随绑定码一并留存的附加信息。
     :param code_key: 展示绑定码本身的 i18n 键。
-    :param command: 提示中待用户发送的命令，绑定码会拼接于其后。
+    :param command: 提示中待发送的命令，绑定码会拼接于其后。
     """
     if not msg.session_info.support_private_msg:
         await msg.finish(I18NContext("core.message.bind.code.private.unsupported"))
@@ -107,9 +107,8 @@ async def issue_code(
                 prompt_key,
                 minute=BIND_CODE_EXPIRED // 60,
                 code=generated,
-                # 标签仍需要显示实际命令，操作提示仅作为附注。
-                # 该提示离开可点击的平台便无意义，因此不随降级带往其他平台。引号的处理规则相同，
-                # 可点击的标签自身包含视觉边界，仅在降级为命令原文后才需要添加引号。
+                # 标签仍需要显示实际命令，操作提示仅作为附注，回退至不支持点击的平台时不附带该提示。
+                # 可点击标签自身具备视觉边界，仅在回退为命令原文后才需要添加引号。
                 cmd=ActionText(
                     full_command, show=I18NContext("message.action_text.hint", cmd=full_command), show_on_fallback=False
                 ),
@@ -144,12 +143,12 @@ def read_merge_logs(directory: Path | None = None) -> list:
 
 
 def write_merge_log(new_union: str, scope: str, snapshot: dict, directory: Path | None = None) -> None:
-    """把合并前的快照单独写成一份日志文件，便于人工回溯。
+    """将合并前的快照单独写入日志文件，便于人工回溯。
 
     :param new_union: 合并后新建的组 ID。
-    :param scope: union 域。
+    :param scope: Union 作用域。
     :param snapshot: 合并前的双方数据快照。
-    :param directory: 日志目录，默认取 :data:`union_merge_logs_path`。测试可传入临时目录。
+    :param directory: 日志目录，默认使用 :data:`union_merge_logs_path`，测试可传入临时目录。
     """
     logs_dir = directory or union_merge_logs_path
     timestamp = datetime.now(UTC)
@@ -161,8 +160,8 @@ def write_merge_log(new_union: str, scope: str, snapshot: dict, directory: Path 
         **snapshot,
     }
 
-    # 时间置于文件名称开头，目录按名称排序即按时间顺序排列。包含微秒可避免同一秒内两次合并的文件名冲突。
-    # union ID 中的 "|" 需要替换为 "-"，因为 Windows 不接受该字符出现在文件名中。
+    # 时间置于文件名开头，目录按名称排序即按时间顺序排列。包含微秒可避免同一秒内 2 次合并的文件名冲突。
+    # Union ID 中的 "|" 需要替换为 "-"，因为 Windows 不接受该字符出现在文件名中。
     log_path = logs_dir / f"{timestamp.strftime('%Y%m%d-%H%M%S-%f')}_{new_union.replace('|', '-')}.json"
     # 先写入临时文件再原子替换，避免直接写入磁盘在中途被强制终止时残留不完整的日志，
     # 导致读取时才发现损坏。经过该步骤，该文件将处于完整状态或完全不存在。
@@ -187,7 +186,7 @@ async def choose_conflicts(
     逐个询问模块数据冲突时保留哪一份。
 
     :param conflicts: 双方均包含数据的模块表模型。
-    :return: 需要保留发起方数据的表名称集合。
+    :return: 需要保留发起方数据的表名集合。
     """
     keep_other_tables = set()
     for model in conflicts:
@@ -251,12 +250,12 @@ async def plan_sender_merge(initiator: SenderUnionInfo, current: SenderUnionInfo
 
 
 async def reserve_sender_merge(msg: Bot.MessageSession, plan: dict) -> dict:
-    """为账号组合并建立双方身份域 barrier，并重新生成最新计划。"""
+    """为账号组合并预留双方身份域执行锁，并重新生成最新计划。"""
     if not plan["initiator_ids"] or not plan["current_ids"]:
         raise WaitCancelException
 
-    # 旧 Union 行可能在等待其他活跃命令期间被第三方合并并删除。以双方稳定的
-    # 物理 ID 为基准重新解析，不可对旧 ORM 对象直接 refresh_from_db()。
+    # 旧 Union 记录可能在等待其他活跃命令期间被第三方合并并删除。
+    # 此处以双方固定的物理 ID 为基准重新查询，避免直接对旧 ORM 对象调用 refresh_from_db()。
     initiator_id = plan["initiator_ids"][0]
     current_id = plan["current_ids"][0]
     reservation = {
@@ -283,8 +282,8 @@ async def reserve_sender_merge(msg: Bot.MessageSession, plan: dict) -> dict:
         }
         if latest_reservation.issubset(reservation):
             return latest
-        # 等待期间一侧可能又与第三组发生合并。将新增成员继续纳入 barrier，
-        # 直到重新解析所得的完整身份域已被当前 reservation 覆盖。
+        # 等待期间其中一方可能又与第三组发生合并。将新增成员继续纳入预留范围，
+        # 直到重新解析所得的完整身份域已被当前预留范围覆盖。
         reservation.update(latest_reservation)
 
 
@@ -297,7 +296,7 @@ async def apply_sender_merge(
     按计划执行账号组合并并记录快照。
 
     :param plan: :func:`plan_sender_merge` 生成的合并计划。
-    :param keep_other_tables: 需要保留发起方数据的表名称集合。
+    :param keep_other_tables: 需要保留发起方数据的表名集合。
     :return: 合并后的新账号组。
     """
     initiator: SenderUnionInfo = plan["initiator"]
@@ -388,7 +387,7 @@ async def apply_target_merge(plan: dict, keep_other_tables: set[str]) -> TargetU
     按计划执行场景组合并并记录快照。
 
     :param plan: :func:`plan_target_merge` 生成的合并计划。
-    :param keep_other_tables: 需要保留发起方数据的表名称集合。
+    :param keep_other_tables: 需要保留发起方数据的表名集合。
     :return: 合并后的新场景组。
     """
     initiator: TargetUnionInfo = plan["initiator"]
@@ -431,7 +430,7 @@ async def merge_target_unions(
     :param initiator: 发起方（生成绑定码或发起通道握手的一方）。
     :param current: 另一方。
     :param inherit_key: 继承说明的 i18n 键。
-    :return: 合并后的新场景组，用户取消时为 None。
+    :return: 合并后的新场景组，操作取消时返回 None。
     """
     plan = await plan_target_merge(msg, initiator, current, inherit_key)
     if not await msg.wait_confirm(plan["lines"]):
@@ -440,7 +439,7 @@ async def merge_target_unions(
 
 
 def channel_hint_lines(msg: Bot.MessageSession) -> list:
-    """消息通道含义的说明，末尾附合并通道的途径。"""
+    """消息通道含义的说明，末尾附带合并通道的说明。"""
     return [
         I18NContext("core.message.bind.channel.hint"),
         I18NContext(
@@ -453,8 +452,7 @@ def channel_hint_lines(msg: Bot.MessageSession) -> list:
 
 
 async def target_lines(msg, union_id: str, ids: list[str]) -> list:
-    """
-    将场景 ID 逐行展示，每行标注所在的消息通道，末尾附通道含义说明。
+    """将场景 ID 逐行展示，每行标注所在的消息通道，末尾附带通道含义说明。
 
     :param union_id: 上述场景所属的组 ID。
     :param ids: 组内的平台场景 ID 列表。
@@ -464,7 +462,7 @@ async def target_lines(msg, union_id: str, ids: list[str]) -> list:
     for target_id in ids:
         channel_id = channels.get(target_id)
         if channel_id is None:
-            # 缺少绑定行的场景理论上不会出现。该分支用于保证展示流程连续。
+            # 缺少绑定记录的场景在正常状态下不会出现，此处回退为纯文本以保证展示完整。
             lines.append(Plain(target_id, disable_joke=True))
         else:
             lines.append(

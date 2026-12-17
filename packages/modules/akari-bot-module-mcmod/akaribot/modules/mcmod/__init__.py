@@ -4,7 +4,6 @@ from .mcmod import mcmod as m
 mcmod = module(
     module_name="mcmod",
     desc="{I18N:mcmod.help.desc}",
-    doc=True,
     alias={"moddetails": "mcmod details"},
     support_languages=["zh_cn"],
 )

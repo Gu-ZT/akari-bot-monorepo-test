@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 
 class TokenBucket:
-    """令牌桶限流器。"""
+    """令牌桶频率限制机制。"""
 
     def __init__(self, capacity: int, refill_interval: int):
         self.capacity = capacity
@@ -139,7 +139,7 @@ class ExpiringTempDict:
 
     @classmethod
     async def clear_all(cls, now: float | None = None):
-        """删除所有键并清空过期时间。"""
+        """清理所有已注册容器中的过期数据。"""
         now = now or time.time()
 
         async with cls._clear_lock:
@@ -159,7 +159,7 @@ class ExpiringTempDict:
                 pass
 
     def to_dict(self) -> dict:
-        """返回普通字典。"""
+        """转换为标准字典。"""
         with self._lock:
             result = {}
             for k, v in self.data.items():
@@ -243,7 +243,7 @@ class ExpiringTempDict:
             return self.data.popitem()
 
     def setdefault(self, key, default=None):
-        """读取键，不存在时写入默认值。"""
+        """读取键，缺失时写入默认值。"""
         with self._lock:
             return self.data.setdefault(key, default)
 

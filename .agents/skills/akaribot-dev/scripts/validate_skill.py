@@ -5,8 +5,8 @@
 1. SKILL.md 行数少于 500。
 2. SKILL.md 引用的文档页都存在于仓库内。
 3. 路由表覆盖各领域的主要文档页。
-4. SKILL.md 不含已失效的旧路径。
-5. SKILL.md 仍然覆盖若干条必须守住的规则。
+4. SKILL.md 不包含已失效的旧路径。
+5. SKILL.md 保留全部必须包含的规则。
 
 用法：uv run python .agents/skills/akaribot-dev/scripts/validate_skill.py
 """
@@ -42,7 +42,7 @@ STALE_PATTERNS = [
     ("旧 reference 链接", r"references/"),
 ]
 
-# SKILL.md 必须守住的规则。改动技能正文时若移除了其中任意一条，这里会失败。
+# SKILL.md 必须保留的规则。改动技能正文时若移除了其中任意一条，校验会失败。
 REQUIRED_GUARDS = [
     ("zh_cn.json", r"zh_cn\.json"),
     ("Weblate", r"Weblate"),

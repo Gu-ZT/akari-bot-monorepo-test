@@ -1431,7 +1431,7 @@ def _transform_paper_doll(crop: Image.Image, grid, pose) -> Image.Image:
     t = face.eye_phase * _HOLD_MS["paper_doll"]
     fade = smooth(face.accent_level / 0.30)
 
-    # 非正面待机状态下仅执行轻度横向压缩，避免转身或跳跃时剪影断裂。
+    # 非正面待机状态下仅轻度横向压缩，避免转身或跳跃时剪影断裂。
     if pose.action != "idle" or pose.head != 0:
         flat = smooth((t - 320) / 420) * (1.0 - smooth((t - 1800) / 180)) if 320 <= t <= 1980 else 0.0
         mild_sx = 1.0 - 0.22 * flat * fade
@@ -1690,12 +1690,12 @@ def _transform_puff_cheeks(crop: Image.Image, grid, pose) -> Image.Image:
 
 
 def apply_creative_transform(crop: Image.Image, grid, pose) -> Image.Image | None:
-    """对需要前景合成或整图变形的创意动态表情执行索引图层变换。
+    """对需要前景合成或整图变形的创意动态表情应用索引图层变换。
 
     :param crop: 角色原始索引图层。
     :param grid: 角色尺寸布局。
     :param pose: 当前帧姿态。
-    :return: 变换后的 ``mode="L"`` 索引图层，无需特殊变换时返回 ``None``。
+    :return: 变换后的 ``mode="L"`` 索引图层，未触发特殊变换时返回 ``None``。
     """
     face = pose.face
     if face.accent not in _TRANSFORM_ACCENTS:

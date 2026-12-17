@@ -1,13 +1,13 @@
-"""自检。
+"""多实例配置检查。
 
-``akaribot doctor`` 的多实例三项检查，涵盖端口冲突、登录信息重复与孤立配置。
+``akaribot doctor`` 提供端口冲突、登录信息重复与孤立配置 3 项检查。该模块实现 CLI 内置检查，
+core 的启动前检查另在 ``entrypoints/run.py`` 的 ``check_instance_conflicts`` 中实现。
 
-该模块实现本地三查，core 的启动前检查另有一份（``entrypoints/run.py`` 的 ``check_instance_conflicts``）。
-端口冲突与登录信息重复比较全部已配置实例，相关实例未全部启用时降为警告。登录信息仅比较同平台、由
-manifest 的 ``credential_fields`` 声明的字段，并跳过空值与 ``<Replace me>`` 占位符。孤立配置仅告警，
-不视为错误。已装包清单不可用时跳过孤立配置检查，此时登录信息检查覆盖全部密钥字段。
+检查规则：
 
-环境诊断的其余项（Python 版本、venv、缺失配置、迁移未应用、字体）不在诊断范围内。
+- 端口冲突与登录信息重复检查覆盖全部已配置实例，相关实例未全部启用时作为警告输出。
+- 登录信息仅比较同平台中由 manifest 的 ``credential_fields`` 声明的字段，并跳过空值与 ``<Replace me>`` 占位符。
+- 孤立配置仅作为警告输出。已安装包清单不可用时跳过孤立配置检查，此时登录信息检查覆盖全部密钥字段。
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from akaribot.cli.ui import emit_json, open_adapter_instance as open_instance
 
 CONFLICT_KINDS = frozenset({"port", "credential", "orphan", "config"})
 DEFAULT_LEVELS = {"port": "error", "credential": "error", "orphan": "warning", "config": "error"}
-# 登录信息比对不检查相关键，其不属于账号登录信息，取值相同属于正常。
+# 参与登录信息比对时排除的配置键，这些键不属于账号登录信息，多实例取值相同属于正常情况。
 CREDENTIAL_EXCLUDED_KEYS = frozenset({"enable"})
 CORE_CONFLICTS_ARGS = ("config", "conflicts", "--json")
 
@@ -54,10 +54,10 @@ class Conflict:
     """一项检查结论。
 
     :param kind: ``port`` / ``credential`` / ``orphan`` / ``config``。
-    :param level: ``error`` 会以非零码退出，``warning`` 只提示。
-    :param message: 面向用户的一句话结论。
+    :param level: ``error`` 会以非零退出码退出，``warning`` 仅输出警告提示。
+    :param message: 面向用户的检查结论说明。
     :param platform: 相关平台名称。跨平台时为多个平台。
-    :param instances: 相关表名。
+    :param instances: 相关配置表名。
     :param detail: 结构化细节，供 ``--json`` 输出。
     :param render_key: 报告展示用的文案键。空字符串表示直接使用 ``message``（如 core 入口返回的结论）。
     :param render_params: 渲染 ``render_key`` 的插值参数。
@@ -77,7 +77,7 @@ class Conflict:
         return i18n.t(self.render_key, **self.render_params) if self.render_key else self.message
 
     def as_dict(self) -> dict[str, Any]:
-        """转为可序列化的字典。"""
+        """转换为可序列化的字典。"""
         return {
             "kind": self.kind,
             "level": self.level,
@@ -154,7 +154,7 @@ def _credential_items(
     for name in fields:
         if name in CREDENTIAL_EXCLUDED_KEYS:
             continue
-        # 登录信息字段可能位于非密钥表，例如 qqbot 的 qq_bot_appid 就在明文表中。
+        # 登录信息字段可能位于明文配置表中，例如 qqbot 的 qq_bot_appid 字段。
         value = config.secrets.get(name, config.values.get(name))
         if value is None or is_placeholder(value):
             continue
@@ -229,10 +229,10 @@ def _check_orphans(scan: AdapterScan, registry: AdapterRegistry) -> list[Conflic
 
 
 def local_conflicts(scan: AdapterScan, registry: AdapterRegistry) -> list[Conflict]:
-    """本地实现的多实例三查。
+    """使用 CLI 内置逻辑执行多实例 3 项检查。
 
     :param scan: 配置扫描结果。
-    :param registry: 已装适配器清单。
+    :param registry: 已安装适配器清单。
     :return: 结论列表，按种类与表名排序。
     """
     conflicts = [*_check_ports(scan, registry), *_check_credentials(scan, registry), *_check_orphans(scan, registry)]
@@ -243,7 +243,7 @@ def fetch_core_conflicts(instance: InstanceLike) -> list[Conflict] | None:
     """调用 core 的 ``config conflicts`` 入口。
 
     :param instance: 目标实例。
-    :return: 结论列表。入口不可用、退出码非零或输出结构不符时返回 ``None``，由调用方回退至本地实现。
+    :return: 结论列表。入口不可用、退出码非零或输出结构不符时返回 ``None``，由调用方回退至 CLI 内置检查实现。
     """
     try:
         call = spawn_core(instance, *CORE_CONFLICTS_ARGS)
@@ -286,10 +286,10 @@ def run_checks(
     json_output: bool = typer.Option(False, "--json", help=i18n.t("cli.doctor.option_json")),
     strict: bool = typer.Option(False, "--strict", help=i18n.t("cli.doctor.option_strict")),
 ) -> None:
-    """检查多实例部署的三类冲突，包括端口冲突、登录信息重复与孤立配置。
+    """检查多实例部署的 3 类冲突，包括端口冲突、登录信息重复与孤立配置。
 
-    三查先请求 core 的 ``config conflicts`` 入口，入口不可用时改用该模块的本地实现，输出中标注实际
-    使用的实现。存在 error 级结论时以非零码退出。
+    检查优先调用 core 的 ``config conflicts`` 入口，入口不可用时回退至该模块的 CLI 内置实现，并在输出中标注实际
+    使用的实现。存在 error 级结论时以非零退出码退出。
     """
     instance = open_instance()
     scan = scan_adapter_instances(instance)
@@ -354,7 +354,7 @@ def _print_report(
 ) -> None:
     console = Console()
     summary = _check_summary(scan, registry)
-    # 路径与消息里可能出现方括号（IPv6 监听地址、TOML 表名），因此先通过 escape 转义再进入 rich 标记解析。
+    # 路径与消息中可能包含方括号（如 IPv6 地址或 TOML 表名），因此先通过 escape 转义再交由 rich 解析标记。
     console.print(i18n.t("cli.doctor.report.instance_root", path=escape(str(instance.root))))
     console.print(i18n.t("cli.doctor.report.config_root", path=escape(str(config_root(instance)))))
     installed = i18n.t("cli.common.list_separator").join(summary["installed_adapters"])

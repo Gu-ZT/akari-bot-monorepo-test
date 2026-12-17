@@ -23,10 +23,10 @@ __all__ = [
 def collect_locale_paths() -> list[str]:
     """收集全部 locale 目录。
 
-    由发现层提供，而非在导入阶段 glob 目录。安装为 wheel 之后不再存在
-    ``./modules/*/locales`` 这类路径，导入阶段 glob 会得到空列表，导致全部文案退化为键名。
+    通过发现层获取路径，确保以 wheel 安装后仍能定位各成员包的 locale 目录，
+    避免按源码相对路径扫描返回空列表而使文案回退为键名。
 
-    :return: locale 目录路径列表，核心的目录排在最前。
+    :return: locale 目录路径列表，核心包的目录排列在前。
     """
     from akaribot.core.registry import PackageRegistry
 

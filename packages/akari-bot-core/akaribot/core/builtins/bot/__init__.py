@@ -43,7 +43,7 @@ class Bot:
 
     ModuleHookContext = ModuleHookContext
 
-    # Parser 入口 hook 上下文。控制结果类型可通过 ``ctx.Stop`` 等访问。
+    # Parser 入口 Hook 上下文。控制结果类型可通过 `ctx.Stop` 等访问。
     ParserHookContext = ParserHookContext
 
     EventInfo = EventInfo
@@ -61,7 +61,7 @@ class Bot:
     fetched_session_ctx_slot = 0
 
     # 平台 SDK 的消息回调不可被 Server 的处理耗时阻塞，因此消息以后台任务投递。
-    # 明确持有任务既避免异常无人取回，也便于平台关闭时统一取消。
+    # 明确持有任务既避免异常无人获取，也便于平台关闭时统一取消。
     _message_tasks: set[asyncio.Task[None]] = set()
 
     base_superuser_list = CoreConfig.base_superuser
@@ -87,9 +87,8 @@ class Bot:
         session_info = inject_features(session_info, features)
 
         async def _process_msg():
-            # 添加上下文到管理器（存储 session_id 和对应的上下文对象）
             ctx_manager.add_context(session_info, ctx)
-            # 处理期间设置存活状态标记，Server 端的 hold 与 send 因此不会与删除竞速。
+            # 处理期间设置存活状态标记，避免 Server 端的 hold 与 send 操作与删除操作发生并发冲突。
             ctx_manager.activate_context(session_info)
             try:
                 await ServerAPI.receive_message(session_info)
@@ -135,12 +134,11 @@ class Bot:
         session_list: list[FetchedSessionInfo] | None = None,
         **kwargs: dict[str, Any],
     ):
-        """
-        发送全局消息到所有场景。
+        """发送全局消息到所有场景。
 
-        :param message: 消息内容
-        :param session_list: 目标会话列表（None 表示所有开启此模块的场景）
-        :param kwargs: 其他参数（传递给 post_message）
+        :param message: 消息内容。
+        :param session_list: 目标会话列表，为 None 时发送到所有启用此模块的场景。
+        :param kwargs: 传递给 post_message 的其他参数。
         """
         await Bot.post_message("*", message=message, session_list=session_list, **kwargs)
 
@@ -150,12 +148,12 @@ class Bot:
     ) -> FetchedSessionInfo | None:
         """根据场景 ID 获取消息会话信息。
 
-        :param target_id: 场景 ID
-        :param sender_id: 用户 ID（可选）
-        :param create: 如果场景不存在是否创建
-        :param is_private: 该场景是否为私聊。主动获取的会话没有平台事件可依据，
-                           核心也不掌握各平台如何表示私聊前缀，因此必须由调用方指明，默认按非私聊处理
-        :return: 获取的会话信息，或 None（获取失败）
+        :param target_id: 场景 ID。
+        :param sender_id: 可选的用户 ID。
+        :param create: 场景不存在时是否创建。
+        :param is_private: 该场景是否为私聊。主动获取的会话缺少平台事件上下文，
+                           核心无法判断各平台的私聊前缀格式，需要由调用方指定，默认按非私聊处理。
+        :return: 获取的会话信息，获取失败时返回 None。
         """
         try:
             Logger.trace(f"Fetching target {target_id}")
@@ -186,16 +184,16 @@ class Bot:
 
     @classmethod
     async def resolve_union_targets(cls, target_list: list[str]) -> list[str]:
-        """将场景 ID 归一为其所属场景组的 union ID。
+        """将场景 ID 解析为其所属场景组的 Union ID。
 
-        :param target_list: 场景组 ID 或平台场景 ID 的列表，两种写法可以混用。
+        :param target_list: 场景组 ID 或平台场景 ID 的列表，2 种写法可以混用。
         :return: 去重后的场景组 ID 列表，保持传入顺序。
         """
         union_ids = []
         for value in target_list:
             if value.startswith(f"{UNION_ID_PREFIXES[UNION_SCOPE_TARGET]}|"):
-                # 场景组 ID 自身不是平台场景，不可交给 resolve_union，因为
-                # 其自动修复分支会为组 ID 创建一条以自身为平台 ID 的映射行。
+                # 场景组 ID 本身属于场景组而非平台场景，此处直接保留原值，
+                # 避免传入 resolve_union 后由自动修复分支误建映射记录。
                 union_id = value
             else:
                 union_info = await TargetUnionInfo.resolve_union(value, create=False)
@@ -210,7 +208,7 @@ class Bot:
     ) -> list[FetchedSessionInfo]:
         """将场景 ID 按场景组展开后，批量获取会话信息。
 
-        :param target_list: 场景组 ID 或平台场景 ID，两种写法可以混用，可一次传入多个。
+        :param target_list: 场景组 ID 或平台场景 ID，2 种写法可以混用，可一次传入多个。
         :param create: 如果场景不存在是否创建
         :return: 成功获取的会话列表
         """
@@ -239,11 +237,11 @@ class Bot:
                 channel_maps[union_id] = {target_id: channel_id for target_id, channel_id, _ in rows}
                 order_maps[union_id] = {target_id: index for index, (target_id, _, _) in enumerate(rows)}
             channel_id = channel_maps.get(union_id, {}).get(session_.target_id) if union_id else None
-            # 无法查询到消息通道编号即表示该场景不存在绑定行，按独立场景处理，不与其他场景归为一组。
+            # 无法查询到消息通道编号即表示该场景不存在绑定记录，单独划为独立分组处理。
             key = (union_id, channel_id) if union_id and channel_id else ("", session_.target_id)
             groups.setdefault(key, []).append(session_)
 
-        # 分组顺序沿用 session_list，组内顺序确定队首与回退顺序，需要与绑定行的排列一致。
+        # 分组顺序沿用 session_list，组内顺序确定队首与回退顺序，需要与绑定记录的排列一致。
         for (union_id, _), hops in groups.items():
             order = order_maps.get(union_id, {})
             hops.sort(key=lambda hop: order.get(hop.target_id, 0))
@@ -252,14 +250,14 @@ class Bot:
 
     @classmethod
     async def pick_channel_heads(cls, session_list: list[FetchedSessionInfo]) -> list[FetchedSessionInfo]:
-        """按消息通道合并一批会话，取出各通道实际承担发送的那一个。
+        """按消息通道合并会话列表，返回各通道用于实际发送的队首会话。
 
         :param session_list: 待发送的会话列表。
-        :return: 各通道的队首会话，全员离线的通道不在其中。
+        :return: 各通道的队首会话，所有客户端均离线的通道会被跳过。
         """
         heads = []
         for hops in await cls.group_sessions_by_channel(session_list):
-            # 离线客户端的任务无人认领，切换节点无从触发，整条通道将不再有消息送达，因此预先将其移出跳转列表。
+            # 离线客户端的任务无人认领且无法触发节点切换，整条通道的消息均无法送达，因此预先将其移出跳转列表。
             hops = [hop for hop in hops if Alive.is_alive(hop.client_name)]
             if not hops:
                 Logger.warning("Every client of this channel is offline, skipped sending message.")
@@ -278,20 +276,17 @@ class Bot:
         session_list: list[FetchedSessionInfo] | None = None,
         **kwargs: dict[str, Any],
     ):
-        """发送消息到开启此模块的场景。
+        """发送消息到启用此模块的场景。
 
-        :param module_name: 模块名称（用于权限检查和分析统计，"*" 表示全局）
-        :param message: 消息内容，支持字符串或字典
-                       如果是字典，键为客户端名称，值为对应的消息内容
-                       会使用 "default" 键作为默认消息
-        :param session_list: 目标会话列表
-                           如果为 None，自动获取开启了该模块的所有场景
-        :param kwargs: 其他参数（保留用）
+        :param module_name: 模块名称，用于权限检查和分析统计，"*" 表示全局。
+        :param message: 消息内容，支持字符串或按客户端名称映射的字典，字典模式下以 "default" 键作为默认消息。
+        :param session_list: 目标会话列表，为 None 时自动获取启用该模块的所有场景。
+        :param kwargs: 保留的扩展参数。
         """
         if session_list is None:
             session_list = await Bot.get_enabled_this_module(module_name)
 
-        # 同一条消息通道仅推送一次，其余会话作为发送失败时的后备。
+        # 同一条消息通道仅推送一次，其余会话作为发送失败时的备用会话。
         for session_ in await cls.pick_channel_heads(session_list):
             chain = get_message_chain(session_, message)
 
@@ -303,20 +298,20 @@ class Bot:
             else:
                 post_message = chain
 
-            # 主动推送也要经过与常规发送一致的出站规范化，以过滤关键词并拦截敏感信息，
-            # 不能依赖客户端在渲染阶段补充检查，内容此时已越过服务端唯一能看到的检查点。
+            # 主动推送同样需要执行出站规范化，以过滤关键词并拦截敏感信息。
+            # 此阶段是服务端唯一检查点，必须在发送前完成校验，避免依赖客户端在渲染阶段补充检查。
             post_message = await normalize_outgoing_chain(session_, post_message, False)
             if post_message is None:
                 continue
 
-            # 出站策略（如机器人被禁止发言时停止主动发言）与常规发送共用同一 hook 链。
+            # 出站策略（如机器人被禁止发言时停止主动发言）与常规发送共用同一 Hook 链。
             outgoing_payload = OutgoingPayload(chain=post_message, quote=False)
             stop_send = await dispatch_outgoing_before_send(
                 FetchedMessageSession(session_info=session_), outgoing_payload
             )
             if isinstance(stop_send, Stop):
                 continue
-            # 改写后的最终消息需要重新经过完整的发送规范化，语义同 MessageSession.send_message。
+            # 改写后的最终消息需要重新执行完整的发送规范化，语义与 MessageSession.send_message 相同。
             post_message = await normalize_outgoing_chain(session_, outgoing_payload.chain, False)
             if post_message is None:
                 continue
@@ -324,7 +319,7 @@ class Bot:
             try:
                 await PlatformAPI.post_message.submit(session_, post_message, module_name)
             except RpcUnavailableError:
-                # 选择队首之后可能恰好离线，仍让剩余场景获得投递机会。
+                # 队首客户端在选定后可能离线，此时回退至剩余场景继续投递。
                 await ServerAPI.post_next_hop.submit(session_.next_hops, post_message, module_name)
                 continue
 
@@ -439,13 +434,13 @@ class Bot:
         message: Chainable | Callable[[FetchedSessionInfo], Awaitable[Chainable | None]],
         disable_secret_check: bool = False,
     ) -> None:
-        """向一个场景组绑定的会话发送消息，同一条消息通道仅发一次。
+        """向场景组绑定的会话发送消息，同一条消息通道仅发送一次。
 
-        :param union_id: 场景组的 union ID，可一次传入多个。
-        :param message: 消息内容，或接受队首会话、返回消息内容的异步工厂，工厂返回 None 表示不发送。
+        :param union_id: 场景组的 Union ID，可一次传入多个。
+        :param message: 消息内容，或接受队首会话并返回消息内容的异步工厂，工厂返回 None 表示不发送。
         :param disable_secret_check: 是否禁用敏感内容检查。
         """
-        # 退役客户端停止一切主动推送，滤除操作与场景组展开一并由 fetch_union_target_list 承担。
+        # 退役客户端停止一切主动推送，场景组展开与过滤均由 fetch_union_target_list 完成。
         for session in await cls.pick_channel_heads(await cls.fetch_union_target_list(union_id)):
             # 消息链类型均无 __call__，可据此与消息工厂相区分。
             chain = await message(session) if callable(message) else message
@@ -466,11 +461,11 @@ class Bot:
     ) -> list[str]:
         """向指定用户单独发送私聊消息。
 
-        :param session_info: 会话信息
-        :param message: 消息内容
-        :param user_id: 目标用户 ID（带平台前缀），留空则发送给该会话的用户
-        :return: 消息 ID 列表，为空表示发送失败
-        :raises TypeError: 如果 session_info 不是 SessionInfo 类型
+        :param session_info: 会话信息。
+        :param message: 消息内容。
+        :param user_id: 带平台前缀的目标用户 ID，未传入时默认发送给该会话的发送者。
+        :return: 消息 ID 列表，为空表示发送失败。
+        :raises TypeError: 如果 session_info 不是 SessionInfo 类型。
         """
         if not isinstance(session_info, SessionInfo):
             raise TypeError("session_info must be a SessionInfo")
@@ -479,24 +474,23 @@ class Bot:
         if not user_id:
             return []
 
-        # 平台不支持私信时无需经过队列，直接判定失败。
+        # 平台不支持私聊时无需经过队列，直接返回失败结果。
         if not session_info.support_private_msg:
             Logger.warning(f"Client {session_info.client_name} does not support private message.")
             return []
 
-        # 复用 MessageSession 的发送链路，确保关键词过滤与敏感信息检查同样生效。
+        # 复用 MessageSession 的发送流程，确保关键词过滤与敏感信息检查同样生效。
         session = FetchedMessageSession(session_info=session_info)
         return await session.send_private_message(message, user_id=user_id)
 
     @classmethod
     async def get_enabled_this_module(cls, module: str) -> list[FetchedSessionInfo]:
-        """
-        获取所有开启了指定模块的场景的会话列表。
+        """获取所有启用指定模块的场景会话列表。
 
-        :param module: 模块名称
-        :return: 开启了该模块的会话列表
+        :param module: 模块名称。
+        :return: 启用该模块的会话列表。
         """
-        # 从数据库获取开启此模块的所有场景 ID（同一 union 下绑定的所有平台场景均需要展开）。
+        # 从数据库获取启用此模块的所有场景 ID，同一 Union 下绑定的所有平台场景均需要展开。
         lst = await TargetUnionInfo.get_target_id_list_by_module(module)
         # 退役客户端停止一切主动推送。
         lst = filter_retired_targets(lst)
@@ -520,13 +514,12 @@ class Bot:
         ) -> Any:
             """触发模块钩子或自定义钩子。
 
-            :param module_or_hook_name: 模块名称或钩子名称
-                                      如果包含 `.`，视为自定义钩子名，否则视为模块名
-            :param session_info: 会话信息（可选）
-            :param args: 传递给钩子的参数字典
-            :param timeout: 覆盖订阅默认执行预算，``<=0`` 表示不限时
-            :return: 钩子函数的返回值
-            :raises ValueError: 如果模块或钩子名称无效
+            :param module_or_hook_name: 模块名称或钩子名称，包含 `.` 时视为自定义钩子名称，否则视为模块名称。
+            :param session_info: 可选的会话信息。
+            :param args: 传递给钩子的参数字典。
+            :param timeout: 覆盖订阅默认的最长执行时间，传入 <= 0 时不限制执行时间。
+            :return: 钩子函数的返回值。
+            :raises ValueError: 如果模块或钩子名称无效。
             """
             from akaribot.core.builtins.hooks import dispatch_module_hook
 

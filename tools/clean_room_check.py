@@ -1,14 +1,16 @@
-"""干净环境安装验证。使用正式发布的 wheel 验证用户实际安装体验（T6.6）。
+"""干净环境安装验证，使用正式发布的 wheel 验证用户实际安装体验。
 
-workspace 在开发阶段的覆盖会丢弃内部版本约束（`[tool.uv.sources]` 让任何约束都能装上），
-因此必须有一处按“从 wheel 安装”的路径验证。本工具构建全部包，再在全新 venv 里按组合安装，
-最后用 ``PackageRegistry.discover()`` 检查发现结果与兼容性。发布前必须运行。
+workspace 在开发阶段的覆盖会丢弃内部版本约束（`[tool.uv.sources]` 会使任意约束都能通过安装），
+因此必须按“从 wheel 安装”的路径验证。
 
-用法：:
+该工具构建全部包，再在全新 venv 中按组合安装，最后使用 `PackageRegistry.discover()` 检查发现结果与兼容性，
+发布前必须运行。
+
+用法：
 
     python tools/clean_room_check.py                    # 全部组合
     python tools/clean_room_check.py --combo core       # 仅运行最小组合
-    python tools/clean_room_check.py --combo cli        # 仅运行 CLI 组合（P1-1 / P1-9 回归）
+    python tools/clean_room_check.py --combo cli        # 仅运行 CLI 组合
     python tools/clean_room_check.py --keep-dist        # 复用已有 dist/
     python tools/clean_room_check.py --offline          # 仅使用 UV_CACHE_DIR 中的缓存，适用于无外网环境
 """
@@ -38,8 +40,8 @@ DIST_DIR = REPO_ROOT / "dist"
 CORE = "akari-bot-core"
 CLI = "akari-bot-cli"
 
-# CLI 组合名仅安装 CLI wheel，安装后逐条运行基本检查命令。该规则对应 P1-1（wheel 干净安装后不得缺少依赖）
-# 与 P1-9（--version 可用）。tui --self-check 覆盖包内资源与样式表，用 Nuitka 打包后的产物在此处出现异常的概率最高。
+# CLI 组合仅安装 CLI wheel 并逐条运行基本检查命令，验证干净安装后依赖完整且 --version 可用。
+# tui --self-check 会检查包内资源与样式表，用 Nuitka 打包后的产物容易在此处出现资源缺失。
 CLI_COMBO = "cli"
 CLI_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("--version",),
@@ -50,7 +52,7 @@ CLI_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("new", "adapter", "release_probe", "--non-interactive", "--no-add"),
 )
 
-# 发现阶段需要读取实例配置（正常部署同样需要先执行 akaribot init），因此探针内置最小配置模板。
+# 发现阶段需要读取实例配置（正常部署同样需要先执行 akaribot init），因此检查脚本内置最小配置模板。
 MINIMAL_CONFIG = """default_locale = "zh_cn"
 config_version = 5
 
@@ -85,10 +87,10 @@ print(json.dumps({
 
 
 def venv_python(venv: Path) -> Path:
-    """返回 venv 里的解释器路径。
+    """返回 venv 中的解释器路径。
 
     :param venv: venv 根目录。
-    :return: 解释器路径。Windows 为 ``Scripts/python.exe``。
+    :return: 解释器路径，Windows 为 `Scripts/python.exe`。
     """
     if os.name == "nt":
         return venv / "Scripts" / "python.exe"
@@ -96,11 +98,11 @@ def venv_python(venv: Path) -> Path:
 
 
 def venv_script(venv: Path, name: str) -> Path:
-    """返回 venv 里的可执行脚本路径。
+    """返回 venv 中的可执行脚本路径。
 
     :param venv: venv 根目录。
-    :param name: 脚本名，如 ``akaribot``。
-    :return: 脚本路径。Windows 带 ``.exe`` 后缀。
+    :param name: 脚本名称，如 `akaribot`。
+    :return: 脚本路径，Windows 带 `.exe` 后缀。
     """
     if os.name == "nt":
         return venv / "Scripts" / f"{name}.exe"
@@ -117,11 +119,11 @@ def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
 
 
 def uv_cmd(arguments: list[str], offline: bool) -> list[str]:
-    """拼一条 uv 命令。
+    """构造 uv 命令参数列表。
 
     :param arguments: uv 的子命令与参数。
-    :param offline: 是否仅使用本地缓存，无外网时用。
-    :return: 完整命令行。
+    :param offline: 是否仅使用本机缓存，适用于无外网环境。
+    :return: 完整命令行参数列表。
     """
     return ["uv", *(["--offline"] if offline else []), *arguments]
 
@@ -129,7 +131,7 @@ def uv_cmd(arguments: list[str], offline: bool) -> list[str]:
 def workspace_members() -> tuple[list[str], list[str]]:
     """列出 workspace 的模块包与适配器包。
 
-    :return: ``(模块包名， 适配器包名)``。
+    :return: `(模块包名, 适配器包名)`。
     """
     modules: list[str] = []
     adapters: list[str] = []
@@ -144,13 +146,13 @@ def workspace_members() -> tuple[list[str], list[str]]:
 
 
 def stage_fresh_wheels(tmp: Path, source: Path | None = None) -> Path:
-    """把本次构建的 wheel 复制到临时目录，作为安装时的 find-links 源。
+    """将本次构建的 wheel 复制至临时目录，作为安装时的 find-links 源。
 
-    uv 对 ``--find-links`` 的本地 wheel 按来源路径缓存，复制到全新临时目录可绕开缓存并确保安装本次构建产物。
-    依赖仍通过 ``UV_CACHE_DIR`` 获取，离线环境同样可用。
+    uv 对 `--find-links` 的本机 wheel 按来源路径缓存，复制至全新临时目录可绕开缓存并确保安装本次构建产物。
+    依赖仍通过 `UV_CACHE_DIR` 获取，离线环境同样可用。
 
     :param tmp: 本次组合的临时目录。
-    :param source: wheel 来源目录。默认为本仓库的 ``dist/``，TestPyPI 演练传下载目录。
+    :param source: wheel 来源目录，默认为当前仓库的 `dist/`，TestPyPI 试运行传入下载目录。
     :return: 存放 wheel 的目录。
     """
     staged = tmp / "wheels"
@@ -166,7 +168,7 @@ def stage_fresh_wheels(tmp: Path, source: Path | None = None) -> Path:
 
 
 def fetch_url(url: str, attempts: int = 6) -> bytes:
-    """取一个 URL，失败时重试，并尊重 429/5xx 的 Retry-After。
+    """请求指定 URL，失败时重试，并遵循 429 与 5xx 响应的 Retry-After 响应标头。
 
     :param url: 目标地址。
     :param attempts: 最大尝试次数。
@@ -194,10 +196,9 @@ def fetch_url(url: str, attempts: int = 6) -> bytes:
 def download_release_files(index_url: str, manifest_path: Path, output: Path) -> bool:
     """从索引下载一批已发布产物，并按发行清单核验名称与 SHA256。
 
-    这是“从索引获取真实文件再安装”的前半段。TestPyPI 演练必须先证明远端文件与本次构建完全一致，
-    否则后续安装验证的可能是别的产物。
+    TestPyPI 试运行先验证远端文件与本次构建完全一致，确保后续安装验证的是同一批产物。
 
-    :param index_url: 索引根地址，如 ``https://test.pypi.org``。
+    :param index_url: 索引基础地址，如 `https://test.pypi.org`。
     :param manifest_path: 批量发行清单。
     :param output: 下载目录。
     :return: 是否全部通过。
@@ -214,7 +215,7 @@ def download_release_files(index_url: str, manifest_path: Path, output: Path) ->
         url = f"{index_url.rstrip('/')}/pypi/{name}/{version}/json"
         try:
             payload = json.loads(fetch_url(url))
-        except Exception as error:  # noqa: BLE001，单个包安装失败记入清单后统一判定。
+        except Exception as error:  # noqa: BLE001 - 单个包安装失败记入清单后统一判定。
             failures.append(f"{name}: 查询失败 {type(error).__name__}: {error}")
             continue
         files = {item["filename"]: item["digests"]["sha256"] for item in payload.get("urls", [])}
@@ -239,20 +240,20 @@ def download_release_files(index_url: str, manifest_path: Path, output: Path) ->
 
 
 def verify_local_index(index_url: str) -> bool:
-    """逐级确认静态索引可用，依次检查根页列出项目、项目页提供产物以及产物可下载。
+    """逐级确认静态索引可用，依次检查索引首页列出项目、项目页提供产物以及产物可下载。
 
-    安装阶段的 404 仅表现为“Failed to fetch”，看不出是索引根、项目页还是文件缺失。这一步检查将
+    安装阶段的 404 仅表现为“Failed to fetch”，无法区分索引首页、项目页或文件缺失，该检查会将
     失败点连同地址写入日志。
 
-    :param index_url: 索引根地址。
-    :return: 三跳均可达时为 True。
+    :param index_url: 索引基础地址。
+    :return: 3 级检查均通过时返回 True。
     """
     from urllib.error import HTTPError
 
     root = index_url.rstrip("/")
     try:
         page = fetch_url(f"{root}/simple/", attempts=1).decode("utf-8", "replace")
-    except Exception as error:  # noqa: BLE001，检查时仅输出失败点。
+    except Exception as error:  # noqa: BLE001 - 检查时仅输出失败点。
         print(f"[index-preflight] 索引根不可访问：{root}/simple/（{type(error).__name__}: {error}）", file=sys.stderr)
         return False
     project = re.search(r'href="([^"/]+)/"', page)
@@ -263,14 +264,14 @@ def verify_local_index(index_url: str) -> bool:
     project_url = f"{root}/simple/{name}/"
     try:
         project_page = fetch_url(project_url, attempts=1).decode("utf-8", "replace")
-    except Exception as error:  # noqa: BLE001，检查时仅输出失败点。
+    except Exception as error:  # noqa: BLE001 - 检查时仅输出失败点。
         print(f"[index-preflight] 项目页不可访问：{project_url}（{type(error).__name__}: {error}）", file=sys.stderr)
         return False
     link = re.search(r'href="([^"]*files/[^"]*)"', project_page)
     if link is None:
         print(f"[index-preflight] 项目页没有产物链接：{project_url}", file=sys.stderr)
         return False
-    # 链接包含 #sha256 片段，获取文件本身时需要移除，否则将被视为路径的一部分。
+    # 链接包含 #sha256 片段，获取文件本身时需要移除，否则会被视为路径的一部分。
     file_url = urljoin(project_url, link.group(1)).split("#")[0]
     try:
         with urlopen(file_url, timeout=60) as response:
@@ -278,7 +279,7 @@ def verify_local_index(index_url: str) -> bool:
     except HTTPError as error:
         print(f"[index-preflight] 产物不可下载：{file_url}（HTTP {error.code}）", file=sys.stderr)
         return False
-    except Exception as error:  # noqa: BLE001，检查时仅输出失败点。
+    except Exception as error:  # noqa: BLE001 - 检查时仅输出失败点。
         print(f"[index-preflight] 产物不可下载：{file_url}（{type(error).__name__}: {error}）", file=sys.stderr)
         return False
     print(f"[index-preflight] 索引可达：{name} 的产物 {file_url.rsplit('/', 1)[-1]}（{size} 字节）")
@@ -286,10 +287,10 @@ def verify_local_index(index_url: str) -> bool:
 
 
 def check_index_all_combo(index_url: str, offline: bool = False) -> bool:
-    """按索引地址安装本批全部内部分发，验证索引可解析完整集合。
+    """按索引地址安装本批全部内部成员包，验证索引可解析完整集合。
 
-    :param index_url: 索引根地址（静态索引或 Warehouse 均可）。
-    :param offline: 是否仅使用本地缓存。
+    :param index_url: 索引基础地址（静态索引或 Warehouse 均可）。
+    :param offline: 是否仅使用本机缓存。
     :return: 是否通过。
     """
     name = "index-all"
@@ -354,10 +355,10 @@ def check_index_all_combo(index_url: str, offline: bool = False) -> bool:
 
 
 def check_index_combo(index_url: str, offline: bool = False) -> bool:
-    """直接从索引安装典型组合，验证索引本身可用（不借助本地 wheel）。
+    """直接从索引安装典型组合，仅通过远端索引验证其可用性。
 
-    :param index_url: 索引根地址。
-    :param offline: 是否仅使用本地缓存。对索引安装无意义，保留以统一签名。
+    :param index_url: 索引基础地址。
+    :param offline: 是否仅使用本机缓存，对索引安装无实际作用，保留以统一签名。
     :return: 是否通过。
     """
     name = "index"
@@ -417,7 +418,7 @@ def check_index_combo(index_url: str, offline: bool = False) -> bool:
 def build_all(offline: bool = False) -> bool:
     """构建全部包的 wheel。
 
-    :param offline: 是否仅使用本地缓存，无外网时用。
+    :param offline: 是否仅使用本机缓存，适用于无外网环境。
     :return: 是否成功。
     """
     if DIST_DIR.exists():
@@ -435,13 +436,13 @@ def build_all(offline: bool = False) -> bool:
 def check_combo(
     name: str, packages: list[str], extras: str = "", offline: bool = False, source: Path | None = None
 ) -> bool:
-    """在全新 venv 里安装一组包并检查发现结果。
+    """在全新 venv 中安装一组包并检查发现结果。
 
-    :param name: 组合名，用于输出。
-    :param packages: 要安装的包名。
-    :param extras: 追加在 core 上的 extras，如 ``[s3]``。
-    :param offline: 是否仅使用本地缓存，无外网时用。
-    :param source: wheel 来源目录。默认为本仓库的 ``dist/``。
+    :param name: 组合名称，用于输出。
+    :param packages: 需要安装的包名列表。
+    :param extras: 追加在 core 上的可选依赖组，如 `[s3]`。
+    :param offline: 是否仅使用本机缓存，适用于无外网环境。
+    :param source: wheel 来源目录，默认为当前仓库的 `dist/`。
     :return: 是否通过。
     """
     with tempfile.TemporaryDirectory(prefix="akari-clean-") as tmp:
@@ -513,12 +514,11 @@ def check_combo(
 def check_cli_combo(offline: bool = False, source: Path | None = None) -> bool:
     """仅安装 CLI wheel，运行命令执行基本检查，并核对依赖一致性。
 
-    这条与其它组合不同，验证点是“干净环境里 CLI 能否正常启动”，
-    安装时缺哪个依赖都会在这里暴露（P1-1 的 click 缺失即此类）。基本检查命令都在临时实例
-    目录下执行，不读运行者的真实实例配置。
+    该组合用于验证 CLI 在干净环境中能否正常启动，安装阶段缺失的依赖会在此时显现。
+    基本检查命令均在临时实例目录下执行，与运行者的真实实例配置隔离。
 
-    :param offline: 是否仅使用本地缓存，无外网时用。
-    :param source: wheel 来源目录。默认为本仓库的 ``dist/``。
+    :param offline: 是否仅使用本机缓存，适用于无外网环境。
+    :param source: wheel 来源目录，默认为当前仓库的 `dist/`。
     :return: 是否通过。
     """
     name = CLI_COMBO
@@ -579,9 +579,9 @@ def check_cli_combo(offline: bool = False, source: Path | None = None) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """入口。
+    """命令行主入口。
 
-    :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
+    :param argv: 命令行参数，默认读取 `sys.argv[1:]`。
     :return: 进程退出码。
     """
     _ensure_utf8_stdout()
@@ -659,7 +659,7 @@ def main(argv: list[str] | None = None) -> int:
     combos["index"] = ([CORE], "")
     index_url = args.local_index_url or args.index_url
     if args.local_index_url:
-        # 静态索引没有本地产物集，仅能运行“按照索引安装”的两种组合。
+        # 静态索引没有本机产物集，仅能运行“按照索引安装”的 2 种组合。
         selected = [args.combo] if args.combo else ["index", "index-all"]
     else:
         selected = [args.combo] if args.combo else [*combos, CLI_COMBO]
@@ -674,7 +674,7 @@ def main(argv: list[str] | None = None) -> int:
     failures: list[str] = []
     for name in selected:
         if name == CLI_COMBO:
-            # CLI 组合仅安装 CLI wheel，与发现阶段的探针无关，采用独立的检查路径。
+            # CLI 组合仅安装 CLI wheel，与发现阶段的检查脚本无关，采用独立的检查路径。
             passed = check_cli_combo(offline=args.offline, source=wheel_source)
         elif name == "index":
             passed = check_index_combo(index_url, offline=args.offline)

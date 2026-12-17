@@ -13,11 +13,23 @@
 示例：
 
 <ChatExample
-  :log="[
-    '用户：~mcv',
-    '机器人：当前启动器内最新版本：',
-    '最新版：`1.21.4`',
-    '发布于：2025 年 01 月 02 日 02:00:00 (UTC+8)',
+  :messages="[
+    { role: 'user', text: '~mcv' },
+    {
+      role: 'bot',
+      key: 'mcv.message.mcv',
+      params: {
+        launcher_ver: {
+          key: 'mcv.message.mcv.launcher',
+          params: {
+            release: '`1.21.4`',
+            release_time: '2025 年 01 月 02 日 02:00:00 (UTC+8)',
+            snapshot: '`25w02a`',
+            snapshot_time: '2025 年 01 月 08 日 23:00:00 (UTC+8)',
+          },
+        },
+      },
+    },
   ]"
 />
 
@@ -30,9 +42,16 @@
 示例：
 
 <ChatExample
-  :log="[
-    '用户：~mcv mcbv',
-    '机器人：当前 Google Play 商店内最新正式版：',
-    '`1.21.51`',
+  :messages="[
+    { role: 'user', text: '~mcv mcbv' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'mcv.message.mcbv.play_store' },
+        '`1.21.51`',
+        { key: 'mcv.message.mcbv.ms_store' },
+        '`1.21.51`',
+      ],
+    },
   ]"
 />

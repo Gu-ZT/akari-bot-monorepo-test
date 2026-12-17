@@ -1,4 +1,4 @@
-"""客户端初始化与 Discord 启动屏障单元测试。"""
+"""客户端初始化与 Discord 启动就绪等待机制单元测试。"""
 
 import asyncio
 from types import SimpleNamespace

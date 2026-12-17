@@ -109,14 +109,16 @@ def _test_templates_to_str_with_desc():
 
 
 def _test_default_command_help_doc():
-    module = Module.assign(module_name="self-command", alias=None, recommend_modules=None, developers=None)
-    module.command_list.add(CommandMeta())
-    parser = CommandParser(module, ["~"], module_name=module.module_name)
-
-    return parser.return_formatted_help_doc() == "~self-command" and parser.return_json_help_doc() == {
-        "args": [{"args": "~self-command", "desc": ""}],
-        "options": [],
-    }
+    expected_json = {"args": [{"args": "~self-command", "desc": ""}], "options": []}
+    for has_doc in (False, True):
+        module = Module.assign(
+            module_name="self-command", alias=None, recommend_modules=None, developers=None, doc=has_doc
+        )
+        module.command_list.add(CommandMeta())
+        parser = CommandParser(module, ["~"], module_name=module.module_name)
+        if parser.return_formatted_help_doc() != "~self-command" or parser.return_json_help_doc() != expected_json:
+            return False
+    return True
 
 
 def _test_command_parser_preserves_backslashes():
@@ -353,7 +355,7 @@ async def test_parser_args(tester: Tester):
     await tester.test(_test_parse_template_description, "parse_template 描述测试")
     await tester.test(_test_parse_template_variadic, "parse_template 可变长参数测试")
     await tester.test(_test_templates_to_str_with_desc, "templates_to_str 带描述测试")
-    await tester.test(_test_default_command_help_doc, "无文档模块默认命令帮助测试")
+    await tester.test(_test_default_command_help_doc, "默认命令帮助测试")
     await tester.test(_test_split_command_quotes, "命令分词引号测试")
     await tester.test(_test_split_command_option_quotes, "命令分词选项内联值引号测试")
     await tester.test(_test_command_parser_option_terminator, "命令选项终止符测试")

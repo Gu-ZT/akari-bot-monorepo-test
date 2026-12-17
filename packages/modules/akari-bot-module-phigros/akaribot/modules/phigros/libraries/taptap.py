@@ -35,7 +35,7 @@ class TapTapLoginError(Exception):
 
 
 class TapTapAuthorizationDenied(TapTapLoginError):
-    """用户拒绝或取消了 TapTap 授权。"""
+    """TapTap 授权被拒绝或取消。"""
 
 
 class TapTapQRCodeExpired(TapTapLoginError):
@@ -62,7 +62,7 @@ def build_client() -> httpx.AsyncClient:
 
 
 def generate_qrcode(url: str) -> Path:
-    """将授权链接生成为缓存目录中的二维码图片。"""
+    """将授权链接生成二维码图片并保存至缓存目录。"""
     path = random_cache_path("png")
     qrcode.make(url).save(path)
     return path
@@ -74,7 +74,7 @@ def build_mac_authorization(
     timestamp: int | None = None,
     nonce: str | None = None,
 ) -> str:
-    """为 TapTap OpenAPI 构造 MAC Authorization 请求头。"""
+    """为 TapTap OpenAPI 构造 MAC Authorization 请求标头。"""
     timestamp = int(time()) if timestamp is None else timestamp
     nonce = token_urlsafe(12) if nonce is None else nonce
     parsed = urlsplit(url)
@@ -157,7 +157,7 @@ class TapTapLogin:
             raise TapTapLoginError("TapTap returned incomplete device-code data.") from e
 
     async def check_qrcode_result(self, qrcode_data: TapTapQRCode) -> dict[str, Any] | None:
-        """轮询设备码。尚未授权时返回 ``None``。"""
+        """轮询设备码。尚未授权时返回 `None`。"""
         response = await self.client.post(
             TOKEN_URL,
             data={

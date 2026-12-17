@@ -1,4 +1,4 @@
-"""Wiki 消歧义页面识别、链接操作化与分平台长度处理测试。"""
+"""Wiki 消歧义页面识别、可点击链接转换与分平台长度处理测试。"""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch

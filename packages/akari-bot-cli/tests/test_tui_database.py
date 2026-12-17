@@ -135,7 +135,7 @@ async def _test_selecting_row_fills_editor():
 
 
 async def _test_refresh_keeps_highlighted_rows():
-    # 关键回归测试，重建数据表清单与数据行后选中行必须保持高亮——ListView 仅在 index 变化时更新高亮。
+    # ListView 仅在 index 变化时更新高亮，重建数据表清单与数据行后选中行必须保持高亮。
     async def body(app, page, pilot, source):
         table_list = page.query_one("#table-list", compat.ListView)
         await _select_table(pilot, page, "stored_data")
@@ -709,7 +709,7 @@ async def _test_paging_walks_pages():
 
 
 async def _test_page_turns_skip_the_count():
-    # 纯翻页复用总数，避免重复执行全表 COUNT。
+    # 仅翻页时复用既有总数，避免重复执行全表 COUNT。
     source = _source(pages={"module_status": _big_rows()})
 
     async def body(app, page, pilot, source):
@@ -815,7 +815,7 @@ async def _test_search_uses_text_columns():
 
 
 async def _test_search_word_with_operator_chars_stays_search():
-    # 包含运算符的搜索词仍可能是普通文本，筛选条件必须同时匹配列名。
+    # 包含运算符的搜索词仍可能是常规文本，筛选条件必须同时匹配列名。
     source = _source(pages={"module_status": _big_rows()})
 
     async def body(app, page, pilot, source):
@@ -1003,7 +1003,7 @@ async def _test_offset_clamps_to_last_page():
 
 
 # 各终端尺寸下控件可用区域的最小宽高。窄屏幕终端纵向排列，宽屏幕终端横向排列。
-# 按钮栏在页底，编辑区仅包含标题、主键行与字段区。
+# 按钮栏位于页面底部，编辑区仅包含标题、主键行与字段区。
 GEOMETRY_CASES = {
     (60, 20): {"#row-list": (20, 4), "#editor-pane": (40, 7), "#editor-fields": (36, 3)},
     (80, 24): {"#row-list": (30, 6), "#editor-pane": (60, 10), "#editor-fields": (56, 5)},
@@ -1012,7 +1012,7 @@ GEOMETRY_CASES = {
 
 
 def _overflow(page, app) -> list[str]:
-    # 隐藏控件及其后代不占布局空间，不计入边界检查。
+    # 隐藏控件及其后代未占用布局空间，边界检查时自动跳过。
     offenders: list[str] = []
     for widget in page.walk_children():
         if not (widget.display and widget.visible):

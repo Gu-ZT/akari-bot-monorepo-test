@@ -53,8 +53,8 @@ def write_missing_key(
         cfg_name = "config"
         target = "secret" if secret else "config"
 
-    # 此处不可再通过来源实现获取 default_locale，配置文件一旦损坏，读取同样失败，
-    # 将再次进入本分支形成递归。转为直接读取顶层键，获取失败则使用默认值。
+    # 此处不可通过来源实现获取 default_locale，否则配置文件损坏时会再次进入该分支形成递归。
+    # 因此直接读取顶层键，获取失败时使用默认值。
     get_locale = Locale(values.get("config", {}).get("default_locale") or default_locale)
     if cfg_name not in values:
         values[cfg_name] = toml_document()
@@ -116,10 +116,10 @@ def resolve_generated_value(value: Any, cfg_type: type | tuple | None) -> Any:
         if isinstance(cfg_type, tuple):
             cfg_type_str = "(" + ", ".join(map(lambda ty: ty.__name__, cfg_type)) + ")"
         else:
-            # 联合类型等对象不具有 __name__，无法获取时退回通用占位符，避免生成注释的过程中断。
+            # 联合类型等对象不具有 __name__，无法获取时回退至通用占位符，避免生成注释的过程中断。
             cfg_type_str = getattr(cfg_type, "__name__", None)
-    # 生成模式下无论类型是否可用，均需要写入占位符，因为
-    # 若保留 None，写入不会建立该配置项，随后读取其注释时将抛出 NonExistentKey。
+    # 生成模式下无论类型是否可用均需要写入占位符。
+    # 若保留 None，写入操作不会创建该配置项，随后读取其注释将抛出 NonExistentKey。
     if cfg_type_str == "list":
         return []
     if cfg_type_str:
@@ -134,8 +134,8 @@ def repair_i18n_comments(values: dict[str, TOMLDocument]) -> int:
     :return: 被替换或清空的注释数量。
     """
     locale = Locale(values.get("config", {}).get("default_locale") or default_locale)
-    # 该方法也可能被独立脚本调用。若调用方尚未连接 i18n 快照，所有键均会表现为未翻译。
-    # 此时不得把已有标记误判定为过时内容并批量清空。
+    # 该函数也可能被独立脚本调用。若调用方尚未连接 i18n 快照，所有键均会表现为未翻译。
+    # 此时不得将已有标记误判定为过时内容并批量清空。
     if localized_config_text(locale, "config.header.line.1") is None:
         return 0
     repaired = 0

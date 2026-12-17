@@ -1,8 +1,7 @@
 """CLI 包变更通知的结果解析与卸载顺序测试。
 
-``Instance.notify_package_change`` 仅解析 core 入口返回的 JSON，不导入 core。该文件将子进程
-结果替换为固定的 ``CompletedProcess``，在不启动真实实例的前提下检查未运行、投递失败、远端
-拒绝与超时的分支、卸载阻塞判定，以及 ``module remove`` 在热卸载未确认时不得执行 uv uninstall。
+``Instance.notify_package_change`` 仅解析 core 入口返回的 JSON，用例将子进程结果替换为固定的 ``CompletedProcess``。
+测试离线覆盖未运行、投递失败、远端拒绝与超时等分支，并验证卸载阻塞判定以及热卸载未确认时不执行 uv uninstall。
 """
 
 import contextlib
@@ -25,8 +24,8 @@ DIST = "akari-bot-module-dice"
 
 
 def _use_cli_locale() -> None:
-    # 测试框架在每个用例执行前重新运行 ``load_modules()``，将当前快照关联至 core 的命名空间。而 CLI 的
-    # ``Locale`` 按照当前快照读取文案键，若不切换回原有快照则仅能获取键名。生产环境中 CLI 进程不加载 core，无此问题。
+    # 测试框架在每个用例前重新运行 `load_modules()`，将当前快照关联至 core 命名空间。
+    # CLI 的 `Locale` 按当前快照读取文案键，因此此处需要切换回 CLI 命名空间。
     i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [i18n.locales_dir()], "akaribot-cli")
     i18n.connect_locale_snapshot("akaribot-cli")
 
@@ -82,7 +81,7 @@ async def _test_rejected_surfaces_reason_and_blocks():
             },
             returncode=4,
         )
-    # 仅检查 returncode 既无法提供“远端拒绝”的状态，也会丢失 core 返回的具体原因。
+    # 仅检查 returncode 会丢失“远端拒绝”状态及 core 返回的具体原因。
     return (
         result.attempted
         and not result.delivered
@@ -189,7 +188,7 @@ class _RecordingRunner:
         return self.run(argv, env=env)
 
     def run_checked(self, argv: Any, *, what: str, env: Any = None, stream: bool = False) -> None:
-        # 仅在此处记录一次，因为 run_streaming 属于传输方式而非调用点。
+        # run_streaming 仅控制输出传输方式，因此仅在此处记录一次。
         self.streamed.append(stream)
         (self.run_streaming if stream else self.run)(argv, env=env)
 
@@ -350,7 +349,7 @@ async def _test_update_detaches_before_reloading():
         _notify_payload("delivered", "server.post_package_remove"),
         _notify_payload("delivered", "server.post_package_install"),
     )
-    # 先执行热卸载移除旧版本再触发热加载，否则服务端会以“包已注册”为由拒绝，导致更新无法生效。
+    # 先热卸载旧版本再触发热加载，否则服务端会以“包已注册”为由拒绝更新。
     return (
         remotes == ["server.post_package_remove", "server.post_package_install"]
         and payload["updated"] == [DIST]
@@ -379,7 +378,7 @@ async def _test_update_does_not_detach_adapters():
         _notify_payload("delivered", "server.post_package_install"),
         kind="adapter",
     )
-    # 适配器不支持整包热替换，沿用“安装后提示重启”的既有语义，不触发卸载。
+    # 适配器不支持整包热替换，安装后跳过热卸载并直接提示需要重启。
     return remotes == ["server.post_package_install"] and payload["restart_required"] is False
 
 
@@ -400,7 +399,7 @@ async def _test_deferred_update_does_not_wait_for_runtime():
 
 @func_case
 async def test_cli_notify(tester: Tester):
-    """包变更通知的结果解析与卸载顺序。"""
+    """cli.instance 包变更通知的结果解析与卸载顺序测试"""
     _use_cli_locale()
     await tester.test(_test_delivered_confirms_and_unblocks, "实例确认后视为已送达，不阻塞卸载")
     await tester.test(_test_rejected_surfaces_reason_and_blocks, "远端拒绝时保留原因并阻塞卸载")

@@ -1,8 +1,8 @@
-"""文档站点部署 provider 的公开接口。
+"""文档站点部署提供方的公开接口。
 
-部署分为两步，先提供目标摘要供命令层确认，再按站点目录同步。失败一律抛出
+部署分为 2 步，先提供目标摘要供命令层确认，再按站点目录同步。失败一律抛出
 :class:`DocsDeployError`，由命令层将键与参数渲染为提示文本。登录信息仅从环境变量读取，
-不进入命令行、日志或异常消息。
+避免写入命令行、日志或异常消息。
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ class DocsDeployError(DocsError):
 class DeployTarget:
     """一次部署的目标摘要。
 
-    :param provider: provider 名称。
+    :param provider: 提供方名称。
     :param label: 展示用名称。
     :param detail: 目标说明，例如项目 ID、存储桶与前缀。
     :param destructive: 部署是否会改动或删除远端既有内容。
@@ -42,7 +42,7 @@ class DeployResult:
     """一次部署的结果。
 
     :param ok: 是否成功。
-    :param provider: provider 名称。
+    :param provider: 提供方名称。
     :param url: 站点地址，未知时为空字符串。
     :param detail: 目标说明，供部署历史记录。
     :param uploaded: 上传的对象数。试运行时为计划上传数。
@@ -67,7 +67,7 @@ class DeployProvider(Protocol):
     name: str
 
     def plan(self, site_dir: Path) -> DeployTarget:
-        """返回目标摘要，不产生任何远端写入。"""
+        """仅在本机计算并返回目标摘要。"""
         ...
 
     def deploy(
@@ -81,7 +81,7 @@ class DeployProvider(Protocol):
         """将站点目录同步至远端。
 
         :param site_dir: 已构建的站点目录。
-        :param dry_run: 只统计计划动作，不写入远端。
+        :param dry_run: 设为 ``True`` 时仅统计计划操作，跳过远端写入。
         :param delete: 删除远端在目标前缀下多余的对象。
         :param reporter: 阶段回调，取值为 ``list`` / ``link`` / ``upload`` / ``delete`` / ``deploy`` / ``done``。
         :return: 部署结果。
@@ -98,15 +98,15 @@ def get_provider(
     runner: Any = None,
     transport: Any = None,
 ) -> DeployProvider:
-    """按名称创建部署 provider。
+    """按名称创建部署提供方。
 
-    :param name: provider 名称，支持 ``vercel`` 与 ``s3``。
-    :param config: ``docs.toml`` 的 ``[deploy]`` 表或对应 provider 的子表。
+    :param name: 提供方名称，支持 ``vercel`` 与 ``s3``。
+    :param config: ``docs.toml`` 的 ``[deploy]`` 表或对应提供方的子表。
     :param instance_root: 实例根目录。
     :param runner: Vercel 子进程执行器，测试可注入。
     :param transport: S3 的 httpx transport，测试可注入。
-    :return: 对应的 provider。
-    :raises DocsDeployError: provider 名称未知。
+    :return: 对应的部署提供方实例。
+    :raises DocsDeployError: 提供方名称未知。
     """
     provider = str(name or "").strip().lower()
     if provider not in {"vercel", "s3"}:

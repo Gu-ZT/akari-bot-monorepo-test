@@ -5,7 +5,7 @@ from akaribot.core.component import module
 from akaribot.core.database.models import SenderUnionInfo
 from akaribot.core.loader import ModulesManager
 
-auth = module("auth", required_superuser=True, base=True, doc=True)
+auth = module("auth", required_superuser=True, base=True)
 
 
 def _get_authorizations(sender_union_info: SenderUnionInfo) -> list[dict]:

@@ -7,7 +7,6 @@ m = module(
         "mcbv": "mcv mcbv",
         "mcev": "mcv mcev",
     },
-    doc=True,
 )
 
 

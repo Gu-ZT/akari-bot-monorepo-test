@@ -1,10 +1,10 @@
 """平台匹配的四元组判断条件。
 
-模块、命令、正则与 hook 的 ``available_for`` 和 ``exclude_from`` 按四段条件匹配，
-依次为 ``target_from``（场景前缀）、``client_name``（客户端身份，含实例后缀）、``platform_from``
+模块、命令、正则与 Hook 的 ``available_for`` 和 ``exclude_from`` 按 4 段条件匹配，
+依次为 ``target_from``（场景前缀）、``client_name``（客户端身份，包含实例后缀）、``platform_from``
 （平台级场景前缀）与 ``platform_name``（平台展示名称）。
 
-默认实例下后两段分别等于前两段，等同于仅检查前两段。``target_from`` 为空表示平台未知，
+默认实例下后 2 段分别等于前 2 段，等同于仅检查前 2 段。``target_from`` 为空表示平台未知，
 此时判定为允许，目标未知时跳过平台检查的语义必须保持。
 """
 
@@ -28,15 +28,15 @@ def resolve_platform_identity(
     platform_name: str | None = None,
     platform_from: str | None = None,
 ) -> tuple[str, str]:
-    """补齐会话的平台两段。
+    """补充会话的平台 2 段。
 
     入站会话在平台进程内构造，此时 ``Info.platform_name`` 由 ``bot.py`` 的 ``go()`` 设置。
     出站会话与跨进程反序列化的旧消息无法获取该字段，回退至 ``client_name`` / ``target_from``，
-    即仅检查前两段，不会因缺少字段而误判。
+    即仅检查前 2 段，避免因缺少字段而误判定。
 
     :param target_from: 场景前缀。
     :param client_name: 客户端身份。
-    :param platform_name: 已有的平台展示名，未提供时按上述规则推导。
+    :param platform_name: 已有的平台展示名称，未提供时按上述规则推导。
     :param platform_from: 已有的平台场景前缀，未提供时由 ``target_from`` 的客户端段替换而来。
     :return: ``(platform_name, platform_from)``。
     """
@@ -57,13 +57,13 @@ def resolve_platform_identity(
 
 
 def platform_fields(session_info) -> tuple[str | None, str | None, str | None, str | None]:
-    """按 ``(target_from, client_name, platform_from, platform_name)`` 取会话字段。
+    """按 ``(target_from, client_name, platform_from, platform_name)`` 提取会话字段。
 
     部分会话对象（如测试模拟对象或精简反序列化结构）可能缺少平台字段。缺失字段按 ``None`` 处理，由
     :func:`platform_scope` 与 :func:`scope_allows` 放行，与目标未知时跳过平台检查的行为一致。
 
     :param session_info: 会话信息对象。
-    :return: 四段字段，缺失者为 None。
+    :return: 4 段字段，缺失者为 None。
     """
     return (
         getattr(session_info, "target_from", None),
@@ -91,7 +91,7 @@ def platform_scope(
     """构造平台匹配的判断条件集合。
 
     :param target_from: 场景前缀。
-    :param client_name: 客户端身份，未提供时取 ``target_from`` 的首段。
+    :param client_name: 客户端身份，未提供时提取 ``target_from`` 的首段。
     :param platform_from: 平台场景前缀。
     :param platform_name: 平台展示名称。
     :return: 判断条件集合，已剔除空值。

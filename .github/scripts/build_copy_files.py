@@ -1,11 +1,9 @@
-"""组装二进制分发的源码目录。
+"""组装二进制发布包的源码目录。
 
-源路径按 monorepo 布局（``packages/adapters``、``packages/modules`` 与 core 包内 ``locales``），输出沿用旧根目录结构。
-产物形态参见 ``generated_docs/monorepo_refactor_tasks.md`` 的 T6.5，
-假设清单参见 ``generated_docs/build_assumptions.md``。
+源路径按 monorepo 布局（`packages/adapters`、`packages/modules` 与 core 包内 `locales`），输出使用兼容的根目录结构。
 
-``data/`` 与 ``config/`` 是实例可写数据，包的可写数据另在实例目录的 ``data/<种类>/<名称>/``
-下，都不参与分发。此处仅保证输出目录存在，配置由首次启动写出初始结构后补全。
+`data/` 与 `config/` 属于实例可写数据，成员包的可写数据位于实例目录的 `data/<种类>/<名称>/`
+下，均不参与打包分发。此处仅确保输出目录存在，配置在首次启动写入初始结构后补全。
 """
 
 import shutil
@@ -20,7 +18,7 @@ if __name__ == "__main__":
     shutil.copytree("packages/adapters", output_dir / "bots")
     shutil.copytree("packages/akari-bot-core/akaribot/core/locales", output_dir / "core" / "locales")
     # 整个 packages/modules 一并复制，除模块源码外还包含各成员包的 pyproject.toml 与 assets/。
-    # 可写数据已不在包目录内（参见模块顶部说明），因此此处无需再区分运行时产物。
+    # 可写数据存放在实例目录而非包目录中，因此此处无需区分运行时产物。
     shutil.copytree("packages/modules", output_dir / "modules")
 
     build_paths = [Path("wrapper-build")]

@@ -1,8 +1,8 @@
 """CLI 与 TUI 的本地化。
 
-CLI 不依赖 core，因此直接使用发布在 PyPI 的 ``akari-bot-i18n``。``zh_cn`` 为唯一手动维护的来源，
-其余语言缺失键时按回退链取值，并交由 Weblate 翻译，本仓库仅维护 zh_cn。
-语言文件作为包内资源，通过 ``importlib.resources`` 定位，打包或 wheel 安装后仍可读取。
+直接使用 PyPI 上的 ``akari-bot-i18n`` 实现本地化。``zh_cn`` 为仓库中唯一手动维护的语言文件，
+其余语言交由 Weblate 翻译，缺失键时按回退顺序查找。
+语言文件作为包内资源，通过 ``importlib.resources`` 定位，打包或 wheel 安装后均可正常读取。
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 
 from akari_bot_i18n.i18n import Locale, build_locale_snapshot, connect_locale_snapshot
 
-# 与 core 的 lang_list 保持一致。新增语言时两边一起添加。
+# 与 core 的 lang_list 保持一致，新增语言时同步更新。
 SUPPORTED_LOCALES = ("zh_cn", "zh_tw", "en_us", "ja_jp", "ko_kr")
 DEFAULT_LOCALE = "zh_cn"
 # 缺少对应键时按英文、中文的顺序回退。
@@ -36,12 +36,12 @@ def locales_dir() -> str:
 
 
 def normalize(value: str | None) -> str:
-    """把各种写法归一为受支持的语言码。
+    """将各种写法规范化为受支持的语言代码。
 
-    接受 ``zh-CN``、``zh_CN.UTF-8``、``en`` 这类系统 locale 写法。
+    接受 ``zh-CN``、``zh_CN.UTF-8``、``en`` 等系统 locale 写法。
 
     :param value: 原始语言标识。
-    :return: 受支持的语言码。无法识别时返回默认语言。
+    :return: 受支持的语言代码，无法识别时返回默认语言。
     """
     if not value:
         return DEFAULT_LOCALE
@@ -66,8 +66,8 @@ def resolve_locale(explicit: str | None = None, instance_locale: str | None = No
     ``LANG`` → 默认语言。
 
     :param explicit: 命令行明确指定的语言。
-    :param instance_locale: 实例元数据里的语言。
-    :return: 受支持的语言码。
+    :param instance_locale: 实例元数据中的语言。
+    :return: 受支持的语言代码。
     """
     for candidate in (
         explicit,
@@ -91,10 +91,10 @@ def _connect() -> None:
 
 
 def locale(code: str | None = None) -> Locale:
-    """取指定语言的 :class:`Locale`。
+    """获取指定语言的 :class:`Locale`。
 
-    :param code: 语言码。默认用当前解析结果。
-    :return: 可直接 ``.t()`` 的对象。
+    :param code: 语言代码，省略时使用当前解析结果。
+    :return: 可直接调用 ``.t()`` 方法的 :class:`Locale` 对象。
     """
     _connect()
     resolved = normalize(code) if code else _current()
@@ -107,10 +107,10 @@ _current_code = DEFAULT_LOCALE
 
 
 def set_locale(code: str | None) -> str:
-    """设置本次进程使用的语言。
+    """设置当前进程使用的语言。
 
-    :param code: 语言码或系统 locale 写法。
-    :return: 实际生效的语言码。
+    :param code: 语言代码或系统 locale 写法。
+    :return: 实际生效的语言代码。
     """
     global _current_code
     _current_code = normalize(code)
@@ -118,13 +118,13 @@ def set_locale(code: str | None) -> str:
 
 
 def current_locale() -> str:
-    """返回当前语言码。"""
+    """返回当前语言代码。"""
     return _current_code
 
 
 def _argv_locale() -> str | None:
-    # typer 的 ``help=`` 在导入阶段求值，而根回调需要等待参数解析完成才执行，因此仅通过 ``set_locale()``
-    # 无法本地化 ``--help``。这里提前读取一次 argv，使导入阶段获取到用户指定的语言。
+    # typer 的 `help=` 在导入阶段求值，主回调在参数解析完成后才执行。
+    # 此处提前读取 argv，使导入阶段获取命令行指定的语言以本地化 `--help`。
     argv = sys.argv[1:]
     for index, item in enumerate(argv):
         if item == "--lang" and index + 1 < len(argv):
@@ -142,10 +142,10 @@ def _current() -> str:
 
 
 def t(key: str, **kwargs: Any) -> str:
-    """取本地化文案。
+    """获取本地化文案。
 
     :param key: 文案键，形如 ``cli.module.add.help``。
     :param kwargs: 插值参数。
-    :return: 本地化后的文本。键不存在时按回退链查找，仍无法获取则返回键名。
+    :return: 本地化后的文本。键不存在时按回退顺序查找，仍无法获取则返回键名。
     """
     return locale().t(key, **kwargs)

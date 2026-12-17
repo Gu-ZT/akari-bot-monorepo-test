@@ -24,7 +24,6 @@ from akaribot.core.utils.platform_scope import platform_name_of
 about = module(
     "about",
     base=True,
-    doc=True,
     alias={
         "version": "about version",
         "ping": "about ping",
@@ -41,9 +40,9 @@ QQBOT_PERMISSIONS_URL_TEMPLATE = (
 
 
 def read_credits(path: Path | None = None) -> str | None:
-    """读取制作人员名单。文件不存在、不可读或内容为空时不展示。
+    """读取制作人员名单。文件缺失、无法读取或内容为空时不展示。
 
-    :param path: 名单文件。默认按品牌资产顺序查找，两处都没有时为 ``None``。
+    :param path: 名单文件路径，默认按品牌资产顺序查找，2 处均未找到时为 ``None``。
     :return: 名单正文。无法获取时返回 ``None``。
     """
     resolved = find_brand_asset("credits.txt") if path is None else path

@@ -1,4 +1,4 @@
-"""启动交互界面，提供 ``--self-check`` 诊断与 ``--headless`` 无终端检查入口。"""
+"""启动交互界面，提供 ``--self-check`` 诊断与 ``--headless`` 无界面检查入口。"""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def run_interactive(
     mascot_render: str | None = None,
     mascot_placement: str | None = None,
 ) -> None:
-    """在当前终端启动交互界面，退出后打印耗时摘要。
+    """在当前终端启动交互界面，退出后输出耗时摘要。
 
     :param mouse: 是否请求鼠标追踪。
     :param mascot_enabled: 本次会话是否启用角色装饰，为 ``None`` 时读取本机偏好。
@@ -116,7 +116,7 @@ def run_interactive(
 def register_active() -> str:
     """记录当前目录对应的实例，或发现并切换到唯一的下级实例。
 
-    :return: 提示文案，无操作时返回空串。
+    :return: 提示文案，无操作时返回空字符串。
     """
     from akaribot.cli.instance import resolve_instance_root
     from akaribot.cli.instances import InstanceRegistry, child_instances, register_existing

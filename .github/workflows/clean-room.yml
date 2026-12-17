@@ -1,6 +1,6 @@
 name: Clean room install check
 
-# T6.6 使用正式发布的 wheel 包验证用户的实际安装体验。workspace 的开发阶段覆盖会忽略内部版本约束，
+# 使用正式发布的 wheel 包验证用户的实际安装体验。workspace 的开发阶段覆盖会忽略内部版本约束，
 # 仅在从 wheel 安装时才会真正通过依赖解析器，因此发布前必须执行这项检查。
 on:
   workflow_dispatch:
@@ -48,7 +48,7 @@ jobs:
       - name: Report changed packages
         shell: bash
         run: |
-          # T6.1 输出本次改动对应的包名矩阵。core 或全局文件改动时标记 full。
+          # 输出本次改动对应的包名矩阵。core 或全局文件改动时标记 full。
           BASE=""
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE="${{ github.event.pull_request.base.sha }}"

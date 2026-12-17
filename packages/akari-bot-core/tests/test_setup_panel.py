@@ -28,8 +28,8 @@ def _make_msg(
     support_button: bool = False,
     support_markdown_toggle: bool = False,
 ) -> MessageSession:
-    # 直接构造 SessionInfo 而不是通过 assign()，以免用例之间共用 union 数据。tz_offset 必须明确指定，因为
-    # 该字段的解析发生在 assign() 中，直接构造时使用默认值 None。
+    # 直接构造 SessionInfo 以避免用例之间共用 Union 数据。tz_offset 必须明确指定，
+    # 因为该字段在 assign() 中解析，直接构造时默认值为 None。
     session_info = SessionInfo(
         target_id="TEST|Group|setup_panel",
         sender_id="TEST|1",
@@ -126,7 +126,7 @@ def _test_commands_carry_current_value() -> bool:
         if not row or row.command != command:
             Logger.error(f"{label} should prefill its command as {command!r}, got {row and row.command!r}")
             return False
-    # 自定义前缀执行追加操作而不是替换，不存在可预先填充的单一取值。
+    # 自定义前缀采用追加方式更新，缺少可预先填充的单一取值。
     prefix_row = _row_by_label(rows, "自定义前缀")
     if not prefix_row or prefix_row.command != "setup prefix add ":
         Logger.error(f"The prefix entry appends rather than replaces, got {prefix_row and prefix_row.command!r}")
@@ -144,7 +144,7 @@ def _test_rows_carry_no_prefix() -> bool:
 
 
 def _test_every_row_gets_an_inline_entry() -> bool:
-    # 若入口仅在底部键盘展示，用户需自行对照上方设置行。含大量开关的个人设置区也会被整体识别为纯状态文本。
+    # 若入口仅在底部键盘展示，查阅设置时需要对照上方文本行，包含大量开关的个人设置区也会被识别为纯状态文本。
     for support_button in (True, False):
         msg = _make_msg(support_button=support_button)
         for builder, name in ((build_target_rows, "target"), (build_sender_rows, "sender")):
@@ -161,8 +161,8 @@ def _test_every_row_gets_an_inline_entry() -> bool:
 
 
 def _qqbot_lines(msg: MessageSession, elements: list) -> list[str]:
-    # 复刻 send_msg_markdown() 的组装，将指令操作与其后紧随的文本均并入上一项，再以换行连接。该函数
-    # 绑定于平台 SDK 上无法直接调用，而通用的 to_str() 不复现该条规则，因此按同样规则建模。
+    # 模拟 send_msg_markdown() 的拼接逻辑，将操作文本与其后紧随的文本均并入上一项，再以换行连接。
+    # send_msg_markdown() 依赖平台 SDK 而无法直接调用，通用的 to_str() 不包含该规则，因此在此模拟。
     texts = []
     inline_pending = False
     for x in MessageChain.assign(elements).as_sendable(msg.session_info):
@@ -183,7 +183,7 @@ def _qqbot_lines(msg: MessageSession, elements: list) -> list[str]:
 
 
 def _test_one_line_per_setting_on_qqbot() -> bool:
-    # 指令操作会使适配器将紧随其后的文本并入同一行，换行若交由适配器按元素处理，整个面板
+    # 操作文本会使适配器将紧随其后的文本并入同一行，换行若交由适配器按元素处理，整个面板
     # 会合并为一行。因此该路径下的换行必须写入文本自身。
     msg = _make_msg(support_button=True)
     target_rows = build_target_rows(msg)
@@ -194,7 +194,7 @@ def _test_one_line_per_setting_on_qqbot() -> bool:
     )
 
     lines = _qqbot_lines(msg, elements)
-    # 两个标题各占一行，其余每项设置占一行。
+    # 2 个标题各占 1 行，其余每项设置占 1 行。
     expected = 2 + len(target_rows) + len(sender_rows)
     if len(lines) != expected:
         Logger.error(f"Panel should render {expected} lines on QQBot, got {len(lines)}: {lines}")
@@ -206,7 +206,7 @@ def _test_one_line_per_setting_on_qqbot() -> bool:
 
 
 def _test_no_manual_newline_on_plain_platforms() -> bool:
-    # 该路径下指令操作已在消息链阶段并入前一个文本元素，各行本身即为独立元素，再次写入换行
+    # 该路径下操作文本已在消息链阶段并入前一个文本元素，各行本身即为独立元素，再次写入换行
     # 仅会多出空行。
     msg = _make_msg(support_button=False)
     msg.session_info.support_action_text = False
@@ -302,7 +302,7 @@ def _test_inline_commands_use_session_prefix() -> bool:
 
 
 def _test_rows_are_joke_proof_and_spaced() -> bool:
-    # 首个纯文本元素为分组标题，不包含入口，无需保留空格。
+    # 首个纯文本元素为分组标题，跳过入口渲染与行尾空格检查。
     rows = [x for x in _render() if isinstance(x, PlainElement)][1:]
     if not rows:
         Logger.error("The panel should render one plain element per setting")
@@ -340,7 +340,7 @@ def _test_help_buttons_present() -> bool:
     if commands != expected:
         Logger.error(f"Help should offer both panel entries as {expected}, got {commands}")
         return False
-    # 文案需要读取自按钮专用的键，因为面板标题带有分隔用的方括号，不适合直接作为按钮文本。
+    # 文案需要读取自按钮专用的键，因为面板标题带有分隔用的方括号，应与按钮文本区分。
     labels = [button.show for row in rows for button in row.buttons]
     if labels != ["👥 场景设置", "💬 用户设置"]:
         Logger.error(f"Help button labels should carry no bracket decoration, got {labels}")

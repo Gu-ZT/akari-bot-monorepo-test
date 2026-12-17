@@ -94,7 +94,7 @@ async def ask_llm(
     if extra_instructions:
         system_messages.append({"role": "system", "content": extra_instructions})
 
-    # 延续上下文时，历史对话（不包含 system 消息）会被拼接到本次请求之前。
+    # 延续上下文时，仅将历史对话中的非 system 消息拼接到本次请求之前。
     conversation = list(history) if history else []
     conversation.append(
         {

@@ -37,9 +37,9 @@ async def notify_origin(challenge: CaptchaChallenge, message_key: str) -> None:
 async def trust_challenge(challenge: CaptchaChallenge) -> bool:
     try:
         async with union_mutation():
-            # 平台解禁等待期间账号或场景可能解绑。锁内按平台 ID 重新解析并重新读取挑战，
+            # 等待平台解除禁止发言期间，账号或场景可能解绑。锁内按平台 ID 重新解析并重新读取验证记录，
             # 避免旧 ORM 实例将信任记录写入旧 Union，或通过整行 save 撤销解绑 Hook 的重新关联。
-            # Trust 与 Challenge 状态必须属于同一事务。否则后续步骤失败会导致残留“已信任但仍待验证”的不一致状态。
+            # Trust 与 Challenge 必须在同一事务中更新，以免中途失败留下“已信任但仍待验证”的状态。
             async with in_transaction("default"):
                 fresh = await CaptchaChallenge.get_or_none(challenge_id=challenge.challenge_id)
                 if not fresh or fresh.status != "pending":
@@ -63,7 +63,7 @@ async def trust_challenge(challenge: CaptchaChallenge) -> bool:
                 fresh.verified_at = datetime.now(UTC)
                 await fresh.save(update_fields=["target_union_id", "sender_union_id", "status", "verified_at"])
 
-        # 仅在事务成功提交后更新调用方持有的旧实例。提交失败时其仍应反映可重试的初始状态。
+        # 仅在事务提交后再更新调用方持有的实例，提交失败时保持可重试的初始状态。
         challenge.target_union_id = fresh.target_union_id
         challenge.sender_union_id = fresh.sender_union_id
         challenge.status = fresh.status

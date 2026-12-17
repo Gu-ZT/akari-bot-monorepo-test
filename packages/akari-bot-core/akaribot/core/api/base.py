@@ -1,12 +1,13 @@
 """模块公开 API 的实现模块。
 
-公开接口模块将“模块可以依赖什么”与实现位置解耦。模块包仅导入 ``akaribot.core.api``，core 内部
-模块的移动与重命名不影响模块。全部具体导入集中在该模块，``akaribot/core/api/__init__.py`` 仅做转发。
+公开接口模块将模块可依赖的接口与内部实现位置分开。模块包仅导入 ``akaribot.core.api``，core 内部
+模块的移动与重命名不影响模块。全部具体导入集中在该模块，``akaribot/core/api/__init__.py`` 仅负责转发。
 
-导入分为两层。不依赖配置系统的名称在模块层直接导入，其余名称记录在 ``LAZY_MODULES`` 中，由
-``__getattr__`` 在首次访问时导入。因为 ``akaribot.core.config`` 会在导入阶段校验配置文件是否存在并执行版本
-迁移，而公开接口模块必须能在配置就绪之前导入。CLI 读取 API 版本、发现层收集 locale 目录均发生在配置
-加载之前。``__all__`` 是公开接口承诺的完整清单，与 ``LAZY_MODULES`` 收录的名称一致。
+导入分为 2 层。独立于配置系统的名称在模块层直接导入，其余名称记录在 ``LAZY_MODULES`` 中，
+由 ``__getattr__`` 在首次访问时导入。
+
+由于 ``akaribot.core.config`` 在导入阶段校验配置并执行版本迁移，该模块必须在配置就绪前可导入，
+以支持 CLI 读取 API 版本与发现层收集 locale 目录。``__all__`` 为导出的完整清单，与 ``LAZY_MODULES`` 一致。
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from typing import Any
 
 from akaribot.core.constants.exceptions import ConfigFileNotFound
 
-# 公开接口对外承诺的全部名称。新增导出需要同时更新 __all__ 与 LAZY_MODULES。
+# 公开接口导出的全部名称。新增导出需要同时更新 __all__ 与 LAZY_MODULES。
 __all__ = [
     "AbuseWarning",
     "ActionText",
@@ -233,7 +234,7 @@ __all__ = [
 ]
 
 try:
-    # 不依赖配置系统的符号，CLI 与发现层在配置就绪之前即可使用。
+    # 独立于配置系统的符号，CLI 与发现层在配置就绪之前即可使用。
     from akaribot.core.builtins.message.mention import InlineMention, iter_at_code, render_at_code, wrap_sender_id
     from akaribot.core.builtins.parser.args import ArgumentPattern, Template, templates_to_str
     from akaribot.core.constants import config_filename, dev_mode
@@ -381,7 +382,7 @@ try:
     from akaribot.core.server.terminate import restart
     from akaribot.core.smtp import email_report_enabled, send_email, send_report
 
-    # 工具集合，涵盖网络、随机、缓存、图像、表格、按钮、游戏、经济与 URL 审计。
+    # 工具集合，涵盖网络、随机、缓存、图像、表格、按钮、游戏、经济与 URL 审核。
     from akaribot.core.utils.brand import find_brand_asset
     from akaribot.core.utils.button import arrange_buttons, build_button_rows
     from akaribot.core.utils.cooldown import CoolDown
@@ -630,20 +631,15 @@ _LAZY_INDEX: dict[str, str] = {name: path for path, names in LAZY_MODULES.items(
 
 
 def __getattr__(name: str) -> Any:
-    """
-    按来源索引导入单个公开接口名。
+    """按来源索引导入单个公开接口名称。
 
-        配置在导入阶段不可用时模块层的导入整体中断，未绑定的名称在此重试。重试仍失败则原样抛出
-        ``ConfigFileNotFound``，让调用方看到真实原因。解析结果写回模块命名空间，后续访问不再
-        经过该函数。
+    配置在导入阶段不可用时模块层的导入整体中断，未绑定的名称在此重试。重试仍失败则原样抛出
+    ``ConfigFileNotFound``，便于调用方定位真实原因。解析结果写回模块命名空间，后续访问不再经过该函数。
 
-        :param name: 公开接口名。
-        :return: 名称对应的对象。
-        :raises AttributeError: 该名称不在公开接口承诺的清单内。
+    :param name: 公开接口名称。
+    :return: 名称对应的对象。
+    :raises AttributeError: 该名称不在公开接口导出的清单中。
     """
-    # 配置在导入阶段不可用时模块层的导入整体中断，未绑定的名称在此重试。重试仍失败则原样抛出
-    # ``ConfigFileNotFound``，让调用方看到真实原因。解析结果写回模块命名空间，后续访问不再
-    # 经过该函数。
     module_path = _LAZY_INDEX.get(name)
     if module_path is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

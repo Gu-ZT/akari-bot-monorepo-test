@@ -32,7 +32,7 @@ async def _claim(msg) -> bool:
 async def _test_alone_in_channel_never_claims():
     try:
         msg = await _fake_msg("CHANTEST|Group|alone", "help")
-        # 连续两次调用均不应判定为重复，避免单一场景丢弃自身的消息。
+        # 连续 2 次调用均不应判定为重复，避免单一场景丢弃自身的消息。
         return not await _claim(msg) and not await _claim(msg)
 
     except Exception:
@@ -63,10 +63,10 @@ async def _test_repeat_from_same_session_not_duplicate():
         first = await _fake_msg("CHANTEST|Group|rep1", "echo")
         peer = await _fake_msg("CHANTEST|Group|rep2", "echo")
 
-        # 认领键仅由通道与内容构成，不包含发起方，重发的消息会匹配到自身上一条残留的认领记录。
+        # 认领键仅由通道与内容构成（不包含发起方），重发的消息会匹配到自身上一条残留的认领记录。
         if await _claim(first) or await _claim(first):
             return False
-        # 重发之后相同通道的其他场景仍然应当避让，避免同一条消息被重复响应两次。
+        # 重发之后相同通道的其他场景仍然应当避让，避免同一条消息被重复响应 2 次。
         return await _claim(peer)
 
     except Exception:

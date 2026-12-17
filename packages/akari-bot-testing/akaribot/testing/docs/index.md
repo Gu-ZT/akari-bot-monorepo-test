@@ -1,6 +1,6 @@
 # 测试框架
 
-`akaribot.testing` 是 AkariBot 的测试框架，提供自研运行器与 pytest 插件两种运行入口。两者共用用例写法、匹配器、环境隔离与模拟组件，区别在于收集方式与报告输出。
+`akaribot.testing` 是 AkariBot 的测试框架，提供自研运行器与 pytest 插件 2 种运行入口。两者共用用例写法、匹配器、环境隔离与模拟组件，区别在于收集方式与报告输出。
 
 日常开发通常按场景选择入口：
 
@@ -63,9 +63,9 @@ akaribot test packages/akari-bot-core/tests/test_registry.py --ci
 
 自动化运行必须设置 `CI=1` 或指定 `--ci`。未指定 `expected` 的用例与交互输入耗尽的用例在非 CI 模式下会调用 `input()`，从而在非交互终端中阻塞。
 
-CI 模式跳过人工复核，交互输入不足时直接判定为失败。`CI=1` 时测试时限系数默认为 10，可用 `AKARI_TEST_TIME_SCALE` 覆盖。全量测试运行结束后会在输出根目录生成 `junit.xml`，在源码仓库中运行时该目录即仓库根目录。
+CI 模式跳过人工复核，交互输入不足时直接判定为失败。`CI=1` 时测试时限系数默认为 10，可以通过 `AKARI_TEST_TIME_SCALE` 覆盖。
 
-CI 模式下存在失败用例或未收集到用例时退出码非 0。
+全量测试结束后会在输出根目录生成 `junit.xml`（在源码仓库中运行时即仓库根目录）。CI 模式下存在失败用例或未收集到用例时退出码非 0。
 
 ## 覆盖率
 
@@ -81,9 +81,9 @@ CI 模式下存在失败用例或未收集到用例时退出码非 0。
 
 ## pytest 前端
 
-pytest 插件将每个 `@func_case` 收集为独立用例，并将 `Tester` 替换为 `PytestTester`。子测试失败时，该 pytest 用例直接判定为失败，不汇总为运行器结果。
+pytest 插件将每个 `@func_case` 收集为独立用例，并将 `Tester` 替换为 `PytestTester`。子测试失败时，该 pytest 用例直接判定为失败，跳过自研运行器的结果汇总。
 
-- 全部用例在同一个 pytest 会话级事件循环中执行，与生产环境中数据库连接、HTTP 客户端与队列节点的绑定方式一致。
+- 全部用例在同一 pytest 会话级事件循环中执行，与生产环境中数据库连接、HTTP 客户端与队列节点的绑定方式一致。
 - 单个用例的超时时间可通过 `@pytest.mark.akari_timeout` 或 `AKARI_TEST_TIMEOUT` 指定。默认超时为 120 秒乘以时限系数（系数上限为 5）。
 - `tester` fixture 提供 `PytestTester`，供 pytest 风格用例使用。
 
@@ -98,7 +98,7 @@ CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python tests/run_one.py tests/unit/test_me
 
 第二个参数为入口函数名称，省略时运行该文件中全部以 `test_` 开头的入口函数。该脚本强制启用 CI 模式，结束时调用 `os._exit` 退出，避免框架残留的后台任务阻塞进程。
 
-该脚本不生成 JUnit 报告，不适用于需要 `expected=None` 人工复核的用例。
+该脚本省略 JUnit 报告生成，且仅适用于自动化断言用例（需要 `expected=None` 人工复核的用例请改用完整运行器）。
 
 ## 环境隔离
 

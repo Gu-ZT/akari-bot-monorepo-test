@@ -175,7 +175,7 @@ class Random:
         返回指定范围内的随机整数，行为类似于 `range`。
 
         :param start: 起始数值。
-        :param stop: 终止数值，不包含在区间内。
+        :param stop: 终止数值（开区间上限）。
         :param step: 步长。
         :return: 符合条件的随机整数。
         """
@@ -183,10 +183,9 @@ class Random:
 
     @classmethod
     def randbits(cls, k: int) -> int:
-        """
-        返回长度为 k 个字节的随机整数。
+        """返回长度为 k 比特的随机整数。
 
-        :param k: 字节长度。
+        :param k: 比特位长度。
         :return: 符合条件的随机整数。
         """
         return cls._backend.randbits(k)

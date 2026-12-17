@@ -1,11 +1,8 @@
-# ----------------------- 导入 -----------------------
 import ast
 from struct import unpack, pack
 from typing import Any, Dict, Optional, Union
 
 from ..logger import logger
-
-# ---------------------- 定义 ----------------------
 
 
 class dataTypeAbstract:
@@ -19,31 +16,22 @@ class dataTypeAbstract:
 class Bit:
     @staticmethod
     def read(data: int, index: int) -> int:
-        """
-        读取整数中指定索引的比特位数值。
+        """读取整数中指定索引的比特位数值。
 
-        参数：
-            data (int): 待读取的整数值
-            index (int): 比特位索引（取值范围为 0 到 7，其中 0 表示最低位）
-
-        返回：
-            (int): 指定索引的比特位数值（1 或 0）
+        :param data: 待读取的整数值。
+        :param index: 比特位索引，取值范围为 0 到 7（0 表示最低位）。
+        :return: 指定索引的比特位数值（1 或 0）。
         """
-        # return 1 if bool(data & (1 << index)) else 0
         return (data >> index) & 1
 
     @staticmethod
     def write(data: int, index: int, value: int) -> int:
-        """
-        修改整数中指定索引的比特位数值。
+        """修改整数中指定索引的比特位数值。
 
-        参数：
-            data (int): 待修改的整数值
-            index (int): 比特位索引（取值范围为 0 到 7，其中 0 表示最低位）
-            value (int): 待设置的比特位数值（1 或 0）
-
-        返回：
-            (int): 修改后的整数值
+        :param data: 待修改的整数值。
+        :param index: 比特位索引，取值范围为 0 到 7（0 表示最低位）。
+        :param value: 待设置的比特位数值（1 或 0）。
+        :return: 修改后的整数值。
         """
         mask = 1 << index
         return (data & ~mask) | ((value & 1) << index)
@@ -54,18 +42,14 @@ class Bits(dataTypeAbstract):
 
     @staticmethod
     def read(data: bytes, pos: int) -> tuple[str, int]:
-        """
-        读取整数的全部比特位数值（1 字节）。
+        """读取整数的全部比特位数值（1 字节）。
 
-        参数：
-            data (bytes): 待读取的字节数据
-            pos (int): 数据在字节中的位置
-
-        返回：
-            (tuple[str, int]): 包含每个比特位数值（1 或 0）的列表与下一字节的位置
+        :param data: 待读取的字节数据。
+        :param pos: 当前数据的字节位置。
+        :return: 由比特位列表字符串与下一字节位置组成的二元组。
         """
         bits: list[int] = []
-        for i in range(8):  # 一个字节有 8 位。
+        for i in range(8):
             bit = Bit.read(data[pos], i)
             bits.append(bit)
 
@@ -73,15 +57,11 @@ class Bits(dataTypeAbstract):
 
     @staticmethod
     def write(data: bytearray, value: str) -> bytearray:
-        """
-        根据给定的比特位数值列表构建整数。
+        """根据比特位数值列表构建字节并追加至字节数组。
 
-        参数：
-            data (bytearray): 存储结果的字节数组
-            value (list[int]): 每个比特位的数值（1 或 0）列表
-
-        返回：
-            (bytearray): 更新后的数据序列
+        :param data: 存储结果的字节数组。
+        :param value: 每个比特位数值（1 或 0）的列表字符串。
+        :return: 更新后的字节序列。
         """
         _value = ast.literal_eval(value)
 
@@ -105,22 +85,9 @@ class Bits(dataTypeAbstract):
 
 class _Bits(dataTypeAbstract):
     def __init__(self, _len: int = 8):
-        """
-        比特位（1 字节，带长度截取）。
-        """
         self._len = _len
 
     def read(self, data: bytes, pos: int) -> tuple[str, int]:
-        """
-        读取整数的全部比特位数值（1 字节，带长度截取）。
-
-        参数：
-            data (bytes): 待读取的字节数据
-            pos (int): 数据在字节中的位置
-
-        返回：
-            (tuple[str, int]): 包含每个比特位数值（1 或 0）的列表与下一字节的位置
-        """
         bits: list[int] = []
         for i in range(self._len):
             bit = Bit.read(data[pos], i)
@@ -130,16 +97,6 @@ class _Bits(dataTypeAbstract):
 
     @staticmethod
     def write(data: bytearray, value: str) -> bytearray:
-        """
-        根据给定的比特位数值列表构建整数。
-
-        参数：
-            data (bytearray): 存储结果的字节数组
-            value (str): 每个比特位的数值（1 或 0）列表
-
-        返回：
-            (bytearray): 更新后的数据序列
-        """
         _value = ast.literal_eval(value)
 
         if not isinstance(_value, list):
@@ -162,29 +119,21 @@ class Byte(dataTypeAbstract):
 
     @staticmethod
     def read(data: bytes, pos: int):
-        """
-        读取单字节数据（1 字节）。
+        """读取单字节数据（1 字节）。
 
-        参数：
-            data (bytes): 包含数据的字节序列
-            pos (int): 当前数据的字节位置
-
-        返回：
-            (tuple[int, int]): 包含读取的字节与下一数据项的位置
+        :param data: 包含数据的字节序列。
+        :param pos: 当前数据的字节位置。
+        :return: 读取的字节与下一数据项位置的二元组。
         """
         return data[pos], pos + 1
 
     @staticmethod
     def write(data: bytearray, value):
-        """
-        将一段字节写入字节序列。
+        """将字节写入字节序列。
 
-        参数：
-            data (bytearray): 包含数据的字节序列
-            value (Any): 待写入的字节数据
-
-        返回：
-            (bytearray): 修改后的数据序列
+        :param data: 包含数据的字节序列。
+        :param value: 待写入的字节数据。
+        :return: 修改后的字节序列。
         """
         if isinstance(value, int):
             data.append(value)
@@ -199,29 +148,21 @@ class ShortInt(dataTypeAbstract):
 
     @staticmethod
     def read(data: bytes, pos: int):
-        """
-        读取短整型数据（2 字节）。
+        """读取短整型数据（2 字节）。
 
-        参数：
-            data (bytes): 包含数据的字节序列
-            pos (int): 当前数据的字节位置
-
-        返回：
-            (tuple[int, int]): 包含读取的短整型数据与下一数据项的位置
+        :param data: 包含数据的字节序列。
+        :param pos: 当前数据的字节位置。
+        :return: 读取的短整型数据与下一数据项位置的二元组。
         """
         return unpack("<H", data[pos : pos + 2])[0], pos + 2
 
     @staticmethod
     def write(data: bytearray, value: int):
-        """
-        将短整型数据写入字节序列。
+        """将短整型数据写入字节序列。
 
-        参数：
-            data (bytearray): 用于存储数据的字节序列
-            value (int): 待写入的短整型数据
-
-        返回：
-            (bytearray): 更新后的字节序列
+        :param data: 存储数据的字节序列。
+        :param value: 待写入的短整型数据。
+        :return: 更新后的字节序列。
         """
         data.extend(pack("<H", value))
 
@@ -231,29 +172,21 @@ class ShortInt(dataTypeAbstract):
 class Int(dataTypeAbstract):
     @staticmethod
     def read(data: bytes, pos: int):
-        """
-        读取整型数据（4 字节）。
+        """读取整型数据（4 字节）。
 
-        参数：
-            data (bytes): 包含数据的字节序列
-            pos (int): 当前数据的字节位置
-
-        返回：
-            (tuple[int, int]): 包含读取的整型数据与下一数据项的位置
+        :param data: 包含数据的字节序列。
+        :param pos: 当前数据的字节位置。
+        :return: 读取的整型数据与下一数据项位置的二元组。
         """
         return unpack("<I", data[pos : pos + 4])[0], pos + 4
 
     @staticmethod
     def write(data: bytearray, value: int):
-        """
-        将整型数值写入字节序列。
+        """将整型数值写入字节序列。
 
-        参数：
-            data (bytearray): 存储数据的字节序列
-            value (int): 需要写入的整型值
-
-        返回：
-            (bytearray): 更新后的字节序列
+        :param data: 存储数据的字节序列。
+        :param value: 需要写入的整型值。
+        :return: 更新后的字节序列。
         """
         data.extend(pack("<I", value))
 
@@ -265,29 +198,21 @@ class Float(dataTypeAbstract):
 
     @staticmethod
     def read(data: bytes, pos: int):
-        """
-        读取浮点型数据（4 字节）。
+        """读取浮点型数据（4 字节）。
 
-        参数：
-            data (bytes): 包含数据的字节序列
-            pos (int): 当前数据的字节位置
-
-        返回：
-            (tuple[int, int]): 包含读取的浮点型数据与下一数据项的位置
+        :param data: 包含数据的字节序列。
+        :param pos: 当前数据的字节位置。
+        :return: 读取的浮点型数据与下一数据项位置的二元组。
         """
         return unpack("<f", data[pos : pos + 4])[0], pos + 4
 
     @staticmethod
     def write(data: bytearray, value: float):
-        """
-        将浮点型数据写入字节序列。
+        """将浮点型数据写入字节序列。
 
-        参数：
-            data (bytearray): 存储数据的字节序列
-            value (float): 需要写入的浮点型数据
-
-        返回：
-            (bytearray): 包含写入数据后的字节序列
+        :param data: 存储数据的字节序列。
+        :param value: 需要写入的浮点型数据。
+        :return: 更新后的字节序列。
         """
         data.extend(pack("<f", value))
 
@@ -299,19 +224,15 @@ class VarInt(dataTypeAbstract):
 
     @staticmethod
     def read(data: bytes, pos: int):
-        """
-        读取变长整型数据（1 至 2 字节）。
+        """读取变长整型数据（1 至 2 字节）。
 
-        参数：
-            data (bytes): 包含数据的字节序列
-            pos (int): 当前数据的字节位置
-
-        返回：
-            (tuple[int, int]): 包含读取的变长整型数据与下一数据项的位置
+        :param data: 包含数据的字节序列。
+        :param pos: 当前数据的字节位置。
+        :return: 读取的变长整型数据与下一数据项位置的二元组。
         """
-        if data[pos] > 127:  # 最高位为 1 表示该整数占两个字节。
+        if data[pos] > 127:  # 最高位为 1 表示该整数占 2 个字节。
             pos += 2
-            # 低字节取低 7 位，高字节左移 7 位后拼接。
+            # 低字节保留低 7 位，高字节左移 7 位后拼接。
             var_int = (data[pos - 2] & 0b01111111) ^ (data[pos - 1] << 7)
         else:
             var_int = data[pos]
@@ -321,17 +242,13 @@ class VarInt(dataTypeAbstract):
 
     @staticmethod
     def write(data: bytearray, value: int):
-        """
-        将变长整型数据写入字节序列。
+        """将变长整型数据写入字节序列。
 
-        参数：
-            data (bytearray): 用于存储数据的字节序列
-            value (int): 需要写入的变长整型数据
-
-        返回：
-            (bytearray): 更新后的字节序列
+        :param data: 存储数据的字节序列。
+        :param value: 需要写入的变长整型数据。
+        :return: 更新后的字节序列。
         """
-        if value > 127:  # 大于 127 时写入两个字节，先写入低 7 位并设置延续标记，再写入高位字节。
+        if value > 127:  # 大于 127 时写入 2 个字节，先写入低 7 位并设置延续标记，再写入高位字节。
             data = Byte.write(data, (value & 0b01111111) | 0b10000000)
             data = Byte.write(data, value >> 7)
         else:
@@ -345,32 +262,24 @@ class String(dataTypeAbstract):
 
     @staticmethod
     def read(data: bytes, pos: int):
-        """
-        读取字符串数据。
+        """读取字符串数据。
 
-        参数：
-            data (bytes): 包含数据的字节序列
-            pos (int): 当前数据的字节位置
-
-        返回：
-            (tuple[int, int]): 包含读取的字符串与下一数据项的位置
+        :param data: 包含数据的字节序列。
+        :param pos: 当前数据的字节位置。
+        :return: 读取的字符串与下一数据项位置的二元组。
         """
-        string_len, pos = VarInt.read(data, pos)  # 读取当前位置的变长整数，代表后续字节长度。
-        string_val = data[pos : pos + string_len].decode()  # 读取对应长度的字节并以 UTF-8 解码。
+        string_len, pos = VarInt.read(data, pos)
+        string_val = data[pos : pos + string_len].decode()
 
         return string_val, pos + string_len
 
     @staticmethod
     def write(data: bytearray, value: str):
-        """
-        将字符串数据写入字节序列。
+        """将字符串数据写入字节序列。
 
-        参数：
-            data (bytearray): 用于存储数据的字节序列
-            value (str): 需要写入的字符串数据
-
-        返回：
-            (bytearray): 更新后的字节序列
+        :param data: 存储数据的字节序列。
+        :param value: 需要写入的字符串数据。
+        :return: 更新后的字节序列。
         """
         encoded_string = value.encode("utf-8")
         data = VarInt.write(data, len(encoded_string))
@@ -384,17 +293,17 @@ class GameKey(dataTypeAbstract):
     def read(data: bytes, pos: int):
         all_keys = {}
         reader = Reader(data, pos)
-        keySum = reader.type_read(VarInt)  # key 的总数量，控制循环次数。
+        keySum = reader.type_read(VarInt)
 
         for _ in range(keySum):
-            name = reader.type_read(String)  # key 的名称。
-            # 数据总长度（不包含 key 的名称）
+            name = reader.type_read(String)
+            # 除 key 名称外的数据总长度。
             length = reader.type_read(Byte)
-            one_key = all_keys[name] = {}  # 存储单个 key 的数据。
-            # key 的状态标志（收藏品阅读、单曲解锁、收藏品、背景、头像）
+            one_key = all_keys[name] = {}
+            # 状态标志依次对应收藏品阅读、单曲解锁、收藏品、背景、头像。
             one_key["type"] = str((reader.type_read(Bits[5])))
 
-            # key 的标记（长度与 type 中 1 的数量一致，每位值相同，与收藏品碎片收集有关，默认为 1）
+            # 标记长度与 type 中 1 的数量一致，每位值相同，与收藏品碎片收集有关，默认为 1。
             flag = []
             # 前面已读取一个类型标志，此处长度需要减一。
             for _ in range(length - 1):
@@ -442,36 +351,36 @@ class Money(dataTypeAbstract):
 class GameRecord(dataTypeAbstract):
     @staticmethod
     def read(data: bytes, pos: int):
-        all_record = {}  # 存储解析所得数据。
+        all_record = {}
         diff_list: tuple = ("EZ", "HD", "IN", "AT", "Legacy")
 
         reader = Reader(data, pos)
-        songSum: int = reader.type_read(VarInt)  # 歌曲总数。
+        songSum: int = reader.type_read(VarInt)
 
         for _ in range(songSum):
-            songName: str = reader.type_read(String)  # 歌曲名称。
+            songName: str = reader.type_read(String)
 
-            # 存在极少数歌曲 id 不带 .0 后缀，此处额外判断。
+            # 存在极少数歌曲 ID 缺少 .0 后缀，此处额外判断。
             if songName.endswith(".0"):
                 songName = songName[:-2]
 
-            # 数据总长度（不包括歌曲名称）
+            # 除歌曲名称外的数据总长度。
             length: int = reader.type_read(VarInt)
-            end_position: int = reader.pos + length  # 单首歌数据结束的字节位置。
-            unlock: int = reader.type_read(Byte)  # 各难度的解锁情况。
-            fc: int = reader.type_read(Byte)  # 各难度的 Full Combo 情况。
-            song = all_record[songName] = {}  # 存储单首歌的成绩数据。
+            end_position: int = reader.pos + length
+            unlock: int = reader.type_read(Byte)
+            fc: int = reader.type_read(Byte)
+            song = all_record[songName] = {}
 
-            # 依次处理 EZ、HD、IN、AT、Legacy（旧谱）难度的成绩。
+            # 依次处理 EZ、HD、IN、AT 与 Legacy（历史谱面）难度的成绩。
             for level in range(5):
-                if Bit.read(unlock, level):  # 判断当前难度是否解锁。
-                    score: int = reader.type_read(Int)  # 分数。
-                    acc: float = reader.type_read(Float)  # acc
+                if Bit.read(unlock, level):
+                    score: int = reader.type_read(Int)
+                    acc: float = reader.type_read(Float)
 
-                    song[diff_list[level]] = {  # 按难度存入单首歌的成绩数据。
+                    song[diff_list[level]] = {
                         "score": score,
                         "acc": acc,
-                        "fc": Bit.read(fc, level),  # 是否为 Full Combo（FC）。
+                        "fc": Bit.read(fc, level),
                     }
 
             if reader.pos != end_position:
@@ -529,11 +438,10 @@ class Reader:
     """反序列化存档数据的操作类。"""
 
     def __init__(self, data: Union[bytes, bytearray], pos: int = 0):
-        """
-        反序列化存档数据的操作类。
+        """初始化存档反序列化读取器。
 
-                参数：
-                    data (bytes | bytearray): 待读取的二进制存档数据
+        :param data: 待读取的二进制存档数据。
+        :param pos: 起始字节位置，默认为 0。
         """
         self.data = data
         self.pos = pos
@@ -542,14 +450,10 @@ class Reader:
         self.read_dict = {}
 
     def type_read(self, type_class) -> Any:
-        """
-        使用数据类型提供的 read() 方法反序列化数据。
+        """使用数据类型提供的 read() 方法反序列化数据。
 
-        参数：
-            type_class (class): 定义了 read() 方法的数据类
-
-        返回：
-            (Any): 反序列化生成的数据
+        :param type_class: 定义了 read() 方法的数据类。
+        :return: 反序列化生成的数据。
         """
         if type_class == Bit:
             if not self.bit_read[1]:
@@ -569,14 +473,10 @@ class Reader:
         return read_data
 
     def parseStructure(self, structure) -> Dict[str, Any]:
-        """
-        按照数据结构类定义的结构反序列化数据。
+        """按照数据结构类定义的结构反序列化数据。
 
-        参数：
-            structure (class): 数据结构类
-
-        返回：
-            (dict[str, Any]): 反序列化生成的数据字典
+        :param structure: 数据结构类。
+        :return: 反序列化生成的数据字典。
         """
         obj = structure()
 
@@ -602,11 +502,9 @@ class Reader:
         return self.read_dict
 
     def remaining(self) -> int:
-        """
-        返回剩余未反序列化的数据长度。
+        """返回剩余未读取的数据长度。
 
-        返回：
-            (int): 剩余未反序列化的数据长度
+        :return: 剩余数据的字节数。
         """
         return len(self.data) - self.pos
 
@@ -615,15 +513,10 @@ class Writer:
     """序列化存档数据的操作类。"""
 
     def __init__(self, data: Optional[Union[bytearray, bytes]] = None):
-        """
-        序列化存档数据的操作类。
+        """初始化存档序列化写入器。
 
-                参数：
-                    data (bytes | bytearray | None): 初始数据，若不为 None 则在此基础上追加
+        :param data: 初始数据，传入初始字节时在此基础上追加。
         """
-        # 序列化存档数据的操作类。
-        # 参数：
-        # data (bytes | bytearray | None): 若不为空，则基于该数据向后拼接。
         if data is None:
             self.data = bytearray()
 
@@ -639,12 +532,10 @@ class Writer:
         self.bit_temp = [0, False, 0]
 
     def type_write(self, type_fc, value):
-        """
-        使用数据类型提供的 write() 方法序列化数据。
+        """使用数据类型提供的 write() 方法序列化数据。
 
-        参数：
-            type_fc (class): 定义了 write() 方法的数据类
-            value (Any): 待序列化的数据
+        :param type_fc: 定义了 write() 方法的数据类。
+        :param value: 待序列化的数据。
         """
         if type_fc == Bit:
             if not self.bit_temp[1]:
@@ -663,15 +554,11 @@ class Writer:
             self.data = type_fc.write(self.data, value)
 
     def buildStructure(self, structure, data: dict) -> bytearray:
-        """
-        按照数据结构类定义的结构序列化数据。
+        """按照数据结构类定义的结构序列化数据。
 
-        参数：
-            structure (class): 数据结构类
-            data (dict[str, Any]): 待序列化的数据字典
-
-        返回：
-            (bytearray): 序列化后的字节序列
+        :param structure: 数据结构类。
+        :param data: 待序列化的数据字典。
+        :return: 序列化后的字节序列。
         """
         obj = structure()
 
@@ -691,10 +578,8 @@ class Writer:
         return self.data
 
     def get_data(self) -> bytearray:
-        """
-        返回已完成序列化的数据。
+        """返回已完成序列化的数据。
 
-        返回：
-            (bytearray): 已序列化的数据
+        :return: 已序列化的字节数组。
         """
         return self.data

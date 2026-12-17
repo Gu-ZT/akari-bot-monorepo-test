@@ -1,11 +1,11 @@
-"""配置入口的占位符统计（``entrypoints/config.py`` 的 ``placeholders`` 子命令）。
+"""配置入口的占位符统计（`entrypoints/config.py` 的 `placeholders` 子命令）。
 
-概览页与 ``akaribot config placeholders`` 共用同一份判定逻辑，按 core 的 ``PLACEHOLDER_PATTERN``
-逐表统计，注释与字符串中的同形文本不计入，损坏或无法读取的表归入 ``failed``。用例在隔离子进程中运行
-真实入口，检查计数边界与失败归集。
+概览页面与 `akaribot config placeholders` 共用同一份判定逻辑，按 core 的 `PLACEHOLDER_PATTERN`
+逐表统计。注释与字符串中的同形文本不计入，损坏或无法读取的配置表归入 `failed`。用例在隔离子进程中运行
+真实入口，检查计数边界与失败归类。
 
-另覆盖 ``schema`` 对适配器 ``enable`` 的注释取键。``schema`` 与 ``set`` 的其余行为由配置文件
-与 CLI 侧用例覆盖。
+同时覆盖 `schema` 对适配器 `enable` 的配置注释查找。`schema` 与 `set` 的其余行为由配置文件
+与 CLI 用例覆盖。
 """
 
 import json
@@ -95,7 +95,7 @@ async def _test_suffixed_marker_variants_are_counted():
 
 
 async def _test_broken_table_is_reported_not_skipped():
-    # 单张表解析失败或编码非 UTF-8 时，仅将该表记入 failed，其余表正常执行统计，命令仍然以退出码 0 结束。
+    # 单张配置表解析失败或编码非 UTF-8 时，仅将该表记录至 failed，其余配置表正常统计，命令仍以退出码 0 结束。
     with _instance() as root:
         (root / "config" / "config.toml").write_text(SUFFIX_CONFIG, encoding="utf-8")
         (root / "config" / "broken.toml").write_text("not = = toml\n", encoding="utf-8")
@@ -112,7 +112,7 @@ async def _test_broken_table_is_reported_not_skipped():
 
 
 async def _test_missing_table_and_separator_are_rejected():
-    # 缺少文件与包含路径分隔符的表名各保留一条原因说明，由于表名称仅用于拼接配置目录下的文件名。
+    # 表名仅用于拼接配置目录下的文件名，缺少文件与包含路径分隔符的表名各自保留一条原因说明。
     with _instance() as root:
         (root / "config" / "config.toml").write_text(SUFFIX_CONFIG, encoding="utf-8")
         code, payload = _run(root, "--tables", "config,absent,../outside")
@@ -126,7 +126,7 @@ async def _test_missing_table_and_separator_are_rejected():
 
 
 async def _test_default_scan_covers_every_table():
-    # 未传入 --tables 参数时遍历配置目录下的全部数据表，逐表输出占位项与总项数，并汇总总数量。
+    # 未传入 --tables 参数时遍历配置目录下的全部配置表，逐表输出占位项与总项数，并汇总总数量。
     with _instance() as root:
         (root / "config" / "config.toml").write_text(SUFFIX_CONFIG, encoding="utf-8")
         (root / "config" / "bot_telegram.toml").write_text(PARTNER_CONFIG, encoding="utf-8")
@@ -144,7 +144,7 @@ async def _test_default_scan_covers_every_table():
 
 
 async def _test_adapter_enable_comment_is_localized():
-    # 实例配置文件的注释提取自 schema，缺少专属注释时采用各适配器共用的 enable 注释，不输出 {I18N:...} 标记。
+    # 实例配置文件的注释提取自 schema，缺少专属注释时采用各适配器共用的 enable 注释，避免输出 {I18N:...} 标记。
     with _instance() as root:
         (root / "config" / "config.toml").write_text('default_locale = "zh_cn"\n', encoding="utf-8")
         (root / "config" / "bot_demo-alt.toml").write_text("[bot_demo-alt]\nenable = false\n", encoding="utf-8")

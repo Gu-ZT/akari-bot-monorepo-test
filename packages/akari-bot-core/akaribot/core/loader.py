@@ -43,10 +43,10 @@ async def load_modules():
 
     Logger.info("Attempting to load modules...")
 
-    # 不兼容 core API 的包与依赖不满足的包都在发现阶段一并剔除（core.registry.PackageRegistry.discover）。
-    # 依赖校验必须与 API 校验同源，才能将“依赖因 API 校验被拒绝的包”一并剔除，避免其导入阶段注册的模块进入索引。
+    # 不兼容 core API 或依赖不满足的包均在发现阶段统一剔除（core.registry.PackageRegistry.discover），
+    # 依赖这些已拒绝包的成员也会一并排除，避免在导入时向索引写入无效模块。
 
-    # 按声明依赖的拓扑序导入，让被依赖的包先完成注册，依赖它的包才能在导入阶段调用其公开接口。
+    # 按声明依赖的拓扑序导入，使被依赖的包先完成注册，便于依赖方在导入阶段调用其公开接口。
     for entry in PackageRegistry.load_order():
         if entry.kind != "module":
             continue
@@ -65,15 +65,15 @@ async def load_modules():
                 importlib.import_module(config_module_name)
                 Logger.debug(f"Successfully loaded {module_py_name}'s config definition!")
             except ModuleNotFoundError as e:
-                # 仅忽略配置模块本身不存在的情况。配置文件内部缺少依赖同样表现为
-                # ModuleNotFoundError，若一概忽略会让模块在缺少必要配置时处于部分加载状态。
+                # 仅忽略配置模块本身不存在的情况。配置文件内部缺少依赖同样会抛出 ModuleNotFoundError，
+                # 若一概忽略会导致模块在缺少必要配置时处于部分加载状态。
                 if e.name != config_module_name:
                     raise
                 Logger.debug(f"Module {module_py_name}'s config definition not found, skipped.")
 
         except Exception:
-            # module() 与各组件装饰器都在导入阶段记录。若文件在记录一部分内容后
-            # 才抛出异常，必须撤销该包本轮产生的注册，否则发生错误的模块仍可能接收命令。
+            # module() 与各组件装饰器均在导入阶段注册。若导入中途抛出异常，
+            # 必须撤销该包本轮产生的注册，避免异常模块仍接收命令。
             ModulesManager._restore_module_registrations(module_py_name, old_modules, old_origins)
             errmsg = f"Failed to load {module_py_name}: \n{traceback.format_exc()}"
             Logger.error(errmsg)
@@ -85,7 +85,7 @@ async def load_modules():
         module_name: ModulesManager.get_module_and_alias_first_words(module_name) for module_name in module_names
     }
     await ModuleStatus.init_modules(module_names, module_aliases)
-    # 一次取回全部状态，避免逐模块查询退化成 N 次往返，在模块多或主数据库在远端时开销可观。
+    # 一次性查询全部模块状态，避免逐模块查询产生 N 次数据库往返，在模块较多或主数据库位于远端时降低延迟。
     module_status = dict(await ModuleStatus.all().values_list("module_name", "load"))
     for module_name, module in ModulesManager.modules.items():
         if (module_name in module_status and not module_status[module_name]) or not module.load:
@@ -105,7 +105,7 @@ async def load_modules():
             open_loader_cache.write(err_prompt)
         else:
             open_loader_cache.write("")
-        # 不兼容包不参与加载，其成因在此与加载失败并列，供启动提示与 ~module list 展示。
+        # 不兼容的包不参与加载，此处将其拒绝原因与加载失败记录一并写入，供启动提示与 ~module list 展示。
         for line in PackageRegistry.report_lines():
             open_loader_cache.write(f"\n{line}")
 
@@ -123,10 +123,10 @@ class ModulesManager:
     modules_aliases: dict[str, str] = {}
     modules_hooks: dict[str, Callable] = {}
     modules_hook_modules: dict[str, str] = {}
-    # 带名称的 Hook 与 parser Hook 统一建立订阅索引，复用共享执行基础的资格与版本机制。
+    # 带名称的 Hook 与 parser Hook 统一建立订阅索引，复用共享的资格检查与版本控制机制。
     modules_hook_subscriptions: dict[str, list] = {}
     module_hook_subscriptions: dict[str, list] = {}
-    # parser 入口订阅映射为 HookPoint -> 已排序订阅列表，与带名称的 Hook 分索引。
+    # parser 入口订阅按 HookPoint 映射至已排序订阅列表，与带名称的 Hook 分开索引。
     parser_hook_subscriptions: dict = {}
     modules_events: dict[str, list[tuple[str, EventMeta]]] = {}
     modules_origin: dict[str, str] = {}
@@ -208,7 +208,7 @@ class ModulesManager:
                 metadata = describe(serializable=False)
             except TypeError:
                 metadata = describe()
-            # default 仅影响 Python 层赋值，不参与数据表结构。
+            # default 仅影响 Python 层赋值，跳过数据表结构比较。
             metadata = {
                 key: value for key, value in metadata.items() if key not in {"default", "python_type", "docstring"}
             }
@@ -298,7 +298,7 @@ class ModulesManager:
 
     @classmethod
     def get_module_and_alias_first_words(cls, module_or_alias: str) -> list[str]:
-        """返回模块名及其所有别名的首词。"""
+        """返回模块名称及其所有别名的首词。"""
         input_words = module_or_alias.split(maxsplit=1)
         if not input_words:
             return []
@@ -464,7 +464,7 @@ class ModulesManager:
 
     @classmethod
     def return_py_module(cls, module):
-        """取模块所属的包导入路径。
+        """获取模块所属的包导入路径。
 
         :param module: 模块注册名称。
         :return: 包导入路径。该模块未注册或所属包未知时为 ``None``。
@@ -479,8 +479,8 @@ class ModulesManager:
 
     @classmethod
     def _namespace_prefix(cls, module_name: str) -> str | None:
-        # 按段比较而非字符串前缀，``akaribot.modules_extra`` 与 ``akaribot.modules`` 仅首段相同，
-        # 前者不是后者的成员包，不应被归入其中。命名空间本身也在此匹配，由调用方判断其是否构成独立的包。
+        # 按点分段比较，避免仅前段相同的 akaribot.modules_extra 被误归入 akaribot.modules。
+        # 命名空间本身也会在此匹配，由调用方判断其是否构成独立的包。
         parts = module_name.split(".")
         matched: str | None = None
         for root in cls._import_roots():
@@ -493,23 +493,22 @@ class ModulesManager:
 
     @classmethod
     def _normalize_package_name(cls, module_name: str) -> str | None:
-        # 纯字符串归约且不校验该包是否已注册，调用方用它构建依赖图，图上的边会在
-        # 与已注册包取交集时被过滤。校验注册状态由 :meth:`return_py_module` 负责。
+        # 仅按字符串截断归约并跳过注册校验，调用方据此构建依赖图，
+        # 图上的边会在与已注册包取交集时过滤。校验注册状态由 return_py_module() 负责。
         prefix = cls._namespace_prefix(module_name)
         if prefix is None:
             return None
         depth = len(prefix.split("."))
         parts = module_name.split(".")
         if len(parts) <= depth:
-            # 命名空间仅作为容器（akaribot.modules 无 __init__.py），并非可注册的包。
+            # 命名空间仅作为容器（akaribot.modules 无 __init__.py），排除在可注册包之外。
             return None
         return ".".join(parts[: depth + 1])
 
     @classmethod
     def _import_roots(cls) -> set[str]:
-        # 用于识别 ``from akaribot.modules import x`` 这类直接包导入，其 AST 仅提供
-        # ``akaribot.modules``，子模块名在 ``node.names`` 中，需要展开为 ``akaribot.modules.x``
-        # 后才可能匹配到具体包。
+        # 用于识别 from akaribot.modules import x 这类直接包导入。其 AST 仅提供 akaribot.modules，
+        # 子模块名称位于 node.names 中，需要展开为 akaribot.modules.x 后才能匹配到具体包。
         return PackageRegistry.import_roots("module")
 
     @classmethod
@@ -580,8 +579,8 @@ class ModulesManager:
 
     @classmethod
     def _declared_package_dependencies(cls, package_name: str) -> set[str]:
-        # 获取已注册条目的声明依赖。目录扫描的包没有 metadata，
-        # 返回空集，其依赖全部由 :meth:`_scan_package_dependencies` 负责补充探测。
+        # 获取已注册条目的声明依赖。目录扫描的包无 metadata，
+        # 返回空集，其依赖全部由 _scan_package_dependencies() 补充扫描。
         entry = PackageRegistry.by_import_path(package_name)
         if entry is None:
             return set()
@@ -589,8 +588,7 @@ class ModulesManager:
 
     @classmethod
     def _rebuild_dependency_graph(cls):
-        # AST 扫出而 metadata 未声明的耦合仍然计入并告警，静默忽略会导致热重载遗漏本应重载
-        # 的包，比多一条告警危险。
+        # AST 扫描发现但 metadata 未声明的依赖仍计入依赖图并记录告警，避免静默忽略导致热重载遗漏关联包。
         packages = {py_module for m in cls.modules if (py_module := cls.return_py_module(m))}
         graph: dict[str, set[str]] = {}
         for package_name in packages:
@@ -602,7 +600,7 @@ class ModulesManager:
 
     @classmethod
     def _warn_undeclared_dependencies(cls, package_name: str, undeclared: set[str]) -> None:
-        # 热重载每次都会重建依赖图，逐次重复告警会淹没日志，因此按“包对”在进程内去重。
+        # 热重载每次都会重建依赖图，为避免产生大量重复日志，按“包对”在进程内去重。
         for dependency in sorted(undeclared):
             pair = (package_name, dependency)
             if pair in cls._undeclared_dependency_warned:
@@ -615,8 +613,8 @@ class ModulesManager:
 
     @classmethod
     def _reload_closure(cls, py_module: str) -> list[str]:
-        # 图源为“声明的依赖图 ∪ AST 扫描结果”。成环的包在 discover() 阶段已被拒绝注册，
-        # 能执行到此处的图必然无环，闭包内遇到环跳过仅作为防御性检查。
+        # 依赖图来源于声明依赖与 AST 扫描结果的并集。成环的包在 discover() 阶段已被拒绝注册，
+        # 此处遇到环直接跳过，作为额外保护。
         cls._rebuild_dependency_graph()
         dependents: dict[str, set[str]] = {package_name: set() for package_name in cls._dependency_graph}
         for package_name, dependencies in cls._dependency_graph.items():
@@ -666,7 +664,7 @@ class ModulesManager:
         module_name: str,
         meta: CommandMeta | RegexMeta | ScheduleMeta | HookMeta | EventMeta,
     ):
-        """将模块绑定至运行时。"""
+        """将组件元数据绑定至指定模块。"""
         if module_name in cls.modules:
             if isinstance(meta, CommandMeta):
                 cls.modules[module_name].command_list.add(meta)
@@ -679,8 +677,8 @@ class ModulesManager:
             elif isinstance(meta, EventMeta):
                 cls.modules[module_name].events_list.add(meta)
         elif cls._reload_package:
-            # 子模块按 sys.modules 顺序重载，扩展兄弟模块的装饰器可能先于目标模块执行。
-            # 等目标 module() 重新注册后再绑定，避免命令、Hook 或 Event 静默消失。
+            # 子模块按 sys.modules 顺序重载，扩展同级模块的装饰器可能先于目标模块执行。
+            # 等待目标 module() 重新注册后再绑定，避免命令、Hook 或 Event 静默丢失。
             cls._deferred_bindings.append((module_name, meta))
 
     _return_cache = {}
@@ -696,15 +694,15 @@ class ModulesManager:
     ) -> dict[str, Module]:
         """按当前会话的平台判断条件筛选可用模块。
 
-        :param target_from: 场景前缀，如 ``Telegram|Group``。
-        :param client_name: 客户端身份，如 ``Telegram`` / ``Telegram-alt``。
-        :param platform_from: 平台场景前缀，如 ``Telegram|Group``。默认按 target_from 推导。
-        :param platform_name: 平台展示名，如 ``Telegram``。默认按 client_name 推导。
+        :param target_from: 场景前缀，例如 ``Telegram|Group``。
+        :param client_name: 客户端身份，例如 ``Telegram`` 或 ``Telegram-alt``。
+        :param platform_from: 平台场景前缀，例如 ``Telegram|Group``。默认按 ``target_from`` 推导。
+        :param platform_name: 平台展示名称，例如 ``Telegram``。默认按 ``client_name`` 推导。
         :param use_cache: 是否复用按四元组缓存的结果。
-        :return: 模块名到模块的映射。
+        :return: 模块名称到模块的映射。
         """
-        # 过滤结果取决于四段判定条件，缓存键必须全部携带。若仅按 target_from 构造缓存键，会使同一场景
-        # 配置不同客户端名称时获取到旧结果。遗漏平台两段判定则会导致一个实例命中另一个实例的缓存。
+        # 过滤结果取决于 4 段判定条件，缓存键必须全部携带。若仅按 target_from 构造缓存键，
+        # 同一场景配置不同客户端名称时会获取旧结果，遗漏平台 2 段判定则会导致不同实例复用错误缓存。
         cache_key = (target_from, client_name, platform_from, platform_name)
         if target_from and use_cache and cache_key in cls._return_cache:
             return cls._return_cache[cache_key]
@@ -810,7 +808,7 @@ class ModulesManager:
             from akaribot.core.queue.base import QueueDrainTimeout
             from akaribot.core.queue.server import JobQueueServer
 
-            # 长时间保持非排他窗口，停止接收新动作，但允许轮询器继续回收
+            # 长时间保持非排他窗口，停止接收新操作，同时允许轮询器继续回收
             # 响应、续租与执行模块清理 RPC。数据库替换会在内部再次嵌套排他窗口。
             try:
                 async with JobQueueServer.maintenance_window(exclusive=False):
@@ -958,8 +956,8 @@ class ModulesManager:
 
             status_names_to_replace.update(reloaded_modules)
             scheduler_names_to_replace.update(reloaded_modules)
-            # 在首个会修改持久化状态的 await 之前设置。协程可能恰好在 delete()
-            # 提交后收到取消。若等待 await 返回才执行设置，取消路径会误判定为无需回滚。
+            # 在首个修改持久化状态的 await 之前设置该标记，避免协程在 delete() 提交后
+            # 收到取消时，因未等到 await 返回而误判定为无需回滚。
             statuses_replaced = True
             await ModuleStatus.filter(module_name__in=status_names_to_replace).delete()
             if new_statuses:
@@ -967,12 +965,12 @@ class ModulesManager:
                     [ModuleStatus(module_name=name, load=load) for name, load in new_statuses.items()]
                 )
 
-            # Scheduler 当前仍处于维护窗口，先准备好新 Job 但暂不启动执行。数据库
+            # Scheduler 当前处于维护窗口，先准备好新 Job 并在窗口结束前不启动执行。数据库
             # 重载失败时可连同 ModuleStatus 与注册表一起恢复原有 Job。
             SchedulerLifecycle.reconcile_modules(scheduler_names_to_replace, cls.modules)
             schedules_replaced = True
 
-            # 先构建可独立失败的数据库 context。原有 context 和旧 runtime 此时均
+            # 先构建可独立失败的数据库上下文。原有上下文和旧运行时此时均
             # 保持可用。仅在全部校验成功后才执行不可逆的提交。
             prepared_db = await prepare_db_reload()
             if prepared_db is None:
@@ -992,8 +990,8 @@ class ModulesManager:
                 for name in runtime_names
                 if name in cls.modules and cls.modules[name]._db_load and cls.modules[name].load
             }
-            # commit 是版本切换的不可逆边界。取消可以中断构建阶段，但不能在
-            # runtime 已切换、旧版本已停止后再回滚注册表和数据库。
+            # commit 是版本切换的不可逆边界。取消仅可中断构建阶段，
+            # 运行时已切换且旧版本已停止后必须保持注册表和数据库现状。
             from akaribot.core.queue.server import JobQueueServer
 
             commit_task = asyncio.create_task(
@@ -1016,7 +1014,7 @@ class ModulesManager:
                     await close_prepared_db_reload(prepared_db)
                     raise
             try:
-                # 旧 runtime 已停止，此时短时间排他占用 Queue 轮询并切换数据库 context，
+                # 旧运行时已停止，此时短时间排他占用 Queue 轮询并切换数据库上下文，
                 # 避免轮询器在旧连接关闭过程中仍发出查询。
                 activate_db_reload(prepared_db)
                 async with JobQueueServer.maintenance_window(exclusive=True):
@@ -1049,8 +1047,8 @@ class ModulesManager:
                     Logger.exception(f"Failed to rebuild locale snapshot after reloading {py_module}:")
             return True, count
         except asyncio.CancelledError:
-            # Queue action 超时或 Server 关闭都会取消热重载。取消不能被转换成普通
-            # 失败，但在继续传播前必须恢复已删改的持久状态与内存注册表。
+            # Queue action 超时或 Server 关闭均会取消热重载。取消异常不得转换为常规失败，
+            # 但在继续向上传播前必须恢复已修改的持久化状态与内存注册表。
             if not committed:
                 if statuses_replaced:
                     try:
@@ -1138,7 +1136,7 @@ class ModulesManager:
 
     @classmethod
     def _forget_package(cls, entry: PackageEntry) -> None:
-        # 卸载 RPC 先于 uv pip uninstall 执行，重新运行 discover() 依旧会看到该包，因此直接改写索引缓存。
+        # 卸载 RPC 先于 uv pip uninstall 执行，重新运行 discover() 仍会发现该包，因此直接更新索引缓存。
         PackageRegistry._entries.pop(f"{entry.kind}:{entry.name}", None)
         indexed = PackageRegistry._by_import_path.get(entry.import_path)
         if indexed is not None and indexed.kind == entry.kind and indexed.name == entry.name:
@@ -1165,11 +1163,9 @@ class ModulesManager:
 
     @classmethod
     async def install_package(cls, entry: PackageEntry) -> bool:
-        """将已安装但尚未接入的模块包热加载到当前进程。
+        """将已安装但尚未接入的模块包热加载至当前进程。
 
-        与 reload_module 不同，reload_module 替换已注册模块的代码（通过 importlib.reload 切换版本，
-        因此需要回滚快照）。该方法仅处理首次接入，无旧版本可供回滚，但必须替换数据库
-        context 以纳入新包的模型。两者共用维护窗口与索引刷新，但回滚路径完全不同，因此不合并。
+        该方法处理模块包的首次接入，并重建数据库上下文以纳入新包的模型。
 
         :param entry: 发现层提供的模块包条目。
         :return: 是否接入成功。包已注册、正在重载或被发现层拒绝时返回 ``False``。
@@ -1184,7 +1180,7 @@ class ModulesManager:
         if cls._module_names_for_py_module(py_module):
             Logger.warning(f"{py_module} is already registered; use the module reload action to replace its code.")
             return False
-        # 与 reload_module 同策略，忙碌时直接失败，不将等待锁的时间计入 RPC 超时。
+        # 采用与 reload_module 相同的策略，忙碌时直接返回失败，避免等待锁的时间计入 RPC 超时。
         if cls._reload_lock.locked():
             Logger.warning(f"Another module reload or package change is in progress, skipped installing {py_module}.")
             return False
@@ -1206,8 +1202,8 @@ class ModulesManager:
         new_names: list[str] = []
         statuses_created = False
 
+        # 撤销本次导入的写入与索引，已切换的数据库上下文不回退。
         async def rollback():
-            """撤销本次导入的写入与索引。已切换的数据库 context 不回退。"""
             for name in list(sys.modules):
                 if cls._origin_belongs_to(name, py_module):
                     sys.modules.pop(name, None)
@@ -1224,12 +1220,12 @@ class ModulesManager:
                 for name in new_names:
                     await ModuleRuntimeManager.suspend(name)
             if prepared_db is not None:
-                # 已激活的 context 不会被关闭，数据库切换是本次安装不可逆的一步。
+                # 已激活的上下文不会被关闭，数据库切换是本次安装不可逆的一步。
                 await close_prepared_db_reload(prepared_db)
             cls.refresh()
 
-        # 新安装的 entry point 仅在重新运行发现后才会出现。requires_core_api 与声明依赖的校验已内建于
-        # discover()，被其剔除的包在此以拒绝原因返回。
+        # 新安装的 entry point 仅在重新执行发现后才会出现。requires_core_api 与声明依赖的校验已内建于
+        # discover()，被剔除的包在此按拒绝原因返回。
         importlib.invalidate_caches()
         PackageRegistry.discover(force=True)
         fresh = PackageRegistry.by_import_path(py_module)
@@ -1242,7 +1238,7 @@ class ModulesManager:
             return False
         entry = fresh
 
-        # 新包的配置由 CLI 在可写子进程中补充，本进程必须在导入之前重新读取配置目录。
+        # 新包的配置由 CLI 在可写子进程中补充，当前进程必须在导入之前重新读取配置目录。
         cls._reload_config_view()
 
         try:
@@ -1251,12 +1247,12 @@ class ModulesManager:
             if not new_names:
                 raise RuntimeError(f"{py_module} imported but registered no module.")
 
-            # discover() 已将新包并入索引，因此新 context 覆盖“现有 + 新包”的模型。
+            # discover() 已将新包并入索引，因此新上下文覆盖“现有 + 新包”的模型。
             prepared_db = await cls._swap_package_database(py_module, "including")
             if prepared_db is None:
                 raise RuntimeError(f"Failed to prepare a database context including {py_module}.")
 
-            # init_modules 以传入清单为准删除缺失记录，因此携带全部已注册模块，而非仅包含新增名称。
+            # init_modules 会按传入清单清理缺失记录，因此需要传入全部已注册模块名称。
             aliases = {name: cls.get_module_and_alias_first_words(name) for name in new_names}
             await ModuleStatus.init_modules(list(cls.modules), aliases)
             statuses_created = True
@@ -1284,19 +1280,18 @@ class ModulesManager:
 
     @classmethod
     async def remove_package(cls, entry: PackageEntry) -> bool:
-        """将模块包从运行中的进程中卸载，供 CLI 随后正式卸载分发包。
+        """从运行中的进程卸载模块包，供 CLI 随后卸载对应包。
 
-        与 reload_module 不同，reload_module 替换已注册模块的代码并支持回滚至旧版本。该方法处理
-        整包退出，先停用全部注册名称，再从索引移除、重新挂载不含该包模型的数据库 context，最后清理
-        sys.modules。两者共用维护窗口与索引刷新，但回滚路径完全不同，因此不合并。
+        该方法按单向卸载流程依次停用全部注册名称、移出发现层索引、重新挂载不包含该包模型的
+        数据库上下文，并清理 ``sys.modules``。
 
         :param entry: 发现层提供的模块包条目。
-        :return: 数据库 context 是否重新挂载成功。卸载流程按单向操作执行完成，失败时直接返回状态。
+        :return: 数据库上下文是否重新挂载成功。卸载流程按单向操作执行完成，失败时直接返回状态。
         """
         from akaribot.core.queue.server import JobQueueServer
 
         py_module = entry.import_path
-        # 与 reload_module 同策略，忙碌时直接失败，不将等待锁的时间计入 RPC 超时。
+        # 采用与 reload_module 相同的策略，忙碌时直接返回失败，避免等待锁的时间计入 RPC 超时。
         if cls._reload_lock.locked():
             Logger.warning(f"Another module reload or package change is in progress, skipped removing {py_module}.")
             return False
@@ -1309,11 +1304,11 @@ class ModulesManager:
                         try:
                             await cls.unload_module(module_name)
                         except Exception:
-                            # 拆除是单向操作，单个模块停用失败不应残留不完整状态，继续完成索引与 context 清理。
+                            # 卸载为单向操作，单个模块停用失败不应残留不完整状态，继续完成索引与上下文清理。
                             Logger.exception(f"Failed to unload {module_name} while removing {py_module}:")
                     cls.remove_modules(module_names)
-                    # 卸载 RPC 先于 uv pip uninstall，重新运行 discover() 仍会获取到该包，
-                    # 因此直接将包移出发现层索引，下文重新挂载数据库才不会包含其模型。
+                    # 卸载 RPC 先于 uv pip uninstall 执行，重新运行 discover() 仍会发现该包，
+                    # 因此直接将该包移出发现层索引，确保重新挂载数据库时不包含其模型。
                     cls._forget_package(entry)
                     swapped_db = await cls._swap_package_database(py_module, "without")
                     for name in list(sys.modules):
@@ -1334,7 +1329,7 @@ class ModulesManager:
     @classmethod
     async def _swap_package_database(cls, py_module: str, note: str) -> PreparedDatabaseReload | None:
         # 旧连接关闭期间不得允许轮询器发出查询，因此与 reload 的切换路径一致地嵌套排他窗口。
-        # ``note`` 仅用于日志措辞（新 context 是纳入还是移除该包的模型）。
+        # note 仅用于日志措辞，标识新上下文纳入还是移除该包的模型。
         from akaribot.core.queue.server import JobQueueServer
 
         prepared_db = await prepare_db_reload()

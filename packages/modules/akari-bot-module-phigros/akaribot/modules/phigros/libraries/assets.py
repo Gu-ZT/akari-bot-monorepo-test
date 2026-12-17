@@ -10,8 +10,8 @@ from akaribot.core.api import Logger, random_cache_path, get_url, download
 from akaribot.core.registry import PackageRegistry
 
 pgr_module_path = Path(__file__).parent.parent
-# assets 仅存放随包分发的静态资源，下载所得的曲目信息、版本号与曲绘写入实例 data。目录创建推迟至
-# 写入时执行，导入模块或仅读取路径的调用避免在包内产生副作用。
+# assets 仅存放随模块安装包分发的静态资源，下载所得的曲目信息、版本号与曲绘写入实例 data。
+# 仅在写入时创建目录，避免导入模块或读取路径时在包内产生副作用。
 pgr_assets_path = pgr_module_path / "assets"
 pgr_data_path = PackageRegistry.package_data("phigros")
 
@@ -41,7 +41,7 @@ def remove_punctuations(text: str) -> str:
 
 
 def _rows(text: str) -> list[list[str]]:
-    # 不使用 csv 模块，因为曲目名称中可能包含引号，会被 csv 的引用规则误解析。
+    # 曲目名称中可能包含引号，直接按制表符拆分以避免 csv 模块引用规则导致误解析。
     return [line.split("\t") for line in text.splitlines() if line.strip()]
 
 
@@ -127,7 +127,7 @@ def is_legacy_song_info(song_info: dict) -> bool:
 
 
 def to_difficulty_table(song_info: dict) -> dict[str, list[float]]:
-    """转换为 countRks 所需的定数表。
+    """转换为 countRks 需要的定数表。
 
     :param song_info: 曲目信息结构。
     """
@@ -139,7 +139,7 @@ def to_difficulty_table(song_info: dict) -> dict[str, list[float]]:
 
 
 def match_song(song_info: dict, query: str) -> tuple[str, dict] | None:
-    """按歌曲名称匹配曲目，两侧均先标准化。
+    """按歌曲名称匹配曲目，比较前对输入与曲目名称均先标准化。
 
     :param song_info: 曲目信息结构。
     :param query: 用户输入的歌曲名称。
@@ -154,9 +154,9 @@ def match_song(song_info: dict, query: str) -> tuple[str, dict] | None:
 
 
 def illustration_path(song_id: str) -> Path | None:
-    """取曲绘路径，不存在时返回 None。
+    """获取曲绘路径，未找到曲绘文件时返回 None。
 
-    :param song_id: 曲目 id。
+    :param song_id: 曲目 ID。
     """
     path = illustration_dir / f"{song_id}.png"
     return path if path.exists() else None
@@ -218,7 +218,7 @@ async def _update_assets_locked(update_illustration: bool, remote_version: str) 
     try:
         song_info = _load_valid_song_info()
         if remote_version == _local_version() and song_info is not None:
-            # 版本未变并且元数据已就位时跳过重建，但仍执行曲绘补全，
+            # 版本未变并且元数据已就位时跳过重建，但仍补全缺失曲绘，
             # 用于修复上次中断遗留的数据缺失。
             Logger.info(f"Phigros resource already at version {remote_version}, skipping metadata rebuild.")
         else:
@@ -268,7 +268,7 @@ async def check_and_update_assets(update_illustration: bool = True) -> bool | No
     """检查远端资源版本并在需要时更新。
 
     :param update_illustration: 是否一并更新曲绘。
-    :return: 执行更新的结果。无需更新时返回 ``None``。
+    :return: 更新结果。资源已是最新且完整时返回 `None`。
     """
     async with _asset_update_lock:
         try:

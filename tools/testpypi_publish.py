@@ -1,9 +1,9 @@
-"""按依赖顺序把一批产物串行发布到索引，遇到限速时退避，并限制单次上传的包数。
+"""按依赖顺序将一批产物串行发布至索引，遇到限速时退避，并限制单次上传的包数量。
 
-索引对上传有速率限制（429）。本工具固定三项规则。每批仅上传一个包，按响应中的
-``Retry-After`` 等待，并按本次最多上传文件数限制单次批量。中断后用同一批清单重新运行即可续传（仅补充缺失文件）。
+索引对上传有速率限制（429）。该工具固定 3 项规则，包括每批仅上传一个包、按响应中的
+`Retry-After` 等待，以及按本次最多上传文件数限制单次批量。中断后使用同一批清单重新运行即可续传（仅补充缺失文件）。
 
-用法：::
+用法：
 
     python tools/testpypi_publish.py --manifest release-batch.json --dist-dir dist \
         --token "$TESTPYPI_TOKEN" --summary publish-summary.json
@@ -66,7 +66,7 @@ def publish_order(names: list[str]) -> list[str]:
     """按发布依赖顺序排列包。
 
     :param names: 分发名列表。
-    :return: 排好序的列表。资源与 html2text 在前，core、testing 次之，模块/适配器随后，CLI 最后。
+    :return: 按依赖排序后的分发名列表，资源与 html2text 在前，core、testing 次之，模块与适配器随后，CLI 最后。
     """
 
     def rank(name: str) -> tuple[int, str]:
@@ -84,7 +84,7 @@ def publish_order(names: list[str]) -> list[str]:
 
 
 def stage(directory: Path, entry: dict, dist_dir: Path) -> None:
-    """把单个包的产物复制到独立目录。
+    """将单个包的产物复制至独立目录。
 
     :param directory: 暂存目录。
     :param entry: 清单中该分发的记录。
@@ -99,16 +99,16 @@ def stage(directory: Path, entry: dict, dist_dir: Path) -> None:
 def project_exists(index_url: str, name: str) -> bool:
     """判断包名是否已在索引上创建。
 
-    新项目配额仅对首次创设计数。已存在的项目发新版本不占该配额。
+    新项目配额仅对首次创建计数，已存在的项目发布新版本不占用该配额。
 
-    :param index_url: 索引根地址。
+    :param index_url: 索引基础地址。
     :param name: 分发名。
-    :return: 已创建时为 ``True``。
+    :return: 已创建时返回 `True`。
     """
     url = f"{index_url.rstrip('/')}/pypi/{name}/json"
     for attempt in range(4):
         try:
-            with urlopen(url, timeout=30) as response:  # noqa: S310，使用固定 HTTPS 索引地址。
+            with urlopen(url, timeout=30) as response:  # noqa: S310 - 使用固定 HTTPS 索引地址。
                 response.read()
                 return True
         except HTTPError as error:
@@ -133,7 +133,7 @@ def missing_files(dist: str, version: str, staged: Path, entry: dict, index_url:
     :param version: 版本。
     :param staged: 暂存目录。
     :param entry: 清单记录。
-    :param index_url: 索引根地址。
+    :param index_url: 索引基础地址。
     :return: 待上传文件数与暂存目录。
     """
     expected = Path(staged.parent) / "expected.json"
@@ -211,9 +211,9 @@ def upload(staged: Path, repository_url: str, token: str, retries: int, max_wait
 
 
 def main(argv: list[str] | None = None) -> int:
-    """入口。
+    """命令行主入口。
 
-    :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
+    :param argv: 命令行参数，默认读取 `sys.argv[1:]`。
     :return: 进程退出码。
     """
     _ensure_utf8_stdout()

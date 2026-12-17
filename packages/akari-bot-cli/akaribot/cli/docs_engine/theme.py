@@ -1,7 +1,7 @@
 """文档主题清单与解析。
 
-文档引擎仅读取主题清单、复制主题目录并生成 VitePress 配置，不导入主题代码。主题可以是 CLI 内置的
-最小主题，也可以是与项目解耦的外部模板。两者都通过根目录的 ``docs-theme.json`` 描述依赖、入口与
+文档引擎仅读取主题清单、复制主题目录并生成 VitePress 配置，本身不承载主题实现。主题可以是 CLI 内置的
+最小主题，也可以是独立维护的外部模板。两者均通过根目录的 ``docs-theme.json`` 描述依赖、入口与
 VitePress 版本。
 """
 
@@ -38,12 +38,12 @@ _THEME_DEPS = ("vitepress", "vue", "typescript", "markdown-it-image-size", "mini
 class ThemeSpec:
     """一个可用于生成站点的主题。
 
-    :param name: 主题名。
-    :param version: 主题版本，用于构建指纹。
+    :param name: 主题名称。
+    :param version: 主题版本号，用于计算构建校验信息。
     :param source: 解析来源，``bundled``、``file:…`` 或 ``auto:…``。
     :param root: 主题所在目录，内置主题为 CLI 模板目录。
-    :param theme_dir: 复制到生成站点 ``.vitepress/theme`` 的目录。
-    :param package_dir: 含 ``package.json`` 与 ``package-lock.json`` 的目录，外部主题可为 ``None``。
+    :param theme_dir: 复制至生成站点 ``.vitepress/theme`` 的目录。
+    :param package_dir: 包含 ``package.json`` 与 ``package-lock.json`` 的目录，外部主题可为 ``None``。
     :param vitepress_version: 该主题要求的 VitePress 版本。
     :param node_major: 运行该主题所需的 Node 主版本。
     :param dependencies: 外部主题需要安装的 npm 依赖。
@@ -76,7 +76,7 @@ def resolve_theme(config: DocsConfig, *, environ: Mapping[str, str] | None = Non
 
     解析顺序为 ``AKARIBOT_DOCS_THEME`` > ``docs.toml`` 的 ``[theme].source``。``auto`` 在实例根目录查找
     ``akari-bot-docs-template``、``vendor/akari-bot-docs-template`` 与 ``docs-theme``。从仓库源码
-    运行时还会查找仓库内的 ``vendor/akari-bot-docs-template`` submodule。均未找到时使用内置主题。
+    运行时还会查找仓库内的 ``vendor/akari-bot-docs-template`` 子模块（submodule）。均未找到时使用内置主题。
 
     :param config: 实例文档配置。
     :param environ: 环境变量，默认读取进程环境。
@@ -119,7 +119,7 @@ def bundled_theme(root: Path = TEMPLATE_DIR) -> ThemeSpec:
 
 
 def _auto_candidates(root: Path) -> list[Path]:
-    # 实例根目录优先。从源码克隆目录运行 CLI 时，再查找仓库内 vendor/ 下的模板 submodule。
+    # 优先查找实例根目录，在克隆的源码仓库中运行 CLI 时再查找仓库内 vendor/ 下的模板子模块。
     candidates = [
         root / "akari-bot-docs-template",
         root / "vendor" / "akari-bot-docs-template",
@@ -255,7 +255,7 @@ def _node_major(requirement: str) -> int:
 
 
 def _resolve_typescript_dependency(root: Path, theme_dir: Path) -> str:
-    # Vue 单文件组件跨文件解析 defineProps 或 defineEmits 类型时需要安装 typescript，外部主题清单未声明时在此补齐该依赖。
+    # Vue 单文件组件跨文件解析 defineProps 或 defineEmits 类型时需要 typescript，外部主题未声明时在此补充。
     declared = _package_dependency(root, "typescript")
     if declared:
         return declared

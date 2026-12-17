@@ -1,8 +1,8 @@
 """页面切换规则测试，覆盖侧边栏高亮、可见页面、焦点与快捷键归属。
 
-四者必须保持一致，确保快捷键作用于当前可见页面。本文件逐页检查交互归属，以及隐藏页面不读取数据的行为。
+四者必须保持一致，确保快捷键作用于当前可见页面。该文件逐页检查交互归属，以及隐藏页面不读取数据的行为。
 
-侧边栏分组与键盘翻页顺序由 NAV_PLAN 控制，高亮下标按条目 id 折算回 PAGES 的页面创建顺序。
+侧边栏分组与键盘翻页顺序由 NAV_PLAN 控制，高亮下标按条目 id 换算回 PAGES 的页面创建顺序。
 """
 
 import asyncio
@@ -42,7 +42,7 @@ class _Counting:
 
 
 def _page_index(key: str) -> int:
-    # 页面顺序调整时用例自动适配，不使用固定下标。
+    # 按页面键动态查找下标，页面顺序调整时用例自动适配。
     return [page_key for page_key, _, _ in PAGES].index(key)
 
 
@@ -67,7 +67,7 @@ def _real_sources(root) -> dict:
         "dev": _Counting(SubprocessDevSource(root=root, timeout=10.0)),
         "doctor": _Counting(SubprocessDoctorSource(root=root, timeout=10.0)),
         "environment": _Counting(SubprocessEnvironmentSource(root=root, query_timeout=10.0, action_timeout=10.0)),
-        # 杂项页使用模拟数据源，避免启动 CLI 子进程。
+        # 迁移页使用模拟数据源，避免启动 CLI 子进程。
         "misc": _Counting(StaticMiscSource()),
         # 文档页同样使用模拟数据源，导航测试不应启动真实构建或预览子进程。
         "docs": _Counting(StaticDocsSource()),
@@ -80,7 +80,7 @@ def _use_cli_locale() -> None:
 
 
 def _nav_index(app: TuiApp) -> int | None:
-    # 侧边栏混合排列四个分组标题，高亮下标不等于页面下标，按高亮项的 id 换算回 PAGES 顺序。
+    # 侧边栏混合排列 4 个分组标题，高亮下标不等于页面下标，按高亮项的 id 换算回 PAGES 顺序。
     nav = app.query_one("#nav", compat.ListView)
     position = compat.highlighted_index(nav)
     if position is None or position >= len(nav.children):
@@ -243,7 +243,7 @@ async def _test_page_step_keys_walk_the_sidebar():
 
 
 async def _test_help_overlay_lists_page_keys():
-    # 页脚仅显示高频键位，? 应列出完整快捷键。
+    # 页脚仅显示高频快捷键，按 ? 键应列出完整快捷键。
     async def body(app, pilot):
         await pilot.press("question_mark")
         await pilot.pause()
@@ -328,7 +328,7 @@ async def _test_switching_instance_asks_when_dirty():
 
 
 async def _test_module_keys_fire_on_modules_page():
-    # 卸载请求应打开确认框且不立即执行，刷新键仍应触发读取。
+    # 卸载请求先打开确认框等待确认，刷新键仍应正常触发读取。
     async def body(app, pilot):
         source = app.module_source
         app.show_page("modules")
@@ -407,7 +407,7 @@ async def _test_sidebar_browse_does_not_switch():
         await pilot.press("q")
         return before, after
 
-    # 侧边栏顺序由 NAV_PLAN 确定。模块页上方是同组页面，此处验证方向键仅移动高亮，不切换页面。
+    # 侧边栏顺序由 NAV_PLAN 确定。模块页上方是同组页面，此处验证方向键仅移动高亮并保持当前页面不变。
     before, after = await _with_app(body)
     return (
         before == ("modules", _page_index("modules"))
@@ -446,7 +446,7 @@ async def _test_sidebar_selection_switches_page():
 
 
 async def _test_sidebar_groups_follow_the_plan():
-    # 侧边栏按 NAV_GROUPS 分四组，开发与迁移组默认折叠，其余三组默认展开。
+    # 侧边栏按 NAV_GROUPS 分 4 组，开发与迁移组默认折叠，其余 3 组默认展开。
     async def body(app, pilot):
         nav = app.query_one("#nav", compat.ListView)
         items = [
@@ -477,7 +477,7 @@ async def _test_sidebar_groups_follow_the_plan():
 
 
 async def _test_sidebar_groups_fold():
-    # 折叠后组内页面隐藏且方向键跳过。当前页在折叠组内时高亮位于分组标题，展开后恢复。
+    # 折叠后组内页面隐藏且方向键跳过。当前页位于折叠分组内时高亮移至分组标题，展开后恢复。
     page_position = NAV_PLAN.index(("page", "modules"))
     header = max(position for position in range(page_position) if NAV_PLAN[position][0] == "group")
     end = next(position for position in range(header + 1, len(NAV_PLAN)) if NAV_PLAN[position][0] == "group")
@@ -536,7 +536,7 @@ async def _test_sidebar_items_have_single_label():
 
 
 async def _test_sidebar_fits_eighty_by_twenty_four():
-    # 全部展开后单行页面条目让 80×24 下的侧边栏一次显示全部页面。
+    # 全部展开后，单行页面条目使 80×24 终端下的侧边栏可一次显示全部页面。
     async def body(app, pilot):
         for position, (kind, _) in enumerate(NAV_PLAN):
             if kind == "group":
@@ -580,7 +580,7 @@ async def _test_help_overlay_adds_navigation_hint():
 
 
 async def _test_dev_group_expands_for_dev_initial_page():
-    # 初始页属于开发与迁移分组时，该分组应保持展开并高亮对应页面。
+    # 初始页面属于开发与迁移分组时，该分组应保持展开并高亮对应页面。
     async def body(app, pilot):
         visible = app.query_one("#nav-dev").display
         index = _nav_index(app)
@@ -592,7 +592,7 @@ async def _test_dev_group_expands_for_dev_initial_page():
 
 
 async def _test_f1_opens_help_while_input_focused():
-    # 搜索框聚焦时按 F1 仍可打开快捷键帮助浮层。
+    # 搜索框聚焦时按 F1 键仍可打开快捷键帮助浮层。
     async def body(app, pilot):
         app.page("modules").query_one("#search", compat.Input).focus()
         await pilot.pause()

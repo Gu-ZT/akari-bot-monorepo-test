@@ -88,7 +88,7 @@ class _FakeSession:
 class _ImageHelpSession(_FakeSession):
     def __init__(self, session_info):
         super().__init__(session_info)
-        # 选项已通过解析器转换为函数参数并注入，此处仅保持属性存在。
+        # 选项已由解析器转换为函数参数并注入，此处仅保持属性存在。
         self.parsed_msg = {}
         self.finished_message = None
 
@@ -197,7 +197,7 @@ async def _test_image_flag_overrides_markdown_table():
         with patch(
             "akaribot.modules.core.common_tools.help.help_generator", new=AsyncMock(return_value=generated)
         ) as generator:
-            # 关键字必须与命令模板 [--img] 解析所得的参数名称保持一致，参见 core/builtins/parser/message.py。
+            # 关键字必须与命令模板 [--img] 解析所得的参数名保持一致，参见 core/builtins/parser/message.py。
             await help_overview(msg, img=True)
     except SessionFinished:
         pass
@@ -847,7 +847,7 @@ async def _test_multi_group_separation():
         if not titles[1].text.startswith("\n"):
             return False
 
-        # 渲染结果应为四行内容，包括两个标题各占一行、两组列表各占一行。
+        # 渲染结果应为 4 行内容，包括 2 个标题各占 1 行、2 组列表各占 1 行。
         lines = [line for line in _render_lines(session_info, parts) if line]
         if len(lines) != 4:
             return False
@@ -876,7 +876,7 @@ async def _test_hint_not_glued_to_module_list():
     help_msg.append(I18NContext("core.message.help.all_modules", prefix=prefix, cmd=ActionText(f"{prefix}module list")))
 
     lines = [line for line in _render_lines(session_info, help_msg.values) if line.strip()]
-    # 包括两个标题各占一行、两组列表各占一行、两条提示各占一行。
+    # 包括 2 个标题各占 1 行、2 组列表各占 1 行、2 条提示各占 1 行。
     if len(lines) != 6:
         Logger.error(f"Help should render 6 lines, got {len(lines)}: {lines}")
         return False
@@ -894,7 +894,7 @@ async def _test_table_shape():
     session_info = await _session("help_table_shape")
     msg = _FakeSession(session_info)
     cases = {
-        # 模块数量对应（列数，行数）。列数取根据高度上限反推计算所得的列数与最少列数中的较大者。
+        # 键为模块数量，值为 (列数, 行数)。列数取按高度上限计算的列数与最少列数中的较大值。
         1: (1, 1),
         2: (2, 1),
         3: (3, 1),
@@ -1068,16 +1068,16 @@ async def _test_regex_is_wrapped_in_code():
 
 def _test_format_table_code_edge_cases() -> bool:
     cases = {
-        # 竖线仍然需要转义，因为表格先按竖线切分单元格，代码块无法拦截。
+        # 表格先按竖线切分单元格，行内代码无法阻止切分，因此竖线仍需要转义。
         "a|b": "`a\\|b`",
-        # 代码块围栏必须比内容中最长的连续反引号更长，避免在中途被提前闭合。
+        # 反引号数量必须多于内容中最长的连续反引号，避免行内代码在中途提前闭合。
         "a`b": "``a`b``",
         "a``b": "```a``b```",
-        # 内容以反引号起止时两侧补充空格，否则会被并入围栏。
+        # 内容以反引号开头或结尾时，两侧补充空格，避免与边界反引号合并。
         "`x`": "`` `x` ``",
-        # 换行在代码块内无法直接表达，折叠转换为空格。
+        # 行内代码无法保留换行，换行符折叠为空格。
         "a\nb": "`a b`",
-        # 针对空文本不生成空代码块围栏。
+        # 空文本不生成空的行内代码标记。
         "": "",
     }
     for raw, expected in cases.items():

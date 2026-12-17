@@ -92,7 +92,7 @@ async def _test_webrender_test_validates_target():
         bad_mode == (422, "invalid_mode")
         and empty_source == (422, "missing_target")
         and empty_screenshot == (422, "missing_target")
-        # 服务端明确返回未启用时，接口同样以 422 呈现原因码。
+        # 服务端明确返回未启用时，接口同样以 422 返回错误原因。
         and disabled_result == (422, "web_render_disabled")
     )
 

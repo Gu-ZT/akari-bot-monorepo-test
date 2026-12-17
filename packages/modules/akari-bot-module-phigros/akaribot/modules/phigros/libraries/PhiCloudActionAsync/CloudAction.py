@@ -1,4 +1,3 @@
-# 依赖导入。
 from base64 import b64decode, b64encode
 from datetime import datetime, timezone
 from hashlib import md5
@@ -13,20 +12,13 @@ from .Structure import Reader, Writer, summary
 from .logger import logger
 
 
-# 类型与常量定义。
-
-
 def getSaveModifiedAt(record: dict) -> datetime:
-    """取存档记录的修改时间，用于在多条记录中挑出最新的一条
+    """获取存档记录的修改时间，用于在多条记录中筛选最新的一条。
 
-    优先使用 modifiedAt.iso，缺失时回退到 updatedAt。两者都取不到或格式无法解析时
-    返回可表示的最早时间，使该记录排在最后。
+    优先使用 modifiedAt.iso，缺失时回退至 updatedAt。两者均无法获取或格式无效时返回可表示的最早时间，使该记录排列在最后。
 
-    参数：
-        record (dict): 存档记录原始数据
-
-    返回：
-        (datetime): 记录的修改时间
+    :param record: 存档记录原始数据。
+    :return: 记录的修改时间。
     """
     modified = record.get("modifiedAt")
     iso = modified.get("iso") if isinstance(modified, dict) else None
@@ -65,20 +57,18 @@ class PigeonRequest:
                 "Accept": "application/json",
             }
 
-            # httpx 不接受值为 None 的请求头，而 requests 会自动跳过，
-            # 因此仅在 sessionToken 存在时才写入该头。
+            # httpx 不接受值为 None 的请求标头，而 requests 会自动跳过，
+            # 因此仅在 sessionToken 存在时才写入该标头。
             if sessionToken is not None:
                 self.headers["X-LC-Session"] = sessionToken
 
         if client:
-            # 仅加固 follow_redirects，这是当前库正常运行的前提。存档下载使用 CDN
-            # 直接链接，遇到 302 时若不跟随重定向，request() 中的 raise_for_status() 会将
-            # 重定向作为异常抛出。timeout 不在此列，调用方显式指定的超时参数交由调用方管理。
+            # 仅强制启用 follow_redirects，确保下载 CDN 存档遇到 302 时能够自动重定向。
+            # 超时参数交由调用方自行管理。
             client.follow_redirects = True
             self.client = client
         else:
-            # httpx 默认不跟随重定向，requests 默认跟随。存档下载使用 CDN 直接链接，
-            # 可能存在重定向，因此显式启用。
+            # httpx 默认不跟随重定向，存档下载使用的 CDN 直接链接可能触发重定向，因此明确启用。
             self.client = AsyncClient(
                 follow_redirects=True,
                 timeout=DEFAULT_TIMEOUT,
@@ -97,7 +87,7 @@ class PigeonRequest:
         logger.debug(f"请求头：{resp.request.headers}")
         logger.debug(f"状态码：{resp.status_code}")
 
-        # httpx 的 Request.content 恒为 bytes，无请求体时为 b""
+        # httpx 的 Request.content 恒为 bytes，无请求体时为 b""。
         body = resp.request.content
         if not body:
             logger.debug("请求数据：无")
@@ -152,7 +142,7 @@ class PhigrosCloud:
         isInternational: bool = False,
         client: Optional[AsyncClient] = None,
     ):
-        # 校验失败时 checkSessionToken 会直接抛出异常，因此不需要通过条件分支包裹，确保实例属性完整初始化。
+        # checkSessionToken 校验失败时会直接抛出异常，无需额外判断，可保证实例属性完整初始化。
         checkSessionToken(sessionToken)
 
         # 仅当客户端由当前类创建时才负责关闭，外部传入的客户端交由调用方管理。
@@ -177,10 +167,9 @@ class PhigrosCloud:
         await self.client.aclose()
 
     async def getNickname(self) -> str:
-        """获取玩家昵称
+        """获取玩家昵称。
 
-        返回：
-            (str): 玩家昵称
+        :return: 玩家昵称。
         """
         logger.debug("调用函数：getNickname()")
 
@@ -190,19 +179,14 @@ class PhigrosCloud:
         return return_data
 
     async def getSaveInfo(self) -> dict:
-        """获取当前 sessionToken 名下最新的一条存档记录
+        """获取当前 sessionToken 名下最新的一条存档记录。
 
-        _GameSave 中存放的是全部玩家的存档记录，因此查询时必须以 user 指针过滤，
-        否则服务端会返回该 class 中的任意一条记录，取到他人的存档。
+        _GameSave 中存放全部玩家的存档记录，查询时必须以 user 指针过滤，否则服务端会返回任意玩家的记录。
 
-        同一账号也可能存在多条记录，故取回全部后按 modifiedAt 降序排序，
-        只使用最新的一条。
+        同一账号可能存在多条记录，查询结果按 modifiedAt 降序排列并仅使用最新的一条。
 
-        返回：
-            (dict): 存档记录的原始数据
-
-        异常：
-            ValueError: 当前账号名下没有可用的存档记录，或服务端返回了他人的记录
+        :return: 存档记录的原始数据。
+        :raises ValueError: 当前账号名下无可用存档记录，或服务端返回他人记录。
         """
         logger.debug("调用函数：getSaveInfo()")
 
@@ -228,7 +212,7 @@ class PhigrosCloud:
 
         results = (await self.request.get(self.baseUrl + f"classes/_GameSave?{query}")).json()["results"]
 
-        # 不包含 gameFile 的记录没有存档文件，无法使用。
+        # 缺少 gameFile 的记录没有存档文件，直接过滤。
         saves = [record for record in results if record.get("gameFile")]
 
         if not saves:
@@ -242,7 +226,7 @@ class PhigrosCloud:
 
         return_data = saves[0]
 
-        # 二次校验。即使 where 条件失效，也不允许将其他用户的存档返回给调用方。
+        # 再次校验归属。即使 where 条件失效，也不允许将其他用户的存档返回给调用方。
         owner = (return_data.get("user") or {}).get("objectId")
         if owner != userObjectId:
             logger.error(f"服务端返回的存档不属于当前账号，归属：{owner}")
@@ -252,10 +236,9 @@ class PhigrosCloud:
         return return_data
 
     async def getSummary(self) -> dict:
-        """获取玩家 summary
+        """获取玩家 summary 数据。
 
-        返回：
-            (dict): 玩家 summary 数据
+        :return: 玩家 summary 数据。
         """
         logger.debug("调用函数：getSummary()")
 
@@ -283,14 +266,11 @@ class PhigrosCloud:
         return return_data
 
     async def getSave(self, url: Optional[str] = None, checksum: Optional[str] = None) -> bytes:
-        """获取存档数据，返回的是压缩包数据
+        """获取存档压缩包数据。
 
-        参数：
-            url (str | None): 存档的 URL。留空则自动获取当前 token 的数据
-            checksum (str | None): 存档的 md5 校验值。留空则自动获取当前 token 的数据
-
-        返回：
-            (bytes): 存档压缩包数据
+        :param url: 存档的 URL，未传入时自动获取当前 token 的数据。
+        :param checksum: 存档的 MD5 校验值，未传入时自动获取当前 token 的数据。
+        :return: 存档压缩包字节数据。
         """
         logger.debug("调用函数：getSave()")
 
@@ -322,12 +302,11 @@ class PhigrosCloud:
         return save_data
 
     async def refreshSessionToken(self) -> str:
-        """刷新 sessionToken
+        """刷新 sessionToken。
 
-        刷新是即时的：调用后当前 sessionToken 立即失效，返回的新 token 立即生效。
+        调用后当前 sessionToken 立即失效，返回的新令牌立即生效。
 
-        返回：
-            (str): 新的 sessionToken
+        :return: 新的 sessionToken。
         """
         logger.debug("调用函数：refreshSessionToken()")
 
@@ -341,13 +320,9 @@ class PhigrosCloud:
         return new_sessionToken
 
     async def uploadNickname(self, name: str):
-        """更新玩家昵称
+        """更新玩家昵称。
 
-        参数：
-            name (str): 要更改的昵称
-
-        返回：
-            (None): 无
+        :param name: 新的玩家昵称。
         """
         logger.debug("调用函数：uploadNickname()")
 
@@ -367,15 +342,11 @@ class PhigrosCloud:
         logger.debug('函数 "uploadNickname()" 无返回')
 
     async def uploadSummary(self, summary_dict: dict):
-        """上传 summary
+        """上传 summary 数据。
 
-        上传后的 summary 仅供查看，覆盖原有数据后不可恢复，且不影响游戏内的实际数据。
+        上传后的 summary 仅供查看，覆盖原有数据后无法恢复，游戏内的实际数据保持不变。
 
-        参数：
-            summary_dict (dict): 要上传的 summary
-
-        返回：
-            (None): 无
+        :param summary_dict: 待上传的 summary 数据。
         """
         logger.debug("调用函数：uploadSummary()")
 

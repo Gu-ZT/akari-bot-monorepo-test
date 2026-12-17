@@ -1,10 +1,8 @@
 """wiki 站点异常提示单元测试。
 
-InvalidWikiError 的回退分支必须把异常对象转成消息元素。消息链仅接受消息元素，直接并入会在
-该分支二次抛出异常，站点的 interwiki 配置有误时，本应友好的提示就成了未捕获异常。
+InvalidWikiError 的回退分支必须将异常对象转换为消息元素。消息链仅接受消息元素，直接并入会再次触发异常，使站点的 InterWiki 配置错误变为未捕获异常。
 
-query_pages 另有一条 QueryInfo 入口，但现无调用方，且其在取 locale 时即已失配，
-此处仅覆盖会话入口这条实际可达的路径。
+此处覆盖会话入口这一可实际触发的查询路径。
 """
 
 from types import SimpleNamespace
@@ -64,6 +62,6 @@ async def _test_command_query_reports_detail():
 
 @func_case
 async def test_wiki_invalid_interwiki(tester: Tester):
-    """Wiki 站点 InterWiki 无效时的提示。"""
+    """Wiki 站点 InterWiki 无效时的提示测试。"""
     await tester.test(_test_command_query_reports_detail, "命令查询发出异常详情")
     return tester

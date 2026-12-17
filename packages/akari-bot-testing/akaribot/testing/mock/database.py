@@ -25,9 +25,8 @@ def get_last_init_timings() -> dict[str, float]:
 async def init_db(load_module_db: bool = True) -> bool:
     global _last_init_error, _last_init_timings
 
-    # 建立连接本身很快，可能拖慢准备阶段的是模型模块导入、建立连接与创建数据表，因此分四段计时，
-    # 使准备耗时日志标明耗时偏高的阶段。模型模块由 Tortoise 自行导入，这里先导入并计时，
-    # 之后的导入命中模块缓存，模块仅加载一次。
+    # 准备阶段按查找模型、导入模型、初始化连接与创建数据表 4 段计时，便于日志定位耗时瓶颈。
+    # 模型模块先于 Tortoise.init() 导入，后续内部导入直接命中模块缓存，仅加载一次。
     timings = {"models": 0.0, "fetch_db": 0.0, "import_models": 0.0, "tortoise_init": 0.0, "schemas": 0.0}
     context = None
     stage = "discovering module database models"

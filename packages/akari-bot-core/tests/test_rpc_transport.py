@@ -1,4 +1,4 @@
-"""RPC runtime tests over real database rows, including lifecycle boundaries."""
+"""基于真实数据库记录的 RPC 运行时与生命周期边界单元测试。"""
 
 import asyncio
 import time
@@ -227,10 +227,10 @@ async def _test_handler_deadline_allows_cleanup_rpc():
             try:
                 await asyncio.Event().wait()
             finally:
-                # Cleanup has its own deadline even when the outer request expired.
+                # 即使外层请求已过期，清理调用仍使用独立的超时时间。
                 await receiver.call(caller.name, "cleanup", None, timeout=RPC_TEST_TIMEOUT)
 
-        # 截止时间包含队列投递耗时，负载高的 runner 上投递可能超过 1 秒。
+        # 截止时间包含队列投递耗时，高负载运行环境中投递可能超过 1 秒。
         # 因此按 TIME_SCALE 放大，使 handler 在执行中被取消，避免请求尚未认领就已过期。
         request = caller._request(receiver.name, "deadline", None, timeout=1 * TIME_SCALE)
         await caller.transport.send(request)

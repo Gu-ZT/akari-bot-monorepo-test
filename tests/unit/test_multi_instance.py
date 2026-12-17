@@ -1,12 +1,10 @@
-"""多实例身份模型单元测试。
+"""多实例身份模型单元测试，覆盖以下 4 项核心行为：
 
-覆盖阶段 1B：
-
-- 身份生成（T1B.1 / T1B.2）。默认实例的 client_name 完全一致，实例名称带 ``-<实例 ID>``。
-- 配置的实例作用域（T1B.3）。实例表存在时接管读取、``enable`` 不回退、写入仅落到实例表。
-- 守护进程的实例发现与前置冲突检查（T1B.4）。孤立配置仅告警，端口与登录信息冲突中止启动。
-- 四元组平台判断条件（T1B.5）。``available_for="Telegram"`` 覆盖全部 Telegram 实例，
-  ``_return_cache`` 不把两个实例的结果混在一起。
+- 身份生成：默认实例的 client_name 保持不变，命名实例名称带 `-<实例 ID>` 后缀。
+- 配置的实例作用域：实例表存在时接管读取、`enable` 不回退、写入仅作用于实例表。
+- 守护进程的实例发现与前置冲突检查：孤立配置仅告警，端口与登录信息冲突中止启动。
+- 四元组平台判断条件：`available_for="Telegram"` 覆盖全部 Telegram 实例，
+  `_return_cache` 不会混淆 2 个实例的结果。
 
 守护进程与配置表的用例一律使用临时配置目录，退出时完整还原 CFGManager 与 Info 的类属性。
 """
@@ -30,7 +28,7 @@ from akaribot.testing import Tester, func_case
 from akaribot.core.types import Module
 from akaribot.core.types.module.component_meta import CommandMeta, EventMeta
 
-# 目录名映射为平台展示名称。onebot 与 milky 都为 "QQ"，因为二者是同一批账号与场景数据的两种协议接入。
+# 目录名映射为平台展示名称。onebot 与 milky 都为 "QQ"，因为二者是同一批账号与场景数据的 2 种协议接入。
 PLATFORM_NAMES = {
     "discord": "Discord",
     "kook": "KOOK",
@@ -137,7 +135,7 @@ def _test_default_instance_names_are_byte_identical():
                 return False
             if not expected.startswith(info.target_prefix_list[0].split("|")[0]):
                 return False
-        # 明确传入参数生成实例名称，不得改动类属性。
+        # 明确传入参数生成实例名称，保持类属性不变。
         if Info.resolve_client_name("Telegram", "alt") != "Telegram-alt":
             return False
         if Info.resolve_client_name("QQBot", "alt") != "QQBot-alt":
@@ -160,16 +158,16 @@ def _test_platform_identity_derivation():
             return False
         if resolve_platform_identity("Telegram|Group", "Telegram") != ("Telegram", "Telegram|Group"):
             return False
-        # 前缀仅相差一个字符时，不误替换客户端段。
+        # 前缀仅相差一个字符时，保持客户端段原样。
         if resolve_platform_identity("Telegram2|Group", "Telegram") != ("Telegram", "Telegram2|Group"):
             return False
-        # 明确指定的两段优先于推导结果。
+        # 明确指定的 2 段优先于推导结果。
         if resolve_platform_identity("Telegram-alt|Group", "Telegram-alt", "Telegram", "Telegram|Group") != (
             "Telegram",
             "Telegram|Group",
         ):
             return False
-        # 平台进程无法获取平台名称（server、测试桩）时改用 client_name。
+        # 进程无法获取平台名称（如 Server 或模拟环境）时改用 client_name。
         Info.platform_name = ""
         return resolve_platform_identity("Telegram-alt|Group", "Telegram-alt") == (
             "Telegram-alt",
@@ -196,7 +194,7 @@ def _test_instance_config_scope():
         if not CFGManager.has("telegram_token", secret=True, table_name="bot_telegram"):
             return False
 
-        # 实例表不存在时改用基础表。enable 除外，不改用基础表。
+        # 实例表不存在时改用基础表，enable 除外（保持独立，跳过回退）。
         if CFGManager.get("kook_token", secret=True, table_name="bot_kook") != "kook-token":
             return False
         if CFGManager.get("enable", table_name="bot_kook", _fallback=False) is not None:
@@ -209,7 +207,7 @@ def _test_instance_config_scope():
             return False
         if CFGManager._resolve_table("config") != "config":
             return False
-        # 已指名实例表时不再二次拼接。
+        # 已指定实例表名时不重复拼接后缀。
         if CFGManager._resolve_table("bot_telegram-alt") != "bot_telegram-alt":
             return False
 
@@ -383,7 +381,7 @@ def _test_four_way_scope_matches():
 
         if "__test_mi_platform" not in base or "__test_mi_platform" not in alt_scoped:
             return False
-        # 缺少平台两段时仅检查前两项，平台级声明对该实例不生效，实例级声明仍然命中。
+        # 缺少平台 2 段时仅检查前 2 项，平台级声明对该实例不生效，实例级声明仍然生效。
         if "__test_mi_platform" in alt_legacy or "__test_mi_instance" not in alt_legacy:
             return False
         if "__test_mi_instance" in base or "__test_mi_instance" not in alt_scoped:
@@ -431,7 +429,7 @@ async def _test_session_info_platform_fields():
         )
         if (session.platform_name, session.platform_from) != ("Telegram", "Telegram|Group"):
             return False
-        # 升级前入队的历史会话未包含平台两段，且 server 进程未具备平台身份。
+        # 升级前入队的历史会话未包含平台 2 段，且 server 进程未具备平台身份。
         session.platform_name = ""
         session.platform_from = ""
         Info.platform_name = ""

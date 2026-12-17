@@ -166,7 +166,7 @@ async def get_alias(msg: Bot.MessageSession, sid: str) -> list:
     result = []
     for song in data:
         if str(song["song_id"]) == sid:
-            result = sorted(song["alias"])  # 此处列出歌曲别名。
+            result = sorted(song["alias"])
             break
 
     return result
@@ -197,7 +197,7 @@ async def search_by_alias(input_: str) -> list:
     for song in data:
         aliases = [alias.lower() for alias in song["alias"]]
         if input_.lower() in aliases or convinput.lower() in aliases:
-            result.append(str(song["song_id"]))  # 此处列出的是歌曲 ID。
+            result.append(str(song["song_id"]))
 
     return list(set(result))
 
@@ -208,13 +208,13 @@ async def get_record(
     friend_code: str = "",
     use_cache: bool = True,
 ) -> dict | None:
-    """按数据源取回 B50，形状统一为水鱼 `/query/player` 的返回。
+    """按数据源获取 B50，格式统一为水鱼 `/query/player` 的返回结构。
 
     :param msg: 消息会话。
-    :param payload: 水鱼查询载荷，含 `qq` 或 `username`。
+    :param payload: 水鱼查询参数，包含 `qq` 或 `username`。
     :param friend_code: 落雪好友码。查询他人时由调用方提供。
-    :param use_cache: 是否读写本地缓存。
-    :return: 含 `nickname`、`rating` 与 `charts` 的成绩字典。
+    :param use_cache: 是否读写本机缓存。
+    :return: 包含 `nickname`、`rating` 与 `charts` 的成绩字典。
     """
     if pick_source(msg, GAME_MAIMAI) == SOURCE_LXNS:
         return await get_record_lx(msg, friend_code=friend_code, use_cache=use_cache)
@@ -366,7 +366,7 @@ async def get_total_record(
 async def get_plate(msg: Bot.MessageSession, payload: dict, version: str, use_cache: bool = True) -> dict | None:
     if pick_source(msg, GAME_MAIMAI) == SOURCE_LXNS:
         return await get_plate_lx(msg, payload, version, use_cache)
-    # OAuth 模式下查询对象通过令牌确定，此处的载荷仅用于携带版本列表。
+    # OAuth 模式下查询对象通过令牌确定，此处的请求参数仅用于携带版本列表。
     if DF_OAUTH_ENABLED:
         bind_info = await get_bind_info(msg)
         version = "舞" if version == "覇" else version  # “覇者”属于舞代。

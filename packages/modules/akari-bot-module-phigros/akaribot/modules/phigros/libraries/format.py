@@ -2,10 +2,10 @@ import ast
 
 from akaribot.core.api import I18NContext, Logger
 
-# gameKey 的 type 为 Bits[5]，五位依次对应下列类别。
+# gameKey 的 type 为 Bits[5]，5 位依次对应下列类别。
 KEY_CATEGORIES = ("collection_read", "single", "collection", "background", "avatar")
 
-# money 为五个 VarInt，按单位升序排列。
+# money 为 5 个 VarInt，按单位升序排列。
 DATA_UNITS = ("KB", "MB", "GB", "TB", "PB")
 
 DIFF_NAMES = ("EZ", "HD", "IN", "AT")

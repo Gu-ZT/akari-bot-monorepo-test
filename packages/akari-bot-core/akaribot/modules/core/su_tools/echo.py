@@ -4,7 +4,7 @@ from akaribot.core.component import module
 from akaribot.core.constants.exceptions import NoReportException
 from akaribot.core.types import Param
 
-echo = module("echo", required_superuser=True, base=True, doc=True)
+echo = module("echo", required_superuser=True, base=True)
 
 
 @echo.command()

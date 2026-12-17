@@ -10,10 +10,10 @@ class PhigrosBindInfo(DBModel):
     """
     Phigros 用户绑定信息表。
 
-    :param union_id: 用户联合 ID
-    :param session_token: 会话令牌
-    :param username: 玩家昵称
-    :param is_international: 是否为国际服账号
+    :param union_id: 用户联合 ID。
+    :param session_token: 会话令牌。
+    :param username: 玩家昵称。
+    :param is_international: 是否为国际服账号。
     """
 
     union_scope = UNION_SCOPE_SENDER

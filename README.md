@@ -60,7 +60,7 @@ QQ 公共实例反馈群：[738829671](https://qm.qq.com/q/Rmuo5ORYgq)
 
 ### 自搭建
 
-机器人使用独立实例目录，通过命令行工具（CLI）管理实例虚拟环境、适配器、模块、配置和运行状态。运行环境需要 Python 3.12 或更高版本与 [uv](https://docs.astral.sh/uv/)。包的基本安装与初始化命令为：
+机器人使用独立实例目录，通过 CLI 管理实例虚拟环境（venv）、适配器、模块、配置和运行状态。运行环境需要 Python 3.12 或更高版本与 [uv](https://docs.astral.sh/uv/)。基本安装与初始化命令如下：
 
 ```sh
 uv tool install akari-bot-cli
@@ -72,7 +72,7 @@ akaribot doctor
 akaribot run
 ```
 
-填写适配器登录信息后再启用实例。`akaribot config set <字段> <值> --table <表名>` 按模板类型转换并写入配置值。
+填写适配器登录信息并启用对应适配器后，再启动实例。`akaribot config set <字段> <值> --table <表名>` 按模板类型转换并写入配置值。
 
 CLI 独立安装，机器人与模块安装在实例环境内。默认安装的 core 包含品牌、表情和常规可选依赖，使用 `init --minimal` 则仅安装核心最小依赖。
 

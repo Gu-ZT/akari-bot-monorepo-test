@@ -1,9 +1,10 @@
-"""品牌资产定位的回退链测试，依次回退至资源包、实例 assets 与空值。
+"""品牌资产定位的回退顺序测试，依次回退至资源包、实例 assets 与空值。
 
-品牌资产属于 core 的 ``full`` extra，最小化安装的 core（``akaribot init --minimal``）不包含资源包。
-部署者也可能将图片放在实例 ``assets/`` 中覆盖默认值。两条路径均需畅通，且两处均不存在时必须
-返回 ``None`` 使调用方降级，避免 ``~about`` 缺少图片导致整条命令失败或 SMTP 报告缺少标志导致
-邮件无法发送。
+品牌资产属于 core 的 `full` extra，最小化安装的 core（`akaribot init --minimal`）不包含资源包，
+部署者也可能将图片放在实例 `assets/` 中覆盖默认值。
+
+2 条路径均需要畅通，2 处均不存在时必须返回 `None` 使调用方回退，避免 `~about` 缺少图片导致命令失败
+或 SMTP 报告缺少标志导致邮件无法发送。
 """
 
 import tempfile
@@ -98,7 +99,7 @@ def _test_real_install_resolves_the_shipped_assets():
 
 @func_case
 async def test_brand_lookup(tester: Tester):
-    """core.utils.brand 品牌资产回退链测试"""
+    """core.utils.brand 品牌资产查找回退测试"""
     await tester.test(_test_package_asset_wins, "资源包优先")
     await tester.test(_test_instance_asset_is_the_fallback, "实例 assets 作为回退")
     await tester.test(_test_missing_everywhere_returns_none, "两处都没有时返回 None")

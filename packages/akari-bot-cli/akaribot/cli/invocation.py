@@ -11,7 +11,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-# 明确指定 CLI 入口，供自检与打包产物使用。
+# 覆盖 CLI 可执行文件路径的环境变量，供自检与打包后的产物使用。
 CLI_BIN_ENV = "AKARIBOT_CLI_BIN"
 INSTANCE_DIR_ENV = "AKARI_INSTANCE_DIR"
 
@@ -47,7 +47,7 @@ def cli_env(root: Path | str, *, extra: Mapping[str, str] | None = None) -> dict
     env[INSTANCE_DIR_ENV] = str(root)
     env["AKARI_CONFIG_PATH"] = str(Path(root).expanduser().resolve() / "config")
     env.pop("AKARI_CONFIG_READONLY", None)
-    # 子进程输出包含中文与 JSON，统一 UTF-8 避免 Windows 控制台代码页导致解码失败。
+    # 子进程输出包含中文与 JSON，统一设置 UTF-8 编码，避免 Windows 控制台代码页导致解码失败。
     env["PYTHONIOENCODING"] = "utf-8"
     # 子进程以管道运行时无法读取终端宽度，原样传递当前列宽以便表格按实际窗口排版。
     if not env.get("COLUMNS"):

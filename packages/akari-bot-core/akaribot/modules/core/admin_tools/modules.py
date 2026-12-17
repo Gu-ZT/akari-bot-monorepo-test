@@ -52,7 +52,6 @@ m = module(
         "reload": "module reload",
         "unload": "module unload",
     },
-    doc=True,
 )
 
 

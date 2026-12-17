@@ -1,11 +1,11 @@
 """模块与适配器的统一发现层。
 
-“系统里有哪些模块与适配器”的唯一答案来源，按下列顺序合成：
+系统内模块与适配器清单的唯一来源，按下列顺序构建：
 
 1. 存在 ``akaribot/core/_frozen_registry.py`` 时直接采用（二进制构建产物，由发布流程生成）。
-2. 枚举已安装分发的 entry point。
+2. 枚举已安装包的 entry point。
 3. 回退扫描命名空间包 ``akaribot.modules`` 与 ``akaribot.adapters``，合成 ``dist_name`` 为空的条目。
-4. 按条目名去重，entry point 胜出，冲突时记录警告。
+4. 按条目名称去重，优先保留 entry point 条目，冲突时记录警告。
 """
 
 from __future__ import annotations
@@ -25,15 +25,15 @@ from typing import Any, Literal
 
 ENTRY_POINT_GROUPS: dict[str, str] = {"module": "akaribot.modules", "adapter": "akaribot.adapters"}
 
-# 二进制构建产物。存在时 discover() 直接采用其中记录的清单，跳过入口（entry point）与目录扫描。
+# 二进制构建产物。存在时 discover() 直接采用其中记录的清单，跳过 entry point 与目录扫描。
 FROZEN_REGISTRY_MODULE = "akaribot.core._frozen_registry"
 
 # 包内 manifest 的文件名与版本。
 MANIFEST_FILENAME = "manifest.toml"
 MANIFEST_SCHEMA = 1
 
-# core 公开 API 的版本。模块与适配器以 manifest 的 requires_core_api 声明所需的版本区间，不满足者由
-# reject_incompatible() 拒绝注册。本常量是唯一来源，core.api 读取其值。
+# core 公开 API 的版本。模块与适配器以 manifest 的 requires_core_api 声明所需的版本区间，
+# 版本不兼容时由 reject_incompatible() 拒绝注册。该常量是唯一来源，core.api 直接读取其值。
 CORE_API_VERSION = 1
 
 # 参与运行时依赖图的包名前缀。其余 Requires-Dist 是常规 PyPI 依赖，由安装器负责解析。
@@ -59,9 +59,8 @@ class CircularDependencyError(RegistryError):
 
 
 def _logger():
-    # 不能在模块层导入 core.logger，因为 core.logger 会通过 core.config.base 引入整个配置系统，
-    # 而配置系统在导入阶段检查配置文件是否存在并执行版本迁移。发现层必须能在配置就绪之前使用
-    # （locale 目录的收集就发生在配置加载之前），因此将该依赖推迟至实际需要记录日志时加载。
+    # core.logger 会引入整个配置系统并在导入阶段检查配置与执行版本迁移。
+    # 发现层必须在配置就绪前可用（例如收集 locale 目录），因此推迟至记录日志时再导入。
     from akaribot.core.logger import Logger
 
     return Logger
@@ -77,18 +76,35 @@ def _canonicalize(name: str) -> str:
 PYPROJECT_FILENAME = "pyproject.toml"
 # 从包目录向上查找 pyproject.toml 的层数上限。wheel 安装下不存在该文件，以此上限尽早结束查找。
 AUTHOR_SEARCH_DEPTH = 6
+DOCS_DIRNAME = "docs"
+DOCS_INDEX_FILENAME = "index.md"
+
+
+def has_package_docs(root: Path | None) -> bool:
+    """判断包根目录下是否存在文档首页。
+
+    :param root: 包根目录。``None`` 时返回 ``False``。
+    :return: 包根目录下的 ``docs/index.md`` 是否存在且为文件。
+    """
+    if root is None:
+        return False
+    try:
+        return (root / DOCS_DIRNAME / DOCS_INDEX_FILENAME).is_file()
+    except OSError:
+        return False
 
 
 def declared_authors(root: Path | None, dist_name: str = "") -> list[str]:
     """读取包声明的作者列表。
 
-    作者声明在包的 ``pyproject.toml`` 的 ``[project] authors`` 中。wheel 不包含 pyproject，此时回退至
-    分发元数据的 ``Author``（由构建时从同一字段生成），代价是构建后端仅保留第一位作者的
-    名称（多作者列表会被合并为 ``Author: <首位>``）。因此源码工作区读取到完整列表，wheel 安装
-    仅读取到首位，两者均不会返回错误的作者名称。
+    作者声明在包的 ``pyproject.toml`` 的 ``[project] authors`` 中。wheel 不包含该文件，此时回退至
+    分发元数据的 ``Author`` 字段。
+
+    该字段在构建阶段由同一来源生成，构建后端仅保留第一位作者的名称（多作者列表会合并为
+    ``Author: <首位>``）。源码工作区可读取完整列表，wheel 安装仅读取首位。
 
     :param root: 包根目录。``None`` 时仅读取元数据。
-    :param dist_name: 分发名，用于确认找到的 pyproject 确实属于该分发。
+    :param dist_name: 分发名，用于确认找到的 ``pyproject.toml`` 属于该包。
     :return: 作者名称列表。无法获取时为空列表。
     """
     target = _canonicalize(dist_name) if dist_name else ""
@@ -97,7 +113,7 @@ def declared_authors(root: Path | None, dist_name: str = "") -> list[str]:
         if project is None:
             continue
         if target and _canonicalize(str(project.get("name") or "")) != target:
-            # 向上查找可能遇到无关的 pyproject。名称不匹配时继续查找，不据此推断作者信息。
+            # 向上查找可能遇到无关的 pyproject。名称不匹配时跳过并继续查找，避免误用其作者信息。
             continue
         names = _author_names(project)
         if names:
@@ -161,9 +177,9 @@ class PackageManifest:
     :param assets: 包内只读静态资源的相对路径。``None`` 表示不提供。
     :param migrations: 数据库迁移目录的相对路径。``None`` 表示无迁移。
     :param config_migrations: 配置迁移目录的相对路径。``None`` 表示无配置迁移。
-    :param config_table: 配置文件中的表名，如 ``module_wiki``。``None`` 表示无配置。
-    :param config_schema_version: 该包配置的表结构版本。核心配置的版本另记于 config.toml。
-    :param provides_modules: 该包注册的模块名。空元组表示仅在运行时方能确定。
+    :param config_table: 配置文件中的配置表名，例如 ``module_wiki``。``None`` 表示无配置。
+    :param config_schema_version: 该包配置的表结构版本。核心配置的版本单独记录在 ``config.toml`` 中。
+    :param provides_modules: 该包注册的模块名称。空元组表示仅在运行时才能确定。
     :param owned_tables: 该包拥有的数据表，供数据清理使用。
     :param credential_fields: 该包配置中属于登录信息的字段名称，供重复登录信息检查使用。
     """
@@ -204,10 +220,10 @@ class PackageEntry:
     """一个已发现的模块包或适配器包。
 
     :param kind: 包的种类。
-    :param name: 包名，取自 entry point 名或目录名，如 ``wiki`` / ``qqbot``。
-    :param dist_name: 分发名，如 ``akari-bot-module-wiki``。目录扫描回退时为空字符串。
-    :param version: 已安装分发的版本。目录扫描回退时为 ``0+local``。
-    :param import_path: 导入路径，如 ``akaribot.modules.wiki``。
+    :param name: 包名，来自 entry point 名称或目录名，例如 ``wiki`` 或 ``qqbot``。
+    :param dist_name: 分发名，例如 ``akari-bot-module-wiki``。目录扫描回退时为空字符串。
+    :param version: 已安装包的版本。目录扫描回退时为 ``0+local``。
+    :param import_path: 导入路径，例如 ``akaribot.modules.wiki``。
     :param root: 包根目录。
     :param manifest: 包元数据。
     :param editable: 是否为可编辑安装。
@@ -224,16 +240,16 @@ class PackageEntry:
 
     @property
     def stem(self) -> str:
-        """包名。目录扫描与 entry point 两条路径下取值一致。"""
+        """包名。目录扫描与 entry point 2 条路径下取值一致。"""
         return self.name
 
 
 @dataclass(frozen=True, slots=True)
 class PackageDependency:
-    """一个包在分发 metadata 里声明的模块包依赖。
+    """包在分发 metadata 中声明的模块包依赖。
 
     :param dist_name: 依赖的分发名，已规范化为小写连字符形式。
-    :param specifier: 版本描述符，如 ``>=1.0,<2.0``。未限定版本时为空字符串。
+    :param specifier: 版本描述符，例如 ``>=1.0,<2.0``。未限定版本时为空字符串。
     :param satisfied: 已安装版本是否满足描述符。
     :param installed_version: 已安装版本。未安装时为 ``None``。
     """
@@ -263,10 +279,11 @@ class PackageRegistry:
     def discover(cls, *, force: bool = False) -> None:
         """建立发现结果。
 
-        收尾依次校验 core API 兼容性与声明依赖（缺失、版本不满足、成环、依赖了被 API 门槛拒绝的
-        包），两项均通过的包才注册。两步顺序不可颠倒，因为依赖校验必须先获知哪些包已被 API 门槛拒绝，否则
-        依赖它们的包会以“分发包已安装”为由保留，直到导入阶段才失败。具体原因由 :meth:`incompatible`
-        与 :meth:`report_lines` 提供。
+        先校验 core API 兼容性，再校验声明依赖（涵盖缺失、版本不满足、成环以及依赖已拒绝包的情形），
+        2 项均通过的包才注册。
+
+        必须先执行 API 校验，确保依赖校验能将依赖不兼容包的成员一并剔除，避免其因包已安装而保留至导入阶段才失败。
+        具体原因由 :meth:`incompatible` 与 :meth:`report_lines` 提供。
 
         :param force: 为 ``True`` 时忽略缓存并重新发现。
         """
@@ -303,14 +320,14 @@ class PackageRegistry:
 
     @staticmethod
     def _entry_sort_key(entry: PackageEntry) -> tuple[str, str, str]:
-        # entry point 的枚举顺序不保证跨环境一致，凡是由条目集合推导所得的结果（导入路径索引、
+        # entry point 的枚举顺序不保证跨环境一致。凡是由条目集合推导所得的结果（导入路径索引、
         # locale 搜索路径）都必须先按此键排序，否则同一批包在不同计算机上可能产生不同结果。
         return (entry.kind, entry.name, entry.dist_name)
 
     @classmethod
     def _rebuild_import_index(cls, entries: dict[str, PackageEntry]) -> None:
-        # 同名导入路径可能同时来自 entry point 与目录扫描，优先采用携带包元数据（metadata）的条目。发现阶段与
-        # :meth:`reject_incompatible` 都需要该信息。
+        # 同名导入路径可能同时来自 entry point 与目录扫描，优先采用携带 metadata 的条目。
+        # 发现阶段与 reject_incompatible() 均依赖该索引。
         index: dict[str, PackageEntry] = {}
         for entry in sorted(entries.values(), key=cls._entry_sort_key):
             current = index.get(entry.import_path)
@@ -338,9 +355,9 @@ class PackageRegistry:
 
     @classmethod
     def incompatible(cls) -> dict[str, str]:
-        """不能注册的包及其原因。
+        """被拒绝注册的包及其原因。
 
-        收录两类包，包括 core 公开 API 不兼容的包与声明依赖不满足的包，仅覆盖已发现的包。
+        收录 2 类包，包括 core 公开 API 不兼容的包与声明依赖不满足的包，仅覆盖已发现的包。
         被拒绝注册的包不进入 :meth:`modules` 与 :meth:`adapters`，但在此可见，供启动
         提示与 ``~module list`` 展示。
 
@@ -378,9 +395,9 @@ class PackageRegistry:
     def _reject_core_api_incompatible(
         cls, entries: dict[str, PackageEntry]
     ) -> tuple[dict[str, PackageEntry], dict[str, str], dict[str, str]]:
-        # 结果分为两份，展示用标签与原因映射供 :meth:`incompatible` 与 :meth:`report_lines` 返回，
-        # 规范化包名与原因映射供依赖校验将“依赖已被拒绝包的条目”判定为不可用。该方法不修改
-        # 类状态，由调用方确定如何记录。
+        # 结果分为 2 份，展示用标签与原因映射供 incompatible() 与 report_lines() 返回，
+        # 规范化包名与原因映射供依赖校验将“依赖已被拒绝包的条目”判定为不可用。
+        # 该方法不修改类状态，由调用方确定如何记录。
         from packaging.specifiers import InvalidSpecifier, SpecifierSet
         from packaging.version import InvalidVersion, Version
 
@@ -437,8 +454,8 @@ class PackageRegistry:
 
     @classmethod
     def _entry_from_entry_point(cls, kind: str, entry_point: Any) -> PackageEntry:
-        # 仅按 spec 定位包目录，不导入包本身。导入会执行包内 ``config.py``，导致配置模板在 i18n
-        # 快照恢复上下文之前写入磁盘，使新实例生成的配置注释全部退化为空。
+        # 仅按 spec 定位包目录，无需导入目标包。导入会执行包内 config.py，
+        # 使配置模板在 i18n 快照初始化之前写入磁盘，新实例生成的配置注释会全部为空。
         import_path = entry_point.value
         root = cls._root_of(import_path)
         distribution = importlib.metadata.distribution(entry_point.dist.name) if entry_point.dist else None
@@ -484,7 +501,7 @@ class PackageRegistry:
 
     @classmethod
     def _from_directory_scan(cls) -> list[PackageEntry]:
-        # 未安装包的源码克隆依赖该路径，因此扫描对象为真实存在的包目录，不使用固定路径常量。
+        # 未安装包的克隆源码仓库依赖该路径，因此直接扫描存在的包目录。
         entries: list[PackageEntry] = []
         for kind, package_name in (("module", "akaribot.modules"), ("adapter", "akaribot.adapters")):
             package = sys.modules.get(package_name) or cls._import_optional(package_name)
@@ -560,18 +577,18 @@ class PackageRegistry:
 
     @classmethod
     def get(cls, kind: PackageKind, name: str) -> PackageEntry | None:
-        """按键取单个包。
+        """按键获取单个包。
 
         :param kind: 包种类。
         :param name: 包名。
-        :return: 条目。不存在时为 ``None``。
+        :return: 条目。未找到时为 ``None``。
         """
         cls.discover()
         return cls._entries.get(f"{kind}:{name}")
 
     @classmethod
     def by_import_path(cls, path: str) -> PackageEntry | None:
-        """按导入路径查包，取最长前缀匹配。
+        """按导入路径查询包，采用最长前缀匹配。
 
         ``'akaribot.modules.wiki.utils.wikilib'`` 解析为 ``wiki`` 包的条目。
 
@@ -589,16 +606,16 @@ class PackageRegistry:
 
     @classmethod
     def import_roots(cls, kind: PackageKind) -> set[str]:
-        """某一类包所属的命名空间前缀。
+        """返回指定种类包所属的命名空间前缀。
 
-        包导入路径形如 ``akaribot.modules.wiki``，命名空间为移除包名后的前缀部分。该前缀是 loader
-        归约导入路径的边界，取“命名空间 + 包名”三段，顶层段不承载包语义。
+        包导入路径形如 ``akaribot.modules.wiki``，命名空间为移除包名后的前缀部分。
+        该前缀用于确定 loader 归约导入路径的边界，仅提取“命名空间 + 包名”层级，顶层段不表示具体包。
 
         :param kind: 包种类。
         :return: 命名空间前缀集合。该类无包时为空集。
         """
         cls.discover()
-        # 命名空间与 entry point 组同名（见 ENTRY_POINT_GROUPS），但取值仍由条目导出，
+        # 命名空间与 entry point 组同名（参见 ENTRY_POINT_GROUPS），但取值仍由条目导出，
         # 该类无包时返回空集，调用方据此判断是否存在可依赖的包。
         roots = {entry.import_path.rpartition(".")[0] for entry in cls._entries.values() if entry.kind == kind}
         roots.discard("")
@@ -606,10 +623,10 @@ class PackageRegistry:
 
     @classmethod
     def locales_paths(cls) -> list[str]:
-        """全部现存的 locale 目录，核心的 locale 目录排在最前。
+        """返回全部存在的 locale 目录，核心包的目录排列在前。
 
-        核心之后的顺序按 :meth:`_entry_sort_key` 固定，因为重复的 locale 键由后加载者覆盖，若顺序随
-        entry point 枚举次序波动，同一批包在不同环境下的最终文案就会不一致。
+        核心之后的顺序按 :meth:`_entry_sort_key` 固定，避免重复的 locale 键因 entry point
+        枚举次序不同而在不同环境下产生不一致的最终文案。
         """
         cls.discover()
         paths: list[str] = []
@@ -641,13 +658,12 @@ class PackageRegistry:
 
     @classmethod
     def config_template_paths(cls) -> list[str]:
-        """全部配置模板的模块名，核心配置排在最前。
+        """返回全部配置模板的模块名称，核心配置排列在前。
 
-        按包名排序以固定生成顺序，避免同一批配置项反复改写配置文件。通过文件是否存在判断模板是否存在，
-        不导入包，因为仅捕获 ``ModuleNotFoundError`` 无法区分“未提供 config.py”与“模板自身缺少依赖”，
-        后者会被静默跳过形成漏键。``find_spec()`` 为取 ``__path__`` 会导入父包，失去叶子模块的优势。
+        按包名排序以固定生成顺序，避免同一批配置项反复改写配置文件。直接检查文件是否存在，
+        既可避开 ``find_spec()`` 触发父包导入，又能让缺少依赖的模板在真正导入时抛出异常。
 
-        :return: 配置模板的模块名列表。
+        :return: 配置模板的模块名称列表。
         """
         cls.discover()
         names = ["akaribot.core.config.base"]
@@ -660,8 +676,8 @@ class PackageRegistry:
                 if not (entry.root / "config.py").is_file():
                     continue
                 if not (entry.root / "__init__.py").is_file():
-                    # 目录形式的命名空间包仍可导入，配置正常补全，但其他按包枚举的代码
-                    # 无法发现该包，因此仅记录告警，提示补充空的 __init__.py 以恢复正常发现。
+                    # 目录形式的命名空间包仍可导入且配置正常补全，但其他按包枚举的代码无法发现该包。
+                    # 此处仅记录告警，提示补充空的 __init__.py 以恢复正常发现。
                     _logger().warning(
                         f"[Config] {entry.import_path} provides config.py without __init__.py; "
                         "its configuration is generated, but an empty __init__.py is required for it "
@@ -672,12 +688,12 @@ class PackageRegistry:
 
     @classmethod
     def db_model_paths(cls) -> list[str]:
-        """全部模块的数据库模型模块名。
+        """全部模块的数据库模型模块名称。
 
-        与配置模板相同，通过文件是否存在判断而不导入包。``models.py`` 内部缺少依赖时，错误在
-        ``init_db()`` 真正导入它时抛出，不会在此被静默跳过。
+        与配置模板相同，仅通过文件是否存在判断，无需导入目标包。``models.py`` 内部缺少依赖时，
+        异常在 ``init_db()`` 真正导入时抛出，避免在此处被静默跳过。
 
-        :return: 模型模块名列表，按包名排序。
+        :return: 模型模块名称列表，按包名排序。
         """
         cls.discover()
         modules = cls.modules()
@@ -691,8 +707,8 @@ class PackageRegistry:
     def migration_dirs(cls) -> list[tuple[str, Path]]:
         """全部模块包的数据库迁移目录。
 
-        键使用分发名，因为包名可能变化而分发名固定，使用简称会导致已记录的迁移记录重新变为待应用。
-        目录以 ``manifest.migrations`` 为准，未声明时改用包内 ``migrations/``，否则迁移目录不可见。
+        包名可能变化而分发名固定，键统一采用分发名，避免切换简称后已应用的迁移记录再次进入待执行列表。
+        目录以 ``manifest.migrations`` 为准，未声明时回退至包内 ``migrations/``，确保迁移目录可见。
 
         :return: ``(包名, 目录)`` 列表，按包名排序。
         """
@@ -712,8 +728,8 @@ class PackageRegistry:
     def package_data(cls, name_or_entry: str | PackageEntry) -> Path:
         """包在实例内的可写数据目录。
 
-        运行时下载、索引与用户配置写在此处，不写入包目录。包目录在只读挂载与 wheel
-        安装两种形态下都不可写。目录必须由调用方通过 :meth:`Paths.ensure` 创建。
+        运行时下载、索引与用户配置均写在此处，保持包目录只读。包目录在只读挂载与 wheel
+        安装 2 种形态下都不可写。目录必须由调用方通过 :meth:`Paths.ensure` 创建。
 
         :param name_or_entry: 包名或条目。
         :return: 数据目录路径。
@@ -726,8 +742,8 @@ class PackageRegistry:
     def package_assets(cls, name_or_entry: str | PackageEntry) -> Path:
         """包内只读静态资源目录。
 
-        安装为 wheel 后该目录位于 site-packages 内，只可读取。声明了 ``manifest.assets``
-        时取该相对路径，否则取包根目录。
+        安装为 wheel 后该目录位于 site-packages 中，仅支持读取。声明 ``manifest.assets``
+        时使用该相对路径，否则使用包根目录。
 
         :param name_or_entry: 包名或条目。
         :return: 资源目录路径。
@@ -739,8 +755,8 @@ class PackageRegistry:
 
     @staticmethod
     def _instance_data_root() -> Path:
-        # 获取实例的可写 data 目录，而非顶层只读的 assets，因为包的可写数据不属于随仓库分发的
-        # 内容，保存在 assets 目录下会在只读挂载与 wheel 安装两种形态下同时失败。
+        # 返回实例的可写 data 目录。包的可写数据不属于只读静态资源，
+        # 若保存在 assets 目录下，在只读挂载与 wheel 安装场景中均无法写入。
         from akaribot.core.paths import Paths
 
         return Paths.data
@@ -757,7 +773,7 @@ class PackageRegistry:
 
     @classmethod
     def dependencies(cls, entry: PackageEntry) -> tuple[PackageDependency, ...]:
-        """包在分发 metadata 里声明的模块包依赖。
+        """包在分发 metadata 中声明的模块包依赖。
 
         仅收录 ``akari-bot-module-`` 与 ``akari-bot-adapter-`` 前缀的 ``Requires-Dist``，其余为
         常规 PyPI 依赖，由安装器负责。目录扫描回退时无分发 metadata，返回空元组。带 extra 标记的
@@ -816,9 +832,9 @@ class PackageRegistry:
 
     @classmethod
     def resolved_dependencies(cls, entry: PackageEntry) -> tuple[PackageEntry, ...]:
-        """声明依赖中已注册为本进程包的那些。
+        """返回声明依赖中已在当前进程注册的包。
 
-        依赖已装但未注册（例如装入的是普通 PyPI 包）时不出现在结果中。
+        已安装但未注册的依赖（例如常规 PyPI 包）不包含在结果中。
 
         :param entry: 待查询的包。
         :return: 依赖条目，按注册表键排序。
@@ -842,7 +858,7 @@ class PackageRegistry:
         """全部包的拓扑序，被依赖者在前。
 
         同层按注册表键排序，使同一批包在多次运行间的顺序一致。返回值覆盖全部已注册包，
-        与 :meth:`all` 等长，不遗漏任何包。
+        与 :meth:`all` 等长，完整覆盖所有包。
 
         :return: 条目列表。
         :raises CircularDependencyError: 声明依赖存在环。成环的包在 :meth:`discover`
@@ -870,7 +886,7 @@ class PackageRegistry:
                 if not degree[dependent]:
                     heapq.heappush(ready, dependent)
         if len(ordered) != len(edges):
-            # 循环依赖检测已在上方拦截。剩余节点仍需要抛出异常，不得静默遗漏包的加载。
+            # 循环依赖检测已在上方拦截。剩余节点仍必须抛出异常，防止静默遗漏包的加载。
             remaining = tuple(sorted(set(edges) - set(ordered)))
             raise CircularDependencyError((cls._cycle_path(remaining, edges),))
         return [cls._entries[key] for key in ordered]
@@ -879,7 +895,6 @@ class PackageRegistry:
     def _record_rejection(
         cls, entry: PackageEntry, reason: str, rejected: dict[str, str], refused: dict[str, str]
     ) -> None:
-        # 记录一次拒绝。
         label = cls._package_label(entry)
         rejected[label] = reason
         for dist_name in cls._distribution_names(entry):
@@ -908,8 +923,8 @@ class PackageRegistry:
                 del kept[key]
             _logger().warning(f"Skipped {len(cycle)} package(s): circular dependency {labels}.")
 
-        # 逐个剔除：依赖已拒绝的包与依赖未安装的包同样会失败。
-        # 若仅按元数据判断，依赖方会错误残留并在导入时报错。反复剔除直至集合不再变化。
+        # 依赖已拒绝包的成员在导入阶段同样会失败，仅按元数据判断会使其残留。
+        # 此处循环剔除受影响的依赖方，直至集合不再变化。
         declared = {key: cls.dependencies(entry) for key, entry in kept.items()}
         while True:
             cascade: list[tuple[str, PackageEntry, str]] = []
@@ -932,7 +947,7 @@ class PackageRegistry:
 
     @classmethod
     def _dependency_reason(cls, entry: PackageEntry, refused: dict[str, str] | None = None) -> str | None:
-        # 它可能仍安装在环境里，但不会完成注册。
+        # 被拒绝的依赖包可能仍安装在环境中，实际未完成注册，需要一并检查。
         refused = refused or {}
         reasons = []
         for dependency in cls.dependencies(entry):
@@ -949,7 +964,7 @@ class PackageRegistry:
 
     @staticmethod
     def _distribution_names(entry: PackageEntry) -> tuple[str, ...]:
-        # 目录扫描的包无包名元数据，按 ``akari-bot-<种类>-<包名>`` 合成，与已安装分发保持同名。
+        # 目录扫描的包无包名元数据，按 akari-bot-<种类>-<包名> 合成，与已安装包保持同名。
         if entry.dist_name:
             return (entry.dist_name,)
         return (f"akari-bot-{entry.kind}-{entry.name}",)
@@ -975,7 +990,7 @@ class PackageRegistry:
 
     @staticmethod
     def _parsed_requirements(distribution: Any, dist_name: str) -> tuple[Any, ...]:
-        # 单行不可解析时跳过该行，一条写错的依赖不应让整个包从注册表中消失。
+        # 跳过无法解析的单行依赖声明，避免单条格式错误导致整个包无法注册。
         from packaging.requirements import InvalidRequirement, Requirement
 
         parsed = []
@@ -988,8 +1003,8 @@ class PackageRegistry:
 
     @classmethod
     def _installed_extras(cls, distribution: Any, requirements: tuple[Any, ...]) -> frozenset[str]:
-        # 包 metadata 不记录安装包时选中了哪些 extra，因此任何实现均为启发式。此处选取“该 extra 下属
-        # 的依赖均能解析为已安装包”的 extra。
+        # 包 metadata 不记录安装时选中的 extra，因此按启发式判定，
+        # 选取所属依赖均已安装的 extra。
         declared = {_canonicalize(name) for name in distribution.metadata.get_all("Provides-Extra") or []}
         installed = set()
         for extra in declared:
@@ -1000,9 +1015,8 @@ class PackageRegistry:
 
     @classmethod
     def _marker_applies(cls, marker: Any, extras: frozenset[str] | tuple[str, ...]) -> bool:
-        # extra 未指定时 packaging 会代入空字符串，包含 ``extra`` 子句的标记因此先判定为 False，再逐个
-        # 代入候选 extra 重新判断。仅当 extra 已安装时对应子句才判定为成立。标记无法求值时按成立处理，因为
-        # 依赖是真实存在的耦合，宁可多记录一条依赖边，也不静默丢弃。
+        # extra 未指定时 packaging 会代入空字符串，包含 extra 子句的标记先判定为 False，
+        # 再逐个代入已安装的 extra 重新判断。标记无法求值时按成立处理，宁可多记录依赖边也不静默丢弃。
         if marker is None:
             return True
         try:
@@ -1043,8 +1057,8 @@ class PackageRegistry:
 
     @staticmethod
     def _cycles(edges: dict[str, tuple[str, ...]]) -> tuple[tuple[str, ...], ...]:
-        # 使用 Tarjan 算法求解强连通分量，成员多于一个的分量即为循环依赖。返回的内容为分量成员而非
-        # 单条回路，调用方使用 :meth:`_cycle_lines` 格式化展示。
+        # 使用 Tarjan 算法求解强连通分量，成员多于一个的分量即为循环依赖。
+        # 返回各分量的成员元组，由调用方按需构造回路路径并格式化展示。
         index: dict[str, int] = {}
         low: dict[str, int] = {}
         stack: list[str] = []

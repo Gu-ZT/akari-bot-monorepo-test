@@ -4,19 +4,19 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-maimai"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 authors = [
     { name = "mai-bot" },
     { name = "OasisAkari" },
     { name = "DoroWolf" },
 ]
-description = "查询 Maimai 相关内容。"
+description = "查询舞萌 DX 与 CHUNITHM 相关曲目、谱面与成绩内容。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    # best30 等成绩图的文字与符号使用资源包中的 Noto Sans CJK 与 Symbols2（T3.3），若缺失将导致图片渲染失败。
+    # best30 等成绩图片的文字与符号使用资源包中的 Noto Sans CJK 与 Symbols2，若缺失会导致图片渲染失败。
     "akari-bot-assets-fonts>=0.1.0,<1.0",
     "akari-bot-core>=0.1.0,<1.0",
     "Pillow>=13.0.0,<13.1.0",

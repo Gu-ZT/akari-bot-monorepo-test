@@ -1891,7 +1891,7 @@ def _magnifier_hunt(grid, pose, paint):
     props.sleeve(right_shoulder, right_wrist, 1, folded=zoom_w > 0.35)
 
     if mag_show > 0.10:
-        # 握持阶段按安全手腕位置反推镜片中心，确保手柄与手掌严密衔接且不超过臂长上限。
+        # 握持阶段按安全手腕位置反推镜片中心，确保手柄与手掌严密衔接并控制在臂长上限以内。
         if zoom_w > 0.45:
             draw_cx, draw_cy = lens_x, lens_y
         else:

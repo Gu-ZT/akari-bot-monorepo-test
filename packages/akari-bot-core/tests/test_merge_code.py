@@ -69,7 +69,7 @@ async def _test_bind_code_not_consumable():
 
         code = generate_code(bind._sender_bind_codes, "USID|DDD", "QQ|1", {"is_private": True})
         taken = merge._take_merge_code(code)
-        bind._take_code(code)  # 归还资源，避免影响其他用例。
+        bind._take_code(code)  # 清理测试生成的绑定码，避免影响其他用例。
         return taken is None
 
     except Exception:
@@ -80,7 +80,7 @@ async def _test_unify_channel_merges_two_sessions():
     try:
         union = await TargetUnionInfo.resolve_union("MERGETEST|Group|ch1")
         await union.bind_id("MERGETEST2|Group|ch1")
-        # 绑定时逐个递增编号，两者此刻不同号。
+        # 绑定时通道编号依次递增，此时两者的通道编号不同。
         before = await TargetUnionBind.list_channels(union.union_id)
         differed = before["MERGETEST|Group|ch1"] != before["MERGETEST2|Group|ch1"]
 

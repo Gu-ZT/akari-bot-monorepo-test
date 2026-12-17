@@ -12,7 +12,7 @@ def format_lst(input_):
     return input_
 
 
-w = module("whois", doc=True)
+w = module("whois")
 
 
 @w.command("<domain> {{I18N:whois.help}}")

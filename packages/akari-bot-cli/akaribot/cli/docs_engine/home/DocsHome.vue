@@ -83,7 +83,7 @@ const isDark = computed(() => resolved.value === "dark");
 const logo = useBrandAsset("logo", "/home/logo.png");
 const logoDark = useBrandAsset("logoDark", "/home/logo-night.png");
 
-/** 读 ``themeConfig.akari.brand`` 的品牌插槽。未配置的位置回退到随包内置图片。 */
+/** 读取 `themeConfig.akari.brand` 中的品牌插槽，未配置的位置回退至内置图片。 */
 function useBrandAsset(key: string, fallback: string) {
   const { theme } = useData();
   return computed(() => {
@@ -92,7 +92,7 @@ function useBrandAsset(key: string, fallback: string) {
     const raw = brand && typeof brand === "object" ? (brand as Record<string, unknown>)[key] : undefined;
     const path = (typeof raw === "string" && raw.trim()) || fallback;
     if (BRAND_EXTERNAL.test(path)) return path;
-    // 基路径由模板中的 ``asset()`` 拼接，该函数返回的路径不带基路径。若在此再次拼接，项目站点的地址会叠加两层基路径。
+    // 基础路径由模板中的 `asset()` 拼接，该函数返回的路径不带基础路径，避免项目站点地址叠加 2 层基础路径。
     return path.startsWith("/") ? path : `/${path}`;
   });
 }
@@ -172,10 +172,10 @@ function asset(value: string): string {
 }
 
 /**
- * 分类图加载动画的底色。
+ * 分类图片加载动画的底色。
  *
- * 主色在构建站点时已经采样过一次（主题的 ``media-colors`` 插件），懒加载时直接
- * 从同一份颜色表里取，骨架不必等到图片解码完才摆脱主题色。
+ * 主色在构建站点时已经采样过一次（主题的 `media-colors` 插件），懒加载时直接
+ * 从同一份颜色表中获取，加载占位区域无需等待图片解码完成即可显示对应底色。
  */
 function mediaStyle(value: string): Record<string, string> | undefined {
   const meta = lookupImageMeta(imageColors, asset(value), page.value.filePath, site.value.base);
@@ -186,11 +186,11 @@ const homeRoot = ref<HTMLElement | null>(null);
 let lazyObserver: IntersectionObserver | undefined;
 
 /**
- * 首页的分类图与贡献卡 logo 在图集进入视口前不下载。
+ * 首页的分类图片与贡献卡片图标在图集进入视口前不下载。
  *
- * 浏览器原生的 ``loading="lazy"`` 只在图片距视口 3000px 以内才下载，首页这些图
- * 正好落在这个预取范围内，仍会挤进首屏的请求队列，所以这里用 IntersectionObserver
- * 接管：先只写 ``data-akari-src``，靠近视口时再赋给 ``src``。
+ * 浏览器原生的 `loading="lazy"` 仅在图片距视口 3000 px 以内触发下载，首页图片
+ * 位于该预取范围内，仍会进入首屏请求队列。此处通过 IntersectionObserver 接管加载，
+ * 初始仅写入 `data-akari-src`，靠近视口时再赋值给 `src`。
  */
 function observeLazyImages(): void {
   const images = homeRoot.value?.querySelectorAll<HTMLImageElement>("img[data-akari-src]");

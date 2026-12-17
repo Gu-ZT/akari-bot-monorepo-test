@@ -10,7 +10,7 @@ from akaribot.core.component import module
 from akaribot.core.logger import Logger
 from akaribot.core.server.terminate import restart
 
-rst = module("restart", required_superuser=True, base=True, doc=True, exclude_from=["Web"], load=Bot.Info.subprocess)
+rst = module("restart", required_superuser=True, base=True, exclude_from=["Web"], load=Bot.Info.subprocess)
 
 
 def write_restart_cache(msg: Bot.MessageSession):

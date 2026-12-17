@@ -4,7 +4,7 @@
 日志、获取实例级锁、以 ``pre_init`` 子进程完成配置与数据库准备，再按配置启动各适配器进程与 Server
 进程。仓库根目录的 ``bot.py`` 是仅转发至该模块的兼容实现。
 
-实例根目录取决于 ``AKARI_INSTANCE_DIR``，未设置时使用进程 cwd（:class:`akaribot.core.paths.Paths`
+实例根目录取决于 ``AKARI_INSTANCE_DIR``，未设置时使用进程当前工作目录（:class:`akaribot.core.paths.Paths`
 的定义）。锁文件、i18n 缓存与 ``.env`` 因此均跟随实例目录，进程可从任意目录启动。CLI 以子进程方式
 调用该模块，参见 ``akaribot.cli.instance.Instance.run_core``。
 """
@@ -41,16 +41,15 @@ from akaribot.core.registry import PackageRegistry  # skipcq
 # 仓库根目录环境变量。取值必须与 akaribot.testing.runner.REPO_ROOT_ENV 一致，仓库根目录下的 tester.py 会设置它。
 REPO_ROOT_ENV = "AKARI_REPO_ROOT"
 
-# 实例级锁文件名。必须与 akaribot.cli.instance.LOCK_FILENAME 一致，CLI 的 is_running() 据此探测。
+# 实例级锁文件名。必须与 akaribot.cli.instance.LOCK_FILENAME 一致，CLI 的 is_running() 据此检查。
 LOCK_FILENAME = Paths.lock.name
 
 AKARI_BOT_I18N_CACHE_DIR = str(Paths.data / "i18n_cache")
 
 
 def _repository_root() -> Path | None:
-    # 本模块位于包内，按自身位置反推仓库根目录仅会解析至 site-packages，因此采用与
-    # :mod:`akaribot.testing.runner` 相同的判定规则，优先使用 ``AKARI_REPO_ROOT``，否则获取 ``Paths.tests``
-    # 的父目录，并通过检查 ``packages/`` 是否存在执行复核，避免 ``AKARI_TESTS_PATH`` 指向别处时误判定。
+    # 该模块位于包内，按自身位置反推仅会解析至 site-packages，因此复用 `akaribot.testing.runner` 的规则。
+    # 优先读取 `AKARI_REPO_ROOT`，否则读取 `Paths.tests` 的父目录并校验 `packages/` 是否存在。
     explicit = os.environ.get(REPO_ROOT_ENV)
     if explicit:
         return Path(explicit).expanduser().resolve()
@@ -59,8 +58,8 @@ def _repository_root() -> Path | None:
 
 
 def _source_import_roots() -> list[Path]:
-    # 判定规则仅检查目录是否存在，不依赖已安装包的 metadata，仓库根目录一并保留，使 ``tester`` 等根目录脚本
-    # 在子进程中仍可导入。仓库根目录无法确定时返回空列表，此时 ``akaribot`` 由已安装包提供。
+    # 仅依据目录存在性收集源码导入路径，并保留仓库根目录以供子进程导入根目录脚本。
+    # 无法确定仓库根目录时返回空列表，由已安装包提供 `akaribot`。
     root = _repository_root()
     if root is None:
         return []
@@ -68,11 +67,11 @@ def _source_import_roots() -> list[Path]:
     return [path for path in candidates if path.is_dir()]
 
 
-# 明确传入实例根目录下的 .env，因为未指定路径时 python-dotenv 会从本模块所在目录向上查找，包内位置与
-# 仓库根目录、实例根目录均不对应。AKARI_INSTANCE_DIR 未设置时实例根目录即为进程当前工作目录（cwd）。
+# 明确传入实例根目录下的 .env，因为未指定路径时 python-dotenv 会从该模块所在目录向上查找，
+# 而包内位置与仓库根目录、实例根目录均不一致。未设置环境变量时实例根目录即为当前工作目录。
 load_dotenv(Paths.instance / ".env")
 os.environ.setdefault("PYTHONIOENCODING", "UTF-8")
-# 空列表时不设置，因为空字符串会引入一条指向当前目录的搜索路径，与安装形态的预期相反。
+# 空列表时不设置，因为空字符串会引入一条指向当前目录的搜索路径，与已安装环境的预期相反。
 if source_import_roots := _source_import_roots():
     os.environ.setdefault("PYTHONPATH", os.pathsep.join(str(path) for path in source_import_roots))
 os.environ.setdefault("AKARI_BOT_I18N_CACHE_DIR", AKARI_BOT_I18N_CACHE_DIR)
@@ -96,7 +95,7 @@ def _choose_first_run_locale() -> str:
 
 
 def _init_first_run_config() -> None:
-    # 结构仅包含 default_locale 与 config_version，这两个顶层键不属于任何模板，配置扫描无法自动补充。
+    # 结构仅包含 default_locale 与 config_version，这 2 个顶层键不属于任何模板，配置扫描无法自动补充。
     # 注释先以 i18n 标记写入磁盘，待 pre_init() 恢复 i18n 快照上下文后由扫描程序按所选语言翻译。
     from akaribot.core.constants import config_version
 
@@ -134,7 +133,7 @@ def _is_daemon_log(record):
 
 
 def init_daemon_logger():
-    """仅为守护进程与短生命周期 pre-init 进程安装日志处理器。"""
+    """仅为守护进程与短生命周期初始化前阶段（``pre-init``）进程安装日志处理器。"""
     global _daemon_logger_initialized
     if _daemon_logger_initialized:
         return
@@ -178,7 +177,7 @@ disabled_bots = []
 processes: list[multiprocessing.Process] = []
 server_stop_event = None
 jobqueue_hub_stop_event = None
-# 实例级锁文件句柄。锁随文件对象关闭而释放，句柄必须在进程存活期间一直被引用。
+# 实例级锁文件对象。锁随文件对象关闭而释放，该引用必须在进程存活期间一直保持。
 _lock_file = None
 
 
@@ -205,7 +204,7 @@ class AdapterInstance:
     :param instance_id: 实例 ID，空字符串表示默认实例。
     :param client_name: 客户端名称，如 ``Telegram`` / ``Telegram-alt``。
     :param table: 该实例的配置表名，如 ``bot_telegram-alt``。
-    :param replicas: 同一身份的副本数，供“同一身份多副本”使用。当前恒为 1。
+    :param replicas: 同一身份的副本数，供“同一身份多副本”使用，默认值为 1。
     """
 
     platform: str
@@ -216,14 +215,14 @@ class AdapterInstance:
 
 
 def adapter_platform_name(platform: str) -> str:
-    """读取适配器声明的平台展示名。
+    """读取适配器声明的平台展示名称。
 
     ``akaribot/adapters/<platform>/info.py`` 的 ``platform_name`` 是唯一来源，无法从目录名推断，
-    例如 ``onebot`` 的平台名称是 ``QQ``。早于本功能发布的适配器未声明该变量，沿用 ``client_name``
-    （默认实例下两者相同）。多实例能力则要求适配器同步升级。
+    例如 ``onebot`` 的平台名称是 ``QQ``。未声明 ``platform_name`` 的旧版适配器会回退至 ``client_name``，
+    多实例部署需要适配器明确声明 ``platform_name``。
 
     :param platform: 适配器名称。
-    :return: 平台展示名，无法确定时为空字符串，调用方应跳过该实例。
+    :return: 平台展示名称，无法确定时为空字符串，调用方应跳过该实例。
     """
     try:
         info = importlib.import_module(f"akaribot.adapters.{platform}.info")
@@ -247,11 +246,11 @@ def discover_adapter_instances() -> list[AdapterInstance]:
     """枚举全部已启用的适配器实例。
 
     以配置中的 ``bot_*`` 表为索引，表名去除前缀后按第一个 ``-`` 拆分为 ``(适配器, 实例 ID)``，与已
-    安装的适配器核对，再读取该表自身的 ``enable``。孤立配置与无效实例 ID 仅告警并跳过，不中止启动。
+    安装的适配器核对，再读取该表自身的 ``enable``。孤立配置与无效实例 ID 仅告警并跳过，继续完成启动。
 
-    ``enable`` 不回退至基础配置表，避免新建实例配置文件后立即启动机器人。
+    ``enable`` 仅读取自实例自身配置表，避免新建实例配置文件后立即启动机器人。
 
-    :return: 已启用的实例，按 ``(适配器， 实例 ID)`` 排序。
+    :return: 已启用的实例，按 ``(适配器, 实例 ID)`` 排序。
     """
     from akaribot.core.builtins.config import CFGManager
     from akaribot.core.constants import Info
@@ -298,8 +297,7 @@ def discover_adapter_instances() -> list[AdapterInstance]:
     return enabled
 
 
-# 监听地址字段。web 的 web_port 与 onebot / milky 的 qq_host 最终均占用一个 TCP 端口，
-# 因此统一解析出 (主机, 端口) 后比对，web 与 onebot 冲突占用同一端口同样会导致严重错误。
+# 监听地址配置字段。统一解析为 (主机, 端口) 后执行冲突检查，防止不同适配器占用同一本机 TCP 端口。
 INSTANCE_LISTEN_FIELDS = ("web_port", "qq_host")
 
 # web_host 未指定时的绑定地址，与 WebConfig 声明的默认值一致。守护进程不能向 CFGManager.get
@@ -335,14 +333,14 @@ def _split_host_port(value: object) -> tuple[str, int] | None:
 
 
 def _hosts_conflict(left: str, right: str) -> bool:
-    # 通配地址与任意主机冲突，其余要求主机相同。``localhost`` 与 ``127.0.0.1`` 视为不同，
-    # 宁可遗漏报告也不产生误报，因为误报会导致本可正常运行的部署无法启动。
+    # 通配地址与任意主机冲突，其余情况要求主机完全相同。
+    # `localhost` 与 `127.0.0.1` 按不同主机处理，避免误报阻断原本可正常运行的部署。
     wildcard = {"", "*", "0.0.0.0", "::", "[::]"}
     return left in wildcard or right in wildcard or left == right
 
 
 def _listen_resources(instance: AdapterInstance) -> list[tuple[str, int, str]]:
-    # Milky 的 qq_host 是远端服务地址，不占用本机监听端口。
+    # Milky 的 qq_host 指向远端服务地址，仅需检查本机监听端口时跳过该字段。
     from akaribot.core.builtins.config import CFGManager
 
     resources: list[tuple[str, int, str]] = []
@@ -364,8 +362,8 @@ def _listen_resources(instance: AdapterInstance) -> list[tuple[str, int, str]]:
 
 
 def _read_credential(instance: AdapterInstance, field: str) -> object:
-    # 登录信息多数保存在密钥表，也有保存在常规配置表的（如 ``qq_bot_appid``），两处均尝试读取一次。
-    # 未填写的占位符由 ``CFGManager.get`` 规范化为 None，不会被误判定为重复项。
+    # 登录信息多数保存在密钥表，也有保存在常规配置表的（如 `qq_bot_appid`），2 处均尝试读取一次。
+    # 未填写的占位符由 `CFGManager.get` 规范化为 None，避免被误判定为重复项。
     from akaribot.core.builtins.config import CFGManager
 
     for secret in (True, False):
@@ -376,10 +374,10 @@ def _read_credential(instance: AdapterInstance, field: str) -> object:
 
 
 def check_instance_conflicts(instances: list[AdapterInstance]) -> None:
-    """在 spawn 子进程之前拦截多实例错误配置。
+    """在启动子进程之前拦截多实例错误配置。
 
-    端口冲突与同平台登录信息重复均表现为两个进程争用同一份资源，前者争用套接字，后者争用账号。
-    这类故障从日志中难以诊断，因此一律以 ``sys.exit(1)`` 中止启动，并指明冲突的两个实例。
+    端口冲突与同平台登录信息重复均表现为 2 个进程争用同一份资源，前者争用套接字，后者争用账号。
+    这类故障从日志中难以诊断，因此一律以 ``sys.exit(1)`` 中止启动，并指明冲突的 2 个实例。
 
     :param instances: 已启用的实例。
     """
@@ -427,8 +425,7 @@ def check_instance_conflicts(instances: list[AdapterInstance]) -> None:
     for instance in instances:
         other = seen_client_names.setdefault(instance.client_name, instance)
         if other is not instance:
-            # onebot 与 milky 的平台名称均为 "QQ"。两者的 JobQueue 服务名与启动
-            # 失败计数会因此合并，必须记录明确日志。
+            # onebot 与 milky 的平台名称均为 "QQ"，两者的 JobQueue 服务名称与启动失败计数会因此合并，必须记录日志。
             Logger.warning(
                 f"Instances {other.table} and {instance.table} share client_name {instance.client_name!r}; "
                 "their JobQueue services and start-failure counters cannot be told apart."
@@ -448,7 +445,7 @@ def pre_init():
     if dev_mode:
         Logger.warning("Developer mode is enabled. Some features may pose a risk to your server.")
 
-    # 目录创建集中在此，导入 core.constants 不产生副作用。
+    # 集中创建运行目录，使导入 core.constants 保持无副作用。
     Paths.ensure("data", "cache", "logs", "database")
     PrivateData.ensure()
     if cache_path.exists():
@@ -463,8 +460,8 @@ def pre_init():
 
     Logger.info("Generating config...")
 
-    # CoreConfig 的导入必须留在函数内，因为 multiprocessing 以 spawn / forkserver 启动子进程时
-    # 会以 __mp_main__ 重新导入主模块，置于顶层将使每个子进程再次触发配置模板的生成。
+    # `multiprocessing` 以 `spawn` 或 `forkserver` 启动子进程时会以 `__mp_main__` 重新导入主模块。
+    # 将 `CoreConfig` 留在函数内导入，避免每个子进程重复触发配置模板生成。
     from akaribot.core.config.core import CoreConfig
     from akaribot.core.config.jobqueue import bootstrap_jobqueue_config, JobQueueConfig
     from akaribot.core.config.scan import scan_config_templates
@@ -473,8 +470,7 @@ def pre_init():
     from akaribot.core.database.link import db_type
     from akaribot.core.database.models import SenderUnionInfo, DBVersion
 
-    # 配置的生成集中在此处完成，子进程一律为只读模式，此处遗漏的键将在子进程读取时抛出异常，
-    # 因此任何模板加载失败都必须中止启动，不得延迟至运行阶段才暴露。
+    # 配置生成集中在此处完成，子进程均为只读模式。任何模板加载失败都必须中止启动，避免运行阶段缺少配置键。
     failed_templates = scan_config_templates()
     if failed_templates:
         Logger.critical(f"Failed to load config templates: {failed_templates}. Aborting.")
@@ -557,7 +553,7 @@ def bootstrap_readonly_child() -> None:
     """在子进程中以只读模式加载配置。
 
     forkserver 进程在 pre_init 启动后才创建，环境变量中的只读标记可能在新进程创建时已被清除。
-    这里在导入任何配置模板之前明确设置，避免子进程改写配置文件。
+    此处在导入任何配置模板之前明确设置，避免子进程改写配置文件。
     """
     os.environ[CONFIG_READONLY_ENV] = "1"
     from akaribot.core.builtins.config import CFGManager
@@ -589,7 +585,7 @@ def go(bot_name: str, subprocess: bool = False, binary_mode: bool = False, insta
     try:
         importlib.import_module(f"akaribot.adapters.{bot_name}.bot")
     except ModuleNotFoundError:
-        # 退出码 78（EX_CONFIG）表示无需重启，因为入口缺失是部署问题，重试无济于事。
+        # 退出码 78（EX_CONFIG）表示无需重启，入口缺失属于部署配置问题。
         Logger.error(f"[{client_name}] ???, entry not found.")
         sys.exit(78)
 
@@ -616,15 +612,14 @@ def jobqueue_hub_go(stop_event, ready_event):
     run_websocket_hub_process(stop_event, ready_event)
 
 
-# 二进制封装下 argv[0] 为可执行文件本身。python bot.py 与 python -m akaribot.core.entrypoints.run
-# 两种解释器形态的 argv[0] 均为脚本文件路径，因此判断依据保持不变。
+# 使用 Nuitka 打包后 argv[0] 为可执行文件本身，而通过解释器启动时 argv[0] 均以 .py 结尾。
 binary_mode = not sys.argv[0].endswith(".py")
 
 
 async def run_bot():
     global server_stop_event, jobqueue_hub_stop_event
 
-    # 从此处起通过 spawn 启动的子进程一律为只读模式，配置的生成已在 pre_init 中完成。
+    # 从此处起通过 `spawn` 启动的子进程一律为只读模式，配置的生成已在 `pre_init` 中完成。
     # 必须在任何 mp.Process 之前设置，子进程会继承环境变量。restart_bot_process() 后续重启子进程时同样适用。
     os.environ[CONFIG_READONLY_ENV] = "1"
     os.environ["AKARI_BOT_I18N_CACHE_DIR"] = AKARI_BOT_I18N_CACHE_DIR
@@ -633,8 +628,8 @@ async def run_bot():
     from akaribot.core.config.jobqueue import JobQueueConfig
 
     mp = multiprocessing.get_context("spawn" if sys.platform in ["win32", "darwin"] else "forkserver")
-    # 守护进程与 Hub 不是 JobQueue 节点，Server 无法从节点注册表获知其 PID。此处随 Process
-    # 参数传递而非通过环境变量，因为 forkserver 在首个子进程启动时保存环境快照，后续改动不再生效。
+    # 守护进程与 Hub 不在节点注册表中，因此通过 Process 参数向 Server 传递 PID。
+    # forkserver 在首个子进程启动时固定环境快照，后续修改环境变量不会传递至新子进程。
     hub_pid = None
 
     if JobQueueConfig.jobqueue_backend.strip().lower() == "websocket":
@@ -699,8 +694,8 @@ async def run_bot():
 
     disabled_bots.clear()
     instances = discover_adapter_instances()
-    # 配置错误的实例必须在任何适配器进程启动之前拦截，否则两个进程争用同一端口或同一账号时，
-    # 表现为随机的消息丢失与重复，且无法通过日志回溯配置问题。
+    # 配置错误的实例必须在任何适配器进程启动之前拦截。否则 2 个进程争用同一端口或账号时，
+    # 会表现为随机的消息丢失与重复，且无法通过日志回溯配置问题。
     check_instance_conflicts(instances)
 
     for instance in instances:
@@ -710,13 +705,11 @@ async def run_bot():
             name=instance.client_name,
             daemon=True,
         )
-        # client_name 不保证跨适配器唯一（onebot 与 milky 同为 "QQ"），重启映射因此记录在进程
-        # 对象上，不按名称反向查找，以免重启时认错实例。
+        # client_name 不保证跨适配器唯一，因此将实例记录直接附加到进程对象，避免重启时按名称反向查找出错。
         p.akari_instance = instance
         p.start()
         processes.append(p)
 
-    # run the server process
     server_stop_event = mp.Event()
     server_process = mp.Process(
         target=server_go,
@@ -751,13 +744,13 @@ async def run_bot():
             if p.exitcode == 33:
                 Logger.warning(f"Process {p.pid} ({p.name}) exited with code {p.exitcode}, restart all bots.")
                 raise RestartBot
-            if p.exitcode == 78:  # 已明确没有必要重启的进程异常退出码。
+            if p.exitcode == 78:  # 退出码 78 表示配置或部署错误，直接终止该进程。
                 processes.remove(p)
                 terminate_process(p)
                 break
             Logger.critical(f"Process {p.pid} ({p.name}) exited with code {p.exitcode}, please check the log.")
             processes.remove(p)
-            # terminate_process() 会执行该进程对象的 close()，关闭之后读取属性会抛出异常，因此先获取实例记录。
+            # terminate_process() 会关闭进程对象，关闭后读取属性会抛出异常，因此提前获取实例记录。
             instance = getattr(p, "akari_instance", None)
             terminate_process(p)
             if instance is None:
@@ -814,7 +807,7 @@ def cleanup_processes():
 async def main_async():
     try:
         multiprocess_run_until_complete(pre_init)
-        await run_bot()  # Process will block here so
+        await run_bot()
     except RestartBot as e:
         raise e
     except (KeyboardInterrupt, SystemExit) as e:
@@ -828,12 +821,11 @@ async def main_async():
 
 
 def _write_lock_record(handle) -> None:
-    # 记录包含进程号与启动时间，供控制器（CLI）定位并停止本进程。获取锁失败的进程不会执行到这里，
-    # 因此文件内容始终属于当前持锁者。
+    # 写入进程号与启动时间供 CLI 定位并停止当前进程。仅持锁进程会执行至此，文件内容始终对应当前持锁者。
     record = {"pid": os.getpid(), "started_at": datetime.now(UTC).isoformat(), "argv": sys.argv[1:]}
     serialized = json.dumps(record, ensure_ascii=False)
     if sys.platform == "win32":
-        # msvcrt 对 byte 0 加 mandatory lock。通过底层二进制流写入并跳过锁区。
+        # msvcrt 会对第 0 字节施加强制锁，因此通过底层二进制流跳过该字节写入记录。
         handle.flush()
         binary = handle.buffer
         binary.seek(0)
@@ -852,25 +844,25 @@ def _write_lock_record(handle) -> None:
 
 
 def _raise_keyboard_interrupt(signum, frame):
-    # 信号处理器在主线程的两个字节码之间执行，异常通过 asyncio.run() 向外传播，与 Ctrl+C 使用同一条路径。
+    # 信号处理器在主线程的 2 个字节码之间执行，异常通过 asyncio.run() 向外传播，与 Ctrl+C 使用同一条路径。
     raise KeyboardInterrupt
 
 
 def main():
     """进程入口，配置守护日志、获取实例级锁并进入重启循环。
 
-    锁文件为 ``<实例根目录>/.bot.lock``（``AKARI_INSTANCE_DIR`` 未设置时即进程 cwd），与
-    ``akaribot.cli.instance`` 的运行探测同源。同实例已有进程持锁时以退出码 1 中止。锁在进程
-    存活期间持续持有，句柄存入模块级 ``_lock_file``。文件中同时记录进程号与启动时间，CLI 的
-    ``run --stop`` 据此终止由任意入口启动的实例。
+    锁文件为 ``<实例根目录>/.bot.lock``（``AKARI_INSTANCE_DIR`` 未设置时为进程当前工作目录），与
+    ``akaribot.cli.instance`` 的运行状态检查同源。同实例已有进程持锁时以退出码 1 中止。
+
+    锁在进程存活期间持续持有，文件对象存入模块级 ``_lock_file``。文件中同时记录进程号与启动时间，
+    CLI 的 ``run --stop`` 据此终止由任意入口启动的实例。
     """
     global _lock_file
 
     init_daemon_logger()
-    # Detect if the program is already running
     lock_file_path = Paths.lock
-    # 不截断打开，确保获取锁失败的第二个进程不得覆盖持有者写入的进程记录。锁的语义仍由 flock / msvcrt
-    # 确定，文件内容仅供控制器定位进程。
+    # 以不截断方式打开锁文件，确保竞争失败的进程不会覆盖持锁者写入的记录。
+    # 锁语义由 flock 或 msvcrt 保证，文件内容仅供控制器定位进程。
     _lock_file = os.fdopen(os.open(lock_file_path, os.O_RDWR | os.O_CREAT, 0o644), "r+", encoding="utf-8")  # skipcq
     if sys.platform == "win32":
         import msvcrt
@@ -888,12 +880,11 @@ def main():
         except BlockingIOError:
             Logger.critical("Another instance is already running. Aborting.")
             sys.exit(1)
-    # SIGTERM 默认直接终止进程，适配器与 Server 会变成孤儿进程。转换为 KeyboardInterrupt，
-    # 使用与 Ctrl+C 相同的合并退出路径。
+    # SIGTERM 默认直接终止进程，会导致适配器与 Server 成为孤儿进程。转换为 KeyboardInterrupt 以复用统一退出路径。
     if sys.platform != "win32":
         signal.signal(signal.SIGTERM, _raise_keyboard_interrupt)
 
-    # Capture the base import lists to avoid clearing essential modules when restarting
+    # 记录初始已导入模块清单，避免重启清理导入缓存时移除基础模块。
     def clear_import_cache():
         for m in list(sys.modules):
             if m not in base_import_lists:

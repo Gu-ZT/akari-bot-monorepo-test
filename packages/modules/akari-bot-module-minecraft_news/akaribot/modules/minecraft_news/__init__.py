@@ -22,7 +22,6 @@ minecraft_news = module(
     recommend_modules=["feedback-news"],
     desc="{I18N:minecraft_news.help.minecraft-news}",
     alias=["minecraft_news", "minecraftnews", "mcnews"],
-    doc=True,
     rss=True,
 )
 
@@ -31,7 +30,6 @@ feedback_news = module(
     recommend_modules=["minecraft-news"],
     desc="{I18N:minecraft_news.help.feedback-news}",
     alias=["feedback_news", "feedbacknews"],
-    doc=True,
     rss=True,
 )
 

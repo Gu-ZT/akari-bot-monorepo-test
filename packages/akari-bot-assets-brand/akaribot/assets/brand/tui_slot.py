@@ -543,7 +543,7 @@ class AkariMascotSlot:
         """响应 TUI 页面切换、状态变化与界面事件。
 
         :param event_kind: 事件类型标识。
-        :param payload: 可选事件负载。
+        :param payload: 可选事件数据。
         """
         data = payload or {}
         if event_kind == "page_changed":
@@ -819,7 +819,7 @@ class AkariMascotSlot:
         first_dir = self._rng.choice(("right", "left"))
         second_dir = "left" if first_dir == "right" else "right"
         self._cancel_active()
-        # 往返两段均从正面站立起步且时长对称，完整执行后净水平位移为零。
+        # 往返 2 段均从正面站立起步且时长对称，完整执行后净水平位移为零。
         self._enqueue(0, "move", first_dir)
         self._enqueue(620, "stop", "front")
         self._enqueue(1280, "blink")
@@ -1067,7 +1067,7 @@ def create_mascot_slot(seed: int | None = None) -> AkariMascotSlot | None:
     未安装 Pillow、缺少配置文件或像素运行时不可用时返回 ``None``。
 
     :param seed: 随机调度种子，为 ``None`` 时自动生成随机种子。
-    :return: 插槽提供者实例，不可用时返回 ``None``。
+    :return: 插槽提供者实例，依赖或运行时缺失时返回 ``None``。
     """
     runtime = _load_pixel_runtime()
     if runtime is None:

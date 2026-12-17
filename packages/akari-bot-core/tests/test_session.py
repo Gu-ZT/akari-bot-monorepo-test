@@ -1810,7 +1810,7 @@ async def _test_command_message_skips_fallthrough_wait():
         task_info = SessionTaskManager.get()[target_id][sender_id][owner]
         if handled or not task_info["active"] or "result" in task_info or flag.is_set():
             return False
-        # 非命令消息仍应完成该等待，保证原有回答流程不变。
+        # 非命令消息仍应完成该等待，确保常规回答流程正常运行。
         handled = await SessionTaskManager.check(incoming, allow_wait_fallthrough=True)
         task_info = SessionTaskManager.get()[target_id][sender_id][owner]
         return not handled and not task_info["active"] and task_info["result"] is incoming
@@ -1877,7 +1877,7 @@ async def _test_parser_runs_command_during_fallthrough_wait():
     try:
         await parser(incoming)
         task_info = SessionTaskManager.get()["TEST|Console|0"]["TEST|0"][owner]
-        # 命令继续正常执行，且没有完成或取走该并行等待。
+        # 命令继续正常执行，且未完成或取走该并行等待。
         return called == [True] and task_info["active"] and "result" not in task_info and not flag.is_set()
     finally:
         ModulesManager.modules.pop("awne_probe", None)

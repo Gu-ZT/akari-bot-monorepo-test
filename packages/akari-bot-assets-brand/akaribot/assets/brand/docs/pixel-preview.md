@@ -10,5 +10,5 @@ toc: false
 
 <PixelPreview />
 
-- 需要切换 Pyodide 镜像源时，可在页面地址后附加 `?pyodide=<镜像地址>`，或在实例 `docs.toml` 的 `[site]` 中设置 `pyodide_url`。
+- 需要切换 Pyodide 镜像源时，可以在页面地址后附加 `?pyodide=<镜像地址>`，或在实例 `docs.toml` 的 `[site]` 中设置 `pyodide_url`。
 - 角色设定参见[小可](character.md)，品牌资源包结构与本机渲染脚本说明参见[品牌资源](index.md)。

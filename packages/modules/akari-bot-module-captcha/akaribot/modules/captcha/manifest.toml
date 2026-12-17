@@ -2,7 +2,7 @@
 schema = 1
 requires_core_api = ">=1,<2"
 locales = "locales"
-# 本包中 module() 注册的全部模块名称。
+# 该包通过 module() 注册的全部模块名称。
 provides_modules = ["captcha"]
 # 供 --purge-data 使用，读取自 database/models.py 的 Meta.table。
 owned_tables = ["module_captcha_challenge", "module_captcha_trust"]

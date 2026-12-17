@@ -28,8 +28,8 @@ LXNS_MAIMAI_SCORES_URL = f"{LXNS_API_BASE}/user/maimai/player/scores"
 LXNS_MAIMAI_PLAYER_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/maimai/player/{{friend_code}}"
 LXNS_MAIMAI_BESTS_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/maimai/player/{{friend_code}}/bests"
 
-# 落雪将标准与 DX 谱面记录在同一曲目 ID 下，水鱼则为 DX 谱面的 ID 增加 10000，相互转换时在此
-# 偏移量上执行加减计算。宴会场曲目（ID 大于或等于 100000）不区分谱面类型，不参与换算。
+# 落雪将标准与 DX 谱面记录在同一曲目 ID 下，水鱼则为 DX 谱面的 ID 增加 10000，相互转换时按此
+# 偏移量加减计算。宴会场曲目（ID 大于或等于 100000）原样保留 ID，跳过偏移量换算。
 MAIMAI_DX_ID_OFFSET = 10000
 MAIMAI_UTAGE_ID_MIN = 100000
 
@@ -40,11 +40,11 @@ total_list = TotalList()
 
 
 def lxns_to_df_id(song_id: Any, chart_type: str | None = None) -> str:
-    """把落雪曲目 ID 换算成水鱼风格的 ID。
+    """将落雪曲目 ID 转换为水鱼格式的 ID。
 
     :param song_id: 落雪曲目 ID。
     :param chart_type: 谱面类型，`standard` 或 `dx`。
-    :return: 水鱼风格的曲目 ID。无法解析时返回空字符串。
+    :return: 水鱼格式的曲目 ID。无法解析时返回空字符串。
     """
     try:
         sid = int(song_id)
@@ -58,9 +58,9 @@ def lxns_to_df_id(song_id: Any, chart_type: str | None = None) -> str:
 
 
 def df_to_lxns_id(song_id: Any) -> str:
-    """把水鱼风格的曲目 ID 还原为落雪曲目 ID。
+    """将水鱼格式的曲目 ID 还原为落雪曲目 ID。
 
-    :param song_id: 水鱼风格的曲目 ID。
+    :param song_id: 水鱼格式的曲目 ID。
     :return: 落雪曲目 ID。无法解析时返回空字符串。
     """
     try:
@@ -73,9 +73,9 @@ def df_to_lxns_id(song_id: Any) -> str:
 
 
 def is_dx_id(song_id: Any) -> bool:
-    """判断水鱼风格的曲目 ID 是否指向 DX 谱面。
+    """判断水鱼格式的曲目 ID 是否指向 DX 谱面。
 
-    :param song_id: 水鱼风格的曲目 ID。
+    :param song_id: 水鱼格式的曲目 ID。
     :return: 是否属于 DX 谱面。
     """
     try:
@@ -86,7 +86,7 @@ def is_dx_id(song_id: Any) -> bool:
 
 
 def score_rating(score: dict, ds: float) -> int:
-    """取单曲 Rating。
+    """读取或计算单曲 Rating。
 
     :param score: 落雪成绩。
     :param ds: 该谱面的定数。
@@ -103,11 +103,11 @@ def score_rating(score: dict, ds: float) -> int:
 
 
 def map_score(score: dict, music: Any = None) -> dict:
-    """把一条落雪成绩换算成水鱼形状。
+    """将一条落雪成绩转换为水鱼格式。
 
     :param score: 落雪成绩。
-    :param music: 本地曲库中对应的曲目，可为空。
-    :return: 水鱼形状的成绩。
+    :param music: 本机曲库中对应的曲目，可为空。
+    :return: 水鱼格式的成绩字典。
     """
     level_index = int(score.get("level_index") or 0)
     ds = 0.0
@@ -131,10 +131,10 @@ def map_score(score: dict, music: Any = None) -> dict:
 
 
 def top_rated(records: list[dict], count: int) -> list[dict]:
-    """按单曲 Rating 取前若干条成绩。
+    """按单曲 Rating 降序截取前若干条成绩。
 
-    :param records: 水鱼形状的成绩列表。
-    :param count: 取前多少条。
+    :param records: 水鱼格式的成绩列表。
+    :param count: 保留的记录条数。
     :return: 排序后的成绩列表。
     """
     return sorted(records, key=lambda record: record.get("ra", 0), reverse=True)[:count]
@@ -143,8 +143,8 @@ def top_rated(records: list[dict], count: int) -> list[dict]:
 def plate_versions(version: str) -> list[str]:
     """返回版本标识对应的查分器版本名称，用于名牌板筛选。
 
-    :param version: 名牌板的版本标识，如 `舞`、`真`。
-    :return: 版本名列表。无法识别时为空列表。
+    :param version: 名牌板的版本标识，例如 `舞`、`真`。
+    :return: 版本名称列表。无法识别时为空列表。
     """
     if version == "真":
         return ["maimai", "maimai PLUS"]
@@ -166,7 +166,7 @@ def _cache_file(msg: Bot.MessageSession, name: str):
 
 
 async def get_bind_info(msg: Bot.MessageSession) -> LxnsProberBindInfo:
-    """取得该用户的落雪绑定记录。
+    """获取该用户的落雪绑定记录。
 
     :param msg: 消息会话。
     :return: 该用户的绑定记录。
@@ -257,12 +257,12 @@ async def get_total_record_lx(
     utage: bool = False,
     use_cache: bool = True,
 ) -> dict:
-    """取回完整成绩，形状与水鱼的 `/player/records` 一致。
+    """获取完整成绩，格式与水鱼的 `/player/records` 一致。
 
     :param msg: 消息会话。
     :param utage: 是否保留宴会场曲目。
-    :param use_cache: 是否读写本地缓存。
-    :return: 含 `nickname`、`rating` 与 `records` 的成绩字典。
+    :param use_cache: 是否读写本机缓存。
+    :return: 包含 `nickname`、`rating` 与 `records` 的成绩字典。
     """
     _require_oauth()
     bind_info = await get_bind_info(msg)
@@ -290,10 +290,10 @@ def _raw_scores(data: dict | None, key: str) -> list[dict]:
 
 
 async def map_bests(bests: dict | None) -> dict:
-    """把落雪按旧曲与现曲返回的 Best 换算为水鱼格式的 B35 与 B15。
+    """将落雪按旧曲与现曲返回的 Best 转换为水鱼格式的 B35 与 B15。
 
-    :param bests: 含 `standard` 与 `dx` 两组成绩的落雪响应。
-    :return: 含 `sd`（B35）与 `dx`（B15）两份成绩列表的字典。
+    :param bests: 包含 `standard` 与 `dx` 2 组成绩的落雪响应。
+    :return: 包含 `sd`（B35）与 `dx`（B15）2 份成绩列表的字典。
     """
     return {
         "sd": top_rated(await map_scores(_raw_scores(bests, "standard")), 35),
@@ -320,12 +320,12 @@ async def fetch_bests_by_friend_code(friend_code: str) -> dict:
 
 
 async def get_record_lx_dev(msg: Bot.MessageSession, friend_code: str, use_cache: bool = True) -> dict:
-    """以开发者端点按好友码取回 B35 与 B15，形状与水鱼的 `/query/player` 一致。
+    """通过开发者端点按好友码获取 B35 与 B15，格式与水鱼的 `/query/player` 一致。
 
     :param msg: 消息会话。
     :param friend_code: 落雪好友码。
-    :param use_cache: 是否读写本地缓存。
-    :return: 含 `nickname`、`rating` 与 `charts.sd` / `charts.dx` 的成绩字典。
+    :param use_cache: 是否读写本机缓存。
+    :return: 包含 `nickname`、`rating` 与 `charts.sd` / `charts.dx` 的成绩字典。
     """
     _require_developer()
 
@@ -353,7 +353,7 @@ async def get_record_lx_oauth(msg: Bot.MessageSession, bind_info: LxnsProberBind
         except LxnsTokenRevoked:
             raise
         except Exception:
-            # 该端点未在文档中记载，若落雪调整接口可能导致 B50 功能异常，因此改用拉取全量成绩并自行划分。
+            # 该端点未在文档中记载，请求失败时回退至获取全量成绩并自行划分。
             Logger.exception()
             resp = None
         if isinstance(resp, dict) and (resp.get("standard") or resp.get("dx")):
@@ -376,13 +376,13 @@ async def get_record_lx(
     friend_code: str = "",
     use_cache: bool = True,
 ) -> dict:
-    """取回 B35 与 B15，形状与水鱼的 `/query/player` 一致。
+    """获取 B35 与 B15，格式与水鱼的 `/query/player` 一致。
 
     :param msg: 消息会话。
     :param token: 该用户的落雪绑定记录。为空时自行解析。
     :param friend_code: 要查询的好友码。为空时查询绑定账号。
-    :param use_cache: 是否读写本地缓存。
-    :return: 含 `nickname`、`rating` 与 `charts.sd` / `charts.dx` 的成绩字典。
+    :param use_cache: 是否读写本机缓存。
+    :return: 包含 `nickname`、`rating` 与 `charts.sd` / `charts.dx` 的成绩字典。
     """
     if friend_code:
         return await get_record_lx_dev(msg, friend_code, use_cache)
@@ -396,11 +396,11 @@ async def get_record_lx(
 
 
 async def get_song_record_lx(msg: Bot.MessageSession, sid: str | list[str], use_cache: bool = True) -> dict:
-    """取某首歌全部难度的成绩，形状与水鱼的 `/player/record` 一致。
+    """获取指定曲目全部难度的成绩，格式与水鱼的 `/player/record` 一致。
 
     :param msg: 消息会话。
-    :param sid: 水鱼风格的曲目 ID，可为列表。
-    :param use_cache: 是否读写本地缓存。
+    :param sid: 水鱼格式的曲目 ID，可为列表。
+    :param use_cache: 是否读写本机缓存。
     :return: 曲目 ID 到该曲成绩列表的映射。无成绩时为空字典。
     """
     ids = [str(s) for s in (sid if isinstance(sid, list) else [sid])]
@@ -414,13 +414,13 @@ async def get_song_record_lx(msg: Bot.MessageSession, sid: str | list[str], use_
 
 
 async def get_plate_lx(msg: Bot.MessageSession, payload: dict, version: str, use_cache: bool = True) -> dict:
-    """按版本整理出名牌板所需的成绩列表，形状与水鱼的 `verlist` 一致。
+    """按版本整理名牌板所需的成绩列表，格式与水鱼的 `verlist` 一致。
 
     :param msg: 消息会话。
-    :param payload: 承载版本列表的载荷，由调用方按名牌板填入。
-    :param version: 名牌板的版本标识。载荷未提供版本名称时据此推断。
-    :param use_cache: 是否读写本地缓存。
-    :return: 含 `verlist` 的成绩字典。
+    :param payload: 包含版本列表的查询参数，由调用方按名牌板填入。
+    :param version: 名牌板的版本标识。参数未提供版本名称时据此推断。
+    :param use_cache: 是否读写本机缓存。
+    :return: 包含 `verlist` 的成绩字典。
     """
     _require_oauth()
     bind_info = await get_bind_info(msg)

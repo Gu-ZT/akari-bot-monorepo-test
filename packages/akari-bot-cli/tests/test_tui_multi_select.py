@@ -73,7 +73,7 @@ async def _test_space_toggles_selection():
 
 async def _test_shift_extends_and_replaces_range():
     async def body(app, page, pilot, source):
-        await pilot.press("space")  # 锚点在第 0 行。
+        await pilot.press("space")  # 选择起点位于第 0 行。
         await pilot.pause()
         for _ in range(3):
             await pilot.press("down")
@@ -140,7 +140,7 @@ async def _test_mouse_modifiers():
         return single, added, ranged, collapsed
 
     single, added, ranged, collapsed = await _with_page(body)
-    # Shift+点击从锚点（最后一次点击的 #3）扩展到 #0，因此是 0..3。
+    # 按住 Shift 键点击时从选择起点（最后一次点击的 #3）扩展至 #0，结果为 0..3。
     return single == [1] and added == [1, 3] and ranged == [0, 1, 2, 3] and collapsed == [2]
 
 
@@ -161,7 +161,7 @@ async def _test_batch_install_covers_selection():
 
 
 async def _test_update_selected_covers_selection():
-    # 更新目标由选区确定，高亮位置不影响目标集合。
+    # 更新目标由选中项确定，高亮位置不影响目标集合。
     async def body(app, page, pilot, source):
         list_view = page.query_one("#module-list", compat.ListView)
         list_view.index = 1
@@ -191,7 +191,7 @@ async def _test_update_selected_covers_selection():
 
 
 async def _test_update_all_ignores_selection():
-    # 全部更新通过 CLI 的 --all 枚举目标，与选区无关。
+    # 全部更新通过 CLI 的 --all 枚举目标，与选中项无关。
     async def body(app, page, pilot, source):
         await pilot.press("a")
         await pilot.pause()
@@ -372,7 +372,7 @@ async def _test_large_batch_requires_target_count():
 
 
 async def _test_large_batch_cancelled_by_count_dialog():
-    # 取消数量输入不执行任何卸载。
+    # 取消数量输入后跳过卸载。
     source = StaticModuleSource(records=MANY, available=MANY)
 
     async def body(app, page, pilot, chosen):
@@ -486,7 +486,7 @@ async def _test_rows_show_selection_marker():
 async def test_tui_multi_select(tester: Tester):
     """cli.tui.modules 多选与批量操作测试"""
     _use_cli_locale()
-    # 关闭防抖延迟，使交互用例无需等待。防抖行为由专项用例验证。
+    # 将防抖延迟设为 0，使交互用例无需等待。防抖行为由专项用例验证。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_space_toggles_selection, "Space 切换选中")
         await tester.test(_test_shift_extends_and_replaces_range, "Shift+↑/↓ 扩选且重算范围")

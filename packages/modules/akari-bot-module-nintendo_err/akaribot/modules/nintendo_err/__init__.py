@@ -81,7 +81,7 @@ Only Nintendo Switch XXXX-YYYY formatted error codes are supported."
         return memes.get(err.casefold())
 
 
-e = module("nintendo-err", alias=["nintendo_err", "err"], doc=True)
+e = module("nintendo-err", alias=["nintendo_err", "err"])
 
 
 def _convert_discord_embed(embed) -> EmbedElement:

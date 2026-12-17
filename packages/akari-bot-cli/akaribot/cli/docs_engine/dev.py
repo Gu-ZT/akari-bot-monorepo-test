@@ -1,8 +1,9 @@
-"""文档开发模式，生成至暂存目录后差分同步至镜像目录，并在镜像目录中运行 VitePress dev。
+"""文档开发模式，先生成至暂存目录再增量同步变更文件至镜像目录，并在镜像目录中运行 VitePress dev。
 
-生成器每次都会清空目标目录并重写全部文件，直接将生成结果写入 dev 服务器正在读取的镜像会导致 Vite
-每一轮都重建整站。开发模式因此先生成至 ``cache/docs/.dev-staging``，再按文件内容将差异写入
-``cache/docs/dev``，仅更新内容真正变化的文件，从而保留 VitePress 的模块热替换与页面滚动位置。
+生成器每次都会清空目标目录并重写全部文件，直接写入 dev 服务器正在读取的镜像目录会导致 Vite 每轮都重新编译整站。
+
+因此开发模式先生成至 ``cache/docs/.dev-staging``，再按文件内容增量同步至 ``cache/docs/dev``，仅更新内容
+发生变化的文件，以保留 VitePress 的模块热替换与页面滚动位置。
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ import psutil
 
 from .catalog import load_catalog
 from .config import CONFIG_FILENAME, DocsConfig, load_config, site_asset_path
-from .generator import FOOTER_DIR, HOME_DIR, SNIPPETS_DIR, generate
+from .generator import FOOTER_DIR, HOME_DIR, SNIPPETS_DIR, TEMPLATE_COMPONENTS_DIR, generate
 from .model import DocCatalog, DocsError
 from .theme import THEME_FILENAME, ThemeSpec, resolve_theme
 from .toolchain import VITEPRESS_BIN, LogSink, detect, ensure_toolchain
@@ -119,7 +120,7 @@ def lock_active(lock: DevLock | None) -> bool:
 def sync_tree(source: Path, target: Path) -> SyncResult:
     """按内容将 ``source`` 同步至 ``target``。
 
-    仅写入内容不同的文件，先写入临时文件再原子替换。``target`` 中不在 ``source`` 里的文件会被删除，
+    仅写入内容变化的文件，先写入临时文件再以原子操作替换。``target`` 中未出现在 ``source`` 中的文件会被删除，
     ``node_modules`` 目录保持不变。
     """
     started = time.monotonic()
@@ -149,10 +150,10 @@ def sync_tree(source: Path, target: Path) -> SyncResult:
 
 
 def classify(changes: Sequence[Change]) -> str:
-    """把一批改动归类成一次同步的触发原因。
+    """将一批文件变更归类为对应的同步触发原因。
 
     ``manifest`` 需要重新安装依赖，``config`` 需要重新读取站点配置，``theme`` 与 ``structure`` 需要重新生成，
-    其余都属于正文内容变化。
+    其余均属于正文内容变化。
     """
     kinds = {change.kind for change in changes}
     if MANIFEST in kinds:
@@ -174,13 +175,13 @@ def classify(changes: Sequence[Change]) -> str:
 class DevSession:
     """一次文档开发模式的完整生命周期。
 
-    :param instance: 带 ``root`` 与 ``run_core_capture`` 的实例。
+    :param instance: 包含 ``root`` 与 ``run_core_capture`` 属性的实例。
     :param host: 绑定地址。
-    :param port: 首选端口，``0`` 表示每轮都由系统分配。
+    :param port: 首选端口，``0`` 表示每轮均由系统分配。
     :param open_browser: 就绪后打开浏览器。
-    :param offline: 设为 True 时禁止安装 Node 依赖。
+    :param offline: 设为 ``True`` 时跳过在线安装 Node 依赖。
     :param keys: 仅监听这些包，``None`` 表示全部。
-    :param debounce: 改动后无变化多久开始同步。
+    :param debounce: 文件变更后的防抖等待秒数。
     :param emit: 结构化事件回调。
     :param log: 子进程输出行回调。
     :param ready_timeout: 等待 dev 服务器可用的秒数。
@@ -232,7 +233,7 @@ class DevSession:
         return self._url
 
     def run(self) -> None:
-        """启动同步与 dev 服务器，阻塞到收到停止信号。"""
+        """启动文件监听与 dev 服务器，阻塞运行直至收到停止信号。"""
         self._install_signal_handlers()
         try:
             self._prepare()
@@ -321,11 +322,15 @@ class DevSession:
         targets: list[WatchTarget] = []
         for package in catalog.packages:
             targets.append(WatchTarget(path=package.doc_path, kind=DOCS))
+            locales_dir = Path(package.doc_path).parent / "locales"
+            if locales_dir.is_dir():
+                targets.append(WatchTarget(path=locales_dir, kind=DOCS))
         targets.append(WatchTarget(path=theme.theme_dir, kind=THEME))
         targets.append(WatchTarget(path=theme.root / THEME_FILENAME, kind=MANIFEST, recursive=False))
         targets.append(WatchTarget(path=config.root / CONFIG_FILENAME, kind=CONFIG, recursive=False))
         targets.append(WatchTarget(path=HOME_DIR, kind=CONFIG))
         targets.append(WatchTarget(path=FOOTER_DIR, kind=THEME))
+        targets.append(WatchTarget(path=TEMPLATE_COMPONENTS_DIR, kind=THEME))
         targets.append(WatchTarget(path=SNIPPETS_DIR, kind=DOCS))
         targets.append(WatchTarget(path=ASSETS_DIR, kind=CONFIG))
         for asset in _site_assets(config):
@@ -347,7 +352,10 @@ class DevSession:
         staging = config.cache_docs_dir / STAGING_DIR_NAME
         mirror = config.cache_docs_dir / DEV_DIR_NAME
         self._emit({"event": "stage", "stage": "generate"})
-        generate(catalog, staging, config, theme=theme, link_packages=full.packages)
+        warnings: list[str] = []
+        generate(catalog, staging, config, theme=theme, link_packages=full.packages, warnings=warnings)
+        for item in warnings:
+            self._log(f"[warn] {item}")
         result = sync_tree(staging, mirror)
         self._emit(
             {

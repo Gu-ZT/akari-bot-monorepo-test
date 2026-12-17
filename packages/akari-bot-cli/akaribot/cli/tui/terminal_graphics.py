@@ -1,6 +1,6 @@
 """终端原生图像协议探测与纯标准库像素图像编码器。
 
-支持 Kitty Graphics Protocol、iTerm2 Inline Images（OSC 1337）与 Sixel，编码过程仅依赖 Python 标准库。
+支持 Kitty Graphics Protocol、iTerm2 Inline Images（操作系统命令序列 OSC 1337）与 Sixel，编码过程仅依赖 Python 标准库。
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def detect_graphics_protocol(env: Mapping[str, str] | None = None) -> str:
     """根据环境变量探测当前终端支持的原生图像协议。
 
     :param env: 可选环境变量映射，为 ``None`` 时读取当前进程环境。
-    :return: ``kitty``、``iterm2`` 或 ``sixel``，不支持原生图像协议时返回空字符串。
+    :return: ``kitty``、``iterm2`` 或 ``sixel``，终端不支持原生图像协议时返回空字符串。
     """
     source = os.environ if env is None else env
     override = str(source.get(GRAPHICS_ENV_OVERRIDE) or "").strip().lower()
@@ -143,7 +143,7 @@ def compute_native_cell_box(
     max_rows = max(1, int(canvas_rows))
     ratio = float(cell_aspect) if _MIN_CELL_ASPECT <= float(cell_aspect) <= _MAX_CELL_ASPECT else _DEFAULT_CELL_ASPECT
     img_ratio = max(1, int(img_width)) / max(1, int(img_height))
-    # 以单列宽度为基准折算视觉高度，确保高度受限与宽度受限两种场景均保持等比。
+    # 以单列宽度为基准换算视觉高度，确保高度受限与宽度受限 2 种场景均保持等比。
     visual_width_if_full_height = max_rows * ratio * img_ratio
     if visual_width_if_full_height <= max_cols:
         target_rows = max_rows

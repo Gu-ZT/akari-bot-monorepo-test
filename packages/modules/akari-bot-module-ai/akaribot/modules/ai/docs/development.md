@@ -40,7 +40,7 @@ akaribot module add akari-bot-module-ai
 
 - 网页抓取工具依赖 WebRender（`webrender.enable`），网页搜索工具使用 ddgs。
 - 花瓣计费仅在 core 启用花瓣系统时生效。用户花瓣余额不足时，模块会在发起模型调用前终止命令。
-- 会话级默认模型（`ai_default_llm`）、人格开关（`ai_enable_persona`）与自定义命令（`ai_custom_instructions`）保存在 Union 数据中。
+- 会话级默认模型（`ai_default_llm`）、人格开关（`ai_enable_persona`）与自定义提示词（`ai_custom_instructions`）保存在 Union 数据中。
 
 ## 数据表
 

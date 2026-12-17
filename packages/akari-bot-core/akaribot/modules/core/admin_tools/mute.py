@@ -2,7 +2,7 @@ from akaribot.core.builtins.bot import Bot
 from akaribot.core.builtins.message.internal import I18NContext
 from akaribot.core.component import module
 
-mute = module("mute", base=True, doc=True, required_admin=True)
+mute = module("mute", base=True, required_admin=True)
 
 
 @mute.command("{{I18N:core.help.mute}}")

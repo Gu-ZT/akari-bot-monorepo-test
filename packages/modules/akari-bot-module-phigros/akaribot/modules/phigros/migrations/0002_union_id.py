@@ -1,7 +1,6 @@
-"""Phigros 绑定表改为关联 union。
+"""将 Phigros 绑定表主键迁移至 union_id。
 
-绑定以平台 ID 为主键，平台换号即失去绑定。union ID 沿用原平台 ID，因此仅改列名。同一版
-增加国际服标记，旧行按国服处理。
+原表以平台 ID 为主键，账号变更时会丢失绑定。union_id 沿用原平台 ID，因此仅修改列名。同时新增国际服标记字段，已有记录默认按国服处理。
 """
 
 from __future__ import annotations

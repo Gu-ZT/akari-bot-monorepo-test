@@ -34,7 +34,7 @@ async def _cancellation_safe_connection_aenter(self):
     try:
         await self.ensure_connection()
     except BaseException:
-        # 建立连接期间被取消时必须还回连接锁，否则后续查询会一直阻塞在等锁上。
+        # 建立连接期间被取消时必须释放连接锁，否则后续查询会一直阻塞等待该锁。
         self._lock.release()
         raise
     return self.connection

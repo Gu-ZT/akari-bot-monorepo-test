@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-adapter-web"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 description = "Web 平台适配器"
 license = "AGPL-3.0-only"
@@ -24,7 +24,7 @@ dependencies = [
     "slowapi>=0.1.9,<1.0.0",
     "tortoise-orm>=1.1.2,<1.2.0",
     "uvicorn[standard]>=0.38.0,<1.0.0",
-    # 整个仓库不导入 python-multipart，但 FastAPI Form/File 在路由定义阶段强制要求（T4.2 §6）。
+    # 整个仓库不导入 python-multipart，但 FastAPI Form/File 在路由定义阶段强制要求。
     "python-multipart>=0.0.22,<1.0.0",
 ]
 

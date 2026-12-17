@@ -22,7 +22,7 @@ def build_telegram_button_markup(
     action_texts: list[ActionTextElement] | None = None,
     supports_inline_queries: bool = True,
 ) -> InlineKeyboardMarkup | None:
-    """将普通按钮和 ActionText 转换为 Telegram 内联键盘。"""
+    """将常规按钮和 ActionText 转换为 Telegram 内联键盘。"""
     registered_rows = register_button_rows(button_rows, allowed_sender_id)
     inline_keyboard = [
         [
@@ -74,7 +74,7 @@ def remove_selected_button(markup: InlineKeyboardMarkup, callback_data: str) -> 
 
 
 def get_telegram_context_chat_and_user(ctx) -> tuple:
-    """获取 Telegram 消息或回调中的聊天与实际操作用户。"""
+    """获取 Telegram 消息或回调中的聊天与交互发起者。"""
     if hasattr(ctx, "message"):
         return ctx.message.chat, ctx.from_user
     return ctx.chat, ctx.from_user

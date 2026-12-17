@@ -27,10 +27,15 @@
 - 邮编：注册人邮政编码。
 
 <ChatExample
-  :log="[
-    '用户：~whois example.com',
-    '机器人：域名名称：example.com',
-    '注册商：RESERVED-Internet Assigned Numbers Authority',
-    'WHOIS 服务器：whois.iana.org',
+  :messages="[
+    { role: 'user', text: '~whois minecraft.wiki' },
+    {
+      role: 'bot',
+      lines: [
+        { parts: [{ key: 'whois.message.domain_name' }, 'minecraft.wiki'] },
+        { parts: [{ key: 'whois.message.registrar' }, 'Cloudflare, Inc.'] },
+        { parts: [{ key: 'whois.message.whois_server' }, 'whois.nic.wiki'] },
+      ],
+    },
   ]"
 />

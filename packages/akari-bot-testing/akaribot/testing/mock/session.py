@@ -32,7 +32,7 @@ class MockMessageSession(MessageSession):
         self.matched_msg = None
         self.sent = []
         self.action = []
-        # 记录随消息发送的按钮数据，供测试检查使用。不计入 action 以免影响数量类检查。
+        # 单独记录随消息发送的按钮数据供测试检查，与 action 列表分离以免影响数量类检查。
         self.buttons = []
         self.parent_session = parent_session
 
@@ -303,7 +303,7 @@ class MockMessageSession(MessageSession):
                 if delete:
                     await self.delete()
                 new_msg = MockMessageSession(parent_session=self, is_ci=self.is_ci)
-                # 新消息共享同一个脚本列表引用，不清空原始会话的脚本。
+                # 新消息共享同一脚本列表引用，保留原始会话中的剩余脚本。
                 new_msg._script = self._script
                 await new_msg.async_init(result)
                 return new_msg
@@ -345,7 +345,7 @@ class MockMessageSession(MessageSession):
                 if delete:
                     await self.delete()
                 new_msg = MockMessageSession(parent_session=self, is_ci=self.is_ci)
-                # 新消息共享同一个脚本列表引用，不清空原始会话的脚本。
+                # 新消息共享同一脚本列表引用，保留原始会话中的剩余脚本。
                 new_msg._script = self._script
                 await new_msg.async_init(result)
                 return new_msg
@@ -390,7 +390,7 @@ class MockMessageSession(MessageSession):
                 if delete:
                     await self.delete()
                 new_msg = MockMessageSession(parent_session=self, is_ci=self.is_ci)
-                # 新消息共享同一个脚本列表引用，不清空原始会话的脚本。
+                # 新消息共享同一脚本列表引用，保留原始会话中的剩余脚本。
                 new_msg._script = self._script
                 await new_msg.async_init(result)
                 return new_msg

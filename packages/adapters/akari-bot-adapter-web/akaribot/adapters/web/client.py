@@ -71,13 +71,12 @@ allow_origins = WebSecretConfig.allow_origins
 # ProxyHeadersMiddleware 依 forwarded_allow_ips 判定来源可信后，从 X-Forwarded-For 解析并回填。
 forwarded_allow_ips = WebSecretConfig.forwarded_allow_ips
 
-# 无法判定来源的请求统一归入该标识。不回退为 127.0.0.1，以防被误视为本机的受信任访问。
+# 无法判定来源的请求统一归入该标识，防止回退为 127.0.0.1 导致误判为本机受信任访问。
 UNKNOWN_CLIENT_IP = "unknown"
 
 
 def get_client_ip(request: Request) -> str:
-    """
-    获取请求方地址，用于限流、封禁与访问记录。
+    """获取请求方地址，用于频率限制、封禁与访问记录。
 
     :param request: 当前请求。
     :return: 请求方地址。ASGI 传输未提供来源信息时返回 ``unknown``。

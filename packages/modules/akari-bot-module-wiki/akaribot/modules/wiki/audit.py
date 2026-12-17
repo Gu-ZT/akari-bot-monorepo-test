@@ -15,7 +15,6 @@ aud = module(
     required_superuser=True,
     alias=["wiki_audit", "wau"],
     desc="{I18N:wiki.help.wiki-audit.desc}",
-    doc=True,
 )
 
 

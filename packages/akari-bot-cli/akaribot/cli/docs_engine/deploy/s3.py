@@ -1,7 +1,7 @@
-"""S3 兼容存储的部署 provider。
+"""S3 兼容存储的部署提供方。
 
-同步仅比较 ``prefix`` 下的键，本地文件的 MD5 与大小与远端 ETag 一致时跳过，其余文件通过 PUT 上传。
-``delete`` 为 True 时再删除远端多出的键。上传并发执行，单个失败不中断其余文件，最后汇总为单个错误。
+同步仅比较 ``prefix`` 下的键，本机文件的 MD5 及文件大小均与远端 ETag 一致时跳过，其余文件通过 PUT 上传。
+``delete`` 为 ``True`` 时删除远端多余的键。上传过程并发执行，单个文件失败不中断其余文件，最后汇总为单个异常。
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ class _RemoteObject:
 
 
 class S3Provider:
-    """S3 兼容存储的部署 provider。
+    """S3 兼容存储的部署提供方。
 
     :param config: ``docs.toml`` 的 ``[deploy.s3]`` 子表。
     :param instance_root: 实例根目录。
@@ -93,7 +93,7 @@ class S3Provider:
         self._transport = transport
 
     def plan(self, site_dir: Path) -> DeployTarget:
-        """返回目标摘要，不访问远端。"""
+        """仅扫描本机站点目录并返回目标摘要。"""
         files = _scan(_require_site(site_dir), self._prefix)
         return DeployTarget("s3", "S3", f"{self._target_text()} ({len(files)} objects)")
 
@@ -107,7 +107,7 @@ class S3Provider:
     ) -> DeployResult:
         """将站点目录同步至存储桶。
 
-        试运行仍会列出一遍远端对象，以便计算准确的上传与删除数量。除列取外不写入远端。
+        试运行时仍会列出远端对象以计算准确的上传与删除数量，并跳过全部远端写入。
         """
         site = _require_site(site_dir)
         local = {item.key: item for item in _scan(site, self._prefix)}

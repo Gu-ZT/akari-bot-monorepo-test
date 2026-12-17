@@ -1,7 +1,6 @@
-"""Wiki 与 WikiLog 场景设置表改为关联 union。
+"""将 Wiki 与 WikiLog 场景设置表主键迁移至 union_id。
 
-两张表以平台场景 ID 为主键，场景换号后失去设置。union ID 沿用原平台 ID，因此仅需改列名。
-WikiLog 与 Wiki 同属一个包，其表结构随 Wiki 一并维护。
+原表以平台场景 ID 为主键，场景变更时会丢失设置。union_id 沿用原平台场景 ID，因此仅修改列名。WikiLog 与 Wiki 同属一个包，表结构随 Wiki 一并维护。
 """
 
 from __future__ import annotations

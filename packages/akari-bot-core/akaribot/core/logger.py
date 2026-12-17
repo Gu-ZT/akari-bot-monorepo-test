@@ -34,25 +34,25 @@ class LoggingLogger:
 
         self.log = logger
         self.trace = logger.trace
-        """跟踪信息，用于细粒度调试。启用debug配置项后在控制台显示，不会被记录到日志中。不建议在正式环境中使用。"""
+        """跟踪信息，用于细粒度调试。启用 debug 配置项后仅在控制台显示，跳过日志文件写入，仅限开发与排错使用。"""
         self.debug = logger.debug
-        """调试信息，记录程序执行的细节和状态变化。启用debug配置项后在控制台显示。"""
+        """调试信息，记录程序执行的细节和状态变化。启用 debug 配置项后在控制台显示。"""
         self.info = logger.info
         """常规信息，记录程序的正常运行状态。"""
         self.success = logger.success
         """成功信息，记录任务完成的情况。"""
         self.warning = logger.warning
-        """警告信息，记录产生潜在风险但不影响程序运作的情况。"""
+        """警告信息，记录产生潜在风险但程序仍可继续运作的情况。"""
         self.error = logger.error
-        """错误信息，记录产生错误或异常等须及时处理的情况。"""
+        """错误信息，记录产生错误或异常等必须及时处理的情况。"""
         self.critical = logger.critical
-        """严重错误信息，记录产生可能使程序崩溃的情况。"""
+        """严重错误信息，记录可能导致程序崩溃的情况。"""
 
     def rename(self, name, export=True):
         try:
             logger.remove(0)
         except ValueError:
-            # 如果没有默认的日志处理器，则忽略此错误。
+            # 默认日志处理器不存在时忽略该异常。
             pass
         self.log = logger.bind(name=name)
         self.log.add(

@@ -1,9 +1,7 @@
 """``module remove --purge-data`` 的配置定位与清理顺序测试。
 
-``CFGManager.load()`` 仅扫描 ``config/*.toml``（扁平路径），``provides_modules`` 推导出的
-``config/modules/<名>.toml`` 路径下不存在文件。清理必须排在 uv uninstall 之前，否则清单随分发包消失后
-无法解析待删除的数据表。该文件验证按 ``manifest.config_table`` 定位扁平文件、适配器实例表按前缀覆盖，
-以及任一步失败时返回 ``False``。
+``CFGManager.load()`` 仅扫描 ``config/*.toml`` 扁平路径。清理必须排在 uv uninstall 之前，否则包清单随包移除后无法解析待删除的数据表。
+该文件验证按 ``manifest.config_table`` 定位配置文件、适配器实例表按前缀覆盖，以及任一步失败时返回 ``False``。
 """
 
 import contextlib
@@ -157,7 +155,7 @@ def _test_file_removal_failure_is_reported():
         def failing_unlink(self, *args: Any, **kwargs: Any):
             raise OSError("read-only")
 
-        # 配置表处理步骤固定成功，本用例仅针对“文件无法删除”场景，确保结果不受真实子进程执行成败干扰。
+        # 配置表处理步骤固定成功，该用例仅针对“文件无法删除”场景，确保结果不受真实子进程执行成败干扰。
         engine.db_purge = lambda inst, dist: True
         Path.unlink = failing_unlink
         try:

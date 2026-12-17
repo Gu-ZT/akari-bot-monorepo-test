@@ -1,15 +1,16 @@
-"""把模块包与适配器包里的 core 深路径 import 改为从 ``akaribot.core.api`` 公开接口导入。
+"""将模块包与适配器包中的 core 深路径 import 改为从 `akaribot.core.api` 公开接口导入。
 
 模块包与适配器包虽然已独立发包，却仍大范围绑定 core 的内部目录。core 内部一旦重构，这些包就需要同步
-修改。公开接口 :mod:`akaribot.core.api` 已经承诺了其中绝大多数符号，其余符号尚未迁移到公开接口。
+修改。公开接口 `akaribot.core.api` 已导出其中绝大多数符号，其余符号尚未迁移至公开接口。
 
-判定以**逐个符号的对象同一性核对**为准。``akaribot.core.api.<名>`` 必须与
-``akaribot.core.<深路径>.<名>`` 为同一对象，才允许改写。名称相同但对象不同（例如两处各定义一个
-同名类）时保持原样，避免静默替换语义。尚未收录于公开接口的符号也保持原样，其去留属于公开 API 决策，
-不由本工具处理。
+判定以**逐个符号的对象同一性核对**为准。`akaribot.core.api.<名称>` 必须与
+`akaribot.core.<深路径>.<名称>` 为同一对象，才允许改写。
+
+名称相同但对象不同（例如 2 处各定义一个同名类）时保持原样，避免静默替换语义。
+尚未收录于公开接口的符号也保持原样，其去留属于公开 API 决策，由维护者另行处理。
 
 用法：
-    python tools/codemod_core_api.py            # 仅报告，不改文件
+    python tools/codemod_core_api.py            # 仅输出报告，保持文件原样
     python tools/codemod_core_api.py --write    # 写入磁盘
 
 退出码为 0 表示正常，2 表示有文件无法解析。
@@ -28,11 +29,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_GLOBS = ("packages/modules/*/akaribot/modules", "packages/adapters/*/akaribot/adapters")
 CORE_ROOT = "akaribot.core"
 FACADE = "akaribot.core.api"
-# 适配器具有独立的公开接口，其中的符号仅供适配器使用，模块包导入该接口将被规则 B3 拦截。
+# 适配器具有独立的公开接口，其中的符号仅供适配器使用，模块包导入该接口会被规则 B3 拦截。
 ADAPTER_FACADE = "akaribot.core.api.adapters"
 
-# 必须保持最小范围导入的文件不改写，因为公开接口在导入阶段即展开，会将 web_render 连同 playwright 引入
-# ``sys.modules``，而 Telegram 适配器专门保证“仅导入 message_builder 而不连带引入 web_render”。
+# 必须保持最小范围导入的文件跳过改写，因为公开接口在导入阶段即展开，会将 web_render 连同 playwright 引入
+# `sys.modules`，而 Telegram 适配器专门保证“仅导入 message_builder，避免连带引入 web_render”。
 KEEP_DEEP_IMPORTS = frozenset(
     {
         "packages/adapters/akari-bot-adapter-telegram/akaribot/adapters/telegram/info.py",
@@ -46,9 +47,9 @@ class FilePlan:
     """单个文件的改写计划。
 
     :param path: 文件路径。
-    :param moved: 迁移到公开接口的符号数。
+    :param moved: 迁移至公开接口的符号数。
     :param kept: 因公开接口未收录或对象不同而保留的符号数。
-    :param text: 改写后的全文。无需改写时为 ``None``。
+    :param text: 改写后的全文，无改动时为 `None`。
     """
 
     path: Path
@@ -61,7 +62,7 @@ class FilePlan:
 def facade_names(module: str = FACADE) -> dict[str, object]:
     """获取指定公开接口导出的名称与其对象。
 
-    :param module: 公开接口模块名。
+    :param module: 公开接口模块名称。
     :return: 名称到对象的映射。
     """
     facade = importlib.import_module(module)
@@ -71,27 +72,27 @@ def facade_names(module: str = FACADE) -> dict[str, object]:
 def target_facade(path: Path) -> str:
     """该文件应当改为通过哪个公开接口导入。
 
-    适配器优先使用 ``api.adapters``。那里的符号仅供适配器使用，模块包导入会被 B3 判错。
+    适配器优先使用 `api.adapters`，其中的符号仅供适配器使用，模块包导入会被 B3 判定违规。
 
     :param path: 源码文件。
-    :return: 公开接口模块名。
+    :return: 公开接口模块名称。
     """
     return ADAPTER_FACADE if "akaribot/adapters" in path.as_posix() else FACADE
 
 
 def is_same_object(module: str, symbol: str, facade: dict[str, object]) -> bool:
-    """核对深路径符号与公开接口符号是否同一个对象。
+    """核对深路径符号与公开接口符号是否为同一对象。
 
-    :param module: 深路径模块名。
-    :param symbol: 符号名。
+    :param module: 深路径模块名称。
+    :param symbol: 符号名称。
     :param facade: 公开接口名称到对象的映射。
-    :return: 同一对象时为 ``True``。
+    :return: 同一对象时返回 `True`。
     """
     if symbol not in facade:
         return False
     try:
         deep = importlib.import_module(module)
-    except Exception:  # noqa: BLE001，无法导入的模块统一不执行改写。
+    except Exception:  # noqa: BLE001 - 无法导入的模块统一不改写。
         return False
     if not hasattr(deep, symbol):
         return False
@@ -99,7 +100,7 @@ def is_same_object(module: str, symbol: str, facade: dict[str, object]) -> bool:
 
 
 def iter_sources() -> list[Path]:
-    """全部模块包与适配器包的源码文件（不含测试与缓存）。
+    """全部模块包与适配器包的源码文件（排除测试与缓存）。
 
     :return: 文件路径列表，按路径排序。
     """
@@ -127,8 +128,8 @@ def plan_file(path: Path, facades: dict[str, dict[str, object]]) -> FilePlan:
     """计算一个文件的改写方案。
 
     :param path: 源码文件。
-    :param facades: 公开接口模块名到“名称 → 对象”的映射。
-    :return: 改写计划。无需改写时 ``text`` 为 ``None``。
+    :param facades: 公开接口模块名称到“名称 → 对象”的映射。
+    :return: 改写计划，无改动时 `text` 为 `None`。
     :raises SyntaxError: 文件无法解析。
     """
     source = path.read_text(encoding="utf-8")
@@ -144,7 +145,7 @@ def plan_file(path: Path, facades: dict[str, dict[str, object]]) -> FilePlan:
     replacements: list[tuple[int, int, str]] = []
 
     def destination(module: str, symbol: str) -> str | None:
-        """获取该符号应当改用的公开接口。若两个公开接口均未提供，则返回 None。"""
+        """获取该符号应当改用的公开接口。若 2 个公开接口均未提供，则返回 None。"""
         for candidate in (primary, FACADE):
             if is_same_object(module, symbol, facades[candidate]):
                 return candidate

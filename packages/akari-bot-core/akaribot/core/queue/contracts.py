@@ -133,7 +133,7 @@ class ServerAPI:
     @staticmethod
     @remote("server.get_process_usage", timeout=15)
     async def get_process_usage() -> dict:
-        """汇总各进程内存占用。扇出失败时以 failures 说明，不抛出异常。"""
+        """汇总各进程内存占用。广播查询失败时捕获并在 failures 字段说明原因。"""
         ...
 
     @staticmethod
@@ -151,7 +151,7 @@ class ServerAPI:
     @staticmethod
     @remote("server.test_web_render", timeout=120)
     async def test_web_render(options: dict) -> dict:
-        """按 WebUI 提交的参数执行一次渲染测试，失败以 error 字段返回。"""
+        """按 WebUI 提交的参数执行一次渲染测试，失败时通过 error 字段返回原因。"""
         ...
 
     @staticmethod
@@ -189,7 +189,7 @@ class ServerAPI:
     @staticmethod
     @remote("server.post_package_remove", timeout=7200)
     async def post_package_remove(dist: str) -> bool:
-        """在卸载包之前，将该模块包从运行中的服务端执行热卸载。"""
+        """在卸载包之前，从运行中的服务端热卸载该模块包。"""
         ...
 
     @staticmethod

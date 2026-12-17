@@ -1,8 +1,7 @@
 """模块作者的声明位置与读取路径测试。
 
-作者信息写在各包 ``pyproject.toml`` 的 ``[project] authors`` 中，运行时由发现层按包根目录读取。该文件
-验证解析器能够识别正确的 pyproject、不误读无关文件、wheel 场景回退至分发元数据，以及
-``module()`` 不接受 ``developers`` 参数。
+作者信息声明在各成员包 ``pyproject.toml`` 的 ``[project] authors`` 中，运行时由发现层按包根目录读取。
+该文件验证解析器识别正确文件、wheel 场景回退至分发元数据，以及 ``module()`` 不接受 ``developers`` 参数。
 """
 
 import inspect
@@ -117,8 +116,8 @@ def _test_tui_record_and_detail_use_authors():
 
 
 def _test_defined_module_resolves_its_own_package():
-    # ``module()`` 从调用帧提取模块名再传递给发现层。多回溯一层会获取 ``importlib._bootstrap``，
-    # ``_py_module_name`` 与作者一同变为空字符串，热加载、locale 校验信息与依赖图同样失去依据。
+    # `module()` 从调用帧提取模块名称再传递给发现层，多回溯一层会获取到 `importlib._bootstrap`。
+    # 这会导致 `_py_module_name` 与作者同时为空，使热加载、locale 校验信息与依赖图失去依据。
     import akaribot.modules.coin  # noqa: F401 - 导入即执行 module() 注册。
     from akaribot.core.loader import ModulesManager
 
@@ -130,7 +129,7 @@ def _test_defined_module_resolves_its_own_package():
 
 @func_case
 async def test_module_authors(tester: Tester):
-    """模块作者的 pyproject 声明与读取链路测试"""
+    """模块作者的 pyproject 声明与读取路径测试"""
     _use_cli_locale()
     await tester.test(_test_definition_layer_no_longer_accepts_developers, "module() 不再接 developers")
     await tester.test(_test_definition_layer_has_no_hand_written_authors, "定义层无手写作者")

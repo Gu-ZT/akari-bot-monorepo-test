@@ -1,4 +1,4 @@
-"""HTTP Fixture 捕获工具，运行集成测试并将真实响应录制至本地文件。"""
+"""HTTP Fixture 捕获工具，运行集成测试并将真实响应录制至本机文件。"""
 
 import asyncio
 import json
@@ -64,7 +64,7 @@ async def main():
     print("=" * 60)
 
     await init_db()
-    # 录制阶段必须关闭 fixture 回放，否则会将上一轮的 mock 结果重复录制。
+    # 录制阶段必须关闭 fixture 回放，否则会将上一轮的模拟响应重复录制。
     await load_modules(show_logs=False, monkey_patches={"Random": Random()}, load_fixtures=False)
 
     import akaribot.core.utils.http as http_module

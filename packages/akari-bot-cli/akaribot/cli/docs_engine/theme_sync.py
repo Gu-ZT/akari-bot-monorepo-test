@@ -1,6 +1,7 @@
-"""主题模板 submodule 同步。
+"""主题模板子模块（submodule）同步。
 
-同步仅更新源码克隆的 submodule 工作区，保持父仓库 gitlink 与提交状态不变。主题文件内容参与构建校验信息计算，同步后的下一次构建会重新生成站点。
+同步仅更新克隆的源码仓库中的子模块工作区，保持父仓库子模块指针（gitlink）与提交状态不变。
+主题文件内容参与构建校验信息计算，同步后的下一次构建会重新生成站点。
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ class ThemeSyncResult:
     """一次主题模板同步的结果。
 
     :param repo: 执行 git 的仓库根目录。
-    :param path: 主题 submodule 目录。
+    :param path: 主题子模块目录。
     :param before: 同步前的工作区提交，未初始化时为空字符串，回退为父仓库记录的提交。
     :param after: 同步后的工作区提交。
     :param changed: 提交是否变化或是否为首次初始化。
@@ -42,7 +43,7 @@ class ThemeSyncResult:
 
 
 def source_repository() -> Path | None:
-    """返回本 CLI 源码所在的仓库根目录。安装形态下无源码仓库时返回 ``None``。"""
+    """返回当前 CLI 源码所在的仓库根目录，通过安装包运行且无源码仓库时返回 ``None``。"""
     for parent in Path(__file__).resolve().parents:
         if (parent / "packages" / "akari-bot-cli" / "pyproject.toml").is_file():
             return parent
@@ -50,12 +51,12 @@ def source_repository() -> Path | None:
 
 
 def theme_repository(instance_root: Path, explicit: str | None = None) -> Path:
-    """定位声明主题 submodule 的仓库。
+    """定位声明主题子模块的仓库。
 
-    :param instance_root: 实例根目录，作为源码克隆目录不可用时的回退。
+    :param instance_root: 实例根目录，作为克隆的源码仓库不可用时的回退目录。
     :param explicit: 明确指定的仓库路径。
     :return: 仓库根目录。
-    :raises DocsError: 未找到声明该 submodule 的仓库。
+    :raises DocsError: 未找到声明该子模块的仓库。
     """
     if explicit:
         root = Path(explicit).expanduser().resolve()
@@ -74,7 +75,7 @@ def sync_theme_submodule(
     runner: Runner | None = None,
     log: LogSink | None = None,
 ) -> ThemeSyncResult:
-    """同步主题模板 submodule 到远端最新提交。
+    """同步主题模板子模块至远端最新提交。
 
     :param instance_root: 实例根目录。
     :param explicit_repo: 明确指定的仓库路径，默认从 CLI 源码目录或实例根目录定位。
@@ -162,7 +163,7 @@ def _execute(argv: Sequence[str], cwd: Path, runner: Runner | None) -> subproces
     if runner is not None:
         return runner(argv, cwd)
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_PAGER": "cat"}
-    process = subprocess.Popen(  # noqa: S603 - 命令由本模块组装，参数固定。
+    process = subprocess.Popen(  # noqa: S603 - 命令由该模块组装，参数固定。
         list(argv),
         cwd=str(cwd),
         stdout=subprocess.PIPE,
@@ -191,7 +192,7 @@ def _run(argv: Sequence[str], cwd: Path, runner: Runner | None) -> subprocess.Co
     if runner is not None:
         return runner(argv, cwd)
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_PAGER": "cat"}
-    return subprocess.run(  # noqa: S603 - 命令由本模块组装，参数固定。
+    return subprocess.run(  # noqa: S603 - 命令由该模块组装，参数固定。
         list(argv),
         cwd=str(cwd),
         capture_output=True,

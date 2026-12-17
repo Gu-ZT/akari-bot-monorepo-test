@@ -57,13 +57,12 @@ async def image_table_render(
     save_source: bool = True,
     dark_mode: bool = False,
 ) -> list[PILImage.Image] | None:
-    """
-    使用 WebRender 渲染图片表格。
+    """使用 WebRender 渲染图片表格。
 
     :param table: 待渲染的表格。
     :param save_source: 是否保存源文件。
     :param dark_mode: 是否使用深色模式渲染。
-    :return: 图片的 PIL 对象。
+    :return: PIL Image 对象列表，渲染失败时返回 ``None``。
     """
     try:
         tblst = []

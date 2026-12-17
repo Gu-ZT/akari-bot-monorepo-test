@@ -1,7 +1,7 @@
 """``akaribot db rows`` 测试，验证筛选、搜索与排序参数原样传递给 core，并正确显示页码。
 
-CLI 不导入 core，数据读取一律通过 ``python -m akaribot.core.entrypoints.data`` 执行。用例注入模拟实例，
-检查传递的 argv、单行 JSON 输出与失败时的退出码，不连接真实数据库。
+数据读取通过子进程执行 ``python -m akaribot.core.entrypoints.data`` 完成。
+用例通过模拟实例离线验证传递的 argv、单行 JSON 输出与失败退出码。
 """
 
 import io
@@ -23,7 +23,7 @@ def _use_cli_locale() -> None:
     i18n.connect_locale_snapshot("akaribot-cli")
 
 
-# 仅响应 run_core_capture 的模拟对象，payload 是 core 要返回的 JSON，returncode 是其退出码。
+# 仅响应 `run_core_capture` 的模拟对象，`payload` 为 core 返回的 JSON，`returncode` 为退出码。
 class _FakeInstance:
     def __init__(self, payload: object, *, returncode: int = 0) -> None:
         self.payload = payload
@@ -32,7 +32,6 @@ class _FakeInstance:
         self.root = Path("/tmp/fake-instance")
 
     def run_core_capture(self, entrypoint: str, *args: str, timeout: float | None = 120.0, **env: str):
-        """记录 entrypoint 与参数，返回预设输出。"""
         self.calls.append((entrypoint, tuple(args)))
         text = json.dumps(self.payload, ensure_ascii=False)
         return subprocess.CompletedProcess(list(args), self.returncode, text, "")
@@ -136,7 +135,7 @@ def _test_rows_without_conditions():
 
 
 def _test_rows_core_error_is_reported():
-    # core 将原因写入 stdout 的 JSON，退出码 2 表示用户错误。CLI 保持该退出码。
+    # core 将原因写入 stdout 的 JSON，退出码 2 表示输入参数错误。CLI 保持该退出码。
     instance = _FakeInstance({"error": "表 module_status 没有列 'nosuch'。"}, returncode=2)
     result, _text = _invoke(instance, ["rows", "module_status", "--filter", "nosuch=1"])
     return result.exit_code == 2 and "nosuch" in result.output

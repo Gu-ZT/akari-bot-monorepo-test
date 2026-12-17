@@ -65,8 +65,8 @@ async def _test_counts_are_file_counts():
 
 
 async def _test_switched_process_stays_highlighted():
-    # 关键回归测试，重建列表后选中行必须保持高亮——ListView 仅在 index 变化时更新高亮，
-    # 而切换进程会 clear() + extend() 重建条目，index 却与重建前相同。
+    # ListView 仅在 index 变化时更新高亮，重建列表后选中行必须保持高亮。
+    # 切换进程会通过 clear() 与 extend() 重建条目，且重建前后 index 保持不变。
     async def body(app, page, pilot, source):
         list_view = page.query_one("#process-list", compat.ListView)
         states = [bool(item.highlighted) for item in list_view.children]
@@ -92,7 +92,7 @@ async def _test_switched_process_stays_highlighted():
 
 
 async def _test_counts_survive_process_filter():
-    # 关键回归测试，切换进程过滤后，各进程的计数必须与过滤无关。
+    # 切换进程过滤后，各进程的日志计数仍按全部文件统计，保持恒定。
     async def body(app, page, pilot, source):
         before = _labels(page)
         for process in ("BotDaemon", "Server", None):
@@ -109,7 +109,7 @@ async def _test_counts_survive_process_filter():
 
 
 async def _test_filter_keeps_following_in_that_process():
-    # 过滤仅影响可见文件与跟随目标，不影响计数。
+    # 过滤仅限定可见文件与跟随目标，各进程计数保持不变。
     async def body(app, page, pilot, source):
         page.select_process("Server")
         await pilot.pause()
@@ -168,7 +168,7 @@ async def _test_scroll_back_is_not_yanked_to_end():
 
 
 async def _test_keyword_filter_limits_display_only():
-    # 筛选仅影响显示，不改变缓冲、offset 或跟随状态。清空后恢复全文。
+    # 筛选仅限定显示内容，缓冲、读取偏移量与跟随状态保持不变。清空后恢复全文。
     async def body(app, page, pilot, source):
         await pilot.press("slash")
         await pilot.pause()
@@ -208,7 +208,7 @@ async def _test_keyword_filter_limits_display_only():
 
 
 async def _test_debug_menu_switches_preference():
-    # m 打开日志级别菜单，仅列出当前以外的偏好。选择后生效，取消不改动。
+    # 按 m 键打开日志级别菜单，仅列出当前以外的级别选项。选择后生效，取消则不修改。
     async def body(app, page, pilot, source):
         page.focus_primary()
         await pilot.pause()
@@ -290,7 +290,7 @@ def _test_file_source_explicit_root_overrides_active():
 
 @func_case
 async def test_tui_logs(tester: Tester):
-    """cli.tui.logs 进程计数、贴底跟随与关键词过滤测试"""
+    """cli.tui.logs 进程计数、底部跟随与关键词过滤测试"""
     _use_cli_locale()
     await tester.test(_test_counts_are_file_counts, "计数是各进程的日志文件数")
     await tester.test(_test_switched_process_stays_highlighted, "切换日志后选中行仍然高亮")

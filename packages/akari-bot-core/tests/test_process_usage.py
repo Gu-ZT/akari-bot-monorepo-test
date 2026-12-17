@@ -92,7 +92,7 @@ def _test_collect_external_usage_handles_missing_pid():
         return False
     if collect_external_usage(0) is not None:
         return False
-    # 该取值超出 PID 上限，不对应任何进程。
+    # 该取值超出 PID 上限，用于模拟无对应进程的情形。
     return collect_external_usage(2**31 - 1) is None
 
 
@@ -137,7 +137,7 @@ def _test_usage_payload_is_plain_dict():
 
 @func_case
 async def test_process_usage_payload(tester: Tester):
-    """core.queue.diagnostics 进程占用的可序列化载荷测试"""
+    """core.queue.diagnostics 进程占用的可序列化数据结构测试"""
     await tester.test(_test_usage_payload_is_plain_dict, "内存占用转纯字典测试")
 
     return tester

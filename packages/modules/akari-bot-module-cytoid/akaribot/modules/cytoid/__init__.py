@@ -7,7 +7,6 @@ from .utils import get_profile_name
 ctd = module(
     "cytoid",
     desc="{I18N:cytoid.help.desc}",
-    doc=True,
     alias="ctd",
 )
 

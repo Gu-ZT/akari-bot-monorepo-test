@@ -31,7 +31,7 @@ else:
 
 
 DEFAULT_INDEX = "https://pypi.org"
-"""默认索引。TestPyPI 演练传入 ``https://test.pypi.org``。"""
+"""默认索引。TestPyPI 试运行传入 ``https://test.pypi.org``。"""
 
 
 class ReleaseError(RuntimeError):
@@ -39,7 +39,7 @@ class ReleaseError(RuntimeError):
 
 
 def _api_url(index_url: str, name: str, version: str | None = None) -> str:
-    # 索引根地址、包名与可选版本。省略版本时使用该包的最新版本。
+    # 索引基础地址、包名与可选版本，省略版本时使用该包的最新版本。
     base = f"{index_url.rstrip('/')}/pypi/{canonicalize_name(name)}"
     return f"{base}/{Version(version)}/json" if version else f"{base}/json"
 
@@ -82,11 +82,11 @@ def _manifest(directory: Path, dist: str, version: str) -> dict:
 
 
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
-"""可重试的 HTTP 状态码。索引与文件服务在限速或抖动时返回这些。"""
+"""可重试的 HTTP 状态码。索引与文件服务在频率限制或网络波动时返回这些状态码。"""
 
 
 def _retry_delay(error: HTTPError, attempt: int) -> float:
-    # 优先读取响应头 Retry-After，缺失时采用指数退避机制（起始 30 秒，上限 300 秒）。
+    # 优先读取响应标头 Retry-After，缺失时采用指数退避机制（起始 30 秒，上限 300 秒）。
     header = error.headers.get("Retry-After") if error.headers else None
     if header:
         try:

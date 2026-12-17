@@ -23,8 +23,7 @@ from .expectations import Expectation
 from .tasks import PROGRESS_TASK_PREFIX, cancel_orphan_tasks, cancel_task
 from .timing import TIME_SCALE
 
-# 无进展超时监控随测试时限系数放大，但封顶 5 倍，这样在性能受限的计算机上子测试可以更久，
-# 真正无响应时也避免使单个用例占用整个 CI 任务过长时间。
+# 无进展超时随测试时限系数放大并限制上限为 5 倍，兼顾低性能环境与 CI 阻塞防护。
 DEFAULT_FUNCTION_TEST_TIMEOUT = 120.0 * min(TIME_SCALE, 5.0)
 
 # 设置该变量后，每个入口打印一行准备阶段耗时，便于定位耗时偏高的准备步骤。
@@ -70,7 +69,7 @@ def format_setup_timing(
     db_timings: dict[str, float] | None = None,
     runtime: dict[str, object] | None = None,
 ) -> str:
-    """把入口准备阶段的耗时与进程运行状态拼接为一行日志。"""
+    """将入口准备阶段的耗时与进程运行状态拼接为一行日志。"""
     text = (
         f"[SETUP] kind={kind} name={name} close_db={close_db:.3f}s "
         f"init_db={init_db:.3f}s load_modules={load_modules:.3f}s "

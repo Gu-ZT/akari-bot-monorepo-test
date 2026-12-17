@@ -1,4 +1,4 @@
-"""wiki 回调归属与持有上下文生命周期的回归测试。"""
+"""wiki 回调所属对象与平台上下文生命周期的回归测试。"""
 
 import asyncio
 from types import SimpleNamespace
@@ -110,7 +110,7 @@ async def _test_section_callback_uses_click_session_and_frozen_page():
     )
     callback = _build_section_callback(page)
 
-    # 模拟 query_pages 的下一轮循环覆写当前页对象。未冻结页面时闭包会读到对应的新值。
+    # 模拟 query_pages 的下一轮循环覆盖写入当前页面对象。未冻结页面时闭包会读取到对应的新值。
     page.title = "Last page"
     page.sections[0] = "Last section"
     page.info.api = "https://last.example/api.php"

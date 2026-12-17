@@ -1,7 +1,7 @@
-"""品牌主题测试，覆盖调色板、默认主题与深浅切换。
+"""品牌主题测试，覆盖调色板、默认主题与深色及浅色主题切换。
 
-主题色取自品牌立绘 character_marked.png（浅紫与粉色为主，暗部为深紫褐）。界面默认使用深色主题，
-按 `ctrl+t` 在深色与浅色之间切换。两套主题均注册在应用上，样式表中的 ``$primary`` 等变量据此解析。
+主题色提取自品牌立绘 character_marked.png（以浅紫与粉色为主，暗部为深紫褐）。
+界面默认使用深色主题，按 ``ctrl+t`` 键在深色与浅色之间切换。2 套主题均注册在应用上，样式表中的 ``$primary`` 等变量据此解析。
 """
 
 import time
@@ -49,7 +49,7 @@ async def _test_dark_theme_is_default():
 
 
 async def _test_palette_stays_in_the_brand_family():
-    # 强调色与前景色必须属于立绘的色系（浅紫 / 粉 / 深紫褐），语义色另配。
+    # 强调色与前景色必须属于立绘的色系（浅紫 / 粉 / 深紫褐），语义色单独配置。
     dark = compat.AKARI_DARK_PALETTE
     light = compat.AKARI_LIGHT_PALETTE
     branded = {dark["primary"], dark["secondary"], dark["accent"], dark["foreground"]}
@@ -57,7 +57,7 @@ async def _test_palette_stays_in_the_brand_family():
         len(branded) == 4
         and all(value.startswith("#") and len(value) == 7 for value in {*dark.values(), *light.values()})
         and dark["primary"] == BRAND_COLORS[0]
-        # 深色版以暗部作底，浅色版用立绘的浅底。两套主题的明暗标记相反。
+        # 深色主题以暗部作为背景，浅色主题使用立绘浅色背景，2 套主题的明暗标记相反。
         and dark["background"] != light["background"]
         and compat.build_theme("probe", dark, dark=True).dark
         and not compat.build_theme("probe", light, dark=False).dark
@@ -65,7 +65,7 @@ async def _test_palette_stays_in_the_brand_family():
 
 
 async def _test_stylesheet_parses_under_brand_theme():
-    # 样式表里的 $变量 全部由品牌主题提供，少了任何一个都会在解析阶段报未定义变量。
+    # 样式表中的颜色变量均由品牌主题提供，缺失任意一项都会在解析阶段抛出未定义变量错误。
     probe = compat.App()
     compat.install_akari_themes(probe)
     try:

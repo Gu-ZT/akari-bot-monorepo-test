@@ -5,7 +5,7 @@ submenu: 钩子
 
 # telemetry
 
-此 Hook 注册在 `EXECUTION_FINISHED` 与 `FINISHED` 两个阶段，用于统计命令执行与消息解析的次数。
+此 Hook 注册在 `EXECUTION_FINISHED` 与 `FINISHED` 2 个阶段，用于统计命令执行与消息解析的次数。
 
 说明：
 

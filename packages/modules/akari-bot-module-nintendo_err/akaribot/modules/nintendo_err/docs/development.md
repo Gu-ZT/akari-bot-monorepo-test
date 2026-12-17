@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-nintendo_err
 
 ## 权限与平台能力
 
-此模块的命令对普通用户开放，不要求管理员或超级用户权限。模块未声明平台限制，所有已接入的平台均可以使用。结果以嵌入卡片返回，字段名称与说明文本按收录数据原样展示。
+此模块的命令对所有用户开放，适用于全部已接入平台。结果以嵌入卡片返回，字段名称与说明文本按收录数据原样展示。
 
 ## 数据表
 
@@ -32,4 +32,4 @@ akaribot module add akari-bot-module-nintendo_err
 
 <PackageDependencies package="akari-bot-module-nintendo_err" />
 
-此模块不访问外部网络服务。错误代码数据来自包内的 `ctr_support.py`、`ctr_results.py`、`wiiu_support.py`、`wiiu_results.py` 与 `switch.py`。
+错误代码数据随模块安装包提供，位于包内的 `ctr_support.py`、`ctr_results.py`、`wiiu_support.py`、`wiiu_results.py` 与 `switch.py`，查询过程全部在本机完成。

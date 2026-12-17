@@ -6,43 +6,43 @@ from enum import StrEnum
 class HookPoint(StrEnum):
     """parser 与出站生命周期入口。"""
 
-    # 会话信息刷新后、等待任务投递前。过滤消息或补充临时元数据。
+    # 会话信息刷新后、等待任务投递前，用于过滤消息或补充临时元数据。
     SESSION_READY = "session.ready"
-    # 会话入口策略完成后、投递等待任务前。确定是否交由等待任务认领与处理。
+    # 会话入口策略完成后、投递等待任务前，用于确定是否交由等待任务认领与处理。
     SESSION_BEFORE_WAIT = "session.before_wait"
-    # 消息文本规范化后、前缀判断前。允许重写触发文本。
+    # 消息文本规范化后、前缀判断前，允许重写触发文本。
     MESSAGE_NORMALIZED = "parser.message.normalized"
-    # 命令候选选定后、模块处理前。冷却、临时封禁和模块策略。
+    # 命令候选选定后、模块处理前，用于冷却、临时封禁和模块策略校验。
     COMMAND_PREPARE = "parser.command.prepare"
-    # 模块权限处理后、模板解析前。ToS 令牌桶计数。
+    # 模块权限处理后、模板解析前，用于 ToS 令牌桶计数。
     COMMAND_BEFORE_PARSE = "parser.command.before_parse"
-    # 模板解析后、命令函数调用前。命令级权限与平台策略。
+    # 模板解析后、命令函数调用前，用于命令级权限与平台策略校验。
     COMMAND_BEFORE_EXECUTE = "parser.command.before_execute"
-    # 命令候选通过前缀/别名解析后、通道认领前。路由策略。
+    # 命令候选通过前缀与别名解析后、通道认领前，用于执行模块匹配策略。
     COMMAND_ROUTE = "parser.command.route"
-    # 命令未匹配模块或模板时。纠错建议。
+    # 命令未匹配任何模块或模板时触发，用于提供纠错建议。
     COMMAND_UNMATCHED = "parser.command.unmatched"
-    # 消息完成基础规范化后、开始遍历正则候选前。正则路由策略。
+    # 消息完成基础规范化后、开始遍历正则候选前，用于执行正则匹配策略。
     REGEX_ROUTE = "parser.regex.route"
-    # 每个正则模块候选匹配前。模块级路由策略。
+    # 每个正则模块候选匹配前，用于执行模块级匹配策略。
     REGEX_CANDIDATE = "parser.regex.candidate"
-    # 命令或正则候选通过策略后、通道认领前。通道避让策略。
+    # 命令或正则候选通过策略后、通道认领前，用于执行通道避让策略。
     CHANNEL_CLAIM = "parser.channel.claim"
-    # 正则匹配并完成候选去重后。regex 策略。
+    # 正则匹配并完成候选去重后，用于执行正则策略校验。
     REGEX_PREPARE = "parser.regex.prepare"
-    # regex 场景冷却之后、获取执行锁之前。regex 的 ToS 计数。
+    # 正则场景冷却之后、获取执行锁之前，用于正则的 ToS 计数。
     REGEX_BEFORE_EXECUTE = "parser.regex.before_execute"
-    # 命令或正则真实调用结束后的统计观察。
+    # 命令或正则实际调用结束后触发，用于统计观察。
     EXECUTION_FINISHED = "parser.execution.finished"
-    # 命令或正则抛出可分类异常时的处理（如 ToS 业务拒绝）。
+    # 命令或正则抛出可分类异常时触发，例如因服务条款拒绝当前请求。
     EXECUTION_ERROR = "parser.execution.error"
-    # parser 主流程 finally 清理之后。消息级计数。
+    # parser 主流程 finally 清理之后触发，用于消息级计数。
     FINISHED = "parser.finished"
-    # 公共出站协调层，位于安全检查之后、发往平台之前，可改写 chain。
+    # 公共出站协调入口，位于安全检查之后、发送至平台之前，可改写消息链。
     OUTGOING_BEFORE_SEND = "outgoing.before_send"
-    # 平台实际返回后观察。
+    # 平台实际发送成功后触发观察。
     OUTGOING_SENT = "outgoing.sent"
-    # 平台发送失败后观察。
+    # 平台发送失败后触发观察。
     OUTGOING_FAILED = "outgoing.failed"
 
 

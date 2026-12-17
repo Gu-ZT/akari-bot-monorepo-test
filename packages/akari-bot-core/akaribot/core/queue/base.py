@@ -56,7 +56,7 @@ _RPC_CALLER_TRACEBACK_MARKER = "caller traceback (originating process):"
 
 
 class QueueDrainTimeout(TimeoutError):
-    """维护窗口未能在预算时间内处理完运行中的处理函数。调用方应放弃本轮维护。"""
+    """维护窗口未能在限定时间内处理完运行中的处理函数，调用方应放弃本轮维护。"""
 
     def __init__(self, peer_name: str, pending: list[asyncio.Task]):
         blocked = ", ".join(task.get_name() for task in pending)
@@ -140,7 +140,7 @@ class JobQueueBase:
 
     @classmethod
     def configure_backend(cls, backend: JobQueueBackend) -> None:
-        """在节点启动前装配一套内部一致的控制面和数据面后端。"""
+        """在节点启动前配置一套内部一致的后端实现（包含节点注册表与消息传输层）。"""
         if cls.is_running:
             raise RuntimeError("Cannot reconfigure a running JobQueue backend")
         if cls._registered:
@@ -196,7 +196,7 @@ class JobQueueBase:
         peer_metadata = {**(metadata or {}), "pid": os.getpid()}
         json.dumps(peer_metadata, allow_nan=False)
         if node_id is None:
-            # 延迟导入配置模板，避免仅导入 JobQueue 基础模块便触发配置系统的初始化副作用。
+            # 按需导入配置模板，避免仅导入 JobQueue 基础模块时触发配置系统初始化。
             from akaribot.core.config.jobqueue import JobQueueConfig
 
             node_id = JobQueueConfig.jobqueue_node_id
@@ -455,8 +455,7 @@ class JobQueueBase:
             caller_traceback = request.caller_traceback
         caller_traceback = caller_traceback if isinstance(caller_traceback, str) else ""
         if remote_traceback and cls._has_request_context(request, remote_traceback):
-            # 当前接收方发送完整诊断，需要使用本地捕获的调用栈重建，
-            # 以免中间环节以截断副本覆盖权威来源。
+            # 当前接收方已包含完整诊断信息，但仍使用当前进程捕获的调用栈重建，避免中间环节以截断副本覆盖原始栈信息。
             remote_part = cls._remote_traceback_part(request, remote_traceback)
             if caller_traceback:
                 return cls._format_error_details(request, remote_part, caller_traceback=caller_traceback)
@@ -598,8 +597,8 @@ class JobQueueBase:
             cls._pending.pop(task_id, None)
             if future is not None and not future.done():
                 future.cancel()
-            # send() 可能在 INSERT 已提交后才因取消或连接异常返回。只要已建立
-            # 本地等待对象，就按“投递结果未知”处理并尝试删除该任务。删除不存在的任务属于良性无操作。
+            # send() 可能在数据已提交后才因取消或连接异常返回。若已在当前进程建立等待对象，则按投递结果未知处理并
+            # 尝试清理该任务，清理不存在的任务不会产生副作用。
             if future is not None and not response_received:
                 try:
                     await cls._abandon_with_timeout([task_id])
@@ -1167,8 +1166,8 @@ class JobQueueBase:
             if not announced:
                 return []
             signal_payload = announced[0].snapshot()
-            # Registry 已确认该实例重新处于 ready。允许同一进程内的轮询器重启
-            # 覆盖先前 stopped 缓存，同时仍拒绝没有权威租约的迟到 ready 信号。
+            # 节点注册表已确认该实例重新处于 ready 状态。允许同一进程内轮询器重启后覆盖先前的 stopped 缓存，
+            # 同时拒绝缺少有效租约的延迟 ready 信号。
             cls._update_peer_cache(signal_payload, force=True)
             if request.method == "peer.ready" and request.source_peer_id and cls.identity is not None:
                 records = await cls.registry.resolve(PeerSelector.peer(cls.name))
@@ -1395,8 +1394,8 @@ class JobQueueBase:
         try:
             await cls.registry.register(cls.identity, "starting")
         except (Exception, asyncio.CancelledError):
-            # register() 也可能在事务已提交后才因取消或连接状态异常返回。
-            # 以唯一 peer_id 尝试回滚，避免将未完成注册的实例保留至权威注册表。
+            # register() 可能在事务已提交后才因取消或连接异常返回。
+            # 此处按唯一 peer_id 尝试注销，避免将未完成注册的实例残留在节点注册表中。
             try:
                 await asyncio.shield(cls.registry.unregister(cls.name))
             except Exception:
@@ -1498,8 +1497,8 @@ class JobQueueBase:
         deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
         while True:
             current = asyncio.current_task()
-            # 等待维护锁的任务仅在本窗口释放后才会继续执行，等待其完成会导致死锁。相关任务在此
-            # 之前也不会执行模块代码，因此不纳入本轮等待范围。
+            # 等待维护锁的任务仅在当前维护窗口释放后才会继续执行，等待其完成会导致死锁。
+            # 这类任务在此之前不会执行模块代码，因此不纳入本轮等待范围。
             tasks = [
                 task
                 for task in cls._process_tasks

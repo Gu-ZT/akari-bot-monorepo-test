@@ -8,7 +8,7 @@ from . import base
 
 
 def _strip_internal_keys(messages: list[dict]) -> list[dict]:
-    # 历史消息会带有其他端点的内部键（如 _anthropic_blocks、_responses_reasoning），转发前需要剔除。
+    # 历史消息可能包含其他端点的内部键（例如 _anthropic_blocks、_responses_reasoning），转发前需要剔除。
     return [{k: v for k, v in msg.items() if not k.startswith("_")} for msg in messages]
 
 

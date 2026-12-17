@@ -15,11 +15,22 @@ order: 13
 此命令将指定模块的超级用户权限授予目标用户。执行前需要按提示确认，授权信息中会同时记录授权者。目标模块未声明 `required_superuser` 时，此命令会被拒绝。
 
 <ChatExample
-  :log="[
-    '用户：~auth add QQ|123456 update',
-    '机器人：你确定吗？',
-    '（此为危险操作，完全发送“我授权用户 QQ|123456 使用模块 update。”来确认）',
-    '用户：我授权用户 QQ|123456 使用模块 update。',
+  :messages="[
+    { role: 'user', text: '~auth add QQ|284719305 update' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'core.message.confirm' },
+        {
+          key: 'message.wait.confirm.prompt.strict',
+          params: {
+            token: { key: 'core.message.auth.add.confirm.token', params: { user: 'QQ|284719305', module: 'update' } },
+          },
+        },
+      ],
+    },
+    { role: 'user', text: '我授权用户 QQ|284719305 使用模块 update。' },
+    { role: 'bot', key: 'core.message.auth.add.success', params: { user: 'QQ|284719305', module: 'update' } },
   ]"
 />
 
@@ -30,9 +41,9 @@ order: 13
 此命令用于撤销授权，仅删除当前用户自身授予的条目。授权者失去超级用户身份后，对应的授权随之失效。
 
 <ChatExample
-  :log="[
-    '用户：~auth remove QQ|123456 update',
-    '机器人：已取消 QQ|123456 使用模块 update 的授权。',
+  :messages="[
+    { role: 'user', text: '~auth remove QQ|284719305 update' },
+    { role: 'bot', key: 'core.message.auth.remove.success', params: { user: 'QQ|284719305', module: 'update' } },
   ]"
 />
 
@@ -43,8 +54,12 @@ order: 13
 此命令用于列出用户获得的模块授权。
 
 <ChatExample
-  :log="[
-    '用户：~auth list QQ|123456',
-    '机器人：QQ|123456 被 QQ|654321 授权使用模块 update',
+  :messages="[
+    { role: 'user', text: '~auth list QQ|284719305' },
+    {
+      role: 'bot',
+      key: 'core.message.auth.list.entry',
+      params: { user: 'QQ|284719305', authorized_by: 'QQ|519402863', module: 'update' },
+    },
   ]"
 />

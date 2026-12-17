@@ -2,7 +2,7 @@ from akaribot.core.builtins.bot import Bot
 from akaribot.core.component import module
 from akaribot.core.constants.exceptions import TestException
 
-rse = module("raise", required_superuser=True, base=True, doc=True)
+rse = module("raise", required_superuser=True, base=True)
 
 
 @rse.command("[<args>] {{I18N:core.help.raise}}")

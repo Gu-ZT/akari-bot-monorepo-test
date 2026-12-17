@@ -10,7 +10,7 @@ from .auth import verify_jwt
 
 WEB_RENDER_ACTIONS = ("start", "stop", "restart")
 WEB_RENDER_MODES = ("status", "source", "screenshot")
-# 服务端在渲染前会重新校验。此处的重复校验仅用于使请求参数错误时返回 4xx 而非 200。
+# 服务端在渲染前会重新校验。此处预先校验，确保请求参数错误时直接返回 4xx 状态码。
 WEB_RENDER_REQUEST_ERRORS = ("invalid_options", "invalid_mode", "missing_target", "web_render_disabled")
 
 
@@ -52,7 +52,7 @@ async def get_web_render(request: Request):
 @app.post("/api/webrender/control")
 @limiter.limit("6/minute")
 async def control_web_render(request: Request):
-    """启动、关闭或重启服务端的 WebRender 浏览器。"""
+    """启动、停止或重启服务端的 WebRender 浏览器。"""
     ip = get_client_ip(request)
     verify_jwt(request)
     body = await _read_json_body(request)

@@ -1,8 +1,10 @@
 """渲染保护规则测试，验证页面不可用时跳过并记录，页面可用时选择器错误正常抛出。
 
-渲染保护在页面构造时统一包装 `_render*`、`_sync*`、`_set_*` 与 `_paint*`。页面卸载后触发的数据读取与
-轮询无可用控件，因此跳过并记录至 `RenderGuard`。页面仍在运行时的 `NoMatches` 原样向上抛出，避免
-worker 表面成功而页面仅保留旧内容。用例使用真实 `TuiApp` 与模拟数据源，仅为页面类补充探针方法。
+渲染保护在页面构造时统一包装 `_render*`、`_sync*`、`_set_*` 与 `_paint*`。
+页面卸载后触发的数据读取与轮询无可用控件，因此跳过并记录至 `RenderGuard`。
+
+页面运行时的 `NoMatches` 异常原样向上抛出，避免 worker 表面成功而页面滞留旧内容。
+用例使用真实 `TuiApp` 与模拟数据源，仅为页面类补充探测方法。
 """
 
 import asyncio
@@ -33,7 +35,7 @@ def _render_guard_probe(self: ModulesPage) -> None:
 
 
 def _render_guard_race_probe(self: ModulesPage) -> None:
-    # 进入时页面可用、抛出异常时已被卸载，用于模拟数据返回那一刻的卸载竞态。
+    # 进入时页面可用、抛出异常时已卸载，用于模拟数据返回瞬间的并发卸载冲突。
     self._tui_mounted_once = True
     self._is_mounted = False
     self.query_one(MISSING_SELECTOR, compat.Static)
@@ -138,7 +140,7 @@ async def _test_guard_wraps_only_render_entry_prefixes():
 async def _test_exited_app_skips_and_counts():
     async def body(app, pilot):
         page = app.page("modules")
-        # 与 mounted() 的判断依据一致，应用已请求退出后页面不再可用。不通过 app.exit() 退出以免终止本次运行。
+        # 与 mounted() 的判断依据一致，应用已请求退出时页面视为不可用。直接设置退出标记，避免调用 app.exit() 终止运行。
         app._exit = True
         values = (
             page._render_guard_probe(),
@@ -159,8 +161,8 @@ async def _test_exited_app_skips_and_counts():
 async def _test_detached_page_skips_and_counts():
     async def body(app, pilot):
         page = app.page("modules")
-        # 模拟卸载竞态，Textual 的消息处理器按类的 MRO 查找，实例级 on_mount 不会被派发，因此直接置成
-        # 页面挂载过又被卸下的状态，事后恢复以免影响本次运行的收尾。
+        # Textual 消息处理器按类的 MRO 查找并忽略实例级 on_mount，因此此处直接设置页面挂载后已卸载的状态。
+        # 用例结束前恢复原状态，避免影响本次运行的收尾。
         page._tui_mounted_once = True
         page._is_mounted = False
         available = compat.mounted(page)
@@ -179,12 +181,12 @@ async def _test_detached_page_skips_and_counts():
 async def _test_removing_or_stopped_page_skips_and_counts():
     async def body(app, pilot):
         page = app.page("modules")
-        # 模拟界面仍在运行时切换实例重新挂载，旧页进入移除流程，子控件正在被卸下。
+        # 模拟界面仍在运行时切换实例重新挂载，旧页面进入移除流程，子控件正在卸载。
         page._pruning = True
         while_removing = compat.mounted(page)
         value = page._sync_guard_probe()
         page._pruning = False
-        # 退出流程里应用已停止运行但尚未请求退出，子控件先一步被卸下。
+        # 退出流程中应用已停止运行但尚未请求退出，子控件先一步卸载。
         app._running = False
         stopped = compat.mounted(page)
         second = page._sync_guard_probe()
@@ -262,7 +264,7 @@ def _test_diagnostics_are_read_only():
 
 
 async def _test_remounted_pages_keep_the_guard():
-    # 切换实例会重建全部页面，新页面必须包含独立的渲染保护与探针包装。
+    # 切换实例会重建全部页面，新页面必须包含独立的渲染保护与探测包装。
     async def body(app, pilot):
         before = app.page("modules").render_guard
         with TemporaryDirectory(prefix="akari-guard-") as raw:

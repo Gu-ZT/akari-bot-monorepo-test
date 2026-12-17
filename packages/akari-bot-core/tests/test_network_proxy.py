@@ -32,7 +32,7 @@ def _test_network_settings_follow_config():
             patch.object(CoreConfig, "proxy_disable_ssl", False),
         ):
             network = _reload_network_module()
-            # 未填写代理时获取到空字符串，各 SDK 需要 None 才表示直连。
+            # 未填写代理时获取到空字符串，各 SDK 需要 None 才表示直接连接。
             unset = network.proxy is None and network.ssl_verify is True
         return configured and unset
     finally:

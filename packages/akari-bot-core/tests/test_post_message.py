@@ -17,7 +17,7 @@ from akaribot.testing import func_case, Tester
 
 
 async def _build_channel(prefix: str) -> list[FetchedSessionInfo]:
-    # 构造一组“同一条消息通道、分属两个平台”的会话。
+    # 构造一组“同一条消息通道、分属 2 个平台”的会话。
     union = await TargetUnionInfo.resolve_union(f"{prefix}1|Group|a")
     await union.bind_id(f"{prefix}2|Group|b")
     await TargetUnionBind.filter(union_id=union.union_id).update(channel_id=1)
@@ -55,7 +55,7 @@ async def _register_client(client: str) -> None:
 
 
 async def _take_posted() -> list[tuple[str, list[str]]]:
-    # 获取并清空已入队的主动推送任务，返回 ``(目标会话, 下一跳列表)``。
+    # 获取并清空已入队的主动推送任务，返回 `(目标会话, 备用会话列表)`。
     rows = await JobQueuesTable.filter(action=PlatformAPI.post_message.name)
     await JobQueuesTable.filter(action=PlatformAPI.post_message.name).delete()
     return [
@@ -74,7 +74,7 @@ async def _test_channel_posts_once_with_next_hops():
         await Bot.post_message("", MessageChain.assign("hello"), sessions)
         posted = await _take_posted()
 
-        # 同一条通道对应同一现实场景，推送两次即发出两条重复消息。
+        # 同一条通道对应同一现实场景，推送 2 次即发出 2 条重复消息。
         return posted == [("POSTA1|Group|a", ["POSTA2|Group|b"])]
 
     except Exception:
@@ -89,7 +89,7 @@ async def _test_offline_client_skipped():
     try:
         sessions = await _build_channel("POSTB")
         Alive.values.clear()
-        # 仅第二个平台在线时，队首应替换为该平台，且不再保留下一跳。
+        # 仅第二个平台在线时，队首应替换为该平台，备用会话列表随之清空。
         await _register_client("POSTB2")
 
         await Bot.post_message("", MessageChain.assign("hello"), sessions)
@@ -122,7 +122,7 @@ async def _test_rpc_rejects_offline_client():
     alive = Alive.values.copy()
     try:
         Alive.values.clear()
-        # 离线目的地必须当场抛出错误，不创建无人处理的请求或结果等待者。
+        # 离线目的地必须立即抛出异常，避免创建无人处理的请求或结果等待对象。
         try:
             await JobQueueServer.call("POSTD", PlatformAPI.send_message.name, {})
         except RpcUnavailableError:

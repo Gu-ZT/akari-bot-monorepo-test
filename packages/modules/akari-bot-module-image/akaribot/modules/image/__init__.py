@@ -3,7 +3,6 @@ from PIL import Image as PILImage
 from akaribot.core.api import Bot, MessageChain, ImageElement, Image, Plain, I18NContext, module
 
 image = module("image", required_superuser=True)
-# 该命令仅超级用户可用。
 
 
 @image.command("fillwhite ...")

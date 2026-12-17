@@ -1,6 +1,6 @@
-"""Cytoid 绑定表改为关联 union。
+"""将 Cytoid 绑定数据表的主键列迁移为 union_id。
 
-绑定以平台 ID 为主键，平台换号后失去绑定。union ID 沿用原平台 ID，因此仅需改列名。
+该迁移将平台 ID 主键列重命名为 union_id，使跨平台绑定记录沿用既有 ID 取值。
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ BIND_TABLES = ("module_cytoid_bind_info",)
 
 async def upgrade(ctx: MigrationContext) -> None:
     """
-    将绑定表主键列重命名为 union_id。
+    将绑定数据表主键列重命名为 union_id。
 
     :param ctx: 迁移上下文。
     """

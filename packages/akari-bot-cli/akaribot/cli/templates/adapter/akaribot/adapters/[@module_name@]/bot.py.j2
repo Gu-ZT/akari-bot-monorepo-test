@@ -29,11 +29,11 @@ async def handle_message(
     message_id: str = "",
     reply_id: str | None = None,
 ) -> None:
-    """把平台事件转成会话后交给 core 处理。
+    """将平台事件转换为会话后交由 core 处理。
 
-    target_id / sender_id 须带前缀与平台内 ID，形如 ``<target_prefix>|<群 ID>``。target_from 与
-    sender_from 默认取 info.py 的单一场景前缀，多场景平台按实际场景传入。raw_event 原样传给模块
-    侧，作为该会话的上下文对象。
+    target_id / sender_id 必须包含前缀与平台内 ID，形如 ``<target_prefix>|<群 ID>``。
+    target_from 与 sender_from 默认使用 info.py 的单一场景前缀，多场景平台按实际场景传入。
+    raw_event 原样传递至模块方，作为该会话的上下文对象。
     """
     session = await SessionInfo.assign(
         target_id=target_id,
@@ -54,7 +54,7 @@ async def handle_message(
 async def main() -> None:
     """启动平台 SDK 并接收事件。
 
-    ``client_init()`` 要早于 SDK 启动：它把 target / sender 前缀写进实例数据。
+    必须在启动 SDK 前调用 ``client_init()``，以便将 target 与 sender 前缀写入实例数据。
     """
     await client_init(target_prefix_list, sender_prefix_list)
     try:
@@ -64,4 +64,4 @@ async def main() -> None:
 
 
 {% if has_config | default(false) %}if [@module_class@]Config.enable:
-    asyncio.run(main()){% else %}# 未生成 config.py：确认平台 SDK 的启动方式后在此调用 asyncio.run(main())。{% endif %}
+    asyncio.run(main()){% else %}# 未生成 config.py，确认平台 SDK 的启动方式后在此调用 asyncio.run(main())。{% endif %}

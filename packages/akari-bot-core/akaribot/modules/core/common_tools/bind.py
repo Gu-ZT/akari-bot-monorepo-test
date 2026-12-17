@@ -31,17 +31,18 @@ from akaribot.modules.core.common_tools._union_merge import (
     target_lines,
 )
 
-HANDSHAKE_EXPIRED = 30  # 通道握手超时（秒）。
+# 通道握手口令的有效时长（单位为秒）。
+HANDSHAKE_EXPIRED = 30
 HANDSHAKE_TOKEN_LENGTH = 20
 
 PUSH_PRIORITY_MIN = 0
 PUSH_PRIORITY_MAX = 100
 
 # 自动配对是为多个机器人共处同一场景的情形预留，默认处于关闭状态。命令是否注册在导入时即已确定，
-# 因此获取一份快照，修改配置需要重启机器人方可生效。
+# 因此获取一份快照，修改配置需要重启机器人才能生效。
 ENABLE_BIND_AUTO = CoreConfig.enable_bind_auto
 
-# 绑定码与握手状态仅保存在 server 进程内存中，重启即失效。
+# 绑定码与握手状态仅保存在 Server 进程内存中，重启即失效。
 # 各平台的 bot 子进程共用同一 Server 进程，因此跨平台握手不需要写入数据库。
 _sender_bind_codes = ModuleRuntimeManager.state(
     "bind",
@@ -55,12 +56,12 @@ _target_bind_codes = ModuleRuntimeManager.state(
     default_factory=lambda: ExpiringTempDict(exp=BIND_CODE_EXPIRED),
     preserve=True,
 )
-# 握手分待认领的 probe 与待闭合的 confirm 两段记录。口令发送后即出现在场景中，
-# 任何人都能原样复制，因此两段各自的口令均仅可使用一次。
+# 握手分待认领的 `probe` 与待确认的 `confirm` 2 段记录。口令发送后即出现在场景中，
+# 任何人都能原样复制，因此 2 段各自的口令均仅可使用一次。
 _pending_probes = ModuleRuntimeManager.state("bind", "pending_probes", default_factory=dict, preserve=True)
 _pending_confirms = ModuleRuntimeManager.state("bind", "pending_confirms", default_factory=dict, preserve=True)
-# 握手闭合串行执行。如果避让机制未生效（例如某一平台的 probe 投递延迟），
-# 两轮并发执行至“是否同组”判定时会同时读取合并前的数据，各自创建新组，导致合并失败。
+# 握手完成过程串行执行。若避让机制未生效（例如某平台 `probe` 投递延迟），
+# 2 轮并发会同时读取合并前的数据并各自创建新组，导致合并失败。
 _handshake_lock = ModuleRuntimeManager.state(
     "bind",
     "handshake_lock",
@@ -102,7 +103,6 @@ async def cleanup_bind_handshake_state() -> None:
 
 
 def _take_code(code: str) -> tuple[str, dict] | None:
-    # 读取并核销一项通过 ``bind`` 签发的绑定码。
     return take_code(
         code,
         ((UNION_SCOPE_SENDER, _sender_bind_codes), (UNION_SCOPE_TARGET, _target_bind_codes)),
@@ -110,7 +110,6 @@ def _take_code(code: str) -> tuple[str, dict] | None:
 
 
 async def _channel_lines(msg: Bot.MessageSession) -> list:
-    # 当前场景的消息通道信息，包含同通道的其他场景。
     union_id = msg.session_info.target_union_id
     if not union_id:
         return [I18NContext("core.message.bind.channel.unknown")]
@@ -137,7 +136,6 @@ b = module(
     "bind",
     base=True,
     desc="{I18N:core.help.bind.desc}",
-    doc=True,
     alias={
         "whoami": "bind whoami",
         "merge": "bind merge",
@@ -184,8 +182,8 @@ async def _(msg: Bot.MessageSession):
 async def _(msg: Bot.MessageSession):
     session_info = msg.session_info
     if session_info.is_private:
-        # 私聊中的用户身份与私聊场景属于同一数据边界，应当一并绑定，
-        # 否则切换至其他平台私聊机器人时数据仍保留为两份独立记录。
+        # 私聊中的发送者身份与私聊场景属于同一数据边界，应当一并绑定，
+        # 否则切换至其他平台私聊机器人时数据仍保留为 2 份独立记录。
         await issue_code(
             msg,
             _sender_bind_codes,
@@ -254,8 +252,8 @@ async def _(msg: Bot.MessageSession, target: str):
 
 async def _bind_private(msg: Bot.MessageSession, entry: dict) -> None:
     # 完成一次私聊绑定，将账号组与场景组一并合并。
-    # 私聊中“该账号”与“该私聊场景”在表现上一致。仅合并其中一项会导致另一部分数据残留在原处。
-    # 两者共用一次确认，确认后统一执行，避免用户在第二次确认时取消而处于仅部分绑定的不一致状态。
+    # 私聊中“该账号”与“该私聊场景”在表现上一致，仅合并其中一项会导致另一部分数据残留在原处。
+    # 两者共用一次确认，确认后统一执行，避免在第二次确认时取消而处于部分绑定的不一致状态。
     session_info = msg.session_info
     sender_current = session_info.sender_union_info
     target_current = session_info.target_union_info
@@ -266,7 +264,7 @@ async def _bind_private(msg: Bot.MessageSession, entry: dict) -> None:
     if not sender_initiator or not target_initiator:
         await msg.finish(I18NContext("core.message.bind.code.invalid"))
 
-    # 一侧已同组时仅合并另一侧。两侧均已同组说明该绑定码来自当前方，不需要绑定。
+    # 其中一方已同组时仅合并另一方。双方均已同组说明该绑定码来自当前方，直接跳过绑定。
     sender_plan = (
         await plan_sender_merge(sender_initiator, sender_current)
         if sender_initiator.union_id != sender_current.union_id
@@ -287,8 +285,8 @@ async def _bind_private(msg: Bot.MessageSession, entry: dict) -> None:
     if not await msg.wait_confirm(lines):
         await msg.finish()
 
-    # 场景选择需要在建立 sender barrier 前完成。普通 wait_confirm 会释放执行
-    # lease。sender barrier 建立后，冲突选择保持 lease，直到合并写入结束。
+    # 场景冲突选择需要在建立 sender 预留前完成。常规 wait_confirm 会释放执行租约，
+    # 建立预留后的冲突选择则持续持有执行租约，直至合并写入结束。
     target_keep = await choose_conflicts(msg, target_plan["conflicts"]) if target_plan else set()
     if sender_plan:
         sender_plan = await reserve_sender_merge(msg, sender_plan)
@@ -325,8 +323,8 @@ async def _(msg: Bot.MessageSession, code: str):
         await msg.finish(I18NContext("core.message.bind.code.invalid"))
     scope, entry = taken
 
-    # 绑定码的生成与使用需要处于同类场景。私聊绑定码绑定发起方的场景组，如果在群聊中核销，
-    # 会将群聊的数据合并至对方的私聊场景中，群聊绑定码在私聊中核销的规则亦相同。
+    # 绑定码的生成与使用需要处于同类场景。私聊绑定码绑定发起方的场景组，若在群聊中核销
+    # 会将群聊数据合并至对方私聊场景。群聊绑定码在私聊中核销也会导致相同问题。
     if entry["is_private"] != msg.session_info.is_private:
         await msg.finish(I18NContext("core.message.bind.code.context.mismatch"))
 
@@ -415,8 +413,8 @@ async def _reset_channel_priority(msg: Bot.MessageSession):
 
 
 async def _start_handshake(msg: Bot.MessageSession) -> None:
-    # 此处不作二次确认。双方尚未关联，通道去重与互认记录均未生效，同一场景内的每个机器人都会
-    # 各自解析该命令，确认提示会被重复发送。需要确认的是握手闭合后的合并提示。
+    # 此处不弹出二次确认。双方尚未关联，通道去重与互认记录均未生效，同一场景内的每个机器人都会
+    # 各自解析该命令，确认提示会被重复发送。需要确认的是握手完成后的合并提示。
     probe_token = SecureRandom.randstr(HANDSHAKE_TOKEN_LENGTH)
     _pending_probes[probe_token] = {"initiator": msg}
 
@@ -424,7 +422,7 @@ async def _start_handshake(msg: Bot.MessageSession) -> None:
     try:
         await msg.hold()
         held = True
-        # 该命令仅供同一场景内的其他机器人识别，对用户不具备可读语义。
+        # 该命令仅供同一场景内的其他机器人识别，仅用于内部握手。
         await msg.send_message(Plain(f"{msg.session_info.prefixes[0]}bind channel probe {probe_token}"))
         _create_handshake_task(_expire_handshake(probe_token, msg), name=f"bind-handshake-{probe_token}")
     except BaseException:
@@ -435,13 +433,12 @@ async def _start_handshake(msg: Bot.MessageSession) -> None:
 
 
 async def _expire_handshake(probe_token: str, initiator: Bot.MessageSession) -> None:
-    # 口令过期后收回本轮握手的全部记录。
     await asyncio.sleep(HANDSHAKE_EXPIRED)
     if not _pending_probes.pop(probe_token, None):
-        # 本轮已避让或已闭合，上下文在各自的路径中释放，此处不再重复处理。
+        # 该轮握手已避让或已完成，上下文已在对应路径释放，此处直接返回。
         return
 
-    # probe 口令已过期，由其生成的 confirm 口令不应继续有效。
+    # `probe` 口令已过期，由其生成的 `confirm` 口令不应继续有效。
     responders = []
     for confirm_token, pending in _pending_confirms.copy().items():
         if pending["probe_token"] == probe_token:
@@ -455,8 +452,8 @@ async def _expire_handshake(probe_token: str, initiator: Bot.MessageSession) -> 
 
 
 async def _respond_probe(msg: Bot.MessageSession, token: str) -> None:
-    # 口令在场景中以明文出现，任何人都能原样复制，因此认领是一次性的，被认领后即作废。其后携带
-    # 同一口令字符串的消息一律予以丢弃，否则复制该命令的用户会被视为对端机器人，其发言将被忽略。
+    # 口令以明文发送，任意成员均可复制，因此认领仅生效一次。后续携带同一口令的消息一律丢弃，
+    # 避免复制口令的成员误判为对端机器人而忽略其后续发言。
     entry = _pending_probes.get(token)
     if not entry or entry.get("claimed"):
         await msg.finish()
@@ -465,9 +462,9 @@ async def _respond_probe(msg: Bot.MessageSession, token: str) -> None:
     if initiator.session_info.target_id == msg.session_info.target_id:
         await msg.finish()
 
-    # 同一场景内的每个机器人都会收到同一条 ~bind auto 并各自发起一轮握手，两轮交叉配对
-    # 会使同一对场景被合并两次。此处按 probe 口令排序作确定性避让，仅保留口令最小的一轮。
-    # 各方均先写入记录再发送 probe，因此收到对方 probe 时自身记录必然已存在，判定不会遗漏。
+    # 同一场景内的每个机器人都会收到同一条 ~bind auto 并各自发起一轮握手，2 轮交叉配对
+    # 会使同一对场景被合并 2 次。此处按 `probe` 口令排序作确定性避让，仅保留口令最小的一轮。
+    # 各方均先写入记录再发送 `probe`，因此收到对方 `probe` 时自身记录必然已存在，判定不会遗漏。
     mine = next(
         (
             probe_token
@@ -478,10 +475,10 @@ async def _respond_probe(msg: Bot.MessageSession, token: str) -> None:
     )
     if mine:
         if mine < token:
-            # 当前轮次的口令数值更小，转由对方响应本轮即可，不需要应答对方。
+            # 当前轮次的口令字典序更小，由对方响应本轮即可，直接结束当前调用。
             await msg.finish()
         if _pending_probes[mine].get("claimed"):
-            # 当前轮次已被对方认领并等待闭合，不需要再次发起新一轮。
+            # 当前轮次已被对方认领并等待完成，直接结束以避免再次发起新一轮。
             await msg.finish()
         yielded = _pending_probes.pop(mine, None)
         if yielded:
@@ -497,14 +494,14 @@ async def _respond_probe(msg: Bot.MessageSession, token: str) -> None:
     try:
         await msg.hold()
         held = True
-        # 持有上下文期间 probe 可能已经超时。此时不需要生成无人负责清理的 confirm 口令。
+        # 持有上下文期间 `probe` 可能已经超时。此时不需要生成无人负责清理的 `confirm` 口令。
         if _pending_probes.get(token) is not entry:
             await _release_sessions(msg)
             held = False
             return
 
-        # confirm 口令至此才生成，因此每一次配对各持有一个，且仅本次的响应方知晓。
-        # 发起方广播的该 probe 口令不足以推导出 confirm 口令，第三方无法抢先应答。
+        # `confirm` 口令至此才生成，因此每一次配对各持有一个，且仅本次的响应方知晓。
+        # 发起方广播的该 `probe` 口令不足以推导出 `confirm` 口令，第三方无法抢先响应。
         confirm_token = SecureRandom.randstr(HANDSHAKE_TOKEN_LENGTH)
         _pending_confirms[confirm_token] = {
             "probe_token": token,
@@ -523,8 +520,7 @@ async def _respond_probe(msg: Bot.MessageSession, token: str) -> None:
 
 
 async def _close_handshake(msg: Bot.MessageSession, token: str) -> None:
-    # 闭合一轮握手。
-    # confirm 口令同样仅可使用一次，且仅在发起场景中生效。响应方发送的口令必然出现在双方共处的
+    # `confirm` 口令仅可使用一次，且仅在发起场景中生效。响应方发送的口令必然出现在双方共处的
     # 该场景中，如果出现在其他位置则表明其被转发，据此可以拒绝跨场景的冒用。
     entry = _pending_confirms.get(token)
     if not entry:
@@ -554,9 +550,8 @@ async def _(msg: Bot.MessageSession, token: str):
 
 
 async def _complete_channel_handshake(entry: dict) -> None:
-    # 握手闭合后将两个场景合并至同一条消息通道。
-    # 此时已确认两个场景对应同一现实场景，随后依次合并场景组（数据共享）、
-    # 统一消息通道编号（命令与推送去重），并相互记录对方的机器人账号（屏蔽对方发送的消息）。
+    # 握手完成后将 2 个场景合并至同一条消息通道，此时已确认两者对应同一现实场景。
+    # 随后依次合并场景组以共享数据、统一通道编号以去重，并互记机器人账号以屏蔽消息。
     initiator: Bot.MessageSession = entry["initiator"]
     responder: Bot.MessageSession = entry["responder"]
     try:
@@ -575,7 +570,7 @@ async def _complete_channel_handshake(entry: dict) -> None:
                 and responder_bind
                 and initiator_bind.channel_id == responder_bind.channel_id
             ):
-                # 另一轮握手已完成相同处理，直接返回以跳过重复确认与写入。
+                # 另一轮握手已完成相同处理，直接返回，避免重复确认与写入。
                 return
 
             await _run_channel_handshake(entry, initiator, responder)
@@ -584,7 +579,7 @@ async def _complete_channel_handshake(entry: dict) -> None:
 
 
 async def _run_channel_handshake(entry: dict, initiator: Bot.MessageSession, responder: Bot.MessageSession) -> None:
-    # 合并场景组、统一通道编号、相互记录机器人账号。调用方需要持有 :data:`_handshake_lock`。
+    # 调用方进入该函数前必须已持有 `_handshake_lock`。
     initiator_target = initiator.session_info.target_union_info
     responder_target = responder.session_info.target_union_info
 
@@ -608,8 +603,8 @@ async def _run_channel_handshake(entry: dict, initiator: Bot.MessageSession, res
         await initiator.send_message(I18NContext("core.message.bind.auto.cancelled"))
         return
 
-    # 记录双方的机器人账号，避免将对方发送的消息误解析为用户输入。
-    # 账号按观察方平台的命名空间记录，其中对端账号来自 confirm，发起方账号来自 probe。
+    # 记录双方的机器人账号，避免将对方发送的消息误解析为常规消息输入。
+    # 账号按观察方平台的命名空间记录，其中对端账号来自 `confirm`，发起方账号来自 `probe`。
     initiator_id = initiator.session_info.target_id
     responder_id = responder.session_info.target_id
     await merged.link_peer_bots(

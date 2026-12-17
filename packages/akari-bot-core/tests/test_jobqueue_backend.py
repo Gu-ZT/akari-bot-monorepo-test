@@ -1,4 +1,4 @@
-"""JobQueue 后端装配和介质无关接口约定测试。"""
+"""JobQueue 后端初始化与通用传输接口约定测试。"""
 
 import time
 

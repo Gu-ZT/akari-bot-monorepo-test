@@ -6,7 +6,7 @@ from .database.models import WikiBotAccountList
 from .utils.bot import BotAccount, LoginFailed
 from .utils.wikilib import BlockedWikiError, WikiLib
 
-wb = module("wiki-bot", required_superuser=True, doc=True, alias=["wiki_bot", "wbot"])
+wb = module("wiki-bot", required_superuser=True, alias=["wiki_bot", "wbot"])
 
 
 @wb.command("login <apilink> <account> <password>")

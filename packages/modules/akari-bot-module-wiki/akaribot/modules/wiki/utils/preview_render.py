@@ -231,7 +231,7 @@ async def _local_render(document, requests, locale):
         await context.route("**/*", route_request)
         page = await context.new_page()
         page.on("pageerror", lambda error: Logger.warning(f"[Wiki preview] page script error: {str(error)[:200]}"))
-        # 本地响应的虚拟 URL 用于为站点模块提供正确 origin，避免向 Wiki 创建或请求页面。
+        # 本机响应的虚拟 URL 用于为站点模块提供正确 origin，避免向 Wiki 发起页面创建或读取请求。
         await page.goto(document_url, wait_until="networkidle", timeout=15000)
         try:
             await page.wait_for_function("window.akariPreviewReady === true", timeout=6000)
@@ -462,7 +462,7 @@ async def _local_shell_render(fragment, parsed, page_url, requests, locale):
 
         async def initialized_screenshot(**options):
             page = options["page"]
-            # 替换接口插入的 script 保持惰性。仅显式执行机器人内置的初始化代码。
+            # 通过替换接口插入的 script 默认不执行，仅明确执行机器人内置的初始化代码。
             await page.evaluate(_PREVIEW_SCRIPTS["watermark"])
             await page.evaluate(_PREVIEW_SCRIPTS["css"])
             config = parsed.get("jsconfigvars", {})

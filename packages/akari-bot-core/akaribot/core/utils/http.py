@@ -102,17 +102,16 @@ async def request_url(
     :param request_private_ip: 是否允许请求私有 IP。
     :param logging_err_resp: 是否记录错误响应。
     :param cookies: 使用的 cookies。
-    :returns: 相应结果。
-    :raise ValueError: 异常可能来自于内部规则不符合响应。
-    :raise ExternalException: 异常可能来自于外部服务器。
+    :return: 响应结果。
+    :raises ValueError: 响应不符合预期状态码、格式或内部校验规则。
+    :raises ExternalException: 外部服务器返回服务端错误或请求超时。
     """
     if not headers:
         headers = {}
-    # Default User-Agent
     if "User-Agent" not in headers:
         headers["User-Agent"] = f"AkariBot/1.0 (+{repo_url})"
 
-    # HTTPMock: check for cached mock response before making real request
+    # 启用 HTTPMock 时优先返回录制的模拟响应，跳过真实网络请求。
     if Info.http_mock_enabled:
         from akaribot.testing.mock.http import HTTPMock
 
@@ -204,8 +203,8 @@ async def get_url(
 ) -> Any:
     """发送 GET 请求。
 
-    :param url: 需要获取的 URL。
-    :param status_code: 指定请求到的状态码，若不符则抛出 ValueError。
+    :param url: 需要请求的 URL。
+    :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
     :param headers: 请求时使用的 HTTP 头。
     :param params: 请求时使用的参数。
     :param fmt: 指定返回的格式。
@@ -214,9 +213,9 @@ async def get_url(
     :param request_private_ip: 是否允许请求私有 IP。
     :param logging_err_resp: 是否记录错误响应。
     :param cookies: 使用的 cookies。
-    :returns: 相应结果。
-    :raise ValueError: 异常可能来自于预期规则不符合响应结果。
-    :raise ExternalException: 异常可能来自于外部服务器。
+    :return: 响应结果。
+    :raises ValueError: 响应不符合预期状态码、格式或内部校验规则。
+    :raises ExternalException: 外部服务器返回服务端错误或请求超时。
     """
 
     return await request_url(
@@ -248,9 +247,9 @@ async def post_url(
 ) -> Any:
     """发送 POST 请求。
 
-    :param url: 需要发送的 URL。
+    :param url: 需要请求的 URL。
     :param data: 需要发送的数据。
-    :param status_code: 指定请求到的状态码，若不符则抛出 ValueError。
+    :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
     :param headers: 请求时使用的 HTTP 头。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
@@ -258,9 +257,9 @@ async def post_url(
     :param request_private_ip: 是否允许请求私有 IP。
     :param logging_err_resp: 是否记录错误响应。
     :param cookies: 使用的 cookies。
-    :returns: 相应结果。
-    :raise ValueError: 异常可能来自于预期规则不符合响应结果。
-    :raise ExternalException: 异常可能来自于外部服务器。
+    :return: 响应结果。
+    :raises ValueError: 响应不符合预期状态码、格式或内部校验规则。
+    :raises ExternalException: 外部服务器返回服务端错误或请求超时。
     """
 
     return await request_url(
@@ -292,9 +291,9 @@ async def patch_url(
 ) -> Any:
     """发送 PATCH 请求。
 
-    :param url: 需要发送的 URL。
+    :param url: 需要请求的 URL。
     :param data: 需要发送的数据。
-    :param status_code: 指定请求到的状态码，若不符则抛出 ValueError。
+    :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
     :param headers: 请求时使用的 HTTP 头。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
@@ -302,9 +301,9 @@ async def patch_url(
     :param request_private_ip: 是否允许请求私有 IP。
     :param logging_err_resp: 是否记录错误响应。
     :param cookies: 使用的 cookies。
-    :returns: 相应结果。
-    :raise ValueError: 异常可能来自于内部规则不符合响应。
-    :raise ExternalException: 异常可能来自于外部服务器。
+    :return: 响应结果。
+    :raises ValueError: 响应不符合预期状态码、格式或内部校验规则。
+    :raises ExternalException: 外部服务器返回服务端错误或请求超时。
     """
 
     return await request_url(
@@ -336,9 +335,9 @@ async def put_url(
 ) -> Any:
     """发送 PUT 请求。
 
-    :param url: 需要发送的 URL。
+    :param url: 需要请求的 URL。
     :param data: 需要发送的数据。
-    :param status_code: 指定请求到的状态码，若不符则抛出 ValueError。
+    :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
     :param headers: 请求时使用的 HTTP 头。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
@@ -346,9 +345,9 @@ async def put_url(
     :param request_private_ip: 是否允许请求私有 IP。
     :param logging_err_resp: 是否记录错误响应。
     :param cookies: 使用的 cookies。
-    :returns: 相应结果。
-    :raise ValueError: 异常可能来自于内部规则不符合响应。
-    :raise ExternalException: 异常可能来自于外部服务器。
+    :return: 响应结果。
+    :raises ValueError: 响应不符合预期状态码、格式或内部校验规则。
+    :raises ExternalException: 外部服务器返回服务端错误或请求超时。
     """
 
     return await request_url(
@@ -379,8 +378,8 @@ async def delete_url(
 ) -> Any:
     """发送 DELETE 请求。
 
-    :param url: 需要发送的 URL。
-    :param status_code: 指定请求到的状态码，若不符则抛出 ValueError。
+    :param url: 需要请求的 URL。
+    :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
     :param headers: 请求时使用的 HTTP 头。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
@@ -388,9 +387,9 @@ async def delete_url(
     :param request_private_ip: 是否允许请求私有 IP。
     :param logging_err_resp: 是否记录错误响应。
     :param cookies: 使用的 cookies。
-    :returns: 相应结果。
-    :raise ValueError: 异常可能来自于内部规则不符合响应。
-    :raise ExternalException: 异常可能来自于外部服务器。
+    :return: 响应结果。
+    :raises ValueError: 响应不符合预期状态码、格式或内部校验规则。
+    :raises ExternalException: 外部服务器返回服务端错误或请求超时。
     """
 
     return await request_url(
@@ -422,10 +421,10 @@ async def download(
 ) -> Path | None:
     """下载指定 URL 的内容，并保存到指定目录。
 
-    :param url: 需要获取的 URL。
+    :param url: 需要请求的 URL。
     :param filename: 指定保存的文件名，默认为随机文件名。
     :param path: 指定目录，默认为缓存目录。
-    :param status_code: 指定请求到的状态码，若不符则抛出 ValueError。
+    :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
     :param method: 指定请求方式。
     :param post_data: 如果指定请求方式为 POST，需要传入的数据。
     :param headers: 请求时使用的 HTTP 头。
@@ -433,9 +432,9 @@ async def download(
     :param attempt: 指定请求尝试次数。
     :param request_private_ip: 是否允许请求私有 IP。
     :param logging_err_resp: 是否记录错误响应。
-    :returns: 文件的相对路径，若获取失败则返回 False。
-    :raise ValueError: 异常可能来自于内部规则不符合响应。
-    :raise ExternalException: 异常可能来自于外部服务器。
+    :return: 已保存文件的路径，获取失败时返回 ``None``。
+    :raises ValueError: 响应不符合预期状态码、格式或内部校验规则。
+    :raises ExternalException: 外部服务器返回服务端错误或请求超时。
     """
 
     data = await request_url(

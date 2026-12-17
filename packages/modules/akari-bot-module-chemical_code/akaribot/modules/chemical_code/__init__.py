@@ -204,7 +204,6 @@ async def search_pubchem(id: int | None = None):
 ccode = module(
     "chemical-code",
     desc="{I18N:chemical_code.help.desc}",
-    doc=True,
     alias={
         "chemical_code": "chemical-code",
         "cc": "chemical-code",
@@ -245,7 +244,7 @@ async def _(msg: Bot.MessageSession):
 async def _(msg: Bot.MessageSession, pcid: int):
     if int(pcid) < 0:
         await msg.finish(I18NContext("chemical_code.message.pcid.invalid"))
-    elif int(pcid) == 0:  # 若 id 为 0，则随机选取化合物。
+    elif int(pcid) == 0:  # 传入 0 时随机选取化合物。
         await chemical_code(msg)
     else:
         await chemical_code(msg, pcid, random_mode=False)
@@ -266,7 +265,7 @@ async def chemical_code(msg: Bot.MessageSession, id: int | None = None, random_m
             Logger.exception()
             play_state.disable()
             await msg.finish(I18NContext("chemical_code.message.error"))
-        play_state.update(**csr)  # 存储并获取不同用户所需的信息。
+        play_state.update(**csr)
         Logger.info(f"Answer: {play_state.get('answer')}")
 
         mol = Chem.MolFromSmiles(play_state.get("smiles"))
@@ -300,7 +299,7 @@ async def chemical_code(msg: Bot.MessageSession, id: int | None = None, random_m
                 if (wait_text := wait.as_display(text_only=True)) != play_state.get("answer"):
                     if re.match(r"^[A-Za-z0-9]+$", wait_text):
                         try:
-                            parse_ = parse_elements(wait_text)  # 解析消息中的化学元素。
+                            parse_ = parse_elements(wait_text)
                             value = 0
                             for _, v in parse_.items():
                                 value += v

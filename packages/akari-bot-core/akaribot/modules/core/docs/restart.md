@@ -21,8 +21,8 @@ order: 56
 - 此命令仅在子进程模式下可用，Web 平台不注册此命令。
 
 <ChatExample
-  :log="[
-    '用户：~restart --force',
-    '机器人：重启中……',
+  :messages="[
+    { role: 'user', text: '~restart --force' },
+    { role: 'bot', key: 'core.message.restart.restarting' },
   ]"
 />

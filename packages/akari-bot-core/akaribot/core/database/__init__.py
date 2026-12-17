@@ -31,7 +31,7 @@ class PreparedDatabaseReload:
 
 
 def fetch_module_db():
-    """获取模块数据库。"""
+    """获取各模块包的数据库模型模块路径列表。"""
     from akaribot.core.registry import PackageRegistry
 
     database_list = PackageRegistry.db_model_paths()
@@ -41,7 +41,7 @@ def fetch_module_db():
 
 
 def get_model_names(models_path: list[str]) -> list[str]:
-    """返回模型名。"""
+    """返回指定模型模块中全部数据表名。"""
     table_names = []
     for p in models_path:
         m = importlib.import_module(p)
@@ -196,10 +196,10 @@ def activate_db_reload(prepared: PreparedDatabaseReload) -> None:
     from tortoise import context as tortoise_context
 
     # Tortoise 仅提供 set_global_context，但缺少可替换现有 global 的公开 API。
-    # 在切换前新 context 已完全初始化，因此这里是有意的原子替换点。
+    # 在切换前新上下文已完全初始化，此处以原子方式替换全局上下文。
     tortoise_context._global_context = prepared.context
     if tortoise_context._current_context.get() is prepared.previous_context:
-        # 避免将新上下文固定到当前任务，否则后续子任务会继续继承任务级对象，
+        # 避免将新上下文绑定至当前任务，否则后续子任务会继续继承任务级对象，
         # 在下一次重载替换全局上下文时将导致旧上下文泄漏。
         tortoise_context._current_context.set(None)
     Temp.data["modules_db_list"] = list(prepared.database_list)
@@ -258,8 +258,8 @@ async def close_db():
     except Exception:
         pass
     finally:
-        # close_connections 仅关闭连接，不会移除 Tortoise 的 global fallback。
-        # 清理任务级与全局 context，允许后续 init_db() 真正重新初始化。
+        # close_connections 仅关闭连接，会保留 Tortoise 的全局回退上下文。
+        # 清理任务级与全局上下文，允许后续 init_db() 真正重新初始化。
         from tortoise import context as tortoise_context
 
         tortoise_context._global_context = None

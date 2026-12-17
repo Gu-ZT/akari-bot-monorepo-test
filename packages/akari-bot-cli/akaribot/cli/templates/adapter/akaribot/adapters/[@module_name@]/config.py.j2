@@ -3,9 +3,9 @@
 
 @on_bot_config("[@module_name@]")
 class [@module_class@]Config:
-    """[@module_class@] 平台的普通配置项。
+    """[@module_class@] 平台的常规配置项。
 
-    字段注释写在 locale 的 ``config.comments.bot_[@module_name@].<字段名>``。
+    配置注释保存在 locale 的 ``config.comments.bot_[@module_name@].<字段名称>`` 中。
     """
 
     enable: bool = False{% for field in config_fields | default([]) %}
@@ -14,6 +14,6 @@ class [@module_class@]Config:
 
 @on_bot_config("[@module_name@]", secret=True)
 class [@module_class@]SecretConfig:
-    """登录信息。本表不进入 ``~config`` 的明文输出。"""
+    """登录信息。该表不进入 ``~config`` 的明文输出。"""
 {% for field in credential_fields | default([]) %}
-    {{ field.name }}: str = ""{% endfor %}{% endif %}{% else %}# 未生成配置模板：需要 enable 开关或平台登录信息时，重新生成并加 --config。{% endif %}
+    {{ field.name }}: str = ""{% endfor %}{% endif %}{% else %}# 未生成配置模板，需要 enable 开关或平台登录信息时可重新生成并指定 --config。{% endif %}

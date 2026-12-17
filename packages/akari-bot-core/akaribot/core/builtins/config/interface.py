@@ -63,7 +63,7 @@ def get_source() -> ConfigSource:
 def set_source(source: ConfigSource | None) -> None:
     """设置配置来源。
 
-    :param source: 新的配置来源，传 ``None`` 表示恢复默认实现。
+    :param source: 新的配置来源，传入 ``None`` 表示恢复默认实现。
     """
     global _source
     _source = source

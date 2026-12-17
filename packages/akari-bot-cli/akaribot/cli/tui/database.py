@@ -1,7 +1,7 @@
 """数据库页，提供已注册数据表与数据项的浏览功能，并通过模态框确认写入操作。
 
 数据读取与写入均通过 ``akaribot db`` 子命令执行。
-内容区不足 :data:`SIDE_BY_SIDE_MIN_WIDTH` 列时，表清单、数据项与编辑区分为两行显示。
+内容区不足 :data:`SIDE_BY_SIDE_MIN_WIDTH` 列时，表清单、数据项与编辑区分为 2 行显示。
 """
 
 from __future__ import annotations
@@ -23,11 +23,11 @@ from akaribot.cli.tui.client import CliClient, CliClientError, extract_json, tai
 
 # 仅加载当前页，避免一次读取大量数据。分页与总数由 core 计算。
 PAGE_LIMIT = 50
-# 三栏并排所需的最小内容宽度为表清单 26 列、数据项 32 列（四个翻页按钮的自然宽度）与编辑区 34 列。
-# 窄屏幕终端采用两行布局，为数据项和编辑区保留可读宽度。
+# 3 栏并排所需的最小内容宽度为表清单 26 列、数据项 32 列（4 个翻页按钮的自然宽度）与编辑区 34 列。
+# 窄屏幕终端采用 2 行布局，为数据项和编辑区保留可读宽度。
 SIDE_BY_SIDE_MIN_WIDTH = 92
 
-# 页面高度低于此值时按钮改为单行。
+# 页面高度低于此值时按钮以单行显示。
 COMPACT_MAX_HEIGHT = 30
 PAGER_BUTTONS = ("db-first-page", "db-previous-page", "db-next-page", "db-last-page")
 # 运算符按长度降序匹配，长运算符优先，避免短运算符抢占前缀。
@@ -39,7 +39,7 @@ CONDITION_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\s*(?:!=|>=|<=|!~|~|\^|\
 def is_condition(text: str) -> bool:
     """判断输入是否为列名与运算符组成的筛选条件，其余输入作为全表搜索词。
 
-    :param text: 用户输入的文本。
+    :param text: 输入的文本。
     :return: 是条件时为 ``True``。
     """
     return bool(CONDITION_PATTERN.match(text.strip()))
@@ -84,10 +84,10 @@ class ColumnInfo:
     """一个列的类型信息。
 
     :param name: 列名，取自模型的字段名称。
-    :param type: 模型字段的类型名，如 ``CharField``。
+    :param type: 模型字段的类型名称，如 ``CharField``。
     :param null: 是否允许空值。
     :param pk: 是否为主键列。
-    :param default: 模型声明的默认值。由模型自行决定时为 ``None``。
+    :param default: 模型声明的默认值。由模型自行确定时为 ``None``。
     """
 
     name: str
@@ -146,7 +146,7 @@ class RowQuery:
 
     :param filters: 筛选条件，形如 ``<列><运算符><值>``。多条之间是 AND。
     :param search: 全表搜索词，在所有文本列上执行包含匹配。
-    :param order_by: 排序列，可带 ``:asc`` / ``:desc``。空字符串表示使用 core 的默认顺序。
+    :param order_by: 排序列，可指定 ``:asc`` / ``:desc``。空字符串表示使用 core 的默认顺序。
     """
 
     filters: tuple[str, ...] = ()
@@ -183,9 +183,9 @@ class RowPage:
 
     :param table: 表标识。
     :param total: 满足当前条件的数据项总数。未统计时为 ``None``（调用方沿用上次的值）。
-    :param rows: 本页数据项，键为列名。
-    :param offset: 本页起始偏移。
-    :param limit: 本页条数上限。
+    :param rows: 当前页数据项，键为列名。
+    :param offset: 当前页起始偏移。
+    :param limit: 当前页条数上限。
     """
 
     table: str = ""
@@ -302,7 +302,7 @@ def _matches(row: Mapping[str, Any], query: RowQuery) -> bool:
     return True
 
 
-# 拆分 ``<列><运算符><值>``。仅包含列名时按“非空”处理。
+# 拆分 `<列><运算符><值>`。仅包含列名时按“非空”处理。
 def _split_filter(condition: str) -> tuple[str, str, str]:
     text = condition.strip()
     for operator in FILTER_OPERATORS:
@@ -361,7 +361,7 @@ def normalize_columns(payload: Any) -> tuple[ColumnInfo, ...]:
 def normalize_tables(payload: Any) -> tuple[TableInfo, ...]:
     """将 ``db tables --json`` 的输出规范化为表清单。
 
-    :param payload: ``json.loads`` 的结果，接受数组与 ``{"tables": [...]}`` 两种形态。
+    :param payload: ``json.loads`` 的结果，接受数组与 ``{"tables": [...]}`` 2 种格式。
     :return: 按表名排序的表信息元组。
     """
     if isinstance(payload, Mapping):
@@ -422,7 +422,7 @@ class DatabaseSource(Protocol):
     def rows(
         self, table: str, *, limit: int, offset: int, query: RowQuery | None = None, count: bool = True
     ) -> RowPage:
-        """返回一张表的一页数据项。``query`` 提供筛选条件与排序，``count`` 为 False 时不重新计算总条数。"""
+        """返回一张表的一页数据项。``query`` 提供筛选条件与排序，``count`` 为 ``False`` 时不重新计算总条数。"""
 
     def set_values(self, table: str, key: str, values: Mapping[str, str]) -> WriteResult:
         """按主键更新数据项的指定列。多列更改通过单次调用提交。"""
@@ -435,7 +435,7 @@ class DatabaseSource(Protocol):
 
 
 class StaticDatabaseSource:
-    """固定数据的模拟数据源，供自动化检查与自检使用，不产生任何子进程。
+    """固定数据的进程内模拟数据源，供自动化检查与自检使用。
 
     :param tables: 表清单。
     :param pages: 表名到数据项的映射。未指定时返回空页。
@@ -466,7 +466,7 @@ class StaticDatabaseSource:
         self.queries: list[tuple[str, RowQuery, bool]] = []
 
     def tables(self) -> Sequence[TableInfo]:
-        """见 :meth:`DatabaseSource.tables`。"""
+        """参见 :meth:`DatabaseSource.tables`。"""
         self.calls["tables"] += 1
         return self._tables
 
@@ -487,19 +487,19 @@ class StaticDatabaseSource:
         )
 
     def set_values(self, table: str, key: str, values: Mapping[str, str]) -> WriteResult:
-        """见 :meth:`DatabaseSource.set_values`。"""
+        """参见 :meth:`DatabaseSource.set_values`。"""
         self.calls["set"] += 1
         self.writes.append((table, key, dict(values)))
         return self._write_result
 
     def insert_row(self, table: str, values: Mapping[str, str]) -> WriteResult:
-        """见 :meth:`DatabaseSource.insert_row`。"""
+        """参见 :meth:`DatabaseSource.insert_row`。"""
         self.calls["insert"] += 1
         self.inserted.append((table, dict(values)))
         return self._insert_result
 
     def delete_row(self, table: str, key: str) -> WriteResult:
-        """见 :meth:`DatabaseSource.delete_row`。"""
+        """参见 :meth:`DatabaseSource.delete_row`。"""
         self.calls["delete"] += 1
         self.deleted.append((table, key))
         return self._delete_result
@@ -510,7 +510,7 @@ class SubprocessDatabaseSource:
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param timeout: 单个子进程的超时秒数。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
     def __init__(
@@ -526,18 +526,18 @@ class SubprocessDatabaseSource:
 
     @property
     def root(self) -> Path:
-        """返回实例根目录路径，明确给定优先，其次为界面当前选中的实例，最后自动定位。"""
+        """返回实例根目录路径，明确指定的路径优先，其次为界面当前选中的实例，最后自动定位。"""
         return self._client.root
 
     def tables(self) -> Sequence[TableInfo]:
-        """见 :meth:`DatabaseSource.tables`。"""
+        """参见 :meth:`DatabaseSource.tables`。"""
         self.calls["tables"] += 1
         return normalize_tables(self._invoke("tables"))
 
     def rows(
         self, table: str, *, limit: int, offset: int, query: RowQuery | None = None, count: bool = True
     ) -> RowPage:
-        """见 :meth:`DatabaseSource.rows`，条件、搜索与排序均转交至 ``db rows`` 处理。"""
+        """参见 :meth:`DatabaseSource.rows`，条件、搜索与排序均交由 ``db rows`` 处理。"""
         self.calls["rows"] += 1
         condition = query or RowQuery()
         args = ["rows", table, "--limit", str(limit), "--offset", str(offset)]
@@ -552,7 +552,7 @@ class SubprocessDatabaseSource:
         return normalize_page(self._invoke(*args), table)
 
     def set_values(self, table: str, key: str, values: Mapping[str, str]) -> WriteResult:
-        """见 :meth:`DatabaseSource.set_values`，每行执行一次 CLI 调用，各列通过重复的 ``--set`` 传递。"""
+        """参见 :meth:`DatabaseSource.set_values`，每行执行一次 CLI 调用，各列通过重复的 ``--set`` 传递。"""
         self.calls["set"] += 1
         args = ["set", table, "--key", key]
         for column, value in values.items():
@@ -560,7 +560,7 @@ class SubprocessDatabaseSource:
         return self._write(*args)
 
     def insert_row(self, table: str, values: Mapping[str, str]) -> WriteResult:
-        """见 :meth:`DatabaseSource.insert_row`。"""
+        """参见 :meth:`DatabaseSource.insert_row`。"""
         self.calls["insert"] += 1
         args = ["insert", table]
         for column, value in values.items():
@@ -643,7 +643,7 @@ class EditorField(compat.Vertical):
         self.hint = ""
 
     def compose(self) -> compat.ComposeResult:
-        """装配标签与输入框。"""
+        """初始化标签与输入框。"""
         yield compat.Static(compat.plain_text(self.column.label), classes="editor-label", markup=False)
         yield compat.Input(self.initial, placeholder=self.hint, classes="editor-input")
 
@@ -829,7 +829,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     # 删除操作使用快捷组合键。分页与筛选键位由页内控件提示，为全局键位保留页脚空间。
     BINDINGS = compat.bindings(
         ("r", "refresh", i18n.t("cli.tui.database.bind_refresh")),
-        # 保存操作绑定为 ctrl+s，因为编辑区输入框聚焦时单字母由输入框接收，而快捷组合键在编辑状态下同样生效。
+        # 编辑区输入框聚焦时会接收单字母按键，组合键在编辑状态下同样生效，因此保存绑定为 ctrl+s。
         ("ctrl+s", "save", i18n.t("cli.tui.database.bind_save")),
         ("n", "insert", i18n.t("cli.tui.database.bind_insert"), False),
         ("ctrl+d", "delete", i18n.t("cli.tui.database.bind_delete"), False),
@@ -878,7 +878,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         self._init_status_log()
 
     def compose(self) -> compat.ComposeResult:
-        """装配页面控件树，包含表清单、数据项、编辑区与状态栏。"""
+        """初始化页面控件树，包含表清单、数据项、编辑区与状态栏。"""
         initial_tree = compat.load_page_layout(self, _WORKSPACE_ID, _DEFAULT_LAYOUT)
         with compat.DockWorkspace(
             _WORKSPACE_ID,
@@ -977,7 +977,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
             self._render_rows()
 
     def on_mount(self) -> None:
-        """挂载后仅装配控件。读取数据推迟至首次显示。"""
+        """挂载后仅初始化控件。读取数据推迟至首次显示。"""
         compat.set_text_selection(self, False)
         self._mount_status_log()
         self._sync_layout(self.size.width)
@@ -986,7 +986,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         self._sync_pager()
 
     def _sync_layout(self, width: int) -> None:
-        # 切换的是容器上的类，三栏的构成与控件 id 均保持不变。并排所需宽度见 SIDE_BY_SIDE_MIN_WIDTH。
+        # 切换的是容器上的类，3 栏的构成与控件 id 均保持不变。并排所需宽度参见 SIDE_BY_SIDE_MIN_WIDTH。
         if width <= 0:
             return
         narrow = width < SIDE_BY_SIDE_MIN_WIDTH
@@ -1022,14 +1022,14 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
             compat.focus_first(self, "#table-list")
 
     async def wait_for_idle(self) -> None:
-        """等待本页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)
 
     # region 状态读取（供测试与 App 使用）
 
     @property
     def tables(self) -> tuple[TableInfo, ...]:
-        """返回缓存中的表清单，不触发子进程。"""
+        """仅返回缓存中的表清单。"""
         return self._tables
 
     @property
@@ -1055,7 +1055,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def page(self) -> RowPage:
-        """返回最近一次读取的数据项，不触发子进程。"""
+        """仅返回最近一次缓存的数据项。"""
         return self._page
 
     @property
@@ -1125,7 +1125,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         return _static_text(self.query_one("#filter-bar", compat.Static))
 
     def pager_states(self) -> dict[str, bool]:
-        """返回四个翻页按钮的禁用状态，供自动化检查。"""
+        """返回 4 个翻页按钮的禁用状态，供自动化检查。"""
         return {button_id: bool(self.query_one(f"#{button_id}", compat.Button).disabled) for button_id in PAGER_BUTTONS}
 
     def editor_caption(self) -> str:
@@ -1143,7 +1143,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     def refresh_tables(self, *, force: bool = False) -> None:
         """读取表清单。
 
-        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内只重绘不读取数据。
+        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内仅重绘不读取数据。
         """
         if not force and self._tables and self.cache_age() < self.cache_ttl:
             self._render_tables()
@@ -1240,7 +1240,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
                 query=self._row_query,
                 count=count,
             )
-        except Exception as error:  # noqa: BLE001 - 读取数据失败仅影响本页展示。
+        except Exception as error:  # noqa: BLE001 - 读取数据失败仅影响该页展示。
             self.last_error = f"{type(error).__name__}: {error}"
             await self._clear_rows(i18n.t("cli.tui.database.rows_load_failed", error=error))
             self._set_status(
@@ -1438,7 +1438,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     def on_filter_entered(self, text: str | None) -> None:
         """输入框回调，包含运算符的输入按筛选条件提交，单个词的输入按全表搜索提交。
 
-        :param text: 用户输入的文本。取消时为 ``None``。
+        :param text: 输入的文本。取消时为 ``None``。
         """
         value = (text or "").strip()
         if not value:
@@ -1511,7 +1511,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     def on_order_entered(self, text: str | None) -> None:
         """输入框回调，用于设定排序规则，空输入恢复为默认（主键降序排列）。
 
-        :param text: 用户输入的排序方式。取消时为 ``None``。
+        :param text: 输入的排序方式。取消时为 ``None``。
         """
         if text is None:
             self._set_status(i18n.t("cli.tui.database.order_cancelled"))
@@ -1553,9 +1553,9 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         self.goto_offset(self._page.last_offset)
 
     def goto_offset(self, offset: int) -> None:
-        """跳到指定偏移所在的那一页。
+        """跳转至指定偏移所在页。
 
-        :param offset: 目标偏移，会被夹到 ``0`` 与末页之间。
+        :param offset: 目标偏移，范围限制在 ``0`` 至末页之间。
         """
         if self._selected is None:
             self._set_status(i18n.t("cli.tui.database.status_no_tables"))
@@ -1599,9 +1599,9 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
-        """终端尺寸变化时切换布局并按缓存重新排列，不重新读取数据。"""
+        """终端尺寸变化时切换布局并仅按缓存重新排列。"""
         self._sync_layout(event.size.width)
-        # 短屏按钮改为单行，为表格与编辑区保留高度。
+        # 终端高度受限时按钮以单行显示，为表格与编辑区保留高度。
         self._sync_compact(event.size.height)
         if self._tables:
             self._render_tables()
@@ -1740,7 +1740,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def start_write(self, plan: WritePlan, choice: str | None) -> None:
-        """按确认结果执行写入。
+        """按确认结果写入更改。
 
         :param plan: 待写入的计划。
         :param choice: ``write`` 表示确认，``None`` 表示取消。
@@ -1766,7 +1766,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
             first = failures[0]
             self.last_error = first.detail or first.message
             tail = first.detail.splitlines()[-1] if first.detail else i18n.t("cli.tui.common.no_output")
-            # 原因与输出尾部是 CLI 返回的可变文本，按分隔符拼接而不是写入模板。
+            # 原因与输出尾部是 CLI 返回的可变文本，通过分隔符直接拼接。
             self._set_status(
                 i18n.t("cli.tui.common.error_separator").join(
                     [i18n.t("cli.tui.database.status_write_failed", table=plan.table), first.message, tail]

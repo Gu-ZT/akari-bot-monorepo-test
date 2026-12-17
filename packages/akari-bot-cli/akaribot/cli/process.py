@@ -45,7 +45,7 @@ def is_windows() -> bool:
 
 @dataclass(frozen=True)
 class LockRecord:
-    """锁文件里记录的持锁进程信息。
+    """锁文件中记录的持锁进程信息。
 
     :param pid: 进程号。
     :param started_at: 启动时间，ISO 8601 字符串。
@@ -58,7 +58,7 @@ class LockRecord:
 
     @classmethod
     def parse(cls, text: str) -> LockRecord | None:
-        """解析锁文件内容。内容缺失或非本模块写入的记录时返回 ``None``。"""
+        """解析锁文件内容。内容缺失或非该模块写入的记录时返回 ``None``。"""
         raw = text.strip()
         if not raw:
             return None
@@ -119,8 +119,8 @@ def read_lock_record(path: Path) -> LockRecord | None:
 class StopOutcome:
     """一次停止尝试的结果。
 
-    :param ok: 实例是否已停下。
-    :param message: 面向用户的一句话结论。
+    :param ok: 实例是否已停止。
+    :param message: 面向用户的结论说明。
     :param detail: 补充说明，失败时用于排查故障。
     :param forced: 是否使用了强制终止信号。
     """
@@ -163,7 +163,7 @@ class SystemProcessControl:
         self._trees: dict[int, list[psutil.Process]] = {}
 
     def process_group(self, pid: int) -> int | None:
-        """见 :meth:`ProcessControl.process_group`。"""
+        """参见 :meth:`ProcessControl.process_group`。"""
         if is_windows():
             if pid == os.getpid():
                 return None
@@ -188,7 +188,7 @@ class SystemProcessControl:
         return pgid
 
     def group_alive(self, pgid: int) -> bool:
-        """见 :meth:`ProcessControl.group_alive`。"""
+        """参见 :meth:`ProcessControl.group_alive`。"""
         if is_windows():
             self._refresh_tree(pgid)
             return any(process.is_running() for process in self._trees.get(pgid, ()))
@@ -214,7 +214,7 @@ class SystemProcessControl:
         return False
 
     def terminate(self, pid: int, *, force: bool) -> bool:
-        """见 :meth:`ProcessControl.terminate`。"""
+        """参见 :meth:`ProcessControl.terminate`。"""
         if is_windows():
             if not force:
                 from akaribot.cli.windows import request_stop
@@ -236,7 +236,7 @@ class SystemProcessControl:
         return True
 
     def terminate_group(self, pgid: int, *, force: bool) -> bool:
-        """见 :meth:`ProcessControl.terminate_group`。"""
+        """参见 :meth:`ProcessControl.terminate_group`。"""
         if is_windows():
             if not force:
                 return False
@@ -294,7 +294,7 @@ class SystemProcessControl:
                 continue
 
     def sleep(self, seconds: float) -> None:
-        """见 :meth:`ProcessControl.sleep`。"""
+        """参见 :meth:`ProcessControl.sleep`。"""
         time.sleep(seconds)
 
 
@@ -306,7 +306,7 @@ def wait_until(predicate: Callable[[], bool], *, timeout: float, control: Proces
 
     :param predicate: 条件。
     :param timeout: 最长等待秒数。
-    :param control: 进程控制原语，提供等待实现，默认用系统实现。
+    :param control: 进程控制原语，提供等待实现，默认使用系统实现。
     :return: 条件是否在超时前成立。
     """
     worker = control or SYSTEM_CONTROL
@@ -329,11 +329,11 @@ def stop_process(
 ) -> StopOutcome:
     """停止实例进程，先温和终止主进程，再清理其自建的进程组。
 
-    :param pid: 主进程号，取自锁文件记录。
+    :param pid: 主进程号，来自锁文件记录。
     :param running: 返回实例是否仍在运行的探测函数（通常检查锁是否仍被持有）。
     :param timeout: 等待主进程退出的秒数。
     :param reap_grace: 主进程退出后清理子进程的宽限秒数。
-    :param control: 进程控制原语，默认用系统实现。
+    :param control: 进程控制原语，默认使用系统实现。
     :return: 停止结果。
     """
     worker = control or SYSTEM_CONTROL
@@ -373,7 +373,7 @@ def stop_process(
 
 
 def _reap_group(pgid: int, *, grace: float, control: ProcessControl) -> tuple[bool, bool]:
-    # 主进程已按自身顺序处理过子进程，此处仅处理残留进程，先按正常终止，宽限期内未退出再强制终止。
+    # 主进程已按自身顺序处理过子进程，此处仅清理残留进程。先发送正常终止信号，宽限期内未退出再强制终止。
     if not control.group_alive(pgid):
         return True, False
     control.terminate_group(pgid, force=False)
@@ -384,7 +384,7 @@ def _reap_group(pgid: int, *, grace: float, control: ProcessControl) -> tuple[bo
 
 
 def detach_kwargs() -> dict[str, Any]:
-    """返回让子进程脱离当前会话的 :mod:`subprocess` 参数。"""
+    """返回使子进程脱离当前会话的 :mod:`subprocess` 参数。"""
     if is_windows():
         return {
             "creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,

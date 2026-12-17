@@ -1,17 +1,17 @@
 # 包文档编写指南
 
-仓库内每个可安装包都在各自的导入包目录下包含一份 `docs/` 目录。文档引擎收集各成员包文档目录，合并构建为 VitePress 站点。同一套文档入口配置同时供 `akaribot docs list` 与站点构建使用。
+仓库内每个可安装包都在各自的导入包目录下包含一个 `docs/` 目录。文档引擎收集各成员包文档目录，合并构建为 VitePress 站点。同一套文档入口配置同时供 `akaribot docs list` 与站点构建使用。
 
-为一个成员包接入文档站点通常仅需四步：
+为一个成员包接入文档站点通常仅需 4 步：
 
-1. 在导入包根目录下新建 `docs/index.md`（模块包可按需补充 `development.md`）。
+1. 在导入包根目录下新建 `docs/index.md`（模块包可按需补充 `development.md`）。模块包存在该文件时，`module()` 会在运行时自动标记该模块有在线文档，供 `~help` 展示文档链接。
 2. 在 `docs/config/global/docs.global.toml` 中声明标题、简介与侧边栏分类。
 3. 在 `pyproject.toml` 的 `[project.entry-points."akaribot.docs"]` 中注册文档入口。
 4. 运行 `akaribot docs list` 检查收录与告警，再通过 `akaribot docs dev` 实时预览效果。
 
 ## 目录位置
 
-`docs/` 必须位于**导入包的根目录**，包根目录、仓库根目录与测试目录下的 `docs/` 不参与收集。发现过程按 `akaribot.docs` entry point 的导入路径定位包，不导入包本身，因此 `docs/` 必须随 wheel 分发。
+`docs/` 必须位于**导入包根目录**，包根目录、仓库根目录与测试目录下的 `docs/` 不参与收集。发现过程按 `akaribot.docs` entry point 的导入路径静态定位包目录，直接读取静态文件，因此 `docs/` 必须随 wheel 分发。
 
 ```text
 packages/akari-bot-module-my/
@@ -25,16 +25,16 @@ packages/akari-bot-module-my/
         └── index.md
 ```
 
-`akaribot/`、`akaribot/modules/` 是 PEP 420 命名空间目录，不得放置 `__init__.py`。`docs/` 下仅存放 Markdown、图片、`.txt`/`.pdf` 附件与 `docs/config/` 中的元数据文件，不要提交构建产物或缓存。
+`akaribot/`、`akaribot/modules/` 是 PEP 420 命名空间目录，禁止放置 `__init__.py`。`docs/` 下仅存放 Markdown、图片、`.txt`/`.pdf` 附件与 `docs/config/` 中的元数据文件，避免提交构建产物或缓存。
 
 ## `docs/config/global/docs.global.toml`
 
-该文件是包文档元数据的默认层。包内可以再放置 `docs/config/docs.toml`，按同名键覆盖默认值。两个位置都接受 JSON 文件，文件名分别为 `docs.global.json` 与 `docs.json`。若缺少 `docs/config/` 则改用旧的 `docs/doc.toml`。
+该文件是包文档元数据的默认层。包内可以再放置 `docs/config/docs.toml`，按同名键覆盖默认值。2 个位置都接受 JSON 文件，文件名分别为 `docs.global.json` 与 `docs.json`。若缺少 `docs/config/` 则回退读取兼容路径 `docs/doc.toml`。
 
 | 字段 | 说明 |
 | --- | --- |
 | `schema` | 固定为 `1`。默认按 1 处理，其他值会导致整个文件被忽略 |
-| `title` | 站点标题与侧边栏名称。默认使用导入路径的最后一段。模块文档使用模块名称，不使用描述性标题 |
+| `title` | 站点标题与侧边栏名称。默认使用导入路径的最后一段。模块文档使用模块名称，避免描述性标题 |
 | `summary` | 一句话简介。默认读取包元数据的 Summary |
 | `order` | 排序权重，从小到大。默认 500，非整数按 500 处理并触发告警 |
 | `hidden` | 为 `true` 时该包不进入目录 |
@@ -48,7 +48,7 @@ packages/akari-bot-module-my/
 
 若 `logo` 或 `avatar` 指向包目录之外，或对应文件不存在，生成器会忽略该项并触发告警。若 `category` 配置为数组或其他非字符串类型，生成器同样会忽略该项并触发告警。
 
-同一分类的包在侧边栏放入同一个二级分组。`category_order` 仅控制分类之间的顺序，包在分类内仍按 `order`、标题与 key 排序。
+同一分类的包在侧边栏放入同一个 2 级分组。`category_order` 仅控制分类之间的顺序，包在分类内仍按 `order`、标题与 key 排序。
 
 `overview = false` 适用于直接以多页面形式呈现的包。生成器会跳过 `index.md` 与包根目录链接。
 
@@ -64,9 +64,9 @@ packages/akari-bot-module-my/
 
 ## 模块属性卡
 
-`docs/config/global/docs.global.toml` 支持使用 `[[meta.modules]]` 声明页首属性卡，生成器会将其渲染为 `ModuleMeta` 组件，不需要在 Markdown 中手写标签。
+`docs/config/global/docs.global.toml` 支持使用 `[[meta.modules]]` 声明页首属性卡，生成器会将其渲染为 `ModuleMeta` 组件，无需在 Markdown 中手写标签。
 
-本仓库的模块文档不声明该表，因为模块名称、别名与权限已配置在每条命令的 `CommandUsage` 上，页首无需重复展示。第三方包需要概览表时仍可使用：
+当前仓库的模块文档不声明该表，因为模块名称、别名与权限已配置在每条命令的 `CommandUsage` 上，页首无需重复展示。第三方包需要概览表时仍可使用：
 
 ```toml
 [[meta.modules]]
@@ -104,9 +104,9 @@ permission = "public"
 source = "auto"   # auto | bundled | file:<模板路径>
 ```
 
-- **主题解析**：`auto` 依次查找实例根目录的 `akari-bot-docs-template`、`vendor/akari-bot-docs-template`、`docs-theme` 与仓库内 submodule，均未找到时回退至 CLI 内置的 `bundled` 主题。
-- **主题清单**：外部模板通过根目录 `docs-theme.json` 声明主题目录、VitePress/Node 版本与依赖，引擎仅复制主题目录，不导入主题代码。
-- **更新与安装**：主题源码位于 `vendor/akari-bot-docs-template` submodule。日常更新运行 `akaribot docs sync-theme`，依赖变化时运行 `akaribot docs install-deps`。
+- **主题解析**：`auto` 依次查找实例根目录的 `akari-bot-docs-template`、`vendor/akari-bot-docs-template`、`docs-theme` 与仓库内子模块（submodule），均未找到时回退至 CLI 内置的 `bundled` 主题。
+- **主题清单**：外部模板通过根目录 `docs-theme.json` 声明主题目录、VitePress/Node 版本与依赖，引擎仅静态复制主题目录。
+- **更新与安装**：主题源码位于 `vendor/akari-bot-docs-template` 子模块。日常更新运行 `akaribot docs sync-theme`，依赖变化时运行 `akaribot docs install-deps`。
 
 `akari-bot-docs-template` 的主题内置以下组件，所有包文档都可直接使用：
 
@@ -114,48 +114,53 @@ source = "auto"   # auto | bundled | file:<模板路径>
 | --- | --- |
 | `<ModuleMeta :modules="[{ name: 'my' }]" />` | 模块属性卡。声明了 `[[meta.modules]]` 时由生成器自动注入，无需在 Markdown 中手写 |
 | `<NoticeBox type="tip">提示内容</NoticeBox>` | 提示框，`type` 可选 `info`、`tip`、`warning`、`danger`、`example`、`help`、`deprecated` |
-| `<ModuleAlias names="wiki_start_site,wks" />` | 模块级指令别名列表。`names` 接受逗号分隔的字符串或数组。单指令别名在 `CommandUsage` 上声明，不在此处重复 |
+| `<ModuleAlias names="wiki_start_site,wks" />` | 模块级命令别名列表，支持省略 `names` 由构建期从源码自动补齐。单命令别名在 `CommandUsage` 上声明，避免在此处重复 |
 | `<ModuleConfig table="module_my" />` | 配置表与文件路径说明，渲染公开配置表、只读默认层 `config/global/<基础名>.global.toml` 与用户覆盖层 `config/<基础名>.toml` |
 | `<ModuleConfig table="bot_discord" secret instance="discord" />` | `secret` 补充密钥表（传入 `true` 或空属性时按 `<表名>_secret` 推断，也可指定表名字符串），`instance` 追加适配器多实例新增命令与实例配置文件说明 |
 | `<ModuleConfig table="module_my_secret" />` | 仅包含密钥表的模块使用，组件自动去除 `_secret` 后缀推断配置文件路径，也可通过 `file` 或 `global-file` 覆盖路径 |
 | `<ModuleConfig />` | 渲染“模块没有配置项”，仅用于确实没有配置表的模块 |
-| `<ModuleData tables="module_a,module_b" />` | 模块数据表列表 |
-| `<ModuleData tables="module_a,module_b" :list="false" />` | 同上，正文随后用表格列出表结构时仅显示数量 |
+| `<ModuleData tables="module_a,module_b" />` | 模块数据表列表，支持省略 `tables` 由构建期从 `manifest.toml` 自动补齐 |
+| `<ModuleData tables="module_a,module_b" :list="false" />` | 渲染模块数据表列表，正文随后用表格列出表结构时仅显示数量 |
 | `<PackageDependencies package="akari-bot-module-my" />` | 运行依赖列表。构建时读取包元数据的 `Requires-Dist`，跳过 `extra` 可选依赖，按包 key 与分发名索引 |
 | `<ModuleConfigFields table="module_my" />` | 配置字段表。构建时解析包内 `config.py`（或核心包的 `config/*.py`）与 `locales/zh_cn.json` 的 `config.comments`，渲染字段、类型、默认值与说明，正文不编写字段副本。表名不存在时显示提示 |
 | `<AdapterCapabilities adapter="satori" />` | 适配器能力表，省略 `adapter` 时渲染全部适配器的矩阵。数据来自包内 `features.py` |
 | `<CliCommandOptions command="module add" />` | CLI 子命令的用法行与选项表，数据由命令树在构建阶段自省获取。组件文字取自 `generated.labels` |
+| `<CliCommandList group="docs" />` | CLI 命令组或全部顶级子命令速查，支持 `format="table|list|inline"` |
+| `<PackageCatalog group="module" categorized />` | 渲染模块、适配器、内置模块或资源包清单。传入 `package` 时自动列出该多模块包提供的子模块 |
+| `<DocMetric name="modules" />` | 内联实时统计数字，支持全局计数与点分源码指标（清单参见 `docs/agents/generated-content.md`） |
+| `<FactList source="core.hook_points" />` | 渲染源码静态采集的事实表或列表（冻结 `source_id` 清单参见 `docs/agents/generated-content.md`） |
 | `<CommandUsage usage="wiki set <wikiurl>" :params="['wikiurl=站点地址，会解析为 API 地址']" permission="admin" :aliases="['wiki_start_site']" :options="[{flag: '-l', desc: '只列未完成项'}]" />` | 命令的权限、别名、用法与选项说明。`params` 逐项解释用法中的参数，渲染为支持悬浮提示的字段与参数清单，组件会自动根据括号类型判定参数是否必填（尖括号表示必填，方括号表示可选）。用法行的前缀取自实例核心配置的 `command_prefix` 首项，`prefix` 可覆盖。`type` 仅在正则、订阅等非前缀触发方式上声明。`platforms` / `excluded` 标注命令允许使用的平台与排除的平台，值可为平台键（如 `QQBot`、`QQ|Group`、`Web`）或直接填写展示文案，`excluded` 渲染为“Web 不可用” |
-| `<ChatExample :log="['用户：~wiki 词条', '机器人：查询结果…']" />` | 对话示例。`log` 每行以“用户：”或“机器人：”开头，无前缀的行续接上一条气泡。`〰〰〰` 渲染为波浪分隔线，`--- 文字 ---` 或 `〰〰〰 文字 〰〰〰` 渲染为带居中文字的分隔线 |
-| `<ChatExample :messages="[{ role: 'bot', text: '**成功**', markdown: true }]" />` | 需要明确指定角色时使用，优先于 `log`。`role` 支持 `user`、`bot` 与 `divider`（`text` 非空时居中显示文字），`markdown` 为 `true` 时气泡内按 Markdown 渲染 |
-| `<ChatExample caption="群聊示例" bot-avatar="./avatar.png" :image-width="240" />` | 气泡上方的说明、机器人头像与示例内图片宽度。未设置头像时使用站点配置的头像 |
-| `<ChatExample :buttons="[{ label: '查看详情', reply: '用户：~wiki 词条' }]" />` | 消息下方的操作按钮，点击后将 `reply` 或 `messages` 追加至对话末尾。`oneShot` 为 `true` 时点击后禁用同组其余按钮 |
+| `<ChatExample scope="qq.group" :messages="[{ role: 'user', text: '~module enable dice' }, { role: 'bot', key: 'core.message.module.enable.success', params: { module: 'dice' } }]" />` | 编译期 i18n 对话示例（推荐用于机器人固定文案回复）。机器人消息支持单键 `key` + `params`（值支持标量或嵌套 `{ key, params?, scope? }`）、行内拼接 `parts` 与多行拼接 `lines`（可混排图片与纯文本），并按 `scope` 解析 `{TERM:...}` 术语。参数值应贴近真实使用情景 |
+| `<ChatExample :log="['用户：~wiki 词条', '机器人：查询结果…']" />` | 纯文本对话示例，适用于纯动态计算结果、百科正文、纯图片与教学虚构示例。`log` 每行以“用户：”或“机器人：”开头，无前缀的行续接上一条气泡。`〰〰〰` 渲染为波浪分隔线，`--- 文字 ---` 或 `〰〰〰 文字 〰〰〰` 渲染为带居中文字的分隔线 |
+| `<ChatExample :messages="[{ role: 'bot', text: '**成功**', markdown: true }]" />` | 需要明确指定角色或 Markdown 渲染时使用，优先于 `log`。`role` 支持 `user`、`bot` 与 `divider`（`text` 非空时居中显示文字），`markdown` 为 `true` 时气泡内按 Markdown 渲染 |
+| `<ChatExample caption="群聊示例" bot-avatar="./avatar.png" :image-width="240" />` | 气泡上方的说明（支持 `:caption="{ key, params? }"`）、机器人头像与示例内图片宽度。未设置头像时使用站点配置的头像 |
+| `<ChatExample :buttons="[{ label: { key: 'my.btn.detail' }, reply: '用户：~wiki 词条' }]" />` | 消息下方的操作按钮，`label`、`loading`、`reply` 均支持字符串或 `{ key, params?, scope? }`，点击后将 `reply` 或 `messages` 追加至对话末尾。`oneShot` 为 `true` 时点击后禁用同组其余按钮 |
 | `<ChatExample :card="{ title: '歌曲名', description: '歌手', url: 'https://example.com' }" />` | 机器人回复末尾的卡片消息 |
 
 内置 `bundled` 主题提供简化呈现，与外部模板的主要差异如下：
 
-- **同名基础组件**：提供 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`NoticeBox`、`CommandUsage`、`ChatExample`、`PackageDependencies`、`ModuleConfigFields`、`AdapterCapabilities` 与 `CliCommandOptions` 的基础实现。
+- **同名基础组件**：提供 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`NoticeBox`、`CommandUsage`、`ChatExample`、`PackageDependencies`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CliCommandList`、`PackageCatalog`、`DocMetric` 与 `FactList` 的基础实现。
 - **仅外部模板支持**：`CommandUsage` 的 `params` 悬浮提示与 `platforms` / `excluded` 平台徽章。
-- **`ChatExample` 差异**：内置主题按纯文本渲染气泡、不显示头像，图片点击后在新标签页打开。
+- **`ChatExample` 差异**：内置主题按纯文本渲染气泡并隐藏头像，图片点击后在新标签页打开。
 
 跨多个页面重复出现的固定说明段落（如开发者提示、适配器出站代理规则、开放平台公共参考链接）统一存放在 `packages/akari-bot-cli/akaribot/cli/docs_engine/snippets/` 下。生成站点时这些片段会复制至 `_snippets/`，页面通过独占一行的 `<!-- @include: @/_snippets/<文件名>.md -->` 引入。
 
-外部模板的组件使用 M3E 配色变量，外观会随读者的主题色、明暗模式与对比度设置自动变化。组件仅在构建后的站点中渲染，直接在 Markdown 阅读器中会显示为标签。
+外部模板的组件使用 Material 3 Expressive（M3E）配色变量，外观会随读者的主题色、明暗模式与对比度设置自动变化。组件仅在构建后的站点中渲染，直接在 Markdown 阅读器中会显示为标签。
 
 属性卡由生成器注入，其他组件按需使用，正文仍以 Markdown 为主。数据流向、进程内状态这类补充说明写在卡片之后的正文段落中。
 
 ## 模块页面结构
 
-模块文档通常分为“使用方法”和“安装与开发”两部分，按读者划分内容。
+模块文档通常分为“使用方法”和“安装与开发”2 部分，按读者划分内容。
 
-内置模块不设置包级概览页，每个模块各自占用一页。页面文件名使用模块名称，其中 `update&restart` 写作 `update-restart.md`。
+内置模块不设置包级概览页，每个模块各自占用一页。页面文件名使用模块名称，其中 `update&restart` 命名为 `update-restart.md`。
 
 导航默认进入第一页。侧边栏直接列出命令模块与配置、工具页面，非命令钩子页面归入“钩子”子菜单。
 
-- `index.md` 是使用说明，面向使用者。仅说明模块用途、触发方式与返回内容，以及用户可见的限制与提示，不包含安装命令、配置字段、数据表、依赖与内部实现。
-- 模块有多个子命令组时使用 `##` 分组，命令仍使用 `###`，独立成节而不单独拆分为页面。
+- `index.md` 是使用说明，面向使用者。仅说明模块用途、触发方式、返回内容及用户可见的限制与提示（安装命令、配置字段、数据表、依赖与内部实现均归入开发页）。
+- 模块有多个子命令组时使用 `##` 分组，命令仍使用 `###`，独立成节并保留在同一页面内。
 - 对话示例使用默认前缀 `~`，仅展示仓库默认配置下可直接使用的结果。需要图片结果时使用 `![说明](相对路径)` 引用包内图片，图片存放在包内 `docs/` 目录下。
-- 配置与数据表两节使用 `ModuleConfig`、`ModuleData` 陈述事实，模块级别名使用 `ModuleAlias`。每项仅说明一次，不在每条命令上重复。
+- 配置与数据表 2 节使用 `ModuleConfig`、`ModuleData` 陈述事实，模块级别名使用 `ModuleAlias`。每项仅说明一次，避免在每条命令上重复。
 - `docs/config/global/docs.global.toml` 不声明 `[[meta.modules]]`，页面顶部默认不展示模块清单表。声明该表的能力仍然保留，供第三方包使用。
 
 生成器会将同一模块目录下的页面视为同级页面。使用 `akari-bot-docs-template` 时，侧边栏仅显示一个模块条目，条目名称使用模块名称。
@@ -179,13 +184,13 @@ submenu: 钩子
 # 命令
 ```
 
-引擎解析 `title`、`order`、`description` 与 `submenu` 四个单行键值对，分别用于标题、排序、简介与侧边栏分组，不支持列表或嵌套结构。其余键原样保留并交由主题读取，例如首页的 `hero`。
+引擎解析 `title`、`order`、`description` 与 `submenu` 4 个单行键值对，分别用于标题、排序、简介与侧边栏分组（仅接受标量，跳过列表或嵌套结构）。其余键原样保留并交由主题读取，例如首页的 `hero`。
 
 页面标题默认提取正文中的第一个一级标题（跳过代码块），无一级标题时使用文件名。
 
 包有概览页时 `index.md` 始终排在最前，无概览页的包按 `order` 与路径排序。
 
-`submenu` 将同一包内取值相同的页面归入一个无链接的二级分组，分组名称即字段值。未设置该字段的页面仍在包下直接列出，二级分组排在未分组页面之后。
+`submenu` 将同一包内取值相同的页面归入一个无链接的 2 级分组，分组名称即字段值。未设置该字段的页面仍在包下直接列出，2 级分组排在未分组页面之后。
 
 文档目录允许收录的文件后缀包括 `.md`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.svg`、`.webp`、`.avif`、`.txt`、`.pdf`。其他后缀不进入站点。文档目录中的符号链接不得指向目录之外。
 
@@ -201,25 +206,16 @@ module-my-module = "akaribot.modules.my_module"
 - key 确定 URL、生成目录名与默认分组，必须匹配 `[A-Za-z0-9][A-Za-z0-9._-]*`。
 - 值仅截取 `:` 之前的导入路径。写成 `akaribot.modules.my_module:app` 也按包路径处理。
 - key 重复时，排序靠后的条目会被忽略并触发告警。包已安装但 `docs/` 不存在或缺少 Markdown 页面时，系统会跳过该包并记录告警。
-- entry point 仅在安装时写入包元数据。可编辑安装的包若在安装之后才声明 `akaribot.docs`，发现过程会按源码 `pyproject.toml` 的声明补充收录该包并触发告警。重新安装即可刷新元数据，工作区实例可执行 `akaribot module update --all`。常规安装的包不按源码补充收录。
+- entry point 仅在安装时写入包元数据。可编辑安装的包若在安装之后才声明 `akaribot.docs`，发现过程会按源码 `pyproject.toml` 的声明补充收录该包并触发告警。
+- 重新安装可刷新元数据，工作区实例可执行 `akaribot module update --all`。常规安装的包不按源码补充收录。
 
 `akaribot.core` 与 `akaribot.modules.core` 分别以 `core`、`builtin` 提供文档。CLI 的 `cli` 条目由命令行工具自身合并。
 
 ## 命令与生成产物
 
-`akaribot docs` 提供 `list`、`build`、`sync-theme`、`install-deps`、`serve`、`dev`、`deploy`、`status`、`clean`：
+`akaribot docs` 提供文档目录查看、主题同步、依赖安装、本机预览、开发热重载、站点构建、部署、状态查询与清理等子命令。完整子命令列表与选项参见 `packages/akari-bot-cli/akaribot/cli/docs/docs-engine.md`，或直接运行 `akaribot docs --help`。
 
-- `list`：通过实例的 core 入口读取已安装包目录，入口无法使用时回退至注册表清单。
-- `build`：生成站点并调用 VitePress。
-- `sync-theme`：将主题模板 submodule 同步至远端最新提交，仅更新工作区。
-- `install-deps`：安装主题所需的 Node 依赖。
-- `serve`：在本机预览产物。
-- `dev`：监听文档与主题改动，运行 VitePress 开发服务器。
-- `deploy`：部署至 Vercel 或 S3。
-- `status`：读取构建与部署状态。
-- `clean`：清理生成目录。
-
-构建依赖 Node.js 与 `npm`，版本要求和依赖安装方式均由主题清单中的 `install_mode` 确定。`ci` 模式执行 `npm ci`（内置主题采用此模式），`install` 模式执行 `npm install`（`akari-bot-docs-template` 采用此模式）。
+构建依赖 Node.js 与 `npm`，版本要求和依赖安装方式均由主题清单声明。其中 `install_mode` 为 `ci` 时执行 `npm ci`（内置主题采用此模式），为 `install` 时执行 `npm install`（`akari-bot-docs-template` 采用此模式）。
 
 生成产物与状态文件默认位于以下路径：
 
@@ -228,12 +224,12 @@ module-my-module = "akaribot.modules.my_module"
 - `cache/docs/site`：站点构建输出（可由 `build.out_dir` 覆盖）。
 - `.docs/state.json`：构建校验信息与部署记录。
 
-部署目标配置在实例根目录 `docs.toml` 的 `[deploy]` 段。登录信息仅从环境变量读取，不写入配置文件与状态文件。基础路径默认为 `/`，环境变量 `AKARIBOT_DOCS_BASE` 优先。
+部署目标配置在实例根目录 `docs.toml` 的 `[deploy]` 段。登录信息仅从环境变量读取，保持配置文件与状态文件无敏感信息。基础路径默认为 `/`，环境变量 `AKARIBOT_DOCS_BASE` 优先。
 
 ## 编写规则
 
-- **简体中文**：包内文档仅使用简体中文。面向用户的固定文案仍使用 `I18NContext`。不得为文档创建或修改 `locales/` 下 `zh_cn.json` 以外的语言文件，翻译由 Weblate 自动提交。
-- **仅描述当前行为**：不描述历史演进，变更历史由 git 记录。
+- **简体中文**：包内文档仅使用简体中文。面向用户的固定文案仍使用 `I18NContext`。禁止为文档创建或修改 `locales/` 下 `zh_cn.json` 以外的语言文件，翻译由 Weblate 自动提交。
+- **仅描述当前行为**：省略历史演进，变更历史由 git 记录。
 - **段落不手动折行**：一个段落写在同一行，由渲染器自动换行。中文没有词间空格，源码中的手动换行会在页面上产生多余空格。
 - **一级标题开头**：每页以 `# 标题` 开始，标题与 front matter 的 `title` 一致。
 - **篇幅**：单页 40 至 120 行，仅覆盖功能概述、基本使用与接口行为。

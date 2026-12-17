@@ -6,7 +6,7 @@ from akaribot.core.api import proxy
 from .PhiCloudActionAsync.ActionLib import DEFAULT_TIMEOUT, checkSessionToken
 from .PhiCloudActionAsync.CloudAction import PhigrosCloud
 
-# 令牌失效时 LeanCloud 返回上述两项错误标识。
+# 令牌失效时 LeanCloud 返回上述 2 项错误标识。
 _TOKEN_INVALID_STATUS = (401, 403)
 
 
@@ -24,7 +24,7 @@ def build_client() -> httpx.AsyncClient:
 
 @asynccontextmanager
 async def phigros_cloud(session_token: str, is_international: bool = False):
-    """产出一个 PhigrosCloud，并在退出时关闭其底层客户端。
+    """创建并返回一个 PhigrosCloud 实例，退出时自动关闭其底层客户端。
 
     :param session_token: 玩家的会话令牌。
     :param is_international: 是否为国际服账号。

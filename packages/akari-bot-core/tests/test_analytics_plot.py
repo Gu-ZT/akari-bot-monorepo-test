@@ -17,8 +17,8 @@ FIGSIZES = ((6.4, 4.8), (4, 3), (12, 8))
 CASES = (
     [0] * 20 + [3, 5, 2, 8, 4, 1, 6, 9, 12, 7],
     [0] * 29 + [999],  # 峰值出现在末尾。
-    [0] * 30,  # 全零，此时不应反过来压缩坐标区。
-    [5, 3, 8, 2, 9, 1, 7, 4, 6, 11, 0, 2],  # year 分支的 12 个点。
+    [0] * 30,  # 全零序列，保持坐标区正常范围。
+    [5, 3, 8, 2, 9, 1, 7, 4, 6, 11, 0, 2],  # year 分支的 12 个数据点。
 )
 
 
@@ -42,7 +42,7 @@ def _max_overflow(data_y: list[int], figsize: tuple[float, float]) -> float:
 
 def _test_annotation_stays_inside_axes():
     try:
-        # 标注按像素偏移放置，不参与坐标轴自动缩放，因此要覆盖不同数据量级与图幅。
+        # 标注按像素偏移放置，独立于坐标轴自动缩放，因此需要覆盖不同数据量级与图幅。
         return all(_max_overflow(data_y, figsize) < 0 for data_y in CASES for figsize in FIGSIZES)
 
     except Exception:
@@ -50,8 +50,8 @@ def _test_annotation_stays_inside_axes():
 
 
 def _test_module_imports_without_matplotlib():
-    # 在子进程中将 matplotlib 模拟为缺失状态，验证核心包不会因可选依赖缺失而在导入阶段失败，
-    # 避免整个 bundled 模块随之一并消失。
+    # 在子进程中将 matplotlib 模拟为缺失状态，验证核心包不会在导入阶段失败，
+    # 避免整个内置模块因缺少可选依赖而无法加载。
     code = (
         "import sys; sys.modules['matplotlib'] = None; sys.modules['matplotlib.pyplot'] = None; "
         "import akaribot.modules.core.su_tools.analytics as analytics; "

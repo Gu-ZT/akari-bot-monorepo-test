@@ -519,7 +519,7 @@ async def _test_intra_page_dock_drag_resize_and_reset() -> bool:
             await pilot.pause()
             logs_swap_ok = p_proc.region.x > p_view.region.x
 
-            # 按 F8 恢复日志页默认布局。
+            # 按 F8 键恢复日志页默认布局。
             await pilot.press("f8")
             await pilot.pause()
             logs_reset_ok = (
@@ -566,7 +566,7 @@ async def _test_intra_page_dock_drag_resize_and_reset() -> bool:
                 ws.reset_layout(notify=True)
                 await pilot.pause()
 
-            # 校验开发页操作输出内容框按需显现并可参与布局重新排列。
+            # 校验开发页操作输出内容框按需显示并可参与布局重新排列。
             app.show_page("dev")
             await pilot.pause()
             dev_page = app.page("dev")
@@ -626,7 +626,7 @@ async def _test_intra_page_dock_drag_resize_and_reset() -> bool:
                 await pilot.press("f8")
                 await pilot.pause()
 
-            # 校验数据库页在窄屏幕下切换至回退布局，扩大终端后恢复三栏布局。
+            # 校验数据库页在窄屏幕终端下切换至回退布局，扩大终端后恢复三栏布局。
             app.show_page("database")
             await pilot.pause()
             db_ws = app.page("database").query_one("#database-body", compat.DockWorkspace)
@@ -878,7 +878,7 @@ async def _test_mascot_cross_workspace_mixed_partition_and_square_min() -> bool:
                 )
             await pilot.press("q")
 
-        # 品牌包卸载后加载包含角色节点的页内持久化布局与浮层偏好时自动移除且不抛出异常。
+        # 品牌包卸载后，加载包含角色节点的页内持久化布局与浮层偏好时自动静默移除该节点。
         saved_dash = layout_tree.insert_pane(
             r_dash_ws.default_tree,
             "mascot",

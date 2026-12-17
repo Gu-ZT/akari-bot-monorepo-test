@@ -6,7 +6,16 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from akaribot.core.registry import ENTRY_POINT_GROUPS, CORE_API_VERSION, PackageEntry, PackageManifest, PackageRegistry
+from akaribot.core.registry import (
+    CORE_API_VERSION,
+    DOCS_DIRNAME,
+    DOCS_INDEX_FILENAME,
+    ENTRY_POINT_GROUPS,
+    PackageEntry,
+    PackageManifest,
+    PackageRegistry,
+    has_package_docs,
+)
 from akaribot.testing import Tester, func_case
 
 MANIFEST_SAMPLE = """schema = 1
@@ -91,7 +100,7 @@ def _test_modules_and_adapters_are_separated():
 
 
 def _test_directory_scan_finds_repository_packages():
-    # 已安装包的 entry point 会先于目录回退收录，因此必须显式屏蔽该路径。该用例检查的是
+    # 已安装包的 entry point 会先于目录回退收录，因此必须主动屏蔽该路径。该用例检查的是
     # 目录回退本身，结论不应取决于当前环境是否已安装该包。
     try:
         with patch.object(PackageRegistry, "_from_entry_points", return_value=[]):
@@ -328,8 +337,8 @@ def _test_import_index_is_order_independent():
                 PackageRegistry._rebuild_import_index(ordered)
                 winners.append(PackageRegistry._by_import_path["akaribot.modules.sample"])
         finally:
-            # 重建写入的是全局索引，不还原会导致同进程后续用例（如 test_rpc_contracts 依赖的
-            # by_import_path("…wiki")）获取到残缺注册表，返回与本次改动无关的失败。
+            # 重建会修改全局索引，若未还原，同进程后续用例（如 test_rpc_contracts 依赖的
+            # by_import_path("…wiki")）会读取到残缺注册表并引发无关失败。
             PackageRegistry._by_import_path = original_index
     return winners == [installed, installed]
 
@@ -378,6 +387,31 @@ def _test_locales_paths_are_order_independent():
     return results == [expected, expected, expected]
 
 
+def _test_has_package_docs():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        missing_docs = has_package_docs(root)
+        docs_dir = root / DOCS_DIRNAME
+        docs_dir.mkdir()
+        empty_docs = has_package_docs(root)
+        (docs_dir / "other.md").write_text("# Other\n", encoding="utf-8")
+        other_only = has_package_docs(root)
+        index_path = docs_dir / DOCS_INDEX_FILENAME
+        index_path.mkdir()
+        dir_named_index = has_package_docs(root)
+        index_path.rmdir()
+        index_path.write_text("# Index\n", encoding="utf-8")
+        valid_index = has_package_docs(root)
+    return (
+        has_package_docs(None) is False
+        and missing_docs is False
+        and empty_docs is False
+        and other_only is False
+        and dir_named_index is False
+        and valid_index is True
+    )
+
+
 @func_case
 async def test_registry(tester: Tester):
     """core.registry 发现层测试"""
@@ -404,4 +438,5 @@ async def test_registry(tester: Tester):
     await tester.test(_test_import_index_is_order_independent, "导入路径索引与条目顺序无关")
     await tester.test(_test_reject_incompatible_rebuilds_index_with_same_rule, "API 门槛补做后按同规则重建索引")
     await tester.test(_test_locales_paths_are_order_independent, "locale 搜索路径与条目顺序无关")
+    await tester.test(_test_has_package_docs, "has_package_docs 按 docs/index.md 文件判定")
     return tester

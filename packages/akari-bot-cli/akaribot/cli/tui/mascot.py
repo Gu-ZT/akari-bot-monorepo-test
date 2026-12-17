@@ -188,7 +188,7 @@ def compute_pixel_size(
     :param canvas_height: 画布内容区高度，单位为终端行。
     :param min_size: 插槽允许的最小像素边长。
     :param max_size: 插槽允许的最大像素边长。
-    :param render_mode: 实际绘制方式，``block`` 按 2 列 × 1 行折算，``image`` 与 ``half`` 按 1 列 × 半行折算。
+    :param render_mode: 实际绘制方式，``block`` 按 2 列 × 1 行换算，``image`` 与 ``half`` 按 1 列 × 半行换算。
     :return: 裁剪至允许范围内的目标像素边长。
     """
     low = max(1, int(min_size))
@@ -274,7 +274,7 @@ def mascot_split_ratio(
     width = max(1, int(target_width))
     height = max(1, int(target_height))
     if zone in ("left", "right"):
-        # 单行高度约等于两列视觉宽度，水平分栏时优先计算接近正方形的列宽。
+        # 单行高度约等于 2 列视觉宽度，水平分栏时优先计算接近正方形的列宽。
         desired = max(min_width, min(width // 2, height * 2))
         frac = max(0.22, min(0.50, desired / width))
         return round(frac if zone == "left" else 1.0 - frac, 4)
@@ -307,7 +307,7 @@ def clamp_float_geometry(
     :param y: 期望左上角纵坐标，小于 0 时自动靠右下放置。
     :param width: 期望浮层列宽。
     :param height: 期望浮层行数。
-    :return: 合法的 ``(x, y, width, height)`` 几何四元组。
+    :return: 有效的 ``(x, y, width, height)`` 几何四元组。
     """
     sw = max(1, int(screen_width))
     sh = max(1, int(screen_height))
@@ -352,7 +352,7 @@ def clamp_pet_geometry(
     :param x: 期望左上角横坐标，小于 0 时默认居中偏右放置。
     :param width: 期望桌宠列宽。
     :param height: 期望桌宠行数。
-    :return: 合法的 ``(x, y, width, height)`` 几何四元组。
+    :return: 有效的 ``(x, y, width, height)`` 几何四元组。
     """
     sw = max(1, int(screen_width))
     sh = max(1, int(screen_height))
@@ -709,7 +709,7 @@ class MascotDock(compat.Vertical):
 
     @property
     def graphics_protocol(self) -> str:
-        """返回当前环境探测到的终端原生图像协议标识，不支持时为空字符串。"""
+        """返回当前环境探测到的终端原生图像协议标识，终端不支持协议时为空字符串。"""
         return self._graphics_protocol
 
     @property
@@ -938,7 +938,7 @@ class MascotDock(compat.Vertical):
         """向插槽提供者派发界面状态事件并立即刷新画面。
 
         :param kind: 事件类型标识。
-        :param payload: 可选事件负载。
+        :param payload: 可选事件数据。
         """
         if kind == "page_changed":
             self._last_page_context = None

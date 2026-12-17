@@ -26,8 +26,8 @@
 
 消息以漏洞编号开头时，机器人会自动查询对应记录。支持识别以下输入形式：
 
-- 纯编号，如 `MCPE-123456`。
-- 方括号包裹的编号，如 `[MCPE-123456]`。
-- 完整链接，如 `https://bugs.mojang.com/browse/MCPE/issues/MCPE-123456`。
+- 纯编号，例如 `MCPE-123456`。
+- 方括号包裹的编号，例如 `[MCPE-123456]`。
+- 完整链接，例如 `https://bugs.mojang.com/browse/MCPE/issues/MCPE-123456`。
 
 支持识别的项目前缀为 `BDS`、`MCPE`、`MCD`、`MCL`、`MCLG`、`REALMS`、`MC`、`WEB`，不区分大小写。单条消息最多处理前 5 个匹配项。

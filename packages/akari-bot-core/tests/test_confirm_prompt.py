@@ -1,11 +1,12 @@
 """确认提示文案选择单元测试。
 
-快速确认有三条互不相干的途径，分别是随消息键盘发送的按钮、由机器人补加的表情反应以及 QQ 独有的戳一戳。
-三者必须依各自的能力标志分别判定。若全部置于 support_reaction 门槛之下，按钮分支将永远无法触达，
-因为 QQ 官方机器人的 support_reaction 为 ``False``，而该平台恰恰支持按钮。
+快速确认包含 3 条相互独立的途径，分别是随消息键盘发送的按钮、由机器人添加的表情反应以及 QQ 独有的戳一戳。
 
-按钮不受 quick_confirm 控制，该配置仅控制表情反应的补加与戳一戳的响应，
-而按钮在 akaribot/adapters/qqbot/context.py 中仅检查 wait_type，配置关闭时仍正常发送。
+三者必须依据各自的能力标志分别判定。若全部受 `support_reaction` 限制，按钮分支将无法触发，
+因为 QQ 官方机器人的 `support_reaction` 为 `False`，而该平台支持按钮。
+
+按钮不受 `quick_confirm` 控制，该配置仅控制表情反应的添加与戳一戳的响应。
+按钮在 `akaribot/adapters/qqbot/context.py` 中仅检查 `wait_type`，配置关闭时仍正常发送。
 """
 
 from types import SimpleNamespace

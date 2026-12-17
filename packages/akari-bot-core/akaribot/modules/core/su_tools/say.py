@@ -5,7 +5,7 @@ from akaribot.core.builtins.message.internal import Button
 from akaribot.core.component import module
 from akaribot.core.constants.exceptions import NoReportException
 
-say = module("say", required_superuser=True, base=True, doc=True)
+say = module("say", required_superuser=True, base=True)
 
 
 @say.command("<display_msg> {{I18N:core.help.say}}")

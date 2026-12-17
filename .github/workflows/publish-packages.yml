@@ -10,7 +10,7 @@ on:
         description: 分发名，如 akari-bot-module-wiki
         required: true
       version:
-        description: 发布版本。registry-only 必填，publish 留空时取 pyproject 版本
+        description: 发布版本。registry-only 必填，publish 为空时使用 pyproject.toml 版本
         required: false
       confirm:
         description: publish 上传产物。registry-only 核验 PyPI 并修复发布记录

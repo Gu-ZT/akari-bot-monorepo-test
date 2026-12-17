@@ -6,9 +6,9 @@
 
 ```text
 packages/
-  akari-bot-core/        akaribot.core（运行时与公共设施）+ akaribot.modules.core（内置模块）
+  akari-bot-core/        akaribot.core（运行时与公共组件）+ akaribot.modules.core（内置模块）
   akari-bot-testing/     akaribot.testing（自研测试框架与运行器）
-  akari-bot-cli/         akaribot.cli（实例管理 CLI 与 TUI，不依赖 core）
+  akari-bot-cli/         akaribot.cli（实例管理 CLI 与 TUI，独立于 core）
   akari-bot-html2text/   html2text（仓库内的独立副本）
   akari-bot-assets-*/    字体、表情、品牌资产，各自一个成员包
   modules/…              akaribot.modules.<名>，各自一个成员包
@@ -17,7 +17,7 @@ packages/
 
 ## 结构约束
 
-- `akaribot`、`akaribot.modules`、`akaribot.adapters`、`akaribot.assets` 是 PEP 420 命名空间目录，不得包含 `__init__.py`。`akaribot.core`、`akaribot.testing`、各模块、适配器与资源包是常规包。
+- `akaribot`、`akaribot.modules`、`akaribot.adapters`、`akaribot.assets` 是 PEP 420 命名空间目录，禁止包含 `__init__.py`。`akaribot.core`、`akaribot.testing`、各模块、适配器与资源包是常规包。
 - 包发现通过 entry points（`akaribot.modules` / `akaribot.adapters`）完成，目录扫描仅作为备用方案。每个模块、适配器与资源包在各自的导入包目录下包含 `manifest.toml`，locales、assets 与 migrations 均相对该文件解析。`akaribot.core`、`akaribot.cli` 与独立副本 `html2text` 不包含该文件。
 - 模块仅导入 `akaribot.core.api` 的公开接口，适配器额外导入 `akaribot.core.api.adapters`。core 内部出现循环依赖时通过 `akaribot.core.exports` 注册，需要时按名称获取。
 - CLI 与 core 之间仅通过子进程通信，入口为 `python -m akaribot.core.entrypoints.{run,registry,config,data,db,peers,modules,docs,rpc}`。
@@ -25,6 +25,8 @@ packages/
 
 ## CLI 子命令
 
-可执行 `.venv/bin/akaribot <子命令> --help` 查看各子命令用法。CLI 提供 `init`、`run`、`test`、`module`、`config`、`adapter`、`db`、`instance`、`service`、`venv`、`workspace`、`logs`、`doctor`、`new`、`tui`、`migrate` 与 `docs` 子命令。
+可执行 `.venv/bin/akaribot --help` 或 `.venv/bin/akaribot <子命令> --help` 查看各子命令用法，完整命令总览参见 `packages/akari-bot-cli/akaribot/cli/docs/commands.md`。
 
-`migrate legacy` 将旧版布局的部署迁移至新实例目录。`logs` 读取实例的日志文件，界面日志页复用同一套解析规则。
+CLI 覆盖实例管理、测试、模块与适配器、配置与数据库、服务托管、虚拟环境、工作区同步、日志读取、脚手架、终端界面、旧版迁移与文档构建等子命令。
+
+`migrate legacy` 命令可将旧版布局的部署迁移至新实例目录。`logs` 命令用于读取实例的日志文件，界面日志页复用同一套解析规则。

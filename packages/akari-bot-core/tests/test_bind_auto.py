@@ -40,7 +40,7 @@ async def _session(target_id: str, text: str = "", sender: str = "admin") -> Moc
     msg.session_info.superuser = True
 
     async def _yes(message_chain=None, **kwargs):
-        # 实际确认需要等待用户回复，过程中必然释放控制权。此处同样释放一次控制权，以便并发用例交错执行。
+        # 实际确认流程需要等待回复并释放控制权，此处同样让出一次调度以便并发用例交错执行。
         await asyncio.sleep(0)
         return True
 
@@ -73,12 +73,12 @@ async def _handshake(prefix: str) -> tuple[str, str]:
     token_a = _tokens(await _run(a, _start_handshake), "probe")[0]
     token_b = _tokens(await _run(b, _start_handshake), "probe")[0]
 
-    # 两轮 probe 交叉送达。避让机制应使其中一轮退出，仅剩一轮进入 confirm。
+    # 2 轮 `probe` 交叉送达。避让机制应使其中 1 轮退出，仅剩 1 轮进入 `confirm`。
     confirms = [(b, t) for t in _tokens(await _run(b, _respond_probe, token_a, sender="peer_bot"), "confirm")]
     confirms += [(a, t) for t in _tokens(await _run(a, _respond_probe, token_b, sender="peer_bot"), "confirm")]
 
     for responder, confirm_token in confirms:
-        # confirm 由发起方一侧接收，另一侧为其发出方。
+        # `confirm` 由发起方接收，由响应方发送。
         initiator = a if responder == b else b
         await _run(initiator, _close_handshake, confirm_token, sender="peer_bot")
     return a, b
@@ -97,7 +97,7 @@ async def _test_only_one_round_survives():
         token_a = _tokens(await _run(a, _start_handshake), "probe")[0]
         token_b = _tokens(await _run(b, _start_handshake), "probe")[0]
 
-        # 若不避让，双方都会应答对方，产生两个 confirm，同一对场景将被合并两次。
+        # 若不避让，双方均会响应对方并产生 2 个 `confirm`，导致同一对场景被合并 2 次。
         confirms = _tokens(await _run(b, _respond_probe, token_a, sender="peer_bot"), "confirm")
         confirms += _tokens(await _run(a, _respond_probe, token_b, sender="peer_bot"), "confirm")
         return len(confirms) == 1
@@ -113,7 +113,7 @@ async def _test_concurrent_completion_merges_once():
         await TargetUnionInfo.resolve_union(b)
         before = await _orphan_unions()
 
-        # 绕过避让机制直接构造两轮交互，模拟避让未生效的最坏情况（例如某一平台的 probe 投递延迟）。
+        # 绕过避让机制直接构造 2 轮交互，模拟避让未生效的最坏情况（例如某一平台的 `probe` 投递延迟）。
         rounds = []
         for initiator_id, responder_id in ((a, b), (b, a)):
             rounds.append(
@@ -130,10 +130,10 @@ async def _test_concurrent_completion_merges_once():
         target_b = await TargetUnionInfo.resolve_union(b)
         if target_a.union_id != target_b.union_id:
             return False
-        # 若各自新建一个新组，后创建的分组不会包含任何指向它的场景记录。
+        # 若双方各自创建分组，后创建的分组不会包含任何指向它的场景记录。
         if await _orphan_unions() != before:
             return False
-        # 互认记录必须写入实际生效的场景组，写入未被引用的孤立场景组等同于未写入。
+        # 互认记录必须写入实际生效的场景组，写入未引用的分组等同于未写入。
         return sorted(target_a.list_peer_bots(a) + target_a.list_peer_bots(b)) == ["RACE1|peer_bot", "RACE2|peer_bot"]
 
     except Exception:
@@ -149,8 +149,8 @@ async def _test_unbind_forgets_peer_bots():
 
         await target.unbind_id(b)
 
-        # 解析器即依据此名单屏蔽对端机器人。保留的一侧若仍然记录对方，
-        # 重新配对所用的 probe / confirm 会被直接丢弃，握手流程无法闭合，双方因而无法重新建立关联。
+        # 解析器依据此名单屏蔽对端机器人。保留的场景若仍记录对方，
+        # 重新配对使用的 `probe` / `confirm` 会被直接丢弃，握手流程无法完成，双方因此无法重新建立关联。
         stayed = await TargetUnionInfo.resolve_union(a)
         left = await TargetUnionInfo.resolve_union(b)
         return not stayed.list_peer_bots(a) and not left.list_peer_bots(b)
@@ -213,9 +213,9 @@ async def _test_probe_token_single_use():
         a, b = "REPLAY1|Group|1", "REPLAY2|Group|1"
         token_a = _tokens(await _run(a, _start_handshake), "probe")[0]
 
-        # 对端机器人正常认领，返回一枚 confirm 确认口令。
+        # 对端机器人正常认领，返回一枚 `confirm` 确认口令。
         claimed = _tokens(await _run(b, _respond_probe, token_a, sender="peer_bot"), "confirm")
-        # 用户直接复制场景中出现的同一条命令并发送。口令若仍然被受理，该用户将被误记录为对端机器人。
+        # 常规发送者复制场景中的同一条命令并发送。口令若再次生效，系统会误将该发送者记录为对端机器人。
         replayed = _tokens(await _run(b, _respond_probe, token_a, sender="human"), "confirm")
         return len(claimed) == 1 and not replayed
 
@@ -234,7 +234,7 @@ async def _test_confirm_rejects_other_session():
         if (await TargetUnionInfo.resolve_union(a)).union_id == (await TargetUnionInfo.resolve_union(b)).union_id:
             return False
 
-        # 同一枚口令由发起场景接收时仍然应当正常闭合握手。
+        # 同一枚口令由发起场景接收时仍应正常完成握手。
         await _run(a, _close_handshake, confirm_token, sender="peer_bot")
         return (await TargetUnionInfo.resolve_union(a)).union_id == (await TargetUnionInfo.resolve_union(b)).union_id
 
@@ -249,11 +249,11 @@ async def _test_replayed_token_not_recorded_as_bot():
         confirm_token = _tokens(await _run(b, _respond_probe, token_a, sender="peer_bot"), "confirm")[0]
         await _run(a, _close_handshake, confirm_token, sender="peer_bot")
 
-        # 两条口令命令均以明文形式出现在场景中，用户直接原样复制并发送。
+        # 2 条口令命令均以明文形式出现在场景中，常规发送者直接原样复制并发送。
         await _run(b, _respond_probe, token_a, sender="human")
         await _run(a, _close_handshake, confirm_token, sender="human")
 
-        # 互认名单属于解析器的屏蔽依据，发送口令的用户一旦混入，其后续发言将被全部忽略。
+        # 互认名单属于解析器的屏蔽依据，常规发送者一旦混入，其后续发言会被全部忽略。
         target = await TargetUnionInfo.resolve_union(a)
         recorded = target.list_peer_bots(a) + target.list_peer_bots(b)
         return sorted(recorded) == ["IMPOST1|peer_bot", "IMPOST2|peer_bot"]

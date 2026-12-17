@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-mcplayer
 
 ## 权限与平台能力
 
-此模块的命令未声明管理员或超级用户限制，普通用户可以直接执行。模块未声明平台限制，`available_for` 采用默认值 `*`。命令成功获取皮肤时将输出图片消息，因此目标平台需要支持发送图片。
+此模块的命令对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。命令成功获取皮肤时会发送图片消息，因此目标平台需要支持发送图片。
 
 ## 数据表
 
@@ -37,4 +37,4 @@ akaribot module add akari-bot-module-mcplayer
 - **`api.mojang.com`**：用于 UUID 查询（`user/profile`）与玩家名称查询（`users/profiles/minecraft`）。
 - **`crafatar.com`**：提供渲染图、皮肤与披风资源。
 
-结果中的 NameMC 链接指向 `namemc.com`，模块仅输出链接，不向该站点发送网络请求。
+结果中的 NameMC 链接由玩家名称直接拼接生成，指向 `namemc.com`。

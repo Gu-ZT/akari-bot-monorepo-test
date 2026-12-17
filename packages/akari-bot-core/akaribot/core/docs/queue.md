@@ -25,13 +25,14 @@ task_id = await PlatformAPI.post_message.submit(session_info, message, module_na
 
 - **调用方式**：直接 `await` 会等待远端执行结果，调用 `.submit()` 仅等待后端接收任务。`ContextManager` 上的平台方法由 `context_method()` 自动绑定，参数签名与原方法一致。
 - **默认超时**：常规调用 120 秒，信号 30 秒，消息处理与发送最长 7200 秒，每个请求独立计时。
-- **投递与多跳**：RPC 保证至少投递一次，会产生外部副作用的操作（如发送消息、禁止发言）超时后由调用方控制是否重试。`PlatformAPI.post_message` 在目标通道失败时会沿 `SessionInfo.next_hops` 依次尝试下一跳，全部不可用时返回空列表。
+- **投递语义**：RPC 保证至少投递一次。发送消息、禁止发言等带外部副作用的操作超时后，由调用方控制是否重试。
+- **备用会话重试**：`PlatformAPI.post_message` 在目标通道失败时会沿 `SessionInfo.next_hops` 依次尝试备用会话，全部不可用时返回空列表。
 - **异常类型**：远端业务异常会在调用端重新抛出，通信或协议层失败则抛出以下 `RpcError` 子类：
   - `RpcUnavailableError`：目标服务离线或连接不可用。
   - `RpcTimeoutError`：等待远端响应超时。
   - `RpcCancelledError`：请求在执行前或执行中被取消。
   - `RpcMethodNotFoundError`：远端未注册对应的 RPC 方法。
-  - `RpcProtocolError`：载荷格式或协议帧非法。
+  - `RpcProtocolError`：请求数据格式或协议帧无效。
 
 ### 广播信号
 
@@ -68,7 +69,7 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 | 比较项 | `websocket`（默认） | `database` |
 | --- | --- | --- |
 | 传输方式 | Hub 内实时路由 | 轮询 `job_queues` 数据表 |
-| 离线任务 | 不保留，目标离线即不可用 | 保留待认领记录 |
+| 离线任务 | 目标离线时直接返回不可用 | 保留待认领记录 |
 | 额外组件 | 内置或外部 Hub | 无 |
 | 适用场景 | SQLite 与高频 RPC | 支持并发写入的共享数据库 |
 
@@ -80,13 +81,13 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 
 - **内置模式（`embedded`）**：通过 `jobqueue_websocket_mode` 启用，从 `jobqueue_websocket_url` 解析监听地址，仅接受回环地址的 `ws` 连接。
 - **外部模式（`external`）**：连接独立部署的 Hub，必须使用 `wss` 并配置共享令牌。
-- **自动生成字段**：`jobqueue_node_id` 与 `jobqueue_websocket_token` 留空时，`pre_init` 阶段系统会自动生成并写回配置文件。
+- **自动生成字段**：`jobqueue_node_id` 与 `jobqueue_websocket_token` 为空时，系统会在初始化前阶段（`pre-init`）自动生成并写回配置文件。
 
 ## 底层机制
 
 ### 节点身份与路由
 
-每个进程同时拥有两个身份标识：
+每个进程同时拥有 2 个身份标识：
 
 - `peer_id`：启动时生成，用于将请求定向发送至指定进程。
 - `service`：固定服务组名称（如 `Server`、`QQ`），同组节点竞争认领常规 RPC 请求，单次请求仅由一个节点处理。
@@ -98,10 +99,9 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 
 ### 数据表
 
-| 表名 | 用途 |
-| --- | --- |
-| `job_queues` | 任务记录（目标、来源、操作、参数、状态、认领者与结果） |
-| `job_queue_peers` | 节点注册表（角色、service、状态、能力、元数据与有效期） |
+<ModuleData tables="job_queues,job_queue_peers" />
+
+`job_queues` 存储任务记录（目标、来源、操作、参数、状态、认领者与结果），`job_queue_peers` 维护节点注册表（角色、service、状态、能力、元数据与有效期）。
 
 `database` 后端以 `pending` 条件原子认领任务（每轮上限 100 条），已完成任务的记录在调用方读取后删除，遗漏记录由后台定时任务每小时清理一次。
 
@@ -111,7 +111,7 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 
 - 进入维护窗口后，节点停止认领新任务并等待已开始的任务完成，数据库热重载即在该窗口内执行。
 - 停机时节点先广播 `draining`，等待正在执行的任务处理完毕后广播 `stopped`，并在会话与后台任务全部清理完毕后停止结果接收器。
-- 轮询器异常退出时，节点会撤销注册并释放本地等待方。
+- 轮询器异常退出时，节点会撤销注册并释放进程内等待对象。
 
 ## 相关文档
 

@@ -1,7 +1,7 @@
 """用 Nuitka 打包后产物的内置 uv 解析测试，涵盖来源顺序、可执行判定条件与 Windows 命名。
 
-工作流将 ``uv-bundled`` 打包进 Nuitka onefile 并命名为 ``uv``，使未预装 uv 的计算机也能正常执行
-打包版 CLI 的 init、module、venv 与 migrate 命令。该文件验证三个来源的先后顺序与各自的可执行判定条件。
+构建流程将 ``uv-bundled`` 打包至 Nuitka onefile 并命名为 ``uv``，使未安装 uv 的计算机也能运行打包版 CLI 命令。
+该文件验证 3 个来源的先后顺序与各自的可执行判定条件。
 """
 
 import os

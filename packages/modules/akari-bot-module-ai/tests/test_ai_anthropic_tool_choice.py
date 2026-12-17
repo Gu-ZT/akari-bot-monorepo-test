@@ -1,4 +1,4 @@
-"""akaribot.modules.ai Anthropic 端点 tool_choice 线格式单元测试。"""
+"""akaribot.modules.ai Anthropic 端点 tool_choice 请求格式单元测试。"""
 
 from types import SimpleNamespace
 
@@ -36,6 +36,6 @@ async def _test_auto_is_sent_as_object():
 
 @func_case
 async def test_ai_anthropic_tool_choice(tester: Tester):
-    """akaribot.modules.ai 的 Anthropic 端点发送对象形式的 tool_choice"""
+    """akaribot.modules.ai 的 Anthropic 端点发送对象形式的 tool_choice 测试"""
     await tester.test(_test_auto_is_sent_as_object, "auto 包装为对象")
     return tester

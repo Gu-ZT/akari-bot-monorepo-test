@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-cli"
-version = "0.2.0"
+version = "0.3.0"
 readme = "README.md"
 description = "AkariBot 实例管理 CLI 与 TUI"
 license = "AGPL-3.0-only"
@@ -16,16 +16,16 @@ dependencies = [
     # 本地化直接使用发布于 PyPI 的 i18n 依赖包。
     "akari-bot-i18n==0.2.2",
     "httpx>=0.28.1,<1.0.0",
-    # 用于脚手架渲染（T5.5），core 也依赖该库，因此独立声明依赖。
+    # 用于脚手架渲染，core 也依赖该库，因此独立声明依赖。
     "jinja2>=3.1.6,<4.0.0",
     "packaging>=26.0",
     "psutil>=7.0.0,<8.0.0",
     "rich>=13.0.0,<16.0.0",
-    # 固定版本，因为 Textual 跨大版本常有 API 变动，全部调用统一通过 akaribot.cli.tui._compat 兼容封装调用。
+    # 固定版本。Textual 跨大版本常有接口变动，界面调用统一通过 akaribot.cli.tui._compat 封装。
     "textual==8.2.8",
     "tomlkit>=0.14.0,<1.0.0",
     "typer>=0.21.0,<1.0.0",
-# 文档开发模式监听各成员包文档目录与主题目录，watchdog 提供跨平台原生事件源。
+    # 文档开发模式监听各成员包文档目录与主题目录，watchdog 提供跨平台原生事件源。
     "watchdog>=7.1.0,<8.0.0",
 ]
 
@@ -38,7 +38,7 @@ cli = "akaribot.cli"
 [tool.hatch.build.targets.wheel]
 packages = ["akaribot"]
 
-# 语言文件由 packages = ["akaribot"] 一并收录，无需 force-include（重复收录会导致 hatchling 提示
+# 语言文件由 packages = ["akaribot"] 一并收录，可省略 force-include（重复收录会导致 hatchling 提示
 # "A second file is being added to the wheel archive at the same path"）。
 
 [project.urls]

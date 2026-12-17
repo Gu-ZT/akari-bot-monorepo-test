@@ -1,8 +1,10 @@
 """自更新模块，交由 CLI 子进程执行，当前进程保持只读。
 
-机器人与 Server 一律以只读配置运行（``AKARI_CONFIG_READONLY``），而更新需要写入配置（新版本可能包含
-新配置项）与数据库（迁移），因此更新操作必须交由 CLI 子进程执行。该模块仅负责定位
-CLI、以子进程执行 ``akaribot module update --all --non-interactive --defer-runtime --json`` 并转述其结果。
+机器人与 Server 均以只读配置运行（``AKARI_CONFIG_READONLY``），而更新需要写入新配置项并迁移数据库，
+因此更新操作由 CLI 子进程承担。
+
+该模块负责定位 CLI、运行 ``akaribot module update --all --non-interactive --defer-runtime --json``
+并转述结果。
 """
 
 from __future__ import annotations
@@ -21,20 +23,20 @@ from akaribot.core.builtins.bot import Bot
 from akaribot.core.builtins.message.internal import I18NContext, Plain
 from akaribot.core.component import module
 
-upd = module("update", required_superuser=True, base=True, doc=True)
+upd = module("update", required_superuser=True, base=True)
 
-# CLI 可执行文件的定位途径（T7.2）依次为 CLI 注入的环境变量、解释器同目录，最后查 PATH。
+# CLI 可执行文件的定位顺序依次为环境变量、解释器同目录与 PATH。
 CLI_PATH_ENV = "AKARIBOT_CLI_PATH"
 CLI_NAMES = ("akaribot", "akaribot.exe", "akari.exe")
 
-# 只读标记与实例根目录的环境变量名。两者均不属于 core 公开接口，因此按照引导代码的方式定义为字面量。
+# 只读标记与实例根目录的环境变量名。两者不属于 core 公开接口，因此直接定义为字面量。
 CONFIG_READONLY_ENV = "AKARI_CONFIG_READONLY"
 INSTANCE_DIR_ENV = "AKARI_INSTANCE_DIR"
 
-# 传递给 CLI 的参数固定且不接受用户输入拼接，其中 --all 覆盖全部已安装包，--json 确保输出结果可解析。
+# 传递给 CLI 的参数固定为只读常量，`--all` 覆盖全部已安装包，`--json` 确保输出结果可解析。
 UPDATE_ARGV = ("module", "update", "--all", "--non-interactive", "--defer-runtime", "--json")
 
-# 更新流程由子进程执行 uv 下载、补全配置与数据库迁移，等待上限按分钟计。
+# 单次更新子进程最长等待 1800 秒，包含 uv 下载、配置补全与数据库迁移。
 UPDATE_TIMEOUT_SECONDS = 1800
 
 # 返回结果附带的错误输出行数上限，避免将 CLI 的完整日志输出至会话中。
@@ -45,8 +47,8 @@ OUTPUT_TAIL_LINES = 6
 class CliLocation:
     """CLI 可执行文件的定位结果。
 
-    :param path: 命中路径。三条途径都落空时为 ``None``。
-    :param attempts: 逐条途径的说明，失败回报据此告诉操作者差在哪一步。
+    :param path: 定位到的可执行文件路径。3 条途径均未找到时为 ``None``。
+    :param attempts: 逐条途径的定位说明，用于在失败反馈中标明具体受阻步骤。
     """
 
     path: str | None
@@ -55,13 +57,13 @@ class CliLocation:
 
 @dataclass
 class UpdateOutcome:
-    """一次委托更新的结果。
+    """单次交由 CLI 更新的结果。
 
     :param location: CLI 定位结果。
-    :param returncode: CLI 退出码。未执行时为 ``None``。
+    :param returncode: CLI 退出码。未运行时为 ``None``。
     :param payload: CLI 返回的 JSON 主体。未返回或无法解析时为 ``None``。
     :param stderr: CLI 的标准错误。
-    :param error: 过程性失败说明（未找到、超时、无 JSON）。
+    :param error: 过程性失败说明（未找到可执行文件、超时或未返回 JSON）。
     """
 
     location: CliLocation
@@ -78,10 +80,10 @@ def _executable(path: Path) -> bool:
 def locate_cli() -> CliLocation:
     """按序定位 CLI 可执行文件。
 
-    顺序为 ``AKARIBOT_CLI_PATH`` → 与当前解释器同目录的 ``akaribot`` / ``akari.exe``
-    → ``shutil.which("akaribot")``。每条途径无论是否命中均记录说明。
+    定位顺序依次为 ``AKARIBOT_CLI_PATH``、与当前解释器同目录的 ``akaribot`` 或
+    ``akari.exe``，以及 ``shutil.which("akaribot")``。每条途径无论是否找到均记录说明。
 
-    :return: 命中路径与逐条尝试说明。
+    :return: 定位到的路径与逐条尝试说明。
     """
     attempts: list[str] = []
     override = os.environ.get(CLI_PATH_ENV, "").strip()
@@ -109,7 +111,7 @@ def locate_cli() -> CliLocation:
 
 async def _run_cli(path: str, argv: list[str]) -> tuple[int, str, str, bool]:
     env = dict(os.environ)
-    # 只读标记仅约束 Server 自身，由于更新过程需要写入配置，需要使子进程按照宿主机 CLI 的权限执行。
+    # 只读标记仅约束 Server 自身，更新过程需要写入配置，因此移除该标记以按宿主机 CLI 权限运行子进程。
     env.pop(CONFIG_READONLY_ENV, None)
     env["PYTHONIOENCODING"] = "utf-8"
     instance_dir = env.get(INSTANCE_DIR_ENV, "").strip()
@@ -155,12 +157,12 @@ async def _stop_cli(process) -> None:
 
 
 def extract_update_payload(stdout: str) -> dict | None:
-    """从 CLI 输出里截取更新结果 JSON 主体。
+    """从 CLI 输出中提取更新结果 JSON 主体。
 
-    与 CLI 的 ``extract_json`` 采用相同策略，从每个 ``{`` 起尝试解码，容忍日志混入 stdout。
+    与 CLI 的 ``extract_json`` 采用相同策略，从每个 ``{`` 位置尝试解码，容忍日志混入标准输出。
 
     :param stdout: CLI 的标准输出。
-    :return: JSON 对象。无法解析时为 ``None``。
+    :return: 解析得到的 JSON 对象。无法解析时为 ``None``。
     """
     decoder = json.JSONDecoder()
     for index, char in enumerate(stdout):
@@ -176,10 +178,10 @@ def extract_update_payload(stdout: str) -> dict | None:
 
 
 async def delegate_update(*, force: bool = False) -> UpdateOutcome:
-    """定位 CLI 并以子进程委托它完成更新。
+    """定位 CLI 并通过子进程交由其更新。
 
     :param force: 为 ``True`` 时追加 ``--force``，已为最新版本的包也会重新安装。
-    :return: 执行结果。所有失败均记录在结果中，不向调用方抛出异常。
+    :return: 更新结果。所有失败均捕获并记录在结果中，由调用方读取状态。
     """
     location = locate_cli()
     if location.path is None:
@@ -216,7 +218,7 @@ def _tail(text: str, lines: int = OUTPUT_TAIL_LINES) -> str:
 
 
 def _reload_pending(payload: dict, updated: list[str]) -> list[str]:
-    # 优先读取 ``reload_pending``，缺失时按 ``notified`` 明细推导，均缺失时按全部已更新包处理。
+    # 优先读取 `reload_pending`，缺失时按 `notified` 明细推导，均缺失时按全部已更新包处理。
     if isinstance(payload.get("reload_pending"), list):
         return _names(payload, "reload_pending")
     notified = payload.get("notified")
@@ -227,12 +229,12 @@ def _reload_pending(payload: dict, updated: list[str]) -> list[str]:
 
 
 def format_update_report(outcome: UpdateOutcome) -> str:
-    """把委托结果整理成用户可读的中文回报。
+    """将更新结果整理为中文反馈文本。
 
-    成功、部分成功、全部失败、超时与“未找到 CLI”各有文案，任何一类结果都不隐藏。
+    成功、部分成功、全部失败、超时与未找到 CLI 均有对应文案，所有结果均会完整展示。
 
-    :param outcome: 委托结果。
-    :return: 可直接发进会话的文本。
+    :param outcome: 更新结果对象。
+    :return: 可直接发送至会话的文本。
     """
     if outcome.location.path is None:
         return "\n".join(
@@ -273,7 +275,7 @@ def format_update_report(outcome: UpdateOutcome) -> str:
     if skipped:
         lines.append("跳过：" + "、".join(_details(payload, "skipped_details", skipped)))
 
-    # 缺少 reload_pending 字段说明 CLI 版本较旧，此时保守地提示重启，而非假定已完成热加载。
+    # 缺少 `reload_pending` 字段说明 CLI 版本较旧，此时保守提示重启以使更新生效。
     pending = _reload_pending(payload, updated)
     if pending:
         lines.append("以下包尚未热装载：" + "、".join(pending) + "；请执行 `~restart` 让新版本生效。")

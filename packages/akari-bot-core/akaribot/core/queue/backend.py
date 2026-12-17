@@ -20,7 +20,7 @@ class JobQueueBackend(Protocol):
 
 
 def create_jobqueue_backend(name: str | None = None) -> JobQueueBackend:
-    """按照配置选择一套完整后端，不允许控制面和数据面交叉组合。"""
+    """按照配置创建一套完整的 JobQueue 后端，确保节点注册表与消息传输层来自同一后端实现。"""
     if name is None:
         from akaribot.core.config.jobqueue import JobQueueConfig
 

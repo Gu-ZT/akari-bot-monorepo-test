@@ -42,7 +42,7 @@ class TelegramContextManager(ContextManager):
             admins = [member.user.id for member in await aiogram_bot.get_chat_administrators(chat_id)]
             return member_id in admins
         except Exception:
-            # 被查询的成员可能已退群，平台无法检索到成员记录时会抛出异常，按无权限处理。
+            # 被查询的成员可能已退出群组，平台无法检索到成员记录时会抛出异常，按无权限处理。
             if user_id is None:
                 raise
             Logger.exception(f"Failed to check native permission for {user_id} in {session_info.target_id}: ")

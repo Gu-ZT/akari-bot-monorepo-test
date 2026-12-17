@@ -33,14 +33,13 @@ enable_tos = CoreConfig.enable_tos
 mention_required = CoreConfig.mention_required
 quick_confirm = CoreConfig.quick_confirm
 
-# 本平台退役后不再追究针对机器人自身的不友好行为。退役实例已停止服务，将机器人禁言或移出群聊
-# 是管理员的正常处置，不应据此追责。两侧的账号与场景同属一个 union，在此处封禁会连带波及
-# 用户在新平台上的身份，将合理的清退处置误判定为违规封禁。
+# 该平台退役后不再追究针对机器人自身的不友好行为。管理员在退役实例中禁止发言或移出群聊
+# 属于正常处置。新旧平台的账号与场景同属同一 Union，若在此处封禁会连带波及新平台身份。
 client_retired = is_retired_client(client_name)
 
 enable_temp_session = MilkyConfig.qq_enable_temp_session
 enable_listening_self_message = MilkyConfig.qq_enable_listening_self_message
-# 事件流断开后的重连时间间隔，避免协议端未就绪时产生频繁空轮询。
+# 事件流断开后每次重连等待 5 秒，避免协议端未就绪时频繁重试。
 EVENT_RECONNECT_DELAY = 5
 milky_account: int | None = None
 
@@ -289,7 +288,7 @@ async def group_mute_handler(event: dict) -> None:
         return
     duration = int(message_field(message, "duration", 0) or 0)
     if duration <= 0:
-        # 解除禁言不是不友好行为。
+        # 解除禁止发言不视为不友好行为。
         return
     group_id = message_field(message, "group_id")
     sender_id = f"{sender_prefix}|{message_field(message, 'operator_id')}"
@@ -327,7 +326,7 @@ async def group_member_decrease_handler(event: dict) -> None:
         return
     operator_id = message_field(message, "operator_id")
     if not operator_id:
-        # 自主退群或协议端未提供操作者时无法确定责任人，不视为不友好行为。
+        # 自主退出群聊或协议端未提供操作者时无法确定责任人，直接忽略该事件。
         return
     group_id = message_field(message, "group_id")
     sender_id = f"{sender_prefix}|{operator_id}"

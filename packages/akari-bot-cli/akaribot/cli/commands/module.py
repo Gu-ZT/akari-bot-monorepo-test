@@ -1,11 +1,11 @@
 """模块安装与全局加载。
 
-安装流水线的七步顺序具有强制约束，依次为解析 → 兼容性检查 → uv 安装 →
-config sync → db upgrade → 热加载 RPC → 报告占位符。第 4 步必须由 CLI 子进程完成，
-因为机器人与 server 一律以只读配置运行，写入配置会被 ``CFGManager._ensure_writable()`` 拒绝。
+安装流程按固定顺序执行 7 个步骤，依次为解析、兼容性检查、uv 安装、config sync、db upgrade、热加载 RPC
+以及统计占位符。机器人与 server 进程均以只读方式访问配置，写入操作会被 ``CFGManager._ensure_writable()``
+拒绝，因此第 4 步必须由 CLI 子进程完成。
 
-``load`` / ``unload`` 采用另一条路径，它们不修改已安装包，仅切换 ``module_status.load``，且必须由
-运行中的实例执行，因此通过 ``akaribot.core.entrypoints.modules`` 子进程转为 JobQueue RPC。
+``load`` 与 ``unload`` 仅切换 ``module_status.load`` 状态，由运行中的实例执行，因此通过
+``akaribot.core.entrypoints.modules`` 子进程转换为 JobQueue RPC 调用。
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def _resolve_git(
     ref: str | None,
     subdir: str | None,
 ) -> engine.InstallTarget:
-    # git 来源在安装完成前无法获取 manifest，因此除包名以外的字段留空，由 :func:`_install` 在安装后补齐。
+    # git 来源在安装完成前无法获取 manifest，除包名以外的字段先置为空，安装完成后由 _install 补充。
     if editable is not None:
         raise CliError(i18n.t("cli.module.git.editable_conflict"))
     if version:
@@ -153,7 +153,7 @@ def list_packages(
                 "summary": info.summary,
                 "developers": list(info.developers),
                 "provides_modules": list(info.provides_modules),
-                # TUI 详情与 --purge-data 均需读取 manifest 的其余字段，缺失时仅能显示“未声明”。
+                # TUI 详情页与 --purge-data 都需要读取 manifest 的其余字段，缺失时仅能显示“未声明”。
                 "owned_tables": list(info.owned_tables),
                 "config_table": info.config_table,
                 "dependencies": [
@@ -187,15 +187,15 @@ def list_packages(
 
 @dataclass(frozen=True)
 class AvailablePackage:
-    """一条“可安装”记录，工作区与 registry 两个来源共用同一形状。
+    """一条可安装包的记录，工作区与 registry 2 个来源共用同一数据结构。
 
     :param kind: ``module`` 或 ``adapter``。
-    :param name: 简称，工作区来源取 entry point 名称。
+    :param name: 简称，工作区来源使用 entry point 名称。
     :param dist: 包名。
-    :param version: 可安装的版本。
-    :param detail: 补充信息，registry 来源为一句话简介，工作区来源为包路径。
-    :param provides: 提供的模块名（适配器为 entry point 名）。
-    :param developers: 模块作者，取自包的 ``pyproject.toml``。
+    :param version: 可安装的版本号。
+    :param detail: 补充信息，registry 来源为包简介，工作区来源为包路径。
+    :param provides: 提供的模块名称，适配器则为 entry point 名称。
+    :param developers: 模块作者列表，来自包的 ``pyproject.toml``。
     """
 
     kind: str
@@ -219,8 +219,7 @@ def _relative_path(path: Path, root: Path) -> str:
 
 
 def _workspace_available(root: Path) -> list[AvailablePackage]:
-    # 工作区模式下安装一律使用本地源码（``resolve_target`` 的优先级如此），此时“可安装的包”的答案
-    # 来自本地成员清单，而不是 registry。
+    # 工作区模式下安装一律使用工作区源码（与 resolve_target 优先级一致），可安装清单直接来自工作区成员。
     index = engine.workspace_index(root)
     found: list[AvailablePackage] = []
     for package in index.values():
@@ -278,10 +277,9 @@ def available(
     offline: OfflineOption = False,
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json_option"))] = False,
 ) -> None:
-    """列出可安装的模块与适配器，并标注已安装状态。
+    """列出可安装的模块与适配器，并标注安装状态。
 
-    ``add`` 仅识别包名称，但无法查看可用名称来源。该命令将可安装集合连同是否已安装一并列出。
-    工作区模式下集合来自本地工作区成员，否则来自实例配置的 registry 来源。
+    工作区模式下候选清单来自工作区成员，否则来自实例配置的 registry 来源。
     """
     target = require_instance(instance)
     workspace_root = Path(target.meta.workspace_root) if target.meta.workspace_root else None
@@ -313,7 +311,7 @@ def available(
                 "dist": item.dist,
                 "name": item.name,
                 "kind": item.kind,
-                # 键名与 `module list --json` 保持一致，因为 TUI 的 normalize_records 按 version 取值。
+                # 键名与 module list --json 保持一致，TUI 的 normalize_records 会读取 version 字段。
                 "version": item.version,
                 "installed": engine.canonical(item.dist) in installed,
                 "provides_modules": list(item.provides),
@@ -385,7 +383,7 @@ def add(
             target = _resolve_git(name, dist=dist, version=version, editable=editable, git=git, ref=ref, subdir=subdir)
         except CliError as exc:
             fail(str(exc))
-        # 声明名称方可提前查重。未提供名称时无从查验，仅能在安装完成后通过对比安装前后的包列表予以识别。
+        # 明确指定包名后才能提前检查重复安装，未提供名称时仅能在安装完成后通过对比包列表识别。
         if target.dist:
             _refuse_if_installed(target_instance, target.dist, force=force)
         _install(target_instance, target, force=force, dry_run=dry_run, verbose=verbose)
@@ -428,8 +426,8 @@ def _cascade_order(instance: Instance, root: PackageInfo) -> list[PackageInfo]:
 
 
 def _config_files(instance: Instance, package: PackageInfo) -> tuple[list[Path], list[Path]]:
-    # 基础配置表使用 ``manifest.config_table`` 的扁平路径，因为 ``CFGManager.load()`` 仅扫描 ``config/*.toml``，
-    # 按 ``provides_modules`` 拼接的路径不在扫描范围内。适配器实例表名由基础配置表生成，仅能按前缀匹配。
+    # `CFGManager.load()` 仅扫描 `config/*.toml`，按 `provides_modules` 拼接的路径不在扫描范围内，因此基础配置表
+    # 使用 `manifest.config_table` 的扁平路径。适配器实例表名由基础配置表生成，仅能按前缀匹配。
     if not package.config_table:
         return [], []
     base = instance.config_dir / f"{package.config_table}.toml"
@@ -451,9 +449,8 @@ def _purge(
     dry_run: bool,
     purge_instances: bool,
 ) -> bool:
-    # 必须在执行 uv uninstall **前**调用，否则清单随包一起删除，卸载后无法再解析出 ``owned_tables``
-    # 与 ``config_table``，也就无法确定需要删除的对象。任一步失败即返回 ``False``，由命令层决定
-    # 中止卸载还是按 ``--force`` 接受残留。静默返回成功会让调用方以为数据已清理完毕。
+    # 必须在执行 uv uninstall 之前调用，否则包清单随包删除后无法再读取 owned_tables 与 config_table。
+    # 任一步骤失败均返回 False，由命令层判断是否中止卸载或按 --force 容忍残留，避免调用方误认为已清理完毕。
     tables = sorted({table for package in packages for table in package.owned_tables})
     base_files: list[Path] = []
     instance_files: list[Path] = []
@@ -549,13 +546,13 @@ def remove(
             continue
         notify = target.notify_package_change("remove", item.dist)
         console.print(i18n.t("cli.module.remove.notify_line", dist=item.dist, detail=notify.detail))
-        # 先热卸载再删除包，确认热卸载失败时必须中止，否则运行中的实例会继续持有已删除包的模块与数据库上下文。
+        # 先热卸载再删除包，热卸载失败时必须中止。否则运行中的实例会继续持有已删除包的模块与数据库上下文。
         if notify.blocks_uninstall:
             blocked.append(i18n.t("cli.module.remove.detach_blocked", dist=item.dist, detail=notify.detail))
     if blocked:
         fail(i18n.t("cli.module.remove.detach_failed", reasons=_join_list(blocked)))
     if purge_data:
-        # 先清理再卸载，否则清单随包一起消失，卸载后将无法再解析出 owned_tables 与 config_table。
+        # 先清理数据再卸载包，否则清单随包删除后无法再读取 owned_tables 与 config_table。
         purge_instances = yes or dry_run
         if not purge_instances:
             instances = sum(len(_config_files(target, item)[1]) for item in order)
@@ -566,7 +563,7 @@ def remove(
                 fail(i18n.t("cli.module.remove.purge_failed"))
             warn(i18n.t("cli.module.remove.purge_failed_forced"))
     try:
-        # 同上，what 由 venv.py 拼接“完成/失败”，保持原文。
+        # what 文本会由 venv.py 拼接“完成”或“失败”后缀，此处保留原始操作短语。
         what = i18n.t("cli.venv_engine.what_uninstall_packages")
         runner.run_checked(
             engine.uninstall_argv(target.python, [item.dist for item in order]),
@@ -590,8 +587,8 @@ def _update_payload(
     notified: Sequence[tuple[str, str, bool]],
     dry_run: bool,
 ) -> dict:
-    # ``updated`` / ``failed`` / ``skipped`` 保持纯名称列表以兼容既有使用方，明细另置 ``*_details``。
-    # ``reload_pending`` 与 ``restart_required`` 供机器人内的 ``~update`` 判断是否提示 ``~restart``。
+    # updated、failed、skipped 保持纯名称列表以兼容既有调用方，详细信息单独存放在 *_details 中。
+    # reload_pending 与 restart_required 供机器人内的 ~update 命令判断是否提示执行 ~restart。
     delivered = {dist: ok_ for dist, _, ok_ in notified}
     reload_pending = [dist for dist in updated if not delivered.get(dist, False)]
     return {
@@ -621,8 +618,8 @@ def _perform_update(
     json_mode: bool,
     defer_runtime: bool = False,
 ) -> tuple[int, dict]:
-    # ``--json`` 的 stdout 重定向由调用方完成，该函数正常将常规文本输出写入当前 stdout。
-    # ``json_mode`` 仅影响整体失败时抛出错误还是返回数据载荷。
+    # --json 模式的 stdout 重定向由调用方处理，该函数正常将常规文本输出写入当前 stdout。
+    # json_mode 仅控制整体失败时直接报错退出还是返回结果数据。
     target_instance = require_instance(instance_path)
     try:
         installed = target_instance.installed()
@@ -649,7 +646,7 @@ def _perform_update(
         if workspace_root is not None:
             resolved = engine.workspace_target(workspace_root, info.dist, index=workspace_idx)
             if resolved is None:
-                # 三元组的第二项是 --json 载荷里的 reason，属机器可读格式约定，保持原文。第三项仅供输出展示。
+                # 三元组第二项为 --json 结果数据中的 reason 字段，属于格式约定而保留原文，第三项仅供文本展示。
                 skipped.append((info.dist, "工作区里没有该包", i18n.t("cli.module.update.skip_no_workspace")))
                 continue
             plans.append(resolved)
@@ -673,8 +670,8 @@ def _perform_update(
         ok(i18n.t("cli.module.update.nothing_to_do"))
         return 0, _update_payload(updated=[], plans=[], failed=[], skipped=skipped, notified=[], dry_run=dry_run)
 
-    # 多个本地包共享公共依赖闭包时去重 specs，避免把同一路径重复传给 uv。
-    # 全部为本地工作区/路径包时不附加 --upgrade，避免 uv 联网重新解析所有第三方依赖导致超时。
+    # 多个包共享公共依赖时对 specs 去重，避免将同一路径重复传递给 uv。
+    # 目标全部为工作区或本机路径包时不附加 --upgrade，避免 uv 联网重新解析第三方依赖导致超时。
     specs = list(dict.fromkeys(spec for plan in plans for spec in plan.specs))
     all_local = all(plan.source in ("workspace", "path") for plan in plans)
     argv = engine.install_argv(target_instance.python, specs, upgrade=not all_local)
@@ -718,8 +715,8 @@ def _perform_update(
     if defer_runtime:
         ready = synced
     elif len(synced) > 1:
-        # 批量更新时合并为单次全量 db upgrade，避免为每个包重复拉起 Python 子进程；
-        # 若批量迁移失败，则回退为逐包执行以准确定位失败的包。
+        # 批量更新时合并为单次全量 db upgrade，避免为每个包重复启动 Python 子进程。
+        # 若批量迁移失败，则回退至逐包执行以准确定位失败的包。
         try:
             engine.db_upgrade(target_instance)
             ready = synced
@@ -745,7 +742,7 @@ def _perform_update(
     if not defer_runtime:
         for plan in ready:
             if kinds.get(engine.canonical(plan.dist)) == "module":
-                # 代码已在磁盘上更新，但运行中的实例仍注册着旧版本，直接热加载会被判定为“已注册”。
+                # 代码已在磁盘上更新，但运行中的实例仍保留旧版本注册状态，直接热加载会被判定为“已注册”。
                 # 先热卸载再热加载才能切换到新代码。适配器不支持整包热替换，沿用重启提示。
                 detach = target_instance.notify_package_change("remove", plan.dist)
                 if detach.blocks_uninstall:
@@ -791,7 +788,7 @@ def update(
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.module.update.option_json"))] = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """更新已安装的包。工作区模式下等价于按本地源码重新安装。
+    """更新已安装的包。工作区模式下等价于按工作区源码重新安装。
 
     ``--json`` 模式下 stdout 仅输出一行结果 JSON（包含 ``updated`` / ``failed`` / ``skipped`` /
     ``failed_details`` / ``skipped_details`` / ``reload_pending`` / ``restart_required``），
@@ -800,7 +797,7 @@ def update(
     if as_json:
         if verbose:
             err_console.print(i18n.t("cli.module.update.verbose_ignored"))
-        # 结果 JSON 之外的一切输出先重定向至 stderr，重定向块结束后才写出唯一的那一行。
+        # 结果 JSON 之外的所有输出先重定向至 stderr，退出重定向上下文后再输出单行结果 JSON。
         stream = sys.stdout
         with contextlib.redirect_stdout(sys.stderr):
             code, payload = _perform_update(
@@ -838,10 +835,10 @@ def module_status(
     instance_path: InstancePathOption = None,
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json_option"))] = False,
 ) -> None:
-    """列出各模块的全局装载状态（``module_status.load``）。
+    """列出各模块的全局加载状态（``module_status.load``）。
 
-    状态表由实例的数据库提供，实例未运行时读到的可能是上次退出前的记录，因此不添加运行校验。
-    ``loaded`` 为 ``null`` 表示该模块尚无记录（实例未完成过一次启动）。
+    状态数据来自实例数据库，实例未运行时读取的结果可能是上次退出前的记录，因此不要求实例处于运行状态。
+    ``loaded`` 为 ``null`` 表示该模块尚无记录，说明实例尚未完成过启动。
     """
     instance = require_instance(instance_path)
     completed = instance.run_core_capture("modules", "list", "--json", timeout=60.0)
@@ -877,21 +874,18 @@ def _load_state_label(loaded: Any) -> str:
     return i18n.t("cli.module.status.state_loaded") if loaded else i18n.t("cli.module.status.state_unloaded")
 
 
-# 按三级“启用”语义，安装取决于 venv、全局加载取决于 ModuleStatus.load、场景启用取决于
-# target_union_info.modules。本命令仅控制第二级，因此使用 load/unload 而非场景级的 enable/disable。
+# 模块启用分为 3 级，即 venv 安装、ModuleStatus.load 全局加载与 target_union_info.modules 场景启用。
+# 此命令仅控制第二级，因此命名为 load 与 unload 以区别于场景级的 enable 与 disable。
 @app.command("load", help=i18n.t("cli.module.load.help"))
 def load_module(
     name: str,
     instance_path: InstancePathOption = None,
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json_option"))] = False,
 ) -> None:
-    """全局加载模块，使其参与命令匹配（与安装包及场景启用相互独立）。
-
-    “实例 ID 一旦使用请勿更改”这条约束不适用于该命令，该命令仅修改全局加载状态，不修改任何配置。
-    """
+    """全局加载指定模块使其参与命令匹配，此操作仅修改全局加载状态，与包安装及场景启用相互独立。"""
     instance = require_instance(instance_path)
-    # 实例未运行时 core 端需要等待 websocket 连接超时（实测 15.6 秒）才返回，因此先使用锁文件提前返回。
-    # 为 True 时仍通过子进程执行，由 core 判定 Server 是否在线。
+    # 实例未运行时 core 需要等待 WebSocket 连接超时才会返回，先检查锁文件可提前结束。
+    # 检测到实例处于运行状态时仍通过子进程执行，由 core 判定 Server 是否在线。
     if not instance.is_running():
         fail(i18n.t("cli.warn.instance_not_running_load"))
     code = instance.run_core("modules", "load", name)
@@ -909,10 +903,7 @@ def unload_module(
     instance_path: InstancePathOption = None,
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json_option"))] = False,
 ) -> None:
-    """全局卸载模块，使其退出命令匹配，代码与配置均予以保留。
-
-    “实例 ID 一旦使用请勿更改”这条约束不适用于该命令，该命令仅修改全局加载状态，不修改任何配置。
-    """
+    """全局卸载指定模块使其退出命令匹配，此操作仅修改全局加载状态，代码与配置均保留。"""
     instance = require_instance(instance_path)
     if not instance.is_running():
         fail(i18n.t("cli.warn.instance_not_running_unload"))

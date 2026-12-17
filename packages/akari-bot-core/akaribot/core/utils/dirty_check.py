@@ -123,7 +123,7 @@ def parse_data(original_content: str, result: dict, confidence: float = 60, addi
             for match in re.finditer(re.escape(word), content):
                 start, end = match.start(), match.end()
 
-                # 命中 AT / KE / I18N 结构部分时跳过，或与已替换区间重叠时跳过。
+                # 跳过位于受保护区间（AT / KE / I18N）或与已替换区间重叠的匹配项。
                 if is_protected(protected_intervals, start, end):
                     continue
                 if any(start < re_end and end > re_start for re_start, re_end in replaced_intervals):
@@ -388,12 +388,12 @@ async def check(
     additional_text: str | None = None,
     force=False,
 ) -> list[dict]:
-    """检查字符串。用阿里云内容安全审核文本。
+    """通过阿里云内容安全审核文本。
 
-    :param text: 字符串（List/Union）。
+    :param text: 待审核的文本、消息元素、消息链或其列表。
     :param session: 消息会话，若指定则会在返回的消息中附加会话信息。
     :param additional_text: 附加文本，若指定则会在返回的消息中附加此文本。
-    :returns: 经过审核后的字典列表。不合规部分会被替换为`[REDACTED:原因]`。
+    :return: 审核结果字典列表，不合规部分替换为 ``[REDACTED:原因]``。
     """
 
     if isinstance(text, str):
@@ -427,10 +427,10 @@ async def check_bool(
     session: MessageSession | None = None,
     confidence: float = 60,
 ) -> bool:
-    """检查字符串是否含有不合规内容。
+    """检查字符串是否包含不合规内容。
 
-    :param text: 字符串（List/Union）。
-    :returns: 是否含有不合规内容，含有时为`True`。
+    :param text: 待审核的文本、消息元素、消息链或其列表。
+    :return: 是否包含不合规内容，包含时返回 ``True``。
     """
     chk = await check(text, session, confidence)
     for x in chk:

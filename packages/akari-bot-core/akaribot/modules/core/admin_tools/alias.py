@@ -67,7 +67,7 @@ async def _(msg: Bot.MessageSession):
     if not aliases:
         aliases = {}
     if "add" in msg.parsed_msg:
-        # 处理下划线与空格的情况。
+        # 命令参数以空格分隔，别名中以 "_" 表示空格，以 "\\_" 表示字面下划线。
         alias = re.sub(r"_", " ", alias)
         alias = re.sub(r"\\ ", "_", alias)
 

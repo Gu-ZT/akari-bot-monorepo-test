@@ -1,25 +1,25 @@
 """变更检测与选择性构建矩阵。
 
-按 `git diff --name-only <base>..<head>` 的改动清单映射到 workspace 成员，输出 CI 的构建矩阵。
-规格参见 generated_docs/monorepo_refactor_tasks.md 的 T6.1：
+按 `git diff --name-only <base>..<head>` 的改动清单映射到 workspace 成员，输出 CI 的构建矩阵，归类规则如下：
 
-    包内文件改动                          → 该分发名进入矩阵
-    core 包（akari-bot-core）改动         → 矩阵使用全部成员（full，core 属于公开接口）
-    根 pyproject.toml、uv.lock、tools/**  → 同上（全局变更）
-    其余无法归属到任何包的路径            → 同上（无法归属时按全量构建，避免遗漏）
-    仅文档类路径                          → 不进入矩阵（如 *.md、generated_docs/**、LICENSE）
+- 包内文件改动：该分发名进入矩阵。
+- core 包（akari-bot-core）改动：矩阵使用全部成员（full，core 属于公开接口）。
+- 根目录 pyproject.toml、uv.lock、tools/**：矩阵使用全部成员（全局变更）。
+- 其余无法归属至任何包的路径：矩阵使用全部成员（按全量构建，避免遗漏）。
+- 仅文档类路径：跳过矩阵（如 *.md、generated_docs/**、LICENSE）。
 
 成员清单与包名的判定标准与 tools/lint_versions.py 一致。成员由根目录 pyproject.toml 的
-[tool.uv.workspace].members 展开，包名读取成员自己的 [project].name，不按目录名推断。
+[tool.uv.workspace].members 展开，包名直接读取成员自己的 [project].name。
 `--json` 输出的 packages 在 full 为 true 时同样是全部成员，CI 使用 matrix 时无需区分。
 
-`--base` 未提供或无法解析时输出全部成员并置 full=true，对应 workflow_dispatch 一类手动触发。
-PR 与 push 事件传入的基准是分支尖端而非共同祖先，因此先取 merge-base 再比对。直接两点对比会把
-目标分支自身的改动视为头部的改动（反向误报）。基准是头部祖先时 merge-base 即基准，结果与两点等价。
+`--base` 未提供或无法解析时输出全部成员并将 full 设为 true，对应 workflow_dispatch 一类手动触发。
+
+PR 与 push 事件传入的基准是分支尖端而非共同祖先，因此先获取 merge-base 再比对。直接双点对比会将
+目标分支自身的改动视为头部的改动（反向误报）。基准是头部祖先时 merge-base 即基准，结果与双点对比等价。
 
 用法：
     uv run python tools/changed_packages.py --base <sha> --json   # PR base / push before
-    uv run python tools/changed_packages.py --base <sha>          # 人类可读
+    uv run python tools/changed_packages.py --base <sha>          # 常规文本输出
     uv run python tools/changed_packages.py --json                # 无基准时返回全部成员且 full=true
 
 退出码为 0 表示正常，2 表示 workspace 成员无法解析。git 调用失败按全量处理并返回 0。
@@ -46,7 +46,7 @@ PACKAGES_ROOT = "packages"
 GLOBAL_FILES = {"pyproject.toml", "uv.lock"}
 GLOBAL_PREFIXES = ("tools/",)
 
-# 文档类路径随源码维护，未打入 wheel 且非测试前提，变更时不触发构建。
+# 文档类路径随源码维护，未打包进 wheel 且非测试前提，变更时不触发构建。
 DOC_FILES = {"LICENSE", ".gitignore", ".gitattributes", ".editorconfig", ".pre-commit-config.yaml"}
 DOC_PREFIXES = ("generated_docs/",)
 DOC_SUFFIXES = (".md",)
@@ -56,7 +56,7 @@ MAX_REASONS = 20
 
 
 class ConfigError(RuntimeError):
-    """根 pyproject 或成员 pyproject 不满足检查对应的结构要求。"""
+    """根目录 pyproject.toml 或成员包 pyproject.toml 不满足检查对应的结构要求。"""
 
 
 @dataclass(frozen=True)
@@ -102,7 +102,7 @@ def load_toml(path: Path) -> dict:
 
 
 def discover_members() -> list[Member]:
-    """按照根目录 pyproject 的 members glob 展开成员，包名取自各成员自己的 [project].name。"""
+    """按照根目录 pyproject.toml 的 members glob 展开成员，包名读取自各成员自己的 [project].name。"""
     workspace = load_toml(ROOT_PYPROJECT).get("tool", {}).get("uv", {}).get("workspace", {})
     excluded = {path for pattern in workspace.get("exclude", []) for path in PROJECT_ROOT.glob(pattern)}
     found: dict[str, Member] = {}
@@ -126,9 +126,9 @@ def discover_members() -> list[Member]:
 
 
 def git_output(arguments: list[str], *, nul: bool = False) -> list[str]:
-    """运行 git 并返回输出项。nul 为 True 时按 NUL 分隔。
+    """运行 git 并返回输出项，nul 为 True 时按 NUL 分隔。
 
-    统一关闭 core.quotePath，含中文的路径不会变成八进制转义。NUL 分隔使含空格的路径不被切断。
+    统一关闭 core.quotePath，包含中文的路径不会变为八进制转义。NUL 分隔使包含空格的路径不被切断。
     """
     command = ["git", "-c", "core.quotePath=false", *arguments]
     result = subprocess.run(command, cwd=PROJECT_ROOT, capture_output=True, text=True, check=True)
@@ -170,11 +170,11 @@ def package_directory(path: str) -> str | None:
 
 
 def classify(path: str, members: list[Member]) -> tuple[str, str]:
-    """把一个改动路径归类。
+    """将单个改动路径归类。
 
     :param path: 相对仓库根目录的 POSIX 路径。
     :param members: workspace 成员清单。
-    :return: 二元组——类别（member/core/global/doc/unknown）与人类可读的原因。
+    :return: 类别（member / core / global / doc / unknown）与常规文本原因组成的二元组。
     """
     for member in sorted(members, key=lambda item: len(item.directory), reverse=True):
         if path.startswith(member.directory + "/"):
@@ -192,7 +192,7 @@ def classify(path: str, members: list[Member]) -> tuple[str, str]:
 
 
 def build_matrix(paths: list[str], members: list[Member], note: str | None, base: str | None, head: str) -> Matrix:
-    """把改动路径清单折算成构建矩阵。
+    """将改动路径清单计算为构建矩阵。
 
     :param paths: 改动路径清单。
     :param members: workspace 成员清单。

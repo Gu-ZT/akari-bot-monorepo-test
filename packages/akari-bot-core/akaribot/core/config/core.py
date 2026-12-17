@@ -21,9 +21,9 @@ from akaribot.core.constants.default import (
 
 @on_config("config")
 class CoreConfig:
-    # 调试与运行。
     """核心配置模板。"""
 
+    # 调试与运行。
     debug: bool = False
     timezone_offset: str = "+8"
     allow_request_private_ip: bool = False
@@ -66,7 +66,7 @@ class CoreConfig:
     typo_check_module_diff_ratio: float = 0.5
     typo_check_args_diff_ratio: float = 0.5
 
-    # TOS
+    # 服务条款（ToS）。
     enable_tos: bool = True
     tos_warning_counts: int = 5
     tos_temp_ban_time: int = 300
@@ -99,8 +99,8 @@ class CoreConfig:
     repo_url: str = repo_url_default
 
 
-# 密钥项保存在 config.toml 的 [secret] 表内，因此表名为 config、以 secret 标志区分。
-# 不可写作 on_config("secret")，否则会查找并不存在的 secret.toml。
+# 密钥项保存在 config.toml 的 [secret] 配置表中，因此配置表名为 config 并通过 secret 标志区分。
+# 禁止声明为 on_config("secret")，否则会查找不存在的 secret.toml。
 @on_config("config", secret=True)
 class CoreSecretConfig:
     """核心机密配置模板。"""

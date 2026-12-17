@@ -5,9 +5,9 @@ import locale
 async def run_sys_command(command: list[str], timeout: float = 10) -> tuple[int, str, str]:
     """执行系统命令并返回执行结果。
 
-    :param command: 需要执行的命令（List），禁止直接使用用户输入。
-    :param timeout: 命令的最大执行时间（默认为 10）。
-    :returns: 包含返回码、标准输出和标准错误的 Tuple (returncode, stdout, stderr)。
+    :param command: 命令与参数列表，禁止直接传入未经校验的外部输入。
+    :param timeout: 命令的最长执行时间（单位为秒），默认为 10。
+    :return: 由退出码、标准输出和标准错误组成的 ``(returncode, stdout, stderr)`` 三元组。
     """
     process = await asyncio.create_subprocess_exec(
         *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE

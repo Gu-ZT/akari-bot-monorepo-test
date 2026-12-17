@@ -1,4 +1,4 @@
-"""模块与适配器的七步安装流水线及兼容性检查。
+"""模块与适配器的 7 步安装流程及兼容性检查。
 
 供 ``akaribot module add`` 与 ``akaribot migrate legacy`` 共用。
 """
@@ -70,7 +70,7 @@ def _plan_conflicts(
     target: engine.InstallTarget,
     unmet: Sequence[tuple[Requirement, engine.InstalledDist]],
 ) -> list[str]:
-    # 安装会连带升降依赖（包含间接依赖），uv 求解不考虑其他已安装包的约束，因此按其安装计划逐条核对。
+    # 安装会同步升级或降级依赖（包含间接依赖），uv 求解时未纳入其他已安装包的约束，因此按安装计划逐条核对。
     try:
         completed = engine.CommandRunner().run(
             engine.dry_run_confirm_argv(instance.python, target.specs),
@@ -232,7 +232,7 @@ def install_package(
     verbose: bool,
     upgrade: bool = False,
 ) -> int:
-    """执行七步包安装流水线并返回新增配置中的占位符数量。
+    """执行 7 步包安装流程并返回新增配置中的占位符数量。
 
     :param instance: 目标实例。
     :param target: 解析后的安装目标。

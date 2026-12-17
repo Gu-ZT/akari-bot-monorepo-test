@@ -1,7 +1,7 @@
-"""文档站点命令，提供列目录、构建、预览、部署与清理功能。
+"""文档站点命令，提供目录查询、构建、预览、部署与清理功能。
 
-业务实现均位于 :mod:`akaribot.cli.docs_engine`。该模块仅负责参数解析、确认、输出与退出码。
-``--json`` 模式下 stdout 仅输出结果 JSON，提示与警告一律输出至 stderr。
+业务实现均位于 :mod:`akaribot.cli.docs_engine`，该模块仅负责参数解析、确认、输出与退出码。
+指定 ``--json`` 时，stdout 仅输出结果 JSON，提示与警告一律输出至 stderr。
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ app = typer.Typer(help=i18n.t("cli.docs.help"))
 
 
 def _render_error(error: DocsError) -> str:
-    # ``i18n.t`` 的形参名称为 ``key``。引擎的 unknown_key 以 ``key=`` 传入参数，直接展开会与形参重名。
+    # `i18n.t` 的形参名称为 `key`。引擎的 unknown_key 以 `key=` 传入参数，直接展开会与形参重名。
     params = dict(error.params)
     if "key" in params:
         params["name"] = params.pop("key")
@@ -283,7 +283,7 @@ def _build_site(
 
 
 def _confirm(text: str, *, as_json: bool) -> None:
-    # click 会将读入的答案回显至 stdout。JSON 模式下整段重定向至 stderr，以确保结果行不被污染。
+    # click 会将交互确认的输入回显至 stdout，JSON 模式下将其重定向至 stderr，避免干扰结果 JSON 输出。
     if as_json:
         with contextlib.redirect_stdout(sys.stderr):
             typer.confirm(text, abort=True)
@@ -339,7 +339,7 @@ def list_docs(
     as_json: JsonOption = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """列出参与构建的包与页面。``--json`` 同时提供配置、工具链与最新状态。"""
+    """列出参与构建的包与页面，指定 ``--json`` 时同时输出配置、工具链与最新状态。"""
     target = require_instance(instance)
     try:
         config = load_config(target)
@@ -379,10 +379,10 @@ def build_docs(
     as_json: JsonOption = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """生成站点源文件并调用 VitePress 构建。
+    """生成站点源码并调用 VitePress 构建。
 
-    默认构建全部包。``--package`` 可重复或逗号分隔，指定后仅构建列出的包。人类可读模式实时打印阶段与
-    子进程输出。``--json`` 的 stdout 只输出一行结果，构建日志放在 ``log`` 字段并同步写入 stderr。
+    默认构建全部参与构建的包，``--package`` 可多次指定或以逗号分隔以限定目标包。未指定 ``--json`` 时实时输出
+    构建阶段与子进程日志。指定 ``--json`` 时，stdout 仅输出单行结果 JSON，构建日志保存在 ``log`` 字段并同步写入 stderr。
     """
     target = require_instance(instance)
     keys = None if all_packages else (split_names(package) or None)
@@ -406,7 +406,7 @@ def sync_theme_docs(
     as_json: JsonOption = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """将主题模板 submodule 同步至远端最新提交。"""
+    """将主题模板子模块（submodule）同步至远端最新提交。"""
     target = require_instance(instance)
     try:
         result = sync_theme_submodule(
@@ -442,7 +442,7 @@ def install_deps_docs(
     as_json: JsonOption = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """安装主题所需的 Node 依赖，不生成站点。"""
+    """仅安装主题所需的 Node 依赖，跳过站点生成。"""
     target = require_instance(instance)
     try:
         config = load_config(target)
@@ -484,7 +484,7 @@ def serve_docs(
     as_json: JsonOption = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """构建并启动静态预览服务，直到 Ctrl+C。"""
+    """构建站点并启动静态预览服务，持续运行直至按 Ctrl+C 终止。"""
     target = require_instance(instance)
     try:
         config = load_config(target)
@@ -533,11 +533,10 @@ def dev_docs(
     as_json: JsonOption = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """监听文档与主题改动，在临时目录里运行 VitePress dev，直到 Ctrl+C。
+    """监听文档与主题文件变更，在临时目录中运行 VitePress dev 服务，直至按 Ctrl+C 终止。
 
-    ``--package`` 仅监听列出的包。``--port`` 被占用时自动改用系统分配的端口。``--json`` 输出
-    逐行事件（``stage`` / ``sync`` / ``ready`` / ``warn`` / ``error`` / ``stopped``），子进程日志
-    写入 stderr。
+    指定 ``--package`` 时仅监听列出的包。指定端口被占用时自动改用系统分配的端口。指定 ``--json`` 时按行输出事件
+    （``stage``、``sync``、``ready``、``warn``、``error``、``stopped``），子进程日志写入 stderr。
     """
     target = require_instance(instance)
     keys = split_names(package) or None
@@ -663,7 +662,7 @@ def status_docs(
     as_json: JsonOption = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """显示工具链、配置、文档包与最近的构建和部署。"""
+    """展示工具链、配置、参与构建的包以及最近的构建与部署记录。"""
     target = require_instance(instance)
     try:
         config = load_config(target)

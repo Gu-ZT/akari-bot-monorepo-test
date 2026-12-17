@@ -1,7 +1,7 @@
 """文档开发模式的文件监听。
 
-各包文档目录、主题目录与站点配置文件都是普通的目录或文件，watchdog 的原生事件源在这些位置上
-发现改动。监听器把事件归并为去抖后的批次交给调用方，一次保存只触发一轮重新生成。
+各个包的文档目录、主题目录与站点配置文件均由 watchdog 原生事件源监听变更。监听器将事件合并为防抖后的
+批次传递给调用方，使单次保存仅触发一轮重新生成。
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ class WatchTarget:
     """一个被监听的路径。
 
     :param path: 目录或文件。
-    :param kind: 变更类别，取 ``DOCS``、``THEME``、``CONFIG``、``MANIFEST`` 之一。
+    :param kind: 变更类别，可选 ``DOCS``、``THEME``、``CONFIG`` 或 ``MANIFEST``。
     :param recursive: 目录是否递归监听。
     """
 
@@ -67,10 +67,10 @@ class _TargetHandler(FileSystemEventHandler):
 
 
 class PathWatcher:
-    """按目标路径收集文件改动并按批次交付。
+    """按目标路径收集文件变更并按批次返回。
 
-    :param targets: 监听目标。
-    :param debounce: 最后一次改动之后无变化多久算一轮结束。
+    :param targets: 监听目标列表。
+    :param debounce: 最后一次变更后的静默等待秒数，超时后结束当前批次。
     """
 
     def __init__(self, targets: Iterable[WatchTarget], *, debounce: float = DEFAULT_DEBOUNCE_SECONDS) -> None:
@@ -110,7 +110,7 @@ class PathWatcher:
         self.stop()
 
     def report(self, event: FileSystemEvent, target: WatchTarget) -> None:
-        """记录观察者交付的原始事件。"""
+        """记录观察者传递的原始事件。"""
         action = _ACTION_BY_EVENT.get(event.event_type)
         if action is None or event.is_directory:
             return
@@ -150,7 +150,7 @@ class PathWatcher:
         return changes
 
     def wake(self) -> None:
-        """让阻塞在 :meth:`poll` 上的调用方立即返回。"""
+        """唤醒阻塞在 :meth:`poll` 上的调用方并使其立即返回。"""
         self._ready.set()
 
 

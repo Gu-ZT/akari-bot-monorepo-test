@@ -99,7 +99,7 @@ class AdapterRecord:
     :param client_name: 路由用的 ``client_name``，如 ``Telegram-alt``。
     :param table: 配置表名，如 ``bot_telegram-alt``。
     :param config_file: 配置文件路径文本。
-    :param enable: ``enable`` 原值。配置缺该键时为 ``None``。
+    :param enable: ``enable`` 原始值。配置缺少该键时为 ``None``。
     :param enabled: 是否已启用。
     :param listen: 监听地址的展示文本。
     :param installed: 对应平台的适配器包是否已安装。
@@ -172,12 +172,12 @@ class AdapterRecord:
 
 @dataclass(frozen=True)
 class PeerStatus:
-    """一个 ``client_name`` 的连接状态，取自 peer 记录。
+    """一个 ``client_name`` 的连接状态，取自节点记录。
 
     :param client_name: 该记录声明的 ``client_name``。
-    :param state: peer 的原始状态，如 ``ready``。无记录时为空字符串。
+    :param state: 节点的原始状态，如 ``ready``。无记录时为空字符串。
     :param alive: 是否在线。无法判定时为 ``None``。
-    :param error: peer 元数据中的最近错误。
+    :param error: 节点元数据中的最近错误。
     :param detail: 无法判定或状态异常时的说明。
     """
 
@@ -202,10 +202,10 @@ class AdapterSnapshot:
     :param instances: 实例记录，按平台名称与实例 ID 排序。
     :param instance_root: 实例根目录文本。
     :param registry_available: 已安装适配器清单是否可用。
-    :param registry_note: 清单不可用或形状异常时的说明。
-    :param legacy_layout: 是否含扁平布局配置。
+    :param registry_note: 清单不可用或结构异常时的说明。
+    :param legacy_layout: 是否包含扁平布局配置。
     :param errors: 配置文件的解析错误。
-    :param installed_platforms: core 清单中已安装的平台，含尚无实例配置的平台。
+    :param installed_platforms: core 清单中已安装的平台，包含尚无实例配置的平台。
     """
 
     instances: tuple[AdapterRecord, ...] = ()
@@ -235,11 +235,11 @@ class AdapterSnapshot:
 
 @dataclass(frozen=True)
 class PeerSnapshot:
-    """peer 连接状态快照。
+    """节点连接状态快照。
 
     :param statuses: 别名（``client_name`` / ``service`` / 路由前缀）到连接状态的映射。
     :param available: 快照是否可用。
-    :param note: 不可用的原因。
+    :param note: 节点状态不可用的原因。
     """
 
     statuses: Mapping[str, PeerStatus] = field(default_factory=dict)
@@ -263,7 +263,7 @@ class AdapterSourceError(RuntimeError):
 
 
 class StaticAdapterSource:
-    """用于测试的静态数据源，不创建子进程。
+    """用于测试的进程内静态数据源。
 
     :param snapshot: ``list_instances`` 的返回值。
     :param available: ``list_available`` 的返回值。
@@ -316,17 +316,17 @@ class StaticAdapterSource:
         self.removed: list[tuple[str, str, bool]] = []
 
     def list_instances(self) -> AdapterSnapshot:
-        """见 :meth:`AdapterSource.list_instances`。"""
+        """参见 :meth:`AdapterSource.list_instances`。"""
         self.calls["list"] += 1
         return self._snapshot
 
     def list_available(self) -> tuple[AdapterRecord, ...]:
-        """见 :meth:`AdapterSource.list_available`。"""
+        """参见 :meth:`AdapterSource.list_available`。"""
         self.calls["available"] += 1
         return self._available
 
     async def stream_install(self, record: AdapterRecord, on_line: Callable[[str], None]) -> OperationResult:
-        """见 :meth:`AdapterSource.stream_install`。模拟数据源直接回放预设固定输出。"""
+        """参见 :meth:`AdapterSource.stream_install`。模拟数据源直接回放预设固定输出。"""
         self.calls["install"] += 1
         self.installed.append(record.platform)
         for line in self._install_lines:
@@ -334,35 +334,35 @@ class StaticAdapterSource:
         return self._install_result
 
     def peer_status(self) -> PeerSnapshot:
-        """见 :meth:`AdapterSource.peer_status`。"""
+        """参见 :meth:`AdapterSource.peer_status`。"""
         self.calls["peers"] += 1
         return self._peers
 
     def add_instance(self, platform: str, instance_id: str) -> OperationResult:
-        """见 :meth:`AdapterSource.add_instance`。"""
+        """参见 :meth:`AdapterSource.add_instance`。"""
         self.calls["add_instance"] += 1
         self.added.append((platform, instance_id))
         return self._instance_result
 
     def remove_instance(self, record: AdapterRecord) -> OperationResult:
-        """见 :meth:`AdapterSource.remove_instance`。"""
+        """参见 :meth:`AdapterSource.remove_instance`。"""
         self.calls["remove_instance"] += 1
         self.removed.append((record.platform, record.instance_id))
         return self._instance_result
 
     def config_fields(self, table: str) -> Sequence[ConfigField]:
-        """见 :meth:`AdapterSource.config_fields`。"""
+        """参见 :meth:`AdapterSource.config_fields`。"""
         return self._config_fields.get(table, ())
 
     def set_config(self, section: str, key: str, value: str) -> SetResult:
-        """见 :meth:`AdapterSource.set_config`。"""
+        """参见 :meth:`AdapterSource.set_config`。"""
         result = self._config_result.get(key, SetResult(True, "stub"))
         if result.ok:
             self.config_written.append((section, key, value))
         return result
 
     def set_enable(self, record: AdapterRecord, enabled: bool) -> OperationResult:
-        """见 :meth:`AdapterSource.set_enable`。成功后替换缓存中的对应记录。"""
+        """参见 :meth:`AdapterSource.set_enable`。成功后替换缓存中的对应记录。"""
         self.calls["set_enable"] += 1
         self.toggles.append((record.table or record.client_name, enabled))
         records = [
@@ -387,7 +387,7 @@ class AdapterSource(Protocol):
         """安装适配器包，通过 ``on_line`` 逐行返回输出。"""
 
     def peer_status(self) -> PeerSnapshot:
-        """返回节点连接状态快照。不可用时以 ``available=False`` 返回原因，不抛出异常。"""
+        """返回节点连接状态快照。节点状态不可用时通过 ``available=False`` 返回原因。"""
 
     def set_enable(self, record: AdapterRecord, enabled: bool) -> OperationResult:
         """通过 CLI 设置实例的 ``enable``。"""
@@ -506,7 +506,7 @@ def _lease_expired(value: Any, now: float) -> bool | None:
 
 
 def _peer_aliases(entry: Mapping[str, Any], peer_id: str) -> tuple[str, set[str]]:
-    # 平台显示名称可能与默认实例的 client_name 相同，不能用作其他实例的状态别名。
+    # 平台显示名称可能与默认实例的 client_name 相同，禁止用作其他实例的状态别名。
     primary = as_text(pick(entry, "client_name")) or as_text(pick(entry, "service")) or peer_id
     aliases = {primary, as_text(pick(entry, "service")), as_text(pick(entry, "client_name"))}
     metadata = pick(entry, "metadata", default={})
@@ -519,7 +519,7 @@ def _peer_aliases(entry: Mapping[str, Any], peer_id: str) -> tuple[str, set[str]
 
 
 def normalize_peer_snapshot(payload: Any, now: float | None = None) -> PeerSnapshot:
-    """将 core 的 peer 快照转换为 :class:`PeerSnapshot`。
+    """将 core 的节点快照转换为 :class:`PeerSnapshot`。
 
     :param payload: ``json.loads`` 的结果。
     :param now: 判定租约用的当前时刻，默认取 :func:`time.time`。
@@ -579,7 +579,7 @@ def group_display(records: Sequence[AdapterRecord], registry_available: bool) ->
 
     :param records: 该平台下的实例。
     :param registry_available: 已安装适配器清单是否可用。
-    :return: 平台显示名或清单状态。
+    :return: 平台显示名称或清单状态。
     """
     for record in records:
         if not record.installed:
@@ -599,10 +599,10 @@ def group_display(records: Sequence[AdapterRecord], registry_available: bool) ->
 class SubprocessAdapterSource:
     """通过子进程读取适配器状态并执行操作。
 
-    :param root: 实例根目录。默认取当前实例。
+    :param root: 实例根目录。默认使用当前实例。
     :param timeout: 查询类子进程的超时秒数。
     :param action_timeout: 安装等耗时操作的超时秒数，默认采用 30 分钟。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
     def __init__(
@@ -629,11 +629,11 @@ class SubprocessAdapterSource:
         self._config = SubprocessConfigSource(root=root, timeout=timeout, runner=runner)
 
     def config_fields(self, table: str) -> Sequence[ConfigField]:
-        """见 :meth:`AdapterSource.config_fields`。"""
+        """参见 :meth:`AdapterSource.config_fields`。"""
         return self._config.schema(table)
 
     def set_config(self, section: str, key: str, value: str) -> SetResult:
-        """见 :meth:`AdapterSource.set_config`。"""
+        """参见 :meth:`AdapterSource.set_config`。"""
         return self._config.set_value(section, key, value)
 
     @property
@@ -642,12 +642,12 @@ class SubprocessAdapterSource:
         return self._client.root
 
     def list_instances(self) -> AdapterSnapshot:
-        """见 :meth:`AdapterSource.list_instances`。"""
+        """参见 :meth:`AdapterSource.list_instances`。"""
         self.calls["list"] += 1
         return normalize_snapshot(self._run_json(("adapter", "list", "--json"), "adapter list --json"))
 
     def list_available(self) -> tuple[AdapterRecord, ...]:
-        """见 :meth:`AdapterSource.list_available`。复用 ``module available`` 返回的可安装集合。"""
+        """参见 :meth:`AdapterSource.list_available`。复用 ``module available`` 返回的可安装集合。"""
         self.calls["available"] += 1
         payload = self._run_json(("module", "available", "--json", "--kind", "adapter"), "module available --json")
         return available_adapter_records(payload)
@@ -659,7 +659,7 @@ class SubprocessAdapterSource:
         return await installer.stream_operation("install", ModuleRecord(name=record.platform), on_line)
 
     def peer_status(self) -> PeerSnapshot:
-        """通过 ``akaribot adapter peers --json`` 读取节点连接状态，不可用时返回原因。"""
+        """通过 ``akaribot adapter peers --json`` 读取节点连接状态，节点不可用时返回原因。"""
         self.calls["peers"] += 1
         argv = self.cli_argv("adapter", "peers", "--json")
         try:
@@ -681,7 +681,7 @@ class SubprocessAdapterSource:
         return normalize_peer_snapshot(payload)
 
     def set_enable(self, record: AdapterRecord, enabled: bool) -> OperationResult:
-        """见 :meth:`AdapterSource.set_enable`。通过 ``akaribot config set`` 执行配置写入。"""
+        """参见 :meth:`AdapterSource.set_enable`。通过 ``akaribot config set`` 写入配置。"""
         self.calls["set_enable"] += 1
         table = record.table or f"bot_{record.platform}" + (f"-{record.instance_id}" if record.instance_id else "")
         label = i18n.t(
@@ -691,7 +691,7 @@ class SubprocessAdapterSource:
         return self._run_write(("config", "set", "enable", "true" if enabled else "false", "--table", table), label)
 
     def add_instance(self, platform: str, instance_id: str) -> OperationResult:
-        """见 :meth:`AdapterSource.add_instance`。通过 ``akaribot adapter instance add`` 创建新实例。"""
+        """参见 :meth:`AdapterSource.add_instance`。通过 ``akaribot adapter instance add`` 创建新实例。"""
         self.calls["add_instance"] += 1
         label = i18n.t("cli.tui.adapters.label_instance_add", name=self._instance_display(platform, instance_id))
         args = ["adapter", "instance", "add", platform]
@@ -957,7 +957,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def records(self) -> tuple[AdapterRecord, ...]:
-        """返回缓存中的全部实例记录，不启动子进程。"""
+        """仅返回缓存中的全部实例记录。"""
         return self._snapshot.instances
 
     @property
@@ -1033,9 +1033,9 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         return time.monotonic() - self._loaded_at
 
     def refresh_instances(self, *, force: bool = False) -> None:
-        """读取实例清单与 peer 快照。
+        """读取实例清单与节点快照。
 
-        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内只重绘不读取数据。
+        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内仅重绘不读取数据。
         """
         self.reset_pending()
         if not force and self._snapshot.instances and self.cache_age() < self.cache_ttl:
@@ -1249,7 +1249,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
 
     def _sync_summary(self) -> None:
         snapshot = self._snapshot
-        # 可安装平台记录不代表已配置的实例，不计入实例总数。
+        # 可安装平台记录未对应已配置实例，统计实例总数时跳过。
         instances = tuple(record for record in snapshot.instances if not record.installable)
         enabled = sum(1 for record in instances if record.enabled)
         parts = [
@@ -1459,7 +1459,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         return f"bot_{platform}-{instance_id}"
 
     async def _open_config_form(self, platform: str, instance_id: str) -> None:
-        # 实例此时已创建，无法读取配置项时仅影响填写入口，不属于新增失败。
+        # 实例此时已创建，无法读取配置项时仅影响填写入口，仍按新增成功处理。
         name = f"{platform}/{instance_id}"
         table = self._instance_table(platform, instance_id)
         self._set_status(i18n.t("cli.tui.adapters.config_form_loading", name=name))
@@ -1835,5 +1835,5 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         self.request_toggle()
 
     async def wait_for_idle(self) -> None:
-        """等待本页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await self.app.workers.wait_for_complete()

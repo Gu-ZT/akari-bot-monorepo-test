@@ -1,12 +1,13 @@
-"""把失败的用例清单与基准对比，仅允许基准中按名称列出的失败存在。
+"""将失败的用例清单与基准对比，仅允许基准中按名称列出的失败存在。
 
-基准把既有失败记录为一份可提交的小清单，因此能单独识别出新增失败。runner 发现任何失败即以非 0 退出，
-CI 因此仅记录退出码，最终判定由本工具按名称对比得出。本工具不提交整份 junit.xml。新增、消失与错误
-文本变化均判定为失败，所以 ``|| true`` 与“失败数量没变”都无法作为通过依据。既有失败修复后基准必须
-同步缩小，否则基准中残留的已修复条目会使本工具判定失败。
+基准将既有失败记录为一份可提交的清单，因此能单独识别出新增失败。runner 发现任何失败即以非 0 退出，
+CI 因此仅记录退出码，最终判定由该工具按名称对比得出，仓库内仅提交精简后的基准清单。
 
-CI 把用例拆到多个分片并行执行，每个分片各产出一份 junit。本工具先把多份 junit 合并再对比，基准因此
-始终只有一份，不随分片数变化。
+新增、消失与错误文本变化均判定为失败，因此 `|| true` 与“失败数量未变化”均无法作为通过依据。
+既有失败修复后基准必须同步缩小，否则基准中残留的已修复条目会使该工具判定失败。
+
+CI 将用例拆分为多个分片并行执行，每个分片分别生成一份 JUnit 报告。该工具先合并多份报告再对比，
+基准因此始终保持唯一，与分片数量无关。
 
 用法：
     python tools/check_test_baseline.py --junit junit.xml --baseline tools/test_baseline.txt
@@ -37,9 +38,9 @@ HEADER = "# 期望失败的测试：<用例名>\\t<failure|error>\\t<消息>，�
 class Failure:
     """一条失败记录。
 
-    :param name: junit 中的用例名（含 ``::`` 子用例后缀）。
-    :param kind: ``failure`` 或 ``error``。
-    :param message: junit 的 message 属性。缺失时为空字符串。
+    :param name: junit 中的用例名称（包含 `::` 子用例后缀）。
+    :param kind: `failure` 或 `error`。
+    :param message: junit 的 message 属性，缺失时为空字符串。
     """
 
     name: str
@@ -52,12 +53,12 @@ class Failure:
 
 
 def read_failures(path: Path) -> list[Failure]:
-    """从 junit.xml 读出全部失败与错误。
+    """从 junit.xml 读取全部失败与错误记录。
 
     :param path: junit.xml 路径。
-    :return: 失败记录列表，按用例名与类型排序。
+    :return: 失败记录列表，按用例名称与类型排序。
     :raises OSError: 文件不可读。
-    :raises ET.ParseError: 不是合法 XML。
+    :raises ET.ParseError: 不是有效的 XML。
     """
     root = ET.parse(path).getroot()
     found: list[Failure] = []
@@ -76,7 +77,7 @@ def read_baseline(path: Path) -> list[Failure]:
     :param path: 基准文件路径。
     :return: 基准中的失败记录。
     :raises OSError: 文件不可读。
-    :raises ValueError: 某行不是三段制。
+    :raises ValueError: 某行不满足 3 段格式。
     """
     entries: list[Failure] = []
     for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
@@ -93,13 +94,14 @@ def read_baseline(path: Path) -> list[Failure]:
 def compare(baseline: list[Failure], actual: list[Failure]) -> tuple[list[str], list[str], list[str]]:
     """比较基准与实际失败的用例清单。
 
-    分三类报告。基准中有、实际没有的条目应当从基准中删除。实际有、基准没有的是新增失败。同名但
-    类型或消息不同的是错误文本变化。同名用例仅归入第三类。若同时归入前两类，同一条变化会被报三次，
-    真正的“新增”与“消失”也会被掩盖。
+    结果分为 3 类。基准中有、实际没有的条目应当从基准中删除。实际有、基准没有的条目属于新增失败。
+    同名但类型或消息不同的条目属于错误文本变化。
+
+    同名用例仅归入第三类，避免同一条变化被报告 3 次而掩盖真正的“新增”与“消失”。
 
     :param baseline: 基准记录。
     :param actual: 实际记录。
-    :return: 三元组——消失、新增、文本变化，元素为可读行。
+    :return: 消失、新增与文本变化 3 类记录列表组成的三元组，元素为常规文本行。
     """
     by_name_baseline: dict[str, list[Failure]] = {}
     by_name_actual: dict[str, list[Failure]] = {}
@@ -127,7 +129,7 @@ def compare(baseline: list[Failure], actual: list[Failure]) -> tuple[list[str], 
 
 
 def write_baseline(path: Path, failures: list[Failure]) -> None:
-    """把失败的用例清单写回基准文件。
+    """将失败的用例清单写入基准文件。
 
     :param path: 基准文件路径。
     :param failures: 要写入的记录。

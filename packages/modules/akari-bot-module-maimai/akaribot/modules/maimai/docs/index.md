@@ -12,7 +12,7 @@ hero:
 
 除特别标注外，命令对普通用户开放。曲目类命令不要求登录。成绩类命令按照玩家当前选择的数据源访问水鱼或落雪，使用前需要先绑定对应账号。
 
-难度参数接受全称、三字母缩写与中文名称（绿、黄、红、紫、白），不区分大小写。
+难度参数接受全称、3 字母缩写与中文名称（绿、黄、红、紫、白），不区分大小写。
 
 首次使用可按以下路径快速开始：
 
@@ -31,11 +31,9 @@ hero:
 范围顺序相反时，机器人以较小值作为下限，并提示实际区间。若结果超过一页，以图片形式输出。
 
 <ChatExample
-  :log="[
-    '用户：~maimai base 15',
-    '机器人：以下为定数 15.0 的曲目列表：',
-    '834 - PANDORA PARADOXXX [Re:MASTER] 15 (15.0)',
-    '11663 - 系ぎて (DX) [Re:MASTER] 15 (15.0)',
+  :messages="[
+    { role: 'user', text: '~maimai base 15' },
+    { role: 'bot', lines: [{ key: 'maimai.message.base', params: { constant: '15.0' } }, '834 - PANDORA PARADOXXX [Re:MASTER] 15 (15.0)', '11663 - 系ぎて (DX) [Re:MASTER] 15 (15.0)'] },
   ]"
 />
 
@@ -46,10 +44,9 @@ hero:
 按照等级搜索谱面。`<level>` 可选 `1` 至 `15`，带加号的等级仅有 `7+` 至 `14+`。若结果超过一页，以图片形式输出。
 
 <ChatExample
-  :log="[
-    '用户：~maimai level 14+',
-    '机器人：以下为 14+ 级的曲目列表：',
-    '22 - In Chaos [Re:MASTER] 14+ (14.8)',
+  :messages="[
+    { role: 'user', text: '~maimai level 14+' },
+    { role: 'bot', lines: [{ key: 'maimai.message.level', params: { level: '14+' } }, '22 - In Chaos [Re:MASTER] 14+ (14.8)'] },
   ]"
 />
 
@@ -57,14 +54,12 @@ hero:
 
 <CommandUsage usage="maimai new [-p <page>]" :params="['page=页码，默认为 1']" permission="public" :options="[{flag: '-p', desc: '指定页数，默认为 1。'}]" :aliases="['mai new']" />
 
-查看当前版本的新曲。结果超过一页时输出图片。
+查看当前版本的新曲。结果超过一页时，以图片形式输出。
 
 <ChatExample
-  :log="[
-    '用户：~maimai new',
-    '机器人：以下为当前版本最新歌曲：',
-    '1736 - プリズム△▽リズム',
-    '1819 - AFTER PANDORA',
+  :messages="[
+    { role: 'user', text: '~maimai new' },
+    { role: 'bot', lines: [{ key: 'maimai.message.new' }, '1736 - プリズム△▽リズム', '1819 - AFTER PANDORA'] },
   ]"
 />
 
@@ -72,14 +67,14 @@ hero:
 
 <CommandUsage usage="maimai search <keyword> [-p <page>]" :params="['keyword=歌名或其中的一部分', 'page=页码，默认为 1']" permission="public" :options="[{flag: '-p', desc: '指定页数，默认为 1。'}]" :aliases="['mai search']" />
 
-按照歌曲名称搜索曲目。`<keyword>` 可以仅提供歌曲名称的一部分。搜索仅匹配歌曲名称，不查询别名。若结果超过一页，则以图片形式输出。
+按照歌曲名称搜索曲目，`<keyword>` 可以仅提供歌曲名称的一部分。搜索仅匹配歌曲名称。
+
+若结果超过一页，以图片形式输出。
 
 <ChatExample
-  :log="[
-    '用户：~maimai search PANDORA',
-    '机器人：“PANDORA”的搜索结果：',
-    '834 - PANDORA PARADOXXX',
-    '1819 - AFTER PANDORA',
+  :messages="[
+    { role: 'user', text: '~maimai search PANDORA' },
+    { role: 'bot', lines: [{ key: 'maimai.message.search', params: { keyword: 'PANDORA' } }, '834 - PANDORA PARADOXXX', '1819 - AFTER PANDORA'] },
   ]"
 />
 
@@ -122,11 +117,9 @@ hero:
 匹配到多首歌曲时返回候选列表，并提示在命令后补充 ID 重新查询。
 
 <ChatExample
-  :log="[
-    '用户：~maimai chart id834',
-    '机器人：834 - PANDORA PARADOXXX',
-    'Basic 7+ (7.7)',
-    'TAP：257/HOLD：29/SLIDE：15/BREAK：6',
+  :messages="[
+    { role: 'user', text: '~maimai chart id834' },
+    { role: 'bot', lines: ['834 - PANDORA PARADOXXX', { key: 'maimai.message.chart.sd', params: { diff: 'Basic', level: '7+', ds: '7.7', tap: 257, hold: 29, slide: 15, brk: 6 } }] },
   ]"
 />
 
@@ -170,14 +163,12 @@ hero:
 
 <CommandUsage usage="maimai scoreline <id_or_alias> <diff>" :params="['id_or_alias=歌曲 ID 或歌名、别名', 'diff=谱面难度全称、缩写或中文']" permission="public" :aliases="['mai scoreline']" />
 
-查询谱面分数线，输出 101% 的目标分数表，以及单个 BREAK 取值为 2550 与 2000 时的换算关系。`<diff>` 接受难度全称、三字母缩写与中文名称。谱面不存在时返回未找到谱面的提示。
+查询谱面分数线，输出 101% 的目标分数表，以及单个 BREAK 取值为 2550 与 2000 时的换算关系。`<diff>` 接受难度全称、3 字母缩写与中文名称。谱面不存在时返回未找到谱面的提示。
 
 <ChatExample
-  :log="[
-    '用户：~maimai scoreline id834 Master',
-    '机器人：834 - PANDORA PARADOXXX [Master]',
-    'BREAK 2550 相当于 0.316 个 TAP GREAT',
-    'BREAK 2000 相当于 5.759 个 TAP GREAT',
+  :messages="[
+    { role: 'user', text: '~maimai scoreline id834 Master' },
+    { role: 'bot', lines: ['834 - PANDORA PARADOXXX [Master]', { key: 'maimai.message.scoreline', params: { b2t_2550_great: '0.316', b2t_2000_great: '5.759' } }] },
   ]"
 />
 
@@ -201,11 +192,9 @@ hero:
 查询段位认定列表。`<grade>` 支持普通段位、真段位与 EXPERT / MASTER 各级，例如 `十段`、`真初段`、`MASTER超上级`。
 
 <ChatExample
-  :log="[
-    '用户：~maimai grade 十段',
-    '机器人：以下为“十段”段位认定列表：',
-    '840 - Imperishable Night 2006 (2016 Refine) [Master] 13+',
-    '11207 - Ether Strike (DX) [Master] 13+',
+  :messages="[
+    { role: 'user', text: '~maimai grade 十段' },
+    { role: 'bot', key: 'maimai.message.grade', params: { grade: '十段', content: '840 - Imperishable Night 2006 (2016 Refine) [Master] 13+\n11207 - Ether Strike (DX) [Master] 13+', life: 900, condition: 'GREAT-2/GOOD-2/MISS-5/CLEAR+30' } },
   ]"
 />
 
@@ -239,7 +228,9 @@ hero:
 
 <CommandUsage usage="maimai process <level> <goal> [-l]" :params="['level=等级，如 13+ 或 15', 'goal=目标评价，如 AP 或 FDX+']" permission="public" :options="[{flag: '-l', desc: '输出完成表图片。'}]" :aliases="['mai process']" />
 
-查看玩家在指定等级的目标评价完成进度。`<level>` 可选 `1` 至 `15`（带加号为 `7+` 至 `14+`）。`<goal>` 支持评级（`A` 至 `SSS+`）、连击标记（`FC`/`FC+`/`AP`/`AP+`）或同步标记（`SYNC`/`FS`/`FS+`/`FDX`/`FDX+`）。指定 `-l` 时输出完成表图片。
+查看玩家在指定等级的目标评价完成进度。`<level>` 可选 `1` 至 `15`，带加号的等级为 `7+` 至 `14+`。
+
+`<goal>` 支持评级（`A` 至 `SSS+`）、连击标记（`FC`/`FC+`/`AP`/`AP+`）或同步标记（`SYNC`/`FS`/`FS+`/`FDX`/`FDX+`）。指定 `-l` 时输出完成表图片。
 
 ### `maimai scorelist`
 
@@ -283,18 +274,20 @@ hero:
 
 <CommandUsage usage="maimai switch" permission="superuser" :aliases="['mai switch']" />
 
-此命令用于在水鱼与落雪之间切换当前用户的数据源。目标数据源未绑定时返回对应的绑定命令。
+在水鱼与落雪之间切换当前用户的数据源。目标数据源未绑定时返回对应的绑定命令。
 
 ### `maimai update`
 
 <CommandUsage usage="maimai update [--no-cover]" permission="superuser" :options="[{flag: '--no-cover', desc: '跳过曲绘下载。'}]" :aliases="['mai update']" />
 
-更新曲目库与别名库，默认同时下载曲绘。指定 `--no-cover` 时跳过曲绘下载。失败时返回更新失败提示。每日 0 点的定时任务仅更新别名。
+更新曲目库与别名库，默认同时下载曲绘。指定 `--no-cover` 时跳过曲绘下载，失败时返回更新失败提示。
+
+每日 0 点的定时任务仅更新别名。
 
 <ChatExample
-  :log="[
-    '用户：~maimai update',
-    '机器人：成功。',
+  :messages="[
+    { role: 'user', text: '~maimai update' },
+    { role: 'bot', key: 'message.success' },
   ]"
 />
 

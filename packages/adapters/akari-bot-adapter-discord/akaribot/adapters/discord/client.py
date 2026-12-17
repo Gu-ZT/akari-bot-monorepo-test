@@ -46,12 +46,12 @@ class AkariDiscordBot(discord.Bot):
             await super().close()
 
 
-# 所有消息相关操作均使用事件上下文、raw event 或显式 fetch，不需要 Pycord 默认缓存的 1000 条消息。
+# 所有消息相关操作均使用事件上下文、原始事件或主动 fetch，禁用 Pycord 默认的 1000 条消息缓存以节省内存。
 discord_bot = AkariDiscordBot(intents=intents, proxy=proxy, max_messages=None)
 
 
 async def ensure_client_initialized() -> None:
-    """初始化 Discord 客户端，并让并发到达的事件共享同一个初始化任务。"""
+    """初始化 Discord 客户端，使并发到达的事件共享同一初始化任务。"""
     global _client_init_task
 
     task = _client_init_task

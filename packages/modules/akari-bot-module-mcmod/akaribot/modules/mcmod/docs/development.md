@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-mcmod
 
 ## 权限与平台能力
 
-`mcmod <mod_name>` 与 `mcmod details <content>` 均未声明管理员或超级用户限制，普通用户可以执行。模块未声明平台限制，`available_for` 采用默认值 `*`。
+`mcmod <mod_name>` 与 `mcmod details <content>` 对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。
 
 模块声明了 `support_languages=["zh_cn"]`。在非简体中文会话中启用该模块时，框架会提示语言不受支持。搜索结果页面通过 WebRender 获取，运行前需要在 core 配置中启用 `webrender.enable`。
 

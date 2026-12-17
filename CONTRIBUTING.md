@@ -5,7 +5,7 @@
 本项目接受各种形式的贡献，各类参与方式与处理流程参见下方[目录](#目录)。参与前请阅读对应章节，以减少维护者的沟通成本。
 
 > [!NOTE]
-> 不打算贡献代码时，也可以通过以下方式支持本项目：
+> 即使暂无代码贡献计划，也可以通过以下方式支持本项目：
 > - 为本仓库点 Star
 > - 在自己项目的 README 中引用本项目
 > - 将机器人加入群聊或服务器
@@ -36,7 +36,7 @@
 >
 > 本指南不提供本项目的实际支持服务。
 
-提问前请先搜索是否已有同类 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues)。能在搜索引擎中找到答案的问题，不建议提交 Issue。
+提问前请先搜索是否已有同类 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues)。能在搜索引擎中找到答案的问题，请避免提交 Issue。
 
 需要联系开发者时，可通过以下渠道：
 
@@ -51,10 +51,10 @@
 
 > [!WARNING]
 > **绝对不要**在 Issue 或其他任何公开渠道报告或复现包含敏感信息的安全问题或漏洞。
-> 
+>
 > 涉及敏感内容的问题必须通过电子邮件或私聊联系开发者，参见 [`SECURITY.md`](/SECURITY.md)。
 >
-> 违反本条规则的内容将被删除，由此产生的后果由发布者承担。
+> 违反本条规则的内容会被删除，由此产生的后果由发布者承担。
 
 提交前请确认是否已有同类 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues)。
 
@@ -92,7 +92,7 @@
 ### 快速开始
 
 1. Fork 本仓库
-2. 克隆 Fork 后的仓库到本地
+2. 将 Fork 后的仓库克隆至本机
 3. 创建新分支
 4. 完成改动
 5. 向本项目提交 PR
@@ -138,17 +138,16 @@ uv lock
       that your workspace's requirements are unsatisfiable.
 ```
 
-CI 在 PR 阶段执行 `uv sync --locked`（参见 [`.github/workflows/run-builtin-tester.yml`](/.github/workflows/run-builtin-tester.yml)）。若依赖无解或锁文件过期，该命令会直接失败，从而在 PR 阶段暴露第三方依赖冲突。
+CI 在 PR 阶段执行 `uv sync --locked`（参见 [`.github/workflows/run-builtin-tester.yml`](/.github/workflows/run-builtin-tester.yml)）。若依赖无解或锁文件过期，该命令会直接失败，从而在 PR 阶段发现第三方依赖冲突。
 
 联合求解由单仓库（monorepo）共享锁文件的机制保证，多仓库布局不具备这一检查。
 
-这条检查有两处边界。
+该检查存在 2 处边界：
 
-其一，该检查仅覆盖 workspace 内成员包之间的**第三方**依赖互斥，不覆盖**内部**版本约束不一致。例如某个包声明 `akari-bot-core>=2.0,<3.0`，而 core 的当前版本不在该区间内，此时 `uv lock` 仍然通过，约束却会原样写入发布的 wheel。内部版本约束由 `uv run python tools/lint_versions.py` 检查。
+- 仅覆盖 workspace 内成员包之间的**第三方**依赖互斥，**内部**版本约束不一致另由专用工具检查。例如某个包声明 `akari-bot-core>=2.0,<3.0`，而 core 的当前版本不在该区间内，此时 `uv lock` 仍然通过，约束却会原样写入发布的 wheel。内部版本约束由 `uv run python tools/lint_versions.py` 检查。
+- 若包使用独立 workspace，依赖关系不会参与联合求解，互斥仅能通过干净环境安装验证发现。
 
-其二，若包使用独立 workspace，依赖关系不会参与联合求解，互斥仅能通过干净环境安装验证发现。
-
-`uv lock` 失败时应调整 `pyproject.toml` 中的约束，使冲突双方的区间重新相容并说明原因。不得以 `--no-verify` 绕过检查、手动编辑 `uv.lock` 或放宽约束来通过检查，此类处理仅会将冲突推迟至用户安装时暴露。
+`uv lock` 失败时应调整 `pyproject.toml` 中的约束，使冲突双方的区间重新相容并说明原因。禁止通过 `--no-verify` 绕过检查、手动编辑 `uv.lock` 或放宽约束来规避失败，这类做法仅会将冲突推迟至用户安装阶段显现。
 
 仓库已配置 pre-commit 钩子，安装方式：
 
@@ -160,7 +159,7 @@ pre-commit install
 
 ### 分支命名
 
-新功能与改动分支使用 `dev/` 前缀，缺陷修复分支使用 `fix/` 前缀。分支名必须使用英文，建议使用简短描述或 Issue 编号。
+新功能与改动分支使用 `dev/` 前缀，缺陷修复分支使用 `fix/` 前缀。分支名称必须使用英文，建议使用简短描述或 Issue 编号。
 
 ### 提交规范
 
@@ -170,7 +169,7 @@ pre-commit install
 
 提交 PR 时请按模板填写。描述中可以使用 `#<编号>` 关联相关 Issue。
 
-PR 必须通过全部 CI 检查，并获得至少 1 名开发者的同意（Looks Good To Me，LGTM）后才能合并。重大更改必须提交 PR 审查，不得直接推送至 `master`。
+PR 必须通过全部 CI 检查，并获得至少 1 名开发者的同意（Looks Good To Me，LGTM）后才能合并。重大更改必须提交 PR 审查，禁止直接推送至 `master`。
 
 ### 代码风格
 
@@ -185,11 +184,11 @@ VS Code 用户可安装 Ruff 扩展。
 
 ### 新增模块包
 
-仓库已按包拆分，官方模块各自占用一个 workspace 成员（`packages/modules/akari-bot-module-<名>/`）。新增模块可使用脚手架生成后再按需修改：
+每个官方模块对应一个独立的 workspace 成员（`packages/modules/akari-bot-module-<名>/`）。新增模块可使用脚手架生成模板后再按需修改：
 
 ```sh
-akaribot new module <名>          # 交互问卷；也可用 --non-interactive 配合逐项参数
-akaribot module add -e .          # 在生成的包目录内执行；脚手架 --add 默认已代跑
+akaribot new module <名>          # 交互问答，也可使用 --non-interactive 配合逐项参数
+akaribot module add -e .          # 在生成的包目录内执行，脚手架 --add 默认会自动运行
 ```
 
 脚手架生成 `<--dir>/akari-bot-module-<名>/`，与 `packages/modules/akari-bot-module-<名>/` 目录结构一致。基础文件为 `pyproject.toml`、`manifest.toml`、`README.md` 与 `akaribot/modules/<名>/`，可选文件由以下开关控制：
@@ -214,12 +213,12 @@ akaribot module add -e .          # 在生成的包目录内执行；脚手架 -
 
 清单中**不包含版本号与依赖清单**，两者的来源是包元数据（distribution metadata）。生成后请核对以下约定：
 
-- 代码一律使用 `from akaribot.core.api import ...`，不要引用 `akaribot.core.builtins.*` 这类内部路径。
-- `locales/zh_cn.json` **仅提交 zh_cn**，其余语言交由 Weblate 处理。键名前缀必须与模块名称一致。
+- 代码一律使用 `from akaribot.core.api import ...`，避免引用 `akaribot.core.builtins.*` 这类内部路径。
+- 本地化文件**仅提交 `locales/zh_cn.json`**，其余语言交由 Weblate 自动提交。键名前缀必须与模块名称一致。
 - 对 core 的约束统一填写 `akari-bot-core>=0.1.0,<1.0`，全部官方包的这一版本约束必须**完全一致**，由 `uv run python tools/lint_versions.py` 检查。
 - 官方模块包之间**不得存在任何依赖**（`tools/lint_boundaries.py` 的 B10）。
 - 若模块需要创建数据表，迁移文件应放在 `migrations/` 中并保证可重复执行。某条迁移记录（revision）是否已应用，仅通过查询 `schema_migrations` 表判断。
-- 包内不要出现 `akaribot/__init__.py`，因为 `akaribot` 是命名空间包（B7）。
+- 包内不得包含 `akaribot/__init__.py`，因为 `akaribot` 是命名空间包（B7）。
 
 提交前运行全部检查：
 

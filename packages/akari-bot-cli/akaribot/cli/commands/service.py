@@ -1,8 +1,8 @@
 """服务化管理，将 CLI 安装为系统常驻服务并守护实例。
 
-``service install`` 写入系统服务单元并完成注册。``service supervise`` 是服务单元实际执行的常驻进程，每轮读取
-实例注册表，按记录中的策略恢复、重启或跳过各个实例。CLI 进程不导入 core，该模块同样仅通过注册表
-与 :class:`akaribot.cli.instance.Instance` 执行操作。
+``service install`` 负责写入系统服务单元并完成注册。``service supervise`` 是服务单元实际执行的常驻进程，
+每轮读取实例注册表并按记录策略恢复、重启或跳过各个实例。该模块仅通过实例注册表与
+:class:`akaribot.cli.instance.Instance` 执行操作。
 """
 
 from __future__ import annotations
@@ -39,9 +39,9 @@ JsonOption = Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json
 def build_backend(*, kind: str | None = None, home: Path | None = None) -> ServiceBackend:
     """构造系统服务管理器后端。
 
-    :param kind: 后端名。默认按当前平台判定。
-    :param home: 家目录。默认用当前用户的家目录。
-    :return: 可直接执行安装、卸载与状态查询的后端。
+    :param kind: 后端名称，默认按当前平台判定。
+    :param home: 主目录路径，默认使用当前用户的主目录。
+    :return: 服务管理器后端实例。
     """
     return ServiceBackend(kind=kind or detect_backend(), home=Path(home) if home is not None else Path.home())
 
@@ -50,8 +50,8 @@ def build_supervisor(*, max_restarts: int, backoff: float) -> Supervisor:
     """构造绑定本机注册表的守护循环。
 
     :param max_restarts: 单个实例允许的自动重启次数上限。
-    :param backoff: 指数退避的基数秒数。
-    :return: 守护循环。
+    :param backoff: 指数退避的基础等待秒数。
+    :return: 守护循环实例。
     """
     return Supervisor(max_restarts=max_restarts, backoff=backoff)
 
@@ -94,7 +94,7 @@ def _serve(supervisor: Supervisor, interval: float) -> None:
         signal.signal(sig, _on_signal)
     while not stop.is_set():
         _report_round(supervisor.run_once(), summary=False)
-        # 等待期间收到信号也能立即结束本轮，无需等待完整间隔结束。
+        # 使用事件等待以响应信号，收到信号后立即结束本轮等待。
         stop.wait(interval)
     name = signal.Signals(received[0]).name if received else ""
     typer.echo(i18n.t("cli.service.supervise.stopped", signal=name))
@@ -105,7 +105,7 @@ def install(
     dry_run: DryRunOption = False,
     force: Annotated[bool, typer.Option("--force", help=i18n.t("cli.service.install.option_force"))] = False,
 ) -> None:
-    """写入系统服务单元并注册服务。``--dry-run`` 仅打印将写入的内容。"""
+    """写入系统服务单元并注册服务，指定 ``--dry-run`` 时仅输出预计写入的内容。"""
     backend = build_backend()
     report = _guard(lambda: backend.install(dry_run=dry_run, force=force))
     if dry_run:
@@ -123,7 +123,7 @@ def install(
 
 @app.command("uninstall", help=i18n.t("cli.service.uninstall.help"))
 def uninstall(dry_run: DryRunOption = False) -> None:
-    """注销服务并删除单元文件。未安装时如实说明，不判定为失败操作。"""
+    """注销服务并删除单元文件。未安装时如实提示并正常返回。"""
     backend = build_backend()
     report = _guard(lambda: backend.uninstall(dry_run=dry_run))
     if dry_run:
@@ -139,7 +139,7 @@ def uninstall(dry_run: DryRunOption = False) -> None:
 
 @app.command("status", help=i18n.t("cli.service.status.help"))
 def status(as_json: JsonOption = False) -> None:
-    """查看服务单元是否安装、是否已在系统中注册。"""
+    """查看服务单元的安装与系统注册状态。"""
     report = build_backend().status()
     if as_json:
         emit_json(report.as_dict())
@@ -166,7 +166,7 @@ def supervise(
         float, typer.Option("--backoff", help=i18n.t("cli.service.supervise.option_backoff"))
     ] = DEFAULT_BACKOFF,
 ) -> None:
-    """守护本机实例，对期望运行的实例执行恢复或重启，对期望停止的实例保持停止状态。"""
+    """守护本机实例，对期望运行的实例自动恢复或重启，对期望停止的实例保持停止状态。"""
     if interval <= 0:
         fail(i18n.t("cli.service.supervise.bad_interval", seconds=f"{interval:g}"))
     if max_restarts < 0 or backoff < 0:

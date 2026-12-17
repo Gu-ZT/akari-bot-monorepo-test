@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-image"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 authors = [
     { name = "OasisAkari" },
 ]
-description = "图片处理与图像化输出"
+description = "将包含透明背景的图片填充为白色背景。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

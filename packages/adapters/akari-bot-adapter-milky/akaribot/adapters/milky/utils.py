@@ -53,9 +53,9 @@ def _bot_ids(session_info: SessionInfo) -> set[str]:
 
 
 async def get_milky_implementation() -> str | None:
-    """获取 Milky 协议端实现名。
+    """获取 Milky 协议端实现名称。
 
-    :return: 协议端实现名（小写）。查询失败时返回 None。
+    :return: 协议端实现名称（小写）。查询失败时返回 None。
     """
     try:
         impl_info = await milky_bot.get_impl_info()
@@ -257,7 +257,7 @@ async def convert_chain_to_segments(
                 _append_mention(segments, element.id)
                 Logger.info(f"[Bot] -> [{session_info.target_id}]: Mention: {element.client}|{str(element.id)}")
             else:
-                # 无法在当前场景提及该用户，以空格占位保持文本可读性。
+                # 无法在当前场景提及该目标，以空格占位保持文本可读性。
                 _append_text(segments, " ")
             has_content = True
     return segments

@@ -17,7 +17,7 @@ from akaribot.core.logger import Logger
 from akaribot.testing import func_case, Tester
 from akaribot.testing.mock.config import mock_config
 
-# 压缩生产默认的等待秒数，使各用例得以在毫秒级完成。
+# 压缩生产默认的等待秒数，使各用例能够在毫秒级完成。
 TEST_DELAY = 0.05
 
 
@@ -60,7 +60,7 @@ class _FakeGroupMessage(GroupMessage):
 
 
 class _ProbingImage(ImageElement):
-    # 不添加类型注解，避免被 attrs 视为字段处理。
+    # 省略类型注解，避免被 attrs 视为字段处理。
     observer = None
 
     async def get(self) -> str:
@@ -91,7 +91,7 @@ class _Recorder:
 
     def __enter__(self):
         cm = QQBotContextManager
-        # 读取类字典中的原始描述符，避免恢复时将 classmethod 误还原为普通属性。
+        # 读取类字典中的原始描述符，避免恢复时将 classmethod 误还原为常规属性。
         self._orig_send = cm.__dict__.get("send_message")
         self._orig_prepare = cm.__dict__.get("_prepare_message")
         self._orig_send_prepared = cm.__dict__.get("_send_prepared_message")
@@ -644,7 +644,7 @@ async def _test_not_marked_while_converting_image() -> bool:
 
 @func_case
 async def test_qqbot_typing(tester: Tester):
-    """akaribot.adapters.qqbot.context 群聊输入提示的撤回时机测试"""
+    """akaribot.adapters.qqbot.context 群聊输入提示的撤回时机测试。"""
     await tester.test(_test_c2c_uses_native_typing, "C2C 原生输入状态测试")
     await tester.test(_test_prompt_recalled_when_context_dropped, "上下文销毁后撤回输入提示测试")
     await tester.test(_test_prompt_recalled_on_repeated_start, "重复开启输入状态撤回测试")

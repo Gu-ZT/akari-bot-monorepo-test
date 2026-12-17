@@ -4,7 +4,7 @@ from akaribot.core.builtins.message.chain import MessageChain, match_kecode
 from akaribot.core.builtins.message.internal import I18NContext
 from akaribot.core.component import module
 
-post_ = module("post", required_superuser=True, base=True, doc=True)
+post_ = module("post", required_superuser=True, base=True)
 
 
 @post_.command("<target> <post_msg> {{I18N:core.help.post}}")

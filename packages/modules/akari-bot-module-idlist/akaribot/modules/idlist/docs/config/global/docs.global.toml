@@ -1,6 +1,6 @@
 schema = 1
 title = "idlist"
-summary = "查询 Minecraft：基岩版的 ID 表条目。"
+summary = "查询 Minecraft：基岩版的 ID 映射表条目。"
 order = 500
 category = "Minecraft"
 category_order = 200

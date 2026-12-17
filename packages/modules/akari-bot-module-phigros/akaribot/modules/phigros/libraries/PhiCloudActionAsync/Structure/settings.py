@@ -1,7 +1,4 @@
-# 依赖导入。
 from .DataType import Bit, String, Float
-
-# 类型与常量定义。
 
 
 class settings01:
@@ -20,7 +17,7 @@ class settings01:
     """低分辨率模式"""
 
     deviceName: String
-    """设备名"""
+    """设备名称"""
 
     bright: Float
     """背景亮度"""

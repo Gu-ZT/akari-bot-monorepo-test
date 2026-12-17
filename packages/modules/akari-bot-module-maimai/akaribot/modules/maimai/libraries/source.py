@@ -11,7 +11,7 @@ SOURCE_LXNS = "lxns"
 GAME_MAIMAI = "maimai"
 GAME_CHUNITHM = "chunithm"
 
-# 舞萌以水鱼为准，中二以落雪为准。两者均允许用户自行切换。
+# 舞萌 DX 默认使用水鱼查分器，CHUNITHM 默认使用落雪咖啡屋，均允许用户自行切换。
 SOURCE_DEFAULT = {
     GAME_MAIMAI: SOURCE_DIVING_FISH,
     GAME_CHUNITHM: SOURCE_LXNS,
@@ -20,7 +20,7 @@ SOURCE_DEFAULT = {
 # 未配置落雪 OAuth 应用时，无法从落雪数据源获取数据。
 _LXNS_AVAILABLE = bool(MaimaiConfig.lxns_client_id)
 
-# 兼容读取 ``chunithum_record_source`` 拼写变体，写回时统一使用 ``chunithm_record_source``。
+# 兼容读取 `chunithum_record_source` 拼写变体，写入时统一使用 `chunithm_record_source`。
 SOURCE_KEYS = {
     GAME_MAIMAI: ("maimaidx_record_source",),
     GAME_CHUNITHM: ("chunithm_record_source", "chunithum_record_source"),
@@ -39,7 +39,7 @@ def default_source(game: str) -> str:
 
 
 def pick_source(msg: Bot.MessageSession, game: str) -> str:
-    """读取用户为该游戏选定的数据源，未选定或值非法时取默认值。
+    """读取用户为该游戏选定的数据源，未选定或取值无效时使用默认值。
 
     :param msg: 消息会话。
     :param game: 游戏标识，取值参见 `GAME_*`。

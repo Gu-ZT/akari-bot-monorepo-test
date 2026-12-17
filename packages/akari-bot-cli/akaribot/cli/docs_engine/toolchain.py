@@ -1,7 +1,7 @@
 """Node 工具链模块，负责探测环境、安装依赖与执行 VitePress 构建。
 
 依赖固定在模板的 ``package-lock.json`` 中，安装仅执行 ``npm ci``。构建直接调用 VitePress 的
-入口脚本，不通过 shell，参数顺序与日志均可预测。
+入口脚本，跳过 shell 解析，参数顺序与日志均可预测。
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ def ensure_toolchain(
 
     :param cache_dir: 实例缓存目录，依赖安装在其 ``docs`` 子目录中。
     :param template_dir: 兼容参数，未提供 ``theme`` 时以该目录构造内置主题。
-    :param offline: 仅接受已安装依赖，不执行安装。
+    :param offline: 设为 ``True`` 时仅使用已安装依赖，跳过在线安装。
     :param runner: 子进程执行器，测试可注入。
     :param theme: 主题，确定 VitePress 版本、Node 下限与依赖清单。
     :param log: 子进程输出行的回调，用于实时展示安装进度。
@@ -168,7 +168,7 @@ def _write_stamp(target: Path, theme: ThemeSpec) -> None:
 
 
 def _theme_from_template(template_dir: Path) -> ThemeSpec:
-    # 仅提供 package.json 与 lock 且缺少主题目录时，跳过 docs-theme.json 读取。
+    # 仅提供 package.json 与 package-lock.json 且缺少主题目录时，跳过 docs-theme.json 读取。
     try:
         package = json.loads((Path(template_dir) / "package.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -250,7 +250,7 @@ def _installed_version(docs_dir: Path) -> str:
 
 def _probe(executable: str, flag: str) -> str:
     try:
-        proc = subprocess.run(  # 补充用户覆盖配置。defaults 已经包含全部默认字段，用户层缺少配置项时不抛出异常。
+        proc = subprocess.run(  # noqa: S603 - 参数为固定可执行文件与版本选项。
             [executable, flag],
             capture_output=True,
             text=True,
@@ -268,7 +268,7 @@ def _execute(
     runner: Runner | None,
     log: LogSink | None,
 ) -> subprocess.CompletedProcess[str]:
-    # 测试注入的 runner 优先，保证调用参数可检查且不启动真实子进程。
+    # 测试注入的执行器优先，以检查调用参数并避免启动真实子进程。
     if runner is not None:
         return runner(argv, cwd)
     if log is None:
@@ -279,7 +279,7 @@ def _execute(
 def _run_streaming(argv: Sequence[str], cwd: Path, log: LogSink) -> subprocess.CompletedProcess[str]:
     # 输出同时转发至终端与 TUI，颜色转义码在非终端输出环境中会原样显示，因此统一关闭颜色。
     env = {**os.environ, "NO_COLOR": "1", "FORCE_COLOR": "0"}
-    process = subprocess.Popen(  # noqa: S603 - 命令由本模块组装，不包含用户输入。
+    process = subprocess.Popen(  # noqa: S603 - 命令参数完全由该模块内部组装，来源受控。
         list(argv),
         cwd=str(cwd),
         stdout=subprocess.PIPE,
@@ -308,7 +308,7 @@ def _run_streaming(argv: Sequence[str], cwd: Path, log: LogSink) -> subprocess.C
 
 
 def _default_runner(argv: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 - 命令由本模块组装，不包含用户输入。
+    return subprocess.run(  # noqa: S603 - 命令参数完全由该模块内部组装，来源受控。
         list(argv),
         cwd=str(cwd),
         capture_output=True,

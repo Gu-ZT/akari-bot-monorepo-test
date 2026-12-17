@@ -272,7 +272,7 @@ async def _test_timeout_discards_result():
             },
         )
         outcome = await ParserHookExecutor(mm).dispatch(HookPoint.FINISHED, _FakeMsg(), timeout=0.01)
-        # after 阶段仍应执行，slow 的 Stop 动作不被采纳。
+        # after 仍应执行，超时的 slow 返回的 Stop 结果不被采纳。
         assert "after" in called
         assert isinstance(outcome.result, Continue)
         return True
@@ -382,8 +382,8 @@ async def _test_stale_generation_skipped():
             HookMeta(function=hook, point=HookPoint.FINISHED, name="stale"),
             0,
         )
-        # 构造版本不一致的订阅。
-        object.__setattr__(  # frozen dataclass
+        # 绕过冻结数据类的只读限制，构造版本不一致的订阅。
+        object.__setattr__(
             stale,
             "generation",
             current_gen + 99,
@@ -591,7 +591,7 @@ async def _test_event_handler_isolation():
         try:
             ModulesManager.refresh_modules_events()
             info = EventInfo(event_name="__test_evt")
-            # available_modules 执行过滤时，无 target_from 则使用全部 modules。
+            # available_modules 过滤模块时，未提供 target_from 则使用全部模块。
             results = await ModulesManager.dispatch_event(info)
             assert "good" in called and "bad" in called
             assert results == [None, "ok"] or set(results) >= {"ok", None}
@@ -766,21 +766,20 @@ async def _test_reload_failure_keeps_old_hooks():
             our = [s for s in subs if s.module_name == module_name]
             assert our and our[0].generation == old_gen
 
-            # 模拟 reload 失败流程：先 prepare 生成新 staging（新版本），
-            # 再 restore 恢复原注册并重建索引（此时原函数被标记为新版本），
+            # 模拟重载失败流程。先 prepare 生成新版本的 staging，再 restore 恢复原注册并重建索引，
             # 随后通过 abort 撤销 staging 并再次重建索引。
             snapshot = ModuleRuntimeManager.prepare_reload({module_name})
             staged_gen = ModuleRuntimeManager._staging[module_name].generation
             assert staged_gen == old_gen + 1
-            ModulesManager.refresh_modules_hooks()  # restore_registrations 内部执行的单次重建。
+            ModulesManager.refresh_modules_hooks()  # 模拟 restore_registrations 内部执行的索引重建。
             mid = [
                 s
                 for s in ModulesManager.parser_hook_subscriptions.get(HookPoint.FINISHED, [])
                 if s.module_name == module_name
             ]
-            assert mid and mid[0].generation == staged_gen  # 此时仍绑定 staging（abort 执行前）。
+            assert mid and mid[0].generation == staged_gen  # abort 执行前仍绑定 staging 版本。
             await ModuleRuntimeManager.abort_reload(snapshot, {module_name})
-            ModulesManager.refresh_modules_hooks()  # abort 执行后再次重建。
+            ModulesManager.refresh_modules_hooks()  # abort 执行后再次重建索引。
             final = [
                 s
                 for s in ModulesManager.parser_hook_subscriptions.get(HookPoint.FINISHED, [])
@@ -882,7 +881,6 @@ async def _test_nested_same_session_dispatch_skipped():
         holder = {}
 
         async def parent(ctx):
-            # 父级 Hook 内嵌套同一会话的 COMMAND_PREPARE 事件分发。
             inner_outcome = await ParserHookExecutor(holder["mm"]).dispatch(HookPoint.COMMAND_PREPARE, ctx.msg)
             committed.append(("inner_executed", inner_outcome.executed))
             raise RuntimeError("parent fails after nested attempt")
@@ -905,7 +903,6 @@ async def _test_nested_same_session_dispatch_skipped():
         msg = _FakeMsg()
         outcome = await ParserHookExecutor(holder["mm"]).dispatch(HookPoint.SESSION_READY, msg)
         assert outcome.failed == 1
-        # 嵌套事件分发被跳过，子任务未执行且 tmp 未被提交。
         assert ("inner_executed", 0) in committed
         assert "child" not in msg.session_info.tmp
         return True

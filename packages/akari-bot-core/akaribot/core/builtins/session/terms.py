@@ -15,7 +15,7 @@ def _normalize_token(part: str) -> str:
 
 
 def build_term_candidates(target_from: str | None, is_private: bool) -> tuple[str, ...]:
-    """把场景前缀与私聊标志转换为术语候选链。
+    """将场景前缀与私聊标志转换为术语候选链。
 
     :param target_from: 场景前缀，如 ``Discord|DM|Channel``。
     :param is_private: 该会话是否为私聊。
@@ -29,5 +29,5 @@ def build_term_candidates(target_from: str | None, is_private: bool) -> tuple[st
     try:
         return derive_term_candidates(tokens, shared=("private",) if is_private else ())
     except ValueError:
-        # 前缀由平台方声明，外部适配器可能提供不合规的格式。此时回退至基础术语，而不中断消息处理流程。
+        # 前缀由平台方声明，外部适配器可能提供不合规的格式。此时回退至基础术语，保持消息处理流程正常执行。
         return ()

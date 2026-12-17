@@ -49,7 +49,7 @@ LXNS_CHUNITHM_BESTS_URL = f"{LXNS_API_BASE}/user/chunithm/player/bests"
 LXNS_CHUNITHM_PLAYER_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/chunithm/player/{{friend_code}}"
 LXNS_CHUNITHM_BESTS_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/chunithm/player/{{friend_code}}/bests"
 
-# 水鱼查分器返回的成绩仅含难度标级，而绘图按难度序号选色。
+# 水鱼查分器返回的成绩仅包含难度标级，而绘图按难度序号选色。
 # 此处根据标级补充序号，无法识别时记为 0。
 _DF_LEVEL_INDEX = {label.lower(): index for index, label in enumerate(diff_list)}
 
@@ -132,10 +132,10 @@ def _cache_file(msg: Bot.MessageSession, name: str):
 
 
 def map_df_chunithm_record(item: dict) -> dict:
-    """把水鱼查询端点的成绩换算成绘图所读的形状。
+    """将水鱼查询端点返回的成绩转换为绘图使用的格式。
 
     :param item: 水鱼公开端点返回的成绩。
-    :return: 含 `mid`、`title`、`level`、`level_index`、`ds`、`score`、`ra` 与 `fc` 的成绩。
+    :return: 包含 `mid`、`title`、`level`、`level_index`、`ds`、`score`、`ra` 与 `fc` 的成绩字典。
     """
     level_label = str(item.get("level_label") or "").strip().lower()
     level_index = item.get("level_index")
@@ -172,7 +172,7 @@ async def get_record_df_by_username(username: str) -> dict:
     """按用户名查询公开端点，并整理为 B30 / N20。
 
     :param username: 水鱼用户名。
-    :return: 含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。
+    :return: 包含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。
     """
     data = await post_url(
         DF_CHUNITHM_QUERY_URL,
@@ -199,20 +199,20 @@ async def get_record_df(
     username: str = "",
     use_cache: bool = True,
 ) -> dict | None:
-    """取得中二的 B30 / N20。
+    """获取 CHUNITHM 的 B30 与 N20 成绩。
 
     :param msg: 消息会话。
     :param bind_info: 该用户的水鱼绑定记录。按用户名查询时无需提供。
     :param username: 要查询的水鱼用户名。为空时查询绑定账号。
-    :param use_cache: 是否读写本地缓存。
-    :return: 含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。
+    :param use_cache: 是否读写本机缓存。
+    :return: 包含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。
     """
     cache_dir = _cache_file(msg, "chunithm_record_df")
     if username:
         # 按照用户名查询所得成绩属于他人，与该用户保存在缓存中的成绩并非同一记录，因此不读写缓存。
         use_cache = False
     elif not DF_OAUTH_ENABLED:
-        # 查询绑定账号必须配置 OAuth 应用。按用户名查询使用公开端点，无需额外授权。
+        # 查询绑定账号必须配置 OAuth 应用。按用户名查询直接访问公开端点即可。
         raise ConfigValueError("{I18N:error.config.secret.not_found}")
 
     async def fetch():
@@ -313,13 +313,13 @@ async def get_record_lx(
     friend_code: str = "",
     use_cache: bool = True,
 ) -> dict | None:
-    """取得中二的 B30 / N20。
+    """获取 CHUNITHM 的 B30 与 N20 成绩。
 
     :param msg: 消息会话。
     :param bind_info: 该用户的落雪绑定记录。按好友码查询时无需提供。
     :param friend_code: 要查询的好友码。为空时查询绑定账号。
-    :param use_cache: 是否读写本地缓存。
-    :return: 含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。
+    :param use_cache: 是否读写本机缓存。
+    :return: 包含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。
     """
     if friend_code:
         return await get_record_lx_dev(msg, friend_code, use_cache)
@@ -333,12 +333,12 @@ async def get_record_lx(
 
 
 async def get_record_lx_dev(msg: Bot.MessageSession, friend_code: str, use_cache: bool = True) -> dict | None:
-    """以开发者端点按好友码取得中二的 B30 / N20。
+    """通过开发者端点按好友码获取 CHUNITHM 的 B30 与 N20 成绩。
 
     :param msg: 消息会话。
     :param friend_code: 落雪好友码。
-    :param use_cache: 是否读写本地缓存。
-    :return: 含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。
+    :param use_cache: 是否读写本机缓存。
+    :return: 包含 `nickname`、`rating` 与 `records.b30` / `records.n20` 的成绩字典。
     """
     if not LXNS_DEVELOPER_ENABLED:
         raise ConfigValueError("{I18N:error.config.secret.not_found}")

@@ -1,13 +1,13 @@
 """适配器生成产物自检。
 
-对 ``akaribot new adapter`` 生成的目录执行自动检查，包含以下项目。
+对 ``akaribot new adapter`` 生成的目录执行自动检查，包含以下项目：
 
 - 分别使用仓库配置与默认配置运行 ``ruff check`` 和 ``ruff format``
 - 使用 ``tomllib`` 解析 ``pyproject.toml`` 与 ``manifest.toml``
-- 校验 entry point 名称不含连字符，并核对 core 依赖约束完全一致
+- 校验 entry point 名称不包含连字符，并核对 core 依赖约束完全一致
 - 确认导入符号仅使用 ``akaribot.core.api`` 公开接口
 
-本文件是模板维护工具，由生成器跳过，不随生成产物分发。
+该文件是模板维护工具，仅保留在源码仓库内，生成时由生成器跳过。
 
 用法：
     .venv/bin/python packages/akari-bot-cli/akaribot/cli/templates/adapter/selfcheck.py <生成目录> [...]

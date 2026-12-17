@@ -42,7 +42,6 @@ phi = module(
     "phigros",
     desc="{I18N:phigros.help.desc}",
     alias=["pgr", "phi"],
-    doc=True,
 )
 
 
@@ -59,7 +58,7 @@ async def _auto_update_assets():
         Logger.warning("Phigros resource auto-update failed; it will be retried later.")
 
 
-# 在群聊场景绑定会导致会话令牌泄漏，必须先行告警并撤回命令消息。
+# 在群聊场景绑定会导致会话令牌泄露，必须先行告警并撤回命令消息。
 PUBLIC_TARGETS = [
     "Discord|Channel",
     "KOOK|Group",

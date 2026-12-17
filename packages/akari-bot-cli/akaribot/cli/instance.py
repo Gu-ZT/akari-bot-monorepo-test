@@ -1,7 +1,7 @@
 """实例模型，负责定位实例根目录、读写 ``akaribot.toml``，并通过子进程与 core 交互。
 
-CLI 进程不导入 ``akaribot.core``，实例操作一律通过实例 venv 的解释器执行
-``python -m akaribot.core.entrypoints.<x>``，该模块仅组装命令、注入环境变量并解析 JSON 返回数据。
+实例操作一律通过实例 venv 的解释器执行 ``python -m akaribot.core.entrypoints.<x>``，
+该模块负责组装命令、注入环境变量并解析 JSON 返回数据。
 """
 
 from __future__ import annotations
@@ -32,17 +32,17 @@ from akaribot.cli.process import (
 )
 
 INSTANCE_META_FILENAME = "akaribot.toml"
-# 非托管模式所使用的解释器路径。单文件打包产物下无可用 sys.executable。
+# 覆盖非托管模式解释器路径的环境变量。用 Nuitka 单文件打包后无可用的 sys.executable。
 PYTHON_ENV = "AKARIBOT_PYTHON"
 INSTANCE_DIR_ENV = "AKARI_INSTANCE_DIR"
 CORE_ENTRYPOINT_PREFIX = "akaribot.core.entrypoints"
 LOCK_FILENAME = ".bot.lock"
-# 实例 ID 是 ``target_id`` 前缀的一部分，由小写字母、数字与下划线组成，创建后不可重命名。
+# 实例 ID 是 `target_id` 前缀的一部分，由小写字母、数字与下划线组成，创建后不可重命名。
 INSTANCE_ID_PATTERN = re.compile(r"^[a-z0-9_]{1,24}$")
 DEFAULT_VENV = ".venv"
 DEFAULT_LOCALE = "zh_cn"
 DEFAULT_REGISTRY_SOURCE = "https://akaribot.teahou.se/registry.json"
-# config 的子树由 config sync 按需补齐。
+# config 下的子目录由 config sync 按需补充。
 INSTANCE_DIRS = (
     "config",
     "config/core",
@@ -57,12 +57,12 @@ INSTANCE_DIRS = (
 
 
 def no_instance_hint() -> str:
-    """不在任何实例内时的可执行提示。运行阶段取值，不冻结语言。"""
+    """当前目录不属于任何实例时的操作提示，在运行时读取本地化文案。"""
     return i18n.t("cli.error.not_instance_hint")
 
 
 class CliError(Exception):
-    """面向用户的失败。命令层捕获后打印消息并以非零码退出。"""
+    """面向用户的错误异常。命令层捕获后输出提示并以非零退出码退出。"""
 
 
 class InstanceNotFound(CliError):
@@ -89,7 +89,7 @@ def now_iso() -> str:
 
 
 def split_names(values: Sequence[str] | None) -> list[str]:
-    """将可重复选项与逗号分隔写法拆分为名称列表，去重并保持顺序。"""
+    """将可多次指定的选项与逗号分隔写法拆分为名称列表，去重并保持顺序。"""
     result: list[str] = []
     for value in values or ():
         for item in str(value).replace("，", ",").split(","):
@@ -105,7 +105,7 @@ def is_windows() -> bool:
 
 
 def system_python() -> Path:
-    """解析非托管模式要用的系统 Python。
+    """解析非托管模式使用的系统 Python。
 
     :return: 解释器绝对路径。
     :raises CliError: 未找到可用解释器。
@@ -116,9 +116,8 @@ def system_python() -> Path:
         if candidate.is_file():
             return candidate
         raise CliError(i18n.t("cli.instance.python_env_missing", env=PYTHON_ENV, path=candidate))
-    # 非冻结时当前解释器就是可用的 Python，且与项目要求的版本一致。
-    # 冻结后 sys.executable 指向 CLI 二进制自身，才需要回退至系统搜索。
-    # 回退时优先采用带版本号的名称，避免获取到过旧的 python3。
+    # 未使用 Nuitka 打包时，当前解释器即可使用且版本与项目一致。
+    # 用 Nuitka 打包后 sys.executable 指向 CLI 可执行文件自身，需要回退至系统搜索并优先选用包含版本号的名称。
     if not (getattr(sys, "frozen", False) or "__compiled__" in globals()):
         return Path(sys.executable)
     for name in ("python3.13", "python3.12", "python3", "python"):
@@ -129,7 +128,7 @@ def system_python() -> Path:
 
 
 def venv_python_path(venv_dir: Path) -> Path:
-    """虚拟环境中的解释器路径，兼容 posix 与 Windows 两种布局。"""
+    """虚拟环境中的解释器路径，兼容 posix 与 Windows 2 种布局。"""
     if is_windows():
         return venv_dir / "Scripts" / "python.exe"
     return venv_dir / "bin" / "python"
@@ -145,7 +144,7 @@ class RunState:
     """实例运行状态。
 
     :param running: 锁是否被持有。
-    :param pid: 持锁进程号，锁文件里没有记录时为空。
+    :param pid: 持锁进程号，锁文件中未记录时为空。
     :param started_at: 启动时间，ISO 8601 字符串。
     :param argv: 启动参数。
     :param detail: 面向用户的补充说明。
@@ -174,7 +173,7 @@ class DetachedRun:
 
 @dataclass(frozen=True)
 class DependencyInfo:
-    """一个包在 metadata 里声明的依赖项。
+    """一个包在 metadata 中声明的依赖项。
 
     :param dist: 依赖的分发名，已规范化。
     :param specifier: 版本描述符，如 ``>=1.0,<2.0``，未限定时为空字符串。
@@ -202,14 +201,14 @@ class PackageInfo:
     :param import_path: 导入路径，如 ``akaribot.modules.wiki``。
     :param editable: 是否为可编辑安装。
     :param requires_core_api: 声明的 core API 区间。
-    :param provides_modules: 该包注册的模块名。
+    :param provides_modules: 该包注册的模块名称。
     :param owned_tables: 该包拥有的数据表，供 ``--purge-data`` 使用。
     :param config_table: 该包在 ``config/`` 下的配置表名（如 ``module_wiki``），无配置时为空字符串。
-        ``--purge-data`` 依据该字段定位扁平配置文件，不能由 ``provides_modules`` 推断文件名。
+        ``--purge-data`` 必须依据该字段定位扁平配置文件，禁止由 ``provides_modules`` 推断文件名。
     :param dependencies: 该包声明的依赖项。
     :param dependents: 依赖该包的分发名，core 可不提供。
-    :param summary: 简短介绍，取自包元数据，无法获取时为空字符串。
-    :param developers: 模块作者，取自包的 ``pyproject.toml``，无法获取时为空。
+    :param summary: 简短介绍，来自包元数据，无法获取时为空字符串。
+    :param developers: 模块作者，来自包的 ``pyproject.toml``，无法获取时为空。
     """
 
     dist: str
@@ -261,7 +260,7 @@ class PackageInfo:
             or "",
             summary=_first_str(data, ("summary", "description")) or _first_str(manifest, ("summary",)) or "",
             developers=_as_tuple(data.get("developers")) or _as_tuple(manifest.get("developers")),
-            # registry --json 用 ``modules`` 作键名。``provides_modules`` 是 manifest 与 module list 的写法。
+            # registry --json 使用 `modules` 作为键名，manifest 与 module list 使用 `provides_modules`。
             provides_modules=_as_tuple(data.get("provides_modules"))
             or _as_tuple(data.get("modules"))
             or _as_tuple(manifest.get("provides_modules")),
@@ -386,9 +385,9 @@ def _requirement_to_dependency(text: str) -> DependencyInfo:
 
 
 def extract_json(text: str) -> Any:
-    """从子进程输出里截取 JSON 主体，容忍 core 日志混入 stdout。
+    """从子进程输出中截取 JSON 主体，容忍 core 日志混入 stdout。
 
-    自每个 ``{`` 或 ``[`` 起尝试解析，第一个能完整解码的位置即为正文起点。
+    从每个 ``{`` 或 ``[`` 起尝试解析，第一个能完整解码的位置即为正文起点。
     """
     decoder = json.JSONDecoder()
     for index, char in enumerate(text):
@@ -446,7 +445,7 @@ class InstanceMeta:
         registry_sources: Sequence[str] = (DEFAULT_REGISTRY_SOURCE,),
         created_at: str | None = None,
     ) -> InstanceMeta:
-        """构造一份带注释的默认元数据。
+        """构造包含注释的默认元数据。
 
         :param root: 实例根目录。
         :return: 尚未写入磁盘的元数据视图。
@@ -510,7 +509,7 @@ class InstanceMeta:
 
     @property
     def workspace_root(self) -> str:
-        """本地工作区根目录。非空时从本地路径安装。"""
+        """本机工作区根目录。非空时从本机路径安装。"""
         return str(self._section("dev").get("workspace_root", ""))
 
     @property
@@ -528,7 +527,7 @@ class InstanceMeta:
         self._section("runtime")["requirements"] = _dedupe_specs(values)
 
     def set_workspace_root(self, value: str) -> None:
-        """设置本地工作区根目录。"""
+        """设置本机工作区根目录。"""
         self._section("dev")["workspace_root"] = value
 
     def set_locale(self, value: str) -> None:
@@ -570,17 +569,17 @@ class NotifyResult:
 
     @property
     def blocks_uninstall(self) -> bool:
-        """是否禁止继续卸载分发。
+        """是否阻止继续卸载包。
 
-        已尝试投递但未确认热卸载时为 ``True``。运行中的实例可能仍持有旧模块、任务与数据库 context，
-        此时删除分发包会残留指向已删代码的运行状态。实例未运行（未尝试投递）不视为阻塞。
+        已尝试投递但未确认热卸载时为 ``True``。运行中的实例可能仍持有原有模块、任务与数据库上下文，
+        此时删除包会残留指向已删除代码的运行状态。实例未运行（未尝试投递）不视为阻塞。
         """
         return self.attempted and not self.delivered
 
 
 def _parse_notify_payload(stdout: str | None) -> Mapping[str, Any] | None:
-    # 入口仅输出一行 JSON，但 stdout 可能被警告或第三方输出污染，因此从末行向前查找第一段可解析且带
-    # ``status`` 的对象。未查询到时返回 ``None``，由调用方回退至退出码与 stderr 的解释。
+    # 入口仅输出一行 JSON，但 stdout 中可能混入警告或第三方输出，因此从末行向前查找第一段可解析且包含
+    # `status` 的对象。未查询到时返回 `None`，由调用方回退至退出码与 stderr 的说明。
     for line in reversed((stdout or "").splitlines()):
         text = line.strip()
         if not text:
@@ -629,7 +628,7 @@ class Instance:
         """创建实例目录结构，返回新建的目录。
 
         :param root: 实例根目录。
-        :return: 本次真正创建的目录列表。
+        :return: 本次实际创建的目录列表。
         """
         created: list[Path] = []
         for name in INSTANCE_DIRS:
@@ -653,9 +652,9 @@ class Instance:
     def python(self) -> Path:
         """返回实例解释器路径，托管模式使用 venv 内的解释器，非托管模式使用系统 Python。
 
-        非托管模式不得使用 ``sys.executable``，因为用 Nuitka onefile 打包后该属性指向 CLI 二进制自身，
-        使用其启动实例进程会重新启动 CLI 而非 Python。当前按 ``AKARIBOT_PYTHON`` → 系统
-        ``python3`` / ``python`` 的顺序解析，解析失败时抛出带指引的异常。
+        用 Nuitka onefile 打包后 ``sys.executable`` 指向 CLI 二进制自身，使用该路径会重新启动 CLI 自身，
+        因此非托管模式不得使用该属性。当前按 ``AKARIBOT_PYTHON`` → 系统 ``python3`` / ``python`` 的顺序
+        解析，解析失败时抛出包含操作指引的异常。
         """
         if self._python_override is not None:
             return self._python_override
@@ -670,7 +669,7 @@ class Instance:
 
     @property
     def workspace_root(self) -> Path | None:
-        """本地工作区根目录。未配置时为 ``None``。"""
+        """本机工作区根目录。未配置时为 ``None``。"""
         value = self.meta.workspace_root
         return Path(value).expanduser().resolve() if value else None
 
@@ -680,7 +679,7 @@ class Instance:
         return self.root / "config"
 
     def core_module(self, entrypoint: str) -> str:
-        """将入口名补全为完整模块路径。已包含点号时原样返回。"""
+        """将入口名称补全为完整模块路径。已包含点号时原样返回。"""
         if "." in entrypoint:
             return entrypoint
         return f"{CORE_ENTRYPOINT_PREFIX}.{entrypoint}"
@@ -715,7 +714,7 @@ class Instance:
     def run_core(self, entrypoint: str, *args: str, **env: str) -> int:
         """执行 core 入口并返回退出码，标准流直接继承。
 
-        :param entrypoint: 入口名（``run``）或完整模块路径。
+        :param entrypoint: 入口名称（``run``）或完整模块路径。
         :param args: 传入入口的参数。
         :param env: 额外注入的环境变量。
         :return: 子进程退出码。
@@ -737,7 +736,7 @@ class Instance:
     ) -> subprocess.CompletedProcess[str]:
         """执行任意模块并捕获输出。
 
-        :param timeout: 超时秒数，``None`` 表示不设限（热装载 RPC 用）。
+        :param timeout: 超时秒数，``None`` 表示不限制执行时间（供热加载 RPC 使用）。
         """
         return self._capture(self.module_argv(module, *args), timeout=timeout, **env)
 
@@ -748,11 +747,11 @@ class Instance:
         return self._capture(self.python_argv(*args), timeout=timeout, **env)
 
     def installed(self, *, refresh: bool = False) -> dict[str, PackageInfo]:
-        """通过 ``registry --json`` 取得已装包清单，按规范化分发名索引。
+        """通过 ``registry --json`` 获取已安装包清单，按规范化分发名索引。
 
         子进程开销可观，结果缓存在实例对象上。安装或卸载后调用 :meth:`invalidate` 失效。
 
-        :param refresh: 设为 True 时忽略缓存并重新查询。
+        :param refresh: 设为 ``True`` 时忽略缓存并重新查询。
         :return: 分发名到包信息的映射。
         """
         if self._installed is not None and not refresh:
@@ -794,9 +793,9 @@ class Instance:
         return None
 
     def dependents_of(self, dist: str) -> list[PackageInfo]:
-        """列出直接依赖该分发的已安装包，用于卸载前的反向依赖检查。
+        """列出直接依赖该包的已安装包，用于卸载前的反向依赖检查。
 
-        优先采用 core 返回的 ``dependents`` 字段，缺失时按各包声明的依赖名自行推算。
+        优先采用 core 返回的 ``dependents`` 字段，缺失时按各成员包声明的依赖包名自行推算。
         """
         target = _canonical(dist)
         result: dict[str, PackageInfo] = {}
@@ -813,8 +812,8 @@ class Instance:
     def api_version(self) -> int | None:
         """已安装 core 的公开 API 版本。无法获取时返回 ``None``。
 
-        优先读 ``registry --json`` 的 ``core.api_version``，缺失时在实例解释器里读取
-        ``akaribot.core.registry.CORE_API_VERSION``（仍是子进程，不在 CLI 进程内 import core）。
+        优先读取 ``registry --json`` 中的 ``core.api_version``，缺失时通过实例解释器子进程读取
+        ``akaribot.core.registry.CORE_API_VERSION``。
         """
         payload = self._registry_payload
         if payload is None:
@@ -846,7 +845,7 @@ class Instance:
         """机器人是否在运行。
 
         以 ``<实例根目录>/.bot.lock`` 的排他锁是否被持有为准（``Paths.lock`` 的定义），
-        锁定探测仅读取文件本身，不会截断运行中进程持有的锁文件。
+        锁定探测以只读方式打开文件，保持运行中进程持有的锁文件内容完整。
         """
         lock = self.root / LOCK_FILENAME
         if not lock.exists():
@@ -884,7 +883,7 @@ class Instance:
     def run_state(self) -> RunState:
         """读取实例运行状态与持锁进程记录。
 
-        运行与否以锁为准，进程号取自锁文件内容。缺少记录时状态仍为“运行中”，但无可用进程号供停止操作。
+        运行与否以锁为准，进程号来自锁文件内容。缺少记录时状态仍为“运行中”，但无可用进程号供停止操作。
         """
         running = self.is_running()
         if not running:
@@ -937,7 +936,7 @@ class Instance:
         log_path: Path | None = None,
         env: Mapping[str, str] | None = None,
     ) -> DetachedRun:
-        """以脱离当前会话的方式启动实例，进程由 CLI 记录在锁文件里。
+        """脱离当前会话启动实例，进程由 CLI 记录在锁文件中。
 
         进程自建会话，因此启动它的界面或终端退出后实例继续运行。控制权放在实例级锁与锁文件记录上，
         任何控制器都能重新接管。
@@ -945,7 +944,7 @@ class Instance:
         :param args: 传入 core ``run`` 入口的参数。
         :param log_path: 控制台输出的保存路径，默认为 ``<实例根目录>/logs/RunConsole_<日期>.log``。
         :param env: 额外的环境变量。
-        :return: 启动结果，含进程号与日志路径。
+        :return: 启动结果，包含进程号与日志路径。
         """
         if not self.python_exists:
             raise CliError(i18n.t("cli.instance.python_missing", python=self.python))
@@ -974,7 +973,7 @@ class Instance:
         通过固定入口 ``python -m akaribot.core.entrypoints.rpc <remote> <dist>`` 调用 RPC 方法
         ``server.post_package_install`` / ``server.post_package_remove``，并解析返回的 JSON 以区分
         “未运行”“投递失败”“远端拒绝”“超时”。未运行时跳过。入口缺失或投递失败仅记录警告，安装
-        结果不回滚，卸载方必须先看 :attr:`NotifyResult.blocks_uninstall`。
+        结果不回滚，卸载方必须先检查 :attr:`NotifyResult.blocks_uninstall`。
 
         :param action: ``install`` 或 ``remove``。
         :param dist: 分发名。
@@ -1017,7 +1016,7 @@ class Instance:
         if not self.python_exists:
             raise CliError(i18n.t("cli.instance.python_missing", python=self.python))
         try:
-            # 子进程按 cwd 解析相对路径（如默认 SQLite 连接），需以实例根目录为基准，避免指向调用目录。
+            # 子进程按 cwd 解析相对路径（如默认 SQLite 连接），需要以实例根目录为基准，避免指向调用目录。
             completed = subprocess.run(  # noqa: S603
                 argv,
                 env=self.core_env(**env),
@@ -1053,11 +1052,11 @@ class Instance:
 
 
 def explain_process_failure(proc: subprocess.CompletedProcess[str], prefix: str) -> str:
-    """把 core 子进程的失败翻译成可执行的提示，必要时附 stderr 尾部。
+    """将 core 子进程的失败转换为操作提示，必要时附带 stderr 尾部。
 
     :param proc: 已完成的子进程。
     :param prefix: 面向用户的前缀，说明刚才执行的操作。
-    :return: 完整的一句话说明。
+    :return: 完整的错误说明。
     """
     stderr = (proc.stderr or "").strip()
     if "akaribot.core.entrypoints" in stderr and "No module named" in stderr:
@@ -1080,8 +1079,8 @@ def _canonical(name: str) -> str:
 
 
 def _iter_package_items(payload: Any) -> list[Mapping[str, Any]]:
-    # 兼容顶层数组、``packages``/``entries``/``installed`` 列表、``modules`` 与 ``adapters``
-    # 分组，以及“包名到对象”的映射四种形态，core 仅需满足其中一项。
+    # 兼容顶层数组、`packages`/`entries`/`installed` 列表、`modules` 与 `adapters`
+    # 分组，以及“包名到对象”的映射 4 种格式，core 仅需满足其中 1 项。
     if isinstance(payload, list):
         return [item for item in payload if isinstance(item, Mapping)]
     if not isinstance(payload, Mapping):
@@ -1156,9 +1155,11 @@ def registry_default_root() -> Path | None:
 def resolve_instance_root(start: Path | None = None) -> Path | None:
     """定位实例根目录并转换为绝对路径。未找到时为 ``None``。
 
-    各页面数据源均通过该函数解析。子进程以实例根目录为 cwd 并将其写入 ``AKARI_INSTANCE_DIR``，相对路径会在
-    子进程中二次拼接而失效。若仅识别 ``Path.cwd()`` 则会忽略 ``AKARI_INSTANCE_DIR``，在仓库根目录运行
-    TUI 时会误读其他实例的配置与日志。位于任何实例目录之外时，改用注册表中的默认实例。
+    各页面数据源均通过该函数解析。子进程以实例根目录为 cwd 并将其写入 ``AKARI_INSTANCE_DIR``，
+    因此必须转换为绝对路径，避免在子进程中重复拼接相对路径而失效。
+
+    函数同时识别 ``AKARI_INSTANCE_DIR``，避免在仓库根目录运行界面时误读其他实例的配置与日志。
+    位于任何实例目录之外时，改用注册表中的默认实例。
 
     :param start: 查找起点，默认为当前工作目录。
     :return: 实例根目录绝对路径。未找到时为 ``None``。
@@ -1180,10 +1181,10 @@ def resolve_instance(
     """解析实例。
 
     :param path: 明确指定的实例根目录，省略时按环境变量与向上查找定位。
-    :param required: 设为 False 时未找到返回 ``None``，设为 True 时抛出带提示的错误。
+    :param required: 设为 ``False`` 时未找到返回 ``None``，设为 ``True`` 时抛出包含提示的异常。
     :param python_override: 解释器模拟对象，供测试使用。
     :return: 实例对象。
-    :raises InstanceNotFound: 实例不存在且 ``required`` 为 True。
+    :raises InstanceNotFound: 实例不存在且 ``required`` 为 ``True``。
     """
     if path is not None:
         root = Path(path).expanduser().resolve()
@@ -1207,7 +1208,7 @@ def resolve_instance(
                     "cli.instance.not_instance_env", env=INSTANCE_DIR_ENV, path=override, meta=INSTANCE_META_FILENAME
                 )
             )
-        # 路径与环境变量均缺失时返回完整诊断说明，而非仅提供操作提示。
+        # 路径与环境变量均缺失时，直接返回完整诊断说明。
         raise InstanceNotFound(i18n.t("cli.error.not_instance"))
     return Instance(root, python_override=python_override)
 

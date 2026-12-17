@@ -1,8 +1,9 @@
 """核心表的 v2 变更。
 
-为 ``target_info`` 增设独立索引列 ``banned_users``，拆分原 ``target_data.ban`` 字段，以区分“未封禁”与“字段缺失”，判定时无需解析整份场景数据。
+为 ``target_info`` 增设独立索引列 ``banned_users``，拆分原 ``target_data.ban`` 字段，以区分“未封禁”与
+“字段缺失”，判定时无需解析整份场景数据。
 
-``analytics_data.sender_id`` 同步改为可空，以容纳无发送者的记录。
+``analytics_data.sender_id`` 同步调整为可空，以容纳无发送者的记录。
 """
 
 from __future__ import annotations
@@ -86,7 +87,6 @@ async def upgrade(ctx: MigrationContext) -> None:
 
 
 async def _add_banned_users(ctx: MigrationContext) -> None:
-    # 为场景表增设封禁用户列。
     if not await ctx.has_table(LEGACY_TARGET_TABLE):
         return
     if await ctx.has_column(LEGACY_TARGET_TABLE, "banned_users"):
@@ -98,7 +98,6 @@ async def _add_banned_users(ctx: MigrationContext) -> None:
 
 
 async def _make_sender_id_nullable(ctx: MigrationContext) -> None:
-    # 放宽统计表的发送者列。
     if not await ctx.has_table("analytics_data"):
         return
     if not await ctx.has_column("analytics_data", "sender_id"):

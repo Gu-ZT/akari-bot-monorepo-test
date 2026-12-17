@@ -110,7 +110,7 @@ async def _test_send_message_replaces_leaking_chains():
                 if len(sent) != 1 or sent[0].to_kecode() != UNSAFE_KECODE:
                     return False
 
-            # 显式关闭检查时保持原有放行语义。
+            # 明确关闭检查时保持放行行为。
             sent = []
 
             async def allow_platform(_session_info, message, **kwargs):

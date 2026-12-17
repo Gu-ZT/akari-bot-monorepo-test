@@ -24,8 +24,8 @@ async def _add_record(hours_ago: float) -> None:
 
 
 async def _test_analytics_counts_records_in_window():
-    # 单元测试验证接口业务逻辑，不经过 SlowAPI 的 Request 类型与限流状态检查。
-    # inspect.unwrap 可兼容装饰器层数变化，不依赖固定数量的 __wrapped__ 属性。
+    # 单元测试直接验证接口业务逻辑，跳过 SlowAPI 的 Request 类型与频率限制状态检查。
+    # inspect.unwrap 可兼容装饰器层数变化，避免耦合固定数量的 __wrapped__ 属性。
     endpoint = inspect.unwrap(web_api.get_analytics)
     try:
         # 接口按整个数据库统计，同批测试可能已写入其他记录，因此以增量为准。
@@ -34,7 +34,7 @@ async def _test_analytics_counts_records_in_window():
 
             await _add_record(hours_ago=1)
             await _add_record(hours_ago=20)
-            # 超出一天的统计窗口，不应计入。
+            # 该记录超出一天的统计窗口，应排除在统计之外。
             await _add_record(hours_ago=30)
 
             after = await endpoint(None, days=1)
@@ -65,7 +65,7 @@ async def _test_analytics_modules_counts_in_window():
             before = await endpoint(None, days=1)
 
             await _add_record(hours_ago=1)
-            # 超出一天的统计窗口，不应计入。
+            # 该记录超出一天的统计窗口，应排除在统计之外。
             await _add_record(hours_ago=30)
 
             after = await endpoint(None, days=1)

@@ -26,8 +26,7 @@ def _peer_record(row: JobQueuePeersTable) -> PeerRecord:
 class DatabaseMessageTransport:
     """通过 ``JobQueuesTable`` 传递请求与响应。"""
 
-    # SQLite 仅能同时执行一个写事务。限制单轮候选数量可避免积压时一次轮询
-    # 对全部记录连续执行认领 UPDATE，并为业务表写入预留获得写锁的机会。
+    # 单轮认领的候选任务数量上限。SQLite 仅能同时执行一个写事务，限制批量规模可避免积压时长时间占用写锁。
     CLAIM_BATCH_SIZE = 100
 
     @staticmethod
@@ -80,7 +79,7 @@ class DatabaseMessageTransport:
         return requests
 
     async def consume_responses(self, task_ids: list[str]) -> list[RpcResponse]:
-        """读取并删除调用方已经能够接收的终态结果。"""
+        """读取并删除调用方可接收的已完成任务结果。"""
         if not task_ids:
             return []
         rows = await JobQueuesTable.filter(task_id__in=task_ids).exclude(status__in=["pending", "processing"])
@@ -97,7 +96,7 @@ class DatabaseMessageTransport:
         return responses
 
     async def abandon(self, task_ids: list[str]) -> None:
-        """尽力清理调用方已放弃的状态，不承诺取消远端处理器。"""
+        """尝试清理调用方已放弃的任务记录，该操作仅删除队列记录。"""
         if task_ids:
             await JobQueuesTable.filter(task_id__in=task_ids).delete()
 
@@ -112,7 +111,7 @@ class DatabaseMessageTransport:
         )
 
     async def fail_peer_deliveries(self, peer_id: str, message: str, *, connection=None) -> None:
-        """在数据库后端内部终结发往失效实例的投递。"""
+        """将发往失效实例的投递标记为失败或清理无需响应的任务。"""
         result = {
             "rpc": PROTOCOL_VERSION,
             "error": {"code": "unavailable", "type": "RpcUnavailableError", "message": message},
@@ -148,7 +147,7 @@ class DatabaseMessageTransport:
 
 
 class DatabasePeerRegistry(PeerRegistryBase):
-    """通过 ``JobQueuePeersTable`` 提供权威节点目录。"""
+    """通过 ``JobQueuePeersTable`` 实现节点注册表。"""
 
     LEASE_SECONDS = 45
     MAINTENANCE_LEASE_SECONDS = 600

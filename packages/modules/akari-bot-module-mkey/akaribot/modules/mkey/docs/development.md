@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-mkey
 
 ## 权限与平台能力
 
-此模块的命令对普通用户开放，不要求管理员或超级用户权限。模块未声明平台限制，`available_for` 使用默认值 `*`。密码计算全部在本地完成，不依赖特定平台能力。
+此模块的命令对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。密码计算全部在本机离线完成。
 
 ## 数据表
 
@@ -30,9 +30,9 @@ akaribot module add akari-bot-module-mkey
 
 <PackageDependencies package="akari-bot-module-mkey" />
 
-模块不访问外部网络服务，密钥数据位于包内 `assets/data` 目录（`manifest.toml` 声明 `assets = "assets"`）。
+密钥数据随模块安装包存放在 `assets/data` 目录中（由 `manifest.toml` 的 `assets = "assets"` 声明），密码计算全部在本机完成。
 
 计算规则：
 
 - **机型代号映射**：`3ds` → CTR、`dsi` → TWL、`wii` → RVL、`wiiu` → WUP、`switch` → HAC。
-- **算法区分**：8 位确认代码使用 CRC 算法，10 位与 6 位确认代码使用 HMAC 算法。
+- **算法区分**：8 位确认代码使用循环冗余校验（CRC）算法，10 位与 6 位确认代码使用基于哈希的消息认证码（HMAC）算法。

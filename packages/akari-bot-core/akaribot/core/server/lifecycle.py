@@ -17,7 +17,7 @@ class BackgroundCleanupSpec:
 
 
 class BackgroundTaskLifecycle:
-    """管理模块和核心组件持有的 detached 后台任务。"""
+    """管理模块与核心组件持有的独立后台任务。"""
 
     _cleanup_hooks: dict[str, BackgroundCleanupSpec] = {}
 
@@ -30,7 +30,7 @@ class BackgroundTaskLifecycle:
         label: str | None = None,
         timeout: float = 10,
     ) -> None:
-        """注册一项幂等清理。具有相同稳定标识的热重载操作将原地替换原有回调。"""
+        """注册一项幂等清理回调。热重载时使用相同固定标识会原地替换原有回调。"""
         if not key:
             raise ValueError("Background cleanup key cannot be empty.")
         if timeout <= 0:

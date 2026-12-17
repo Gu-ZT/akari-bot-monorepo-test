@@ -19,9 +19,9 @@ class ModuleMeta:
 
 @define
 class CommandMeta(ModuleMeta):
-    # 注册组件时必定传入处理函数，默认值仅为满足 attrs 的字段顺序要求。
     """命令的元数据。"""
 
+    # 注册组件时必定传入处理函数，默认值仅为满足 attrs 的字段顺序要求。
     function: Callable = field(default=None)
     command_template: list[Template] = field(default=[], converter=convert_list)
     options_desc: dict | None = None
@@ -54,7 +54,7 @@ class RegexMeta(ModuleMeta):
     element_filter: tuple[MessageElement, ...] | None = None
     trigger_once_startup: bool = False
     skip_long_message_confirm: bool = False
-    # 注册阶段编译好的模式，避免每条消息都在 re 模块的全局缓存中执行查询。
+    # 在注册阶段预编译正则模式，避免每条消息都在 re 模块的全局缓存中重复查询。
     compiled: re.Pattern | None = field(default=None, init=False, repr=False, eq=False)
 
     def __attrs_post_init__(self):
@@ -79,13 +79,13 @@ class HookMeta(ModuleMeta):
 
     function: Callable = field(default=None)
     name: str | None = None
-    # 入口订阅字段。带有名称的 Hook 保持默认即可。
+    # 入口订阅字段，带名称的 Hook 保持默认值即可。
     point: str | None = None
     priority: int = 100
     available_for: list = field(default=["*"], converter=convert_list)
     exclude_from: list = field(default=[], converter=convert_list)
     load: bool = True
-    # 单次执行预算（秒）。传入 <=0 时不限制执行时间。
+    # 单次最长执行时间，单位为秒，传入 <= 0 时不限制执行时间。
     timeout: float = 5.0
     # server 作用域免受场景 enabled_modules 约束，但仍受全局停用状态与平台范围限制。
     server_scope: bool = False

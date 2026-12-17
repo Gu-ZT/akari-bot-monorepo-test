@@ -1,7 +1,7 @@
-"""``cli.docs.deploy.s3`` 的 S3 兼容存储部署 provider 测试。
+"""``cli.docs.deploy.s3`` 的 S3 兼容存储部署提供方测试。
 
-用例用 ``httpx.MockTransport`` 模拟 ListObjectsV2、PUT 与 DELETE，覆盖分页、跳过未变、
-上传、删除、试运行、前缀隔离、定位方式、区域回退与错误汇总。全程不访问网络。
+用例通过 ``httpx.MockTransport`` 模拟 ListObjectsV2、PUT 与 DELETE，离线验证部署逻辑。
+覆盖场景包括分页、跳过未变更文件、上传、删除、试运行、前缀隔离、定位方式、区域回退与错误汇总。
 """
 
 import hashlib
@@ -388,7 +388,7 @@ def _test_cache_control_override():
 
 @func_case
 async def test_docs_deploy_s3(tester: Tester):
-    """cli.docs.deploy.s3 的 S3 兼容存储部署 provider 测试"""
+    """cli.docs.deploy.s3 的 S3 兼容存储部署提供方测试"""
     await tester.test(_test_lists_pages_and_uploads_changes, "分页列取、跳过未变并上传变化文件")
     await tester.test(_test_delete_only_touches_prefix, "删除只触及前缀内的多余键")
     await tester.test(_test_dry_run_counts_without_writes, "试运行只统计不写入")

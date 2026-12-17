@@ -12,7 +12,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-exchange_rate
 ```
 
-安装完成后，管理员需要在会话中执行 `module enable exchange-rate` 启用模块，并在配置中填写 API Key。
+安装后，管理员需要在会话中执行 `module enable exchange-rate` 启用模块，并在配置中填写 API Key。
 
 ## 配置项
 
@@ -26,7 +26,7 @@ akaribot module add akari-bot-module-exchange_rate
 
 此模块无平台限制与特殊权限要求。
 
-每次换算均发起两次接口请求。首次请求获取受支持的货币列表以校验货币代码，第二次请求获取最终换算结果。
+每次换算均发起 2 次接口请求。首次请求获取受支持的货币列表以校验货币代码，第二次请求获取最终换算结果。
 
 若接口返回的状态不为 `success`，命令将返回对应的错误提示。换算结果中的时间统一按照会话时区格式化展示。
 
@@ -38,4 +38,4 @@ akaribot module add akari-bot-module-exchange_rate
 
 <PackageDependencies package="akari-bot-module-exchange_rate" />
 
-外部服务为 ExchangeRate-API（`v6.exchangerate-api.com`），提供货币列表与换算两个接口。
+外部服务为 ExchangeRate-API（`v6.exchangerate-api.com`），提供货币列表与换算 2 个接口。

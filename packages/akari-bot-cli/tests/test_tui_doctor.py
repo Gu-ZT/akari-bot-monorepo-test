@@ -110,7 +110,7 @@ def _visible_detail_rows(page) -> tuple[str, ...]:
 
 
 class _GatedDoctorSource(StaticDoctorSource):
-    # 取数会停在放行前，使请求未完成时的界面状态与请求次数不受运行速度影响。
+    # 数据读取会阻塞至手动放行，使请求未完成时的界面状态与调用次数不受运行速度影响。
     def __init__(self, snapshot: DoctorSnapshot | None = None) -> None:
         super().__init__(snapshot)
         self.entered = threading.Semaphore(0)
@@ -118,7 +118,7 @@ class _GatedDoctorSource(StaticDoctorSource):
         self._holding = False
 
     def hold(self) -> None:
-        # 阻塞后续取数，已经在执行的取数要等放行之后才返回。
+        # 阻塞后续读取请求，执行中的读取请求需要等待放行后才返回。
         self.entered = threading.Semaphore(0)
         self._released = threading.Event()
         self._holding = True
@@ -236,7 +236,7 @@ async def _test_lists_conflicts_and_summarizes():
 
 
 async def _test_refresh_keeps_row_highlighted():
-    # 关键回归测试，重建结论列表后选中行必须保持高亮——ListView 仅在 index 变化时更新高亮。
+    # ListView 仅在 index 变化时更新高亮，重建结论列表后选中行必须保持高亮。
     source = StaticDoctorSource(_snapshot())
 
     async def body(app, page, pilot):
@@ -629,7 +629,7 @@ async def _test_detail_orders_next_step_before_facts():
 
 
 async def _test_next_step_visible_at_narrow_sizes():
-    # 短屏可裁剪详情尾部，但必须显示处理步骤。
+    # 终端高度受限时可裁剪详情尾部，但必须完整显示处理步骤。
     async def body(app, page, pilot):
         detail = page.query_one("#detail", compat.Static)
         observed = (page.detail_text.split("\n"), detail.region, app.size.height, _visible_detail_rows(page))
@@ -754,7 +754,7 @@ def _test_subprocess_source_adds_strict_flag():
 
 
 async def _test_click_only_moves_highlight():
-    # 单击也会触发 Selected 消息，仅 Enter 键应执行页面跳转。
+    # 单击也会触发 Selected 消息，仅按 Enter 键时才跳转页面。
     source = StaticDoctorSource(_snapshot(conflicts=(PORT_CONFLICT, CONFIG_CONFLICT)))
 
     async def body(app, page, pilot):

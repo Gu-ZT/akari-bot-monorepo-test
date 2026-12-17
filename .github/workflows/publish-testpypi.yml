@@ -1,27 +1,27 @@
 name: TestPyPI rehearsal
 
-# 首次发布候选版本的演练流程会一次构建全部 workspace 包，按顺序上传至 TestPyPI，再从 TestPyPI 下载真实的包文件，
-# 并在 Linux/Windows/macOS 上执行干净环境安装验证。仅写入 TestPyPI，不涉及 PyPI、gh-pages 与 Release。
+# 首次发布候选版本的试运行流程会一次构建全部 workspace 包，按顺序上传至 TestPyPI，再从 TestPyPI 下载真实的包文件，
+# 并在 Linux/Windows/macOS 上执行干净环境安装验证。目标仅限 TestPyPI，保持 PyPI、gh-pages 与 Release 原样。
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: dry-run 只构建与生成发行清单，publish 才上传到 TestPyPI
+        description: dry-run 仅构建并生成发行清单，publish 才上传至 TestPyPI
         type: choice
         options: [dry-run, publish]
         default: dry-run
         required: true
       auth:
-        description: 上传认证方式：fork 演练用 token，官方仓库正式演练用 Trusted Publishing
+        description: 上传认证方式，fork 试运行使用 token，官方仓库正式试运行使用 Trusted Publishing
         type: choice
         options: [token, trusted-publishing]
         default: token
         required: true
       batch_id:
-        description: 批次标识，写入发行清单。留空按 run 编号生成
+        description: 批次标识，写入发行清单。为空时按 run 编号生成
         required: false
       version_override:
-        description: 重复演练填 0.1.0.postN（改全部 57 个 pyproject 版本），首次演练留空
+        description: 重复试运行填写 0.1.0.postN（统一修改全部成员包的 pyproject.toml 版本），首次试运行可不填写
         required: false
       max_new_projects:
         description: 本次最多创建的新项目数。TestPyPI 按窗口配额（实测约 20），默认 18
@@ -97,7 +97,7 @@ jobs:
           retention-days: 30
 
   publish:
-    # Token 模式下在单个 job 中按依赖顺序使用 twine 逐个上传，避免 57 个 matrix job 逐一触发
+    # Token 模式下在单个 job 中按依赖顺序使用 twine 逐个上传，避免大量 matrix job 逐一触发
     # environment 审批。Trusted Publishing 使用下方的独立 matrix job（OIDC 需要由 action 逐次签发）。
     needs: build
     if: inputs.confirm == 'publish' && inputs.auth == 'token'
@@ -160,7 +160,7 @@ jobs:
           retention-days: 30
 
   publish-trusted:
-    # 供官方仓库正式演练使用，为 57 个项目配置 pending publisher 后，由 action 逐次签发 OIDC 令牌。
+    # 供官方仓库正式试运行使用，为全部成员包配置 pending publisher 后，由 action 逐次签发 OIDC 令牌。
     needs: build
     if: inputs.confirm == 'publish' && inputs.auth == 'trusted-publishing'
     runs-on: ubuntu-latest
@@ -222,7 +222,8 @@ jobs:
           packages-dir: upload-dist/
 
   verify-local-index:
-    # 不通过任何外部仓库，直接将本批产物构建为 PEP 503 静态索引并按索引地址完整安装，以验证依赖解析、元数据与 entry points。
+    # 完全离线地将本批产物构建为 PEP 503 静态索引并按索引地址完整安装，
+    # 用于验证依赖解析、元数据与 entry points。
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -248,7 +249,7 @@ jobs:
       - name: Build static index and install all distributions
         shell: bash
         run: |
-          # 服务由构建进程自行启动，服务根目录即新生成的索引目录，不依赖相对路径解析。
+          # 服务由构建进程自行启动，服务根目录即新生成的索引目录，路径始终确定。
           uv run --no-project --with packaging python tools/build_local_index.py \
             --dist-dir dist --output local-index --serve 8123 &
           ready=0

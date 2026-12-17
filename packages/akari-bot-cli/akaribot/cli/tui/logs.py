@@ -65,7 +65,7 @@ class LogSource(Protocol):
     """日志数据源接口。测试注入模拟对象，生产环境直接读取文件系统。"""
 
     def list_processes(self) -> Sequence[str]:
-        """返回日志目录中出现过的进程名。"""
+        """返回日志目录中出现过的进程名称。"""
 
     def list_files(self, process: str | None = None) -> Sequence[LogFileInfo]:
         """按进程过滤并按时间倒序返回日志文件列表。"""
@@ -156,7 +156,7 @@ class StaticLogSource:
 
 
 class FileLogSource:
-    """默认数据源，直接读取实例 ``logs/`` 目录，不启动子进程。
+    """默认数据源，在进程内直接读取实例 ``logs/`` 目录。
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param logs_dir: 直接指定日志目录。指定后不再解析实例根目录。
@@ -217,11 +217,11 @@ class LogsPage(compat.Vertical):
     """日志页控件。
 
     :param source: 数据源，默认为 :class:`FileLogSource`。
-    :param follow_interval: 跟随周期（秒）。``None`` 或非正数表示不自动跟随，只手动刷新。
+    :param follow_interval: 跟随周期（秒）。``None`` 或非正数表示不自动跟随，仅手动刷新。
     :param rescan_seconds: 重新枚举日志目录的间隔（秒），用于跨日轮转时切换文件。
     :param buffer_lines: 显示缓冲的行数上限，超出后丢弃最早的行。
     :param chunk_bytes: 单次增量读取的字节上限。
-    :param prefer_debug: 初始 debug 偏好，取 ``auto`` / ``info`` / ``debug``。
+    :param prefer_debug: 初始 debug 偏好，可选 ``auto``、``info`` 或 ``debug``。
     """
 
     DEFAULT_CSS = """
@@ -390,7 +390,7 @@ class LogsPage(compat.Vertical):
 
     @property
     def processes(self) -> tuple[str, ...]:
-        """返回可选的进程名，不包含“全部进程”。"""
+        """返回可选的具体进程名称，省略“全部进程”占位项。"""
         return self._processes
 
     @property
@@ -407,7 +407,7 @@ class LogsPage(compat.Vertical):
 
     @property
     def selected_process(self) -> str | None:
-        """返回当前过滤的进程。``None`` 表示不执行过滤。"""
+        """返回当前过滤的进程。``None`` 表示显示全部进程。"""
         return self._selected
 
     @property
@@ -422,7 +422,7 @@ class LogsPage(compat.Vertical):
     @property
     def read_offset(self) -> int:
         """返回当前读取偏移。文件数据源以字节为单位。"""
-        # Widget.offset 表示控件屏幕位置，不可用作日志读取游标。
+        # Widget.offset 表示控件屏幕位置，日志读取游标必须使用独立字段。
         return self._offset
 
     @property
@@ -458,7 +458,7 @@ class LogsPage(compat.Vertical):
 
     @property
     def filter_keyword(self) -> str:
-        """返回关键词过滤条件。空字符串表示不执行过滤。"""
+        """返回关键词过滤条件。空字符串表示匹配全部日志。"""
         return self._filter
 
     @property
@@ -549,15 +549,15 @@ class LogsPage(compat.Vertical):
     def select_process(self, process: str | None) -> None:
         """切换进程过滤，并重新枚举与同步跟随目标。
 
-        :param process: 进程名称。``None`` 表示不执行过滤。
+        :param process: 进程名称。``None`` 表示显示全部进程。
         """
         self._selected = process
         self.refresh_files()
 
     def follow_once(self) -> LogChunk | None:
-        """执行一次增量跟随。暂停中或没有目标时返回 ``None``。
+        """执行一次增量跟随。暂停中或无目标时返回 ``None``。
 
-        :return: 本次读取结果。确实读到新行时才重绘。
+        :return: 本次读取结果。确实读取到新行时才重绘。
         """
         if self._paused:
             return None
@@ -649,7 +649,7 @@ class LogsPage(compat.Vertical):
     def set_debug_preference(self, mode: str | None) -> None:
         """切换 debug 偏好并重新读取日志。
 
-        :param mode: ``auto`` / ``info`` / ``debug``。``None`` 表示取消，不做更改。
+        :param mode: ``auto`` / ``info`` / ``debug``。``None`` 表示取消，保持不变。
         """
         if mode not in DEBUG_MODES:
             return
@@ -770,7 +770,7 @@ class LogsPage(compat.Vertical):
     def _log_pane(self) -> compat.VerticalScroll | None:
         try:
             return self.query_one("#log-pane", compat.VerticalScroll)
-        except Exception:  # noqa: BLE001 - 未挂载时没有滚动容器。
+        except Exception:  # noqa: BLE001 - 未挂载时无滚动容器。
             return None
 
     def _at_end(self) -> bool:
@@ -849,5 +849,5 @@ class LogsPage(compat.Vertical):
         self._set_status(self._status_line())
 
     async def wait_for_idle(self) -> None:
-        """等待本页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await self.app.workers.wait_for_complete()

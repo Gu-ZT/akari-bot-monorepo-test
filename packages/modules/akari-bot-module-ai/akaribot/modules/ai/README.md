@@ -3,7 +3,7 @@
 - 实例目录由环境变量 `AKARI_INSTANCE_DIR` 指定，未设置时使用进程当前工作目录。
 - 需要启用图片生成与编辑功能时，在同一目录下创建 `image_api.yaml`。
 
-最小可用配置通常仅需两步：
+最小可用配置通常仅需 2 步：
 
 1. 在 `data/module/ai/llm_api_list.yaml` 中填写模型的 `api_key`、`api_url`、`model_name` 与 `endpoint`。
 2. 按服务商定价填写顶层 `price_in`、`price_out`、`price_cache_read` 与 `price_cache_write`（单位为花瓣 / 1M Token）。需要按次、阶梯或时段计费时，请使用 `billing` 结构。
@@ -91,7 +91,7 @@ llm_api_list:
 
 * `name`：向用户展示的名称。
 
-  * 若留空，默认与 `model_name` 相同。
+  * 若为空，默认与 `model_name` 相同。
   * 多个配置项的 `name` 重复时，模块不加载这些配置项。
 
 * `superuser`：是否仅限超级用户使用。
@@ -140,7 +140,7 @@ billing:
   type: token
 ```
 
-`type` 支持以下三种取值：
+`type` 支持以下 3 种取值：
 
 | 类型         | 说明              |
 | ---------- | --------------- |
@@ -315,7 +315,7 @@ week: [1, 2, 3, 4, 5, 6, 7]
 
 `tiers` 与 `time_rules` **不能同时生效**。
 
-若同一个模型同时配置了 `tiers` 与 `time_rules`，二者均会失效，系统会直接忽略这两项规则。
+若同一个模型同时配置了 `tiers` 与 `time_rules`，二者均会失效，系统会直接忽略这 2 项规则。
 
 因此，若需要使用阶梯计费，请勿同时配置 `time_rules`。若需要使用峰谷计费，请勿同时配置 `tiers`。
 
@@ -408,7 +408,7 @@ image_api:
     default: 8
 ```
 
-* `base_url`、`api_key` 留空时沿用当前对话模型的地址与密钥。
+* `base_url`、`api_key` 为空时沿用当前对话模型的地址与密钥。
 * `costs` 以花瓣为单位表示单次调用费用，可填写固定数值或按参数查找的对照表。查找顺序为 `尺寸:品质` → 品质 → 尺寸 → `default` → `auto` → 第一个数值。
 * 修改配置后需要重启机器人或重新加载 `ai` 模块。
 

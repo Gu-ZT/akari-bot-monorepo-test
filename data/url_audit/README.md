@@ -1,6 +1,6 @@
 # URL 全局名单
 
-本目录存放机器人发出 HTTP(S) 链接时使用的全局名单：
+该目录存放机器人发出 HTTP(S) 链接时使用的全局名单：
 
 - `allowlist/`：允许列表，放行无法在模块代码中标记为可信的链接。匹配的链接会被 URLManager 视为已认证链接。模块明确标记为不可信的链接不受影响。
 - `blocklist/`：阻止列表，匹配的链接在消息文本、URL 元素和 Embed 中会被替换为拦截提示，Embed 跳转 URL 会被移除。
@@ -9,10 +9,10 @@
 
 ## 规则文件
 
-每个名单目录包含两个文件：
+每个名单目录包含 2 个文件：
 
 - `global.txt`：随主仓库同步的规则，由项目维护者修改。
-- `user.txt`：部署者的本地规则，可手动创建或通过命令维护，已被 Git 忽略。
+- `user.txt`：部署者的本机规则，可手动创建或通过命令维护，已被 Git 忽略。
 
 每行一条规则，空行及以 `#` 开头的行会被忽略。
 
@@ -24,11 +24,13 @@ https://example.com/download/file.zip
 regex:https://[a-z-]+\.example\.org/w/api\.php
 ```
 
-规则匹配规范化后的完整 URL（协议与主机名大小写、国际化域名、默认端口及空路径会自动统一），仅填写域名或路径前缀无法匹配。正则使用 `fullmatch`，需要覆盖协议、主机名、路径及所需的查询参数。
+规则匹配规范化后的完整 URL（协议与主机名大小写、国际化域名、默认端口及空路径会自动统一），仅填写域名或路径前缀无法匹配。
+
+正则使用 `fullmatch`，需要覆盖协议、主机名、路径及所需的查询参数。
 
 ## 命令
 
-`url-audit` 仅限超级用户使用，仅修改 `user.txt`，不能删除 `global.txt` 中的规则。将 `allowlist` 替换为 `blocklist` 即可操作阻止列表。
+`url-audit` 仅限超级用户使用，仅修改 `user.txt`，`global.txt` 中的全局规则保持只读。将 `allowlist` 替换为 `blocklist` 即可操作阻止列表。
 
 ```text
 ~url-audit allowlist add https://example.com/
@@ -39,11 +41,11 @@ regex:https://[a-z-]+\.example\.org/w/api\.php
 ~url-audit allowlist list
 ```
 
-`add-regex` / `remove-regex` 直接接收正则表达式，无需 `regex:` 前缀。
+`add-regex` / `remove-regex` 直接接收正则表达式，省略 `regex:` 前缀。
 
 ### Wiki
 
-`wiki-audit` 接受任意 Wiki 页面、首页或 API 地址，探测出规范 API URL 后写入对应名单的 `user.txt`。匹配阻止列表的 Wiki 会在请求内容前被拒绝。
+`wiki-audit` 接受任意 Wiki 页面、首页或 API 地址，识别规范的 API URL 后写入对应名单的 `user.txt`。匹配阻止列表的 Wiki 会在请求内容前被拒绝。
 
 ```text
 ~wiki-audit trust https://wiki.example.org/wiki/Example_Page

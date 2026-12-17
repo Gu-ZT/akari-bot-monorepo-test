@@ -83,7 +83,7 @@ async def _test_prompt_keeps_input_and_cancel_visible():
 
 
 async def _test_choice_digit_shortcut():
-    # 选择弹窗支持按 1-9 数字键直接选中对应选项。
+    # 选择弹窗支持按 1–9 数字键直接选中对应选项。
     app = compat.App()
     results = []
     async with compat.app_test(app, size=(80, 24)) as pilot:
@@ -101,7 +101,7 @@ async def _test_choice_digit_shortcut():
 
 
 async def _test_help_screen_closes_on_f1():
-    # 帮助弹窗按 F1 可直接关闭。
+    # 按 F1 键可直接关闭帮助弹窗。
     app = compat.App()
     async with compat.app_test(app, size=(80, 24)) as pilot:
         app.push_screen(compat.HelpScreen(title="快捷键帮助", rows=(("F1", "帮助"),), close_label="关闭"))
@@ -113,7 +113,7 @@ async def _test_help_screen_closes_on_f1():
 
 
 async def _test_log_toggle_keyboard_activation():
-    # 日志折叠条可聚焦并响应 Enter/Space 触发切换。
+    # 日志折叠条支持聚焦，并可通过 Enter 键或 Space 键切换展开状态。
     toggled = []
 
     class _App(compat.App):

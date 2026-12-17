@@ -30,7 +30,7 @@ akaribot module add akari-bot-module-arcaea_rss
 
 <ModuleData />
 
-已推送的版本号按客户端分别保存在 core 的 `stored_data` 数据表中，键名格式为 `<客户端名>|arcaea_rss`。同一实例下的多个客户端各自维护独立记录。
+已推送的版本号按客户端分别保存在 core 的 `stored_data` 数据表中，键名格式为 `<客户端名称>|arcaea_rss`。同一实例下的多个客户端各自维护独立记录。
 
 ## 依赖与外部服务
 

@@ -7,7 +7,7 @@
     "wordle.message.finish": "游戏结束，答案为：${answer}。\n查询词典：",
     "wordle.message.finish.success": "祝贺！你在 ${attempt} 回合内完成了游戏。",
     "wordle.message.hard.not_matched": "输入的单词不符合规则要求。",
-    "wordle.message.not_a_word": "该输入不属于有效单词。",
+    "wordle.message.not_a_word": "该输入不是有效单词。",
     "wordle.message.start": "游戏开始，你需要猜一个由 5 个字母组成的单词，你有 6 次机会。\n绿色表示字母和位置都正确，黄色表示字母正确但位置不正确，灰色表示单词中不包含该字母。",
     "wordle.message.start.hard": "上一回合中获得颜色标记的字母在后续回合中必须出现，且必须符合对应规则。",
     "wordle.message.start.trial": "你正在参与挑战模式，成功完成挑战可以获得花瓣奖励。",

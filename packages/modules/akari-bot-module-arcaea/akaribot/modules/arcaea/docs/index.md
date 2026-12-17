@@ -19,10 +19,9 @@ hero:
 此命令用于查询游戏 APK 的最新版本号与下载地址。查询失败时返回错误提示。
 
 <ChatExample
-  :log="[
-    '用户：~arcaea download',
-    '机器人：当前最新版本：7.1.0c',
-    '下载地址：`https://arcaea-static.lowiro-cdn.net/…?filename=arcaea_7.1.0c.apk`',
+  :messages="[
+    { role: 'user', text: '~arcaea download' },
+    { role: 'bot', key: 'arcaea.message.download', params: { version: '7.1.0c', url: '`https://arcaea-static.lowiro-cdn.net/release/arcaea_7.1.0c.apk`' } },
   ]"
 />
 
@@ -79,7 +78,7 @@ hero:
 - 分数不低于 9800000 时，按定数加 1 计算，并加上 `(分数 - 9800000) / 200000`。
 - 分数低于 9800000 时，按定数加 `(分数 - 9500000) / 300000` 计算。
 
-结果保留两位小数，若低于 0 则按 0 输出。
+结果保留 2 位小数，若低于 0 则按 0 输出。
 
 <ChatExample
   :log="[

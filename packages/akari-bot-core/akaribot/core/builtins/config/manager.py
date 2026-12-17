@@ -69,15 +69,15 @@ class ConfigManager:
 
     @classmethod
     def _resolve_table(cls, table_name: str | None, *, fallback: bool = True) -> str | None:
-        # ``Info.instance_id`` 为空时原样返回。多实例下 ``bot_telegram`` 解析为 ``bot_telegram-alt``，
-        # 复用同一份模板。读取时取 True，写入与删除一律取 False，否则一个实例的改动会导致实例间相互干扰。
+        # `Info.instance_id` 为空时原样返回。多实例下 `bot_telegram` 解析为 `bot_telegram-alt`，复用同一份模板。
+        # 读取时 `fallback` 传入 True，写入与删除均传入 False，避免单个实例的改动影响其他实例。
         from akaribot.core.constants.info import Info
 
         if not table_name or not Info.instance_id or not table_name.startswith("bot_"):
             return table_name
         suffix = f"-{Info.instance_id}"
         if table_name.endswith(suffix):
-            # 调用方已指名实例表（实例发现、CLI），不再二次拼接。
+            # 调用方已明确指定实例表（如实例发现或 CLI）时直接返回，避免重复拼接后缀。
             return table_name
         scoped = f"{table_name}{suffix}"
         if fallback and scoped not in cls._store.values:
@@ -86,7 +86,7 @@ class ConfigManager:
 
     @classmethod
     def iter_tables(cls) -> Iterator[str]:
-        """遍历已加载的配置文件名（不含扩展名）。
+        """遍历已加载的配置文件名（不包含扩展名）。
 
         :return: 配置文件名的迭代器。
         """
@@ -94,9 +94,9 @@ class ConfigManager:
 
     @classmethod
     def document(cls, name: str):
-        """取配置文件名对应的 TOML 文档。
+        """获取配置文件名对应的 TOML 文档。
 
-        :param name: 配置文件名，不含扩展名。
+        :param name: 配置文件名（不包含扩展名）。
         :return: TOML 文档，文件不存在时为 None。
         """
         return cls._store.values.get(name)
@@ -181,11 +181,10 @@ class ConfigManager:
 
     @classmethod
     def has(cls, q: str, secret: bool = False, table_name: str | None = None) -> bool:
-        """
-        判断配置项是否已存在。
+        """判断配置项是否已存在。
 
         :param q: 配置项键名。
-        :param secret: 是否为密钥配置项。（默认为 False）
+        :param secret: 是否为密钥配置项，默认为 False。
         :param table_name: 配置项表名。
         :return: 配置项是否已存在。
         """
@@ -229,19 +228,17 @@ class ConfigManager:
         _fallback: bool = True,
         standalone_comment_keys: tuple[str, ...] = (),
     ) -> Any:
-        """
-        获取配置文件中的配置项。
+        """获取配置文件中的配置项。
 
         :param q: 配置项键名。
         :param default: 默认值。
         :param cfg_type: 配置项类型。
-        :param secret: 是否为密钥配置项。（默认为 False）
+        :param secret: 是否为密钥配置项，默认为 False。
         :param table_name: 配置项表名。
-        :param _global: 内部变量，是否在所有表中查找配置项。（默认为 False）
-        :param _generate: 内部变量，生成配置文件时使用。（默认为 False）
-        :param _fallback: 内部参数，控制实例表缺失时是否回退至基础表。实例发现读取 ``enable`` 时传入 False，避免串用其他实例的开关。
+        :param _global: 内部变量，是否在所有配置表中查找配置项，默认为 False。
+        :param _generate: 内部变量，生成配置文件时使用，默认为 False。
+        :param _fallback: 内部参数，控制实例表缺失时是否回退至基础表。实例发现读取 ``enable`` 时传入 False，避免误用其他实例的开关。
         :param standalone_comment_keys: 生成字段前独立注释块所使用的 i18n 键。
-
         :return: 配置文件中对应配置项的值。
         """
         cls._require_loaded()
@@ -398,13 +395,12 @@ class ConfigManager:
         _generate: bool = False,
         standalone_comment_keys: tuple[str, ...] = (),
     ):
-        """
-        修改配置文件中的配置项。
+        """修改配置文件中的配置项。
 
         :param q: 配置项键名。
         :param value: 修改值。
         :param cfg_type: 配置项类型。
-        :param secret: 是否为密钥配置项。（默认为 False）
+        :param secret: 是否为密钥配置项，默认为 False。
         :param table_name: 配置项表名。
         :param standalone_comment_keys: 生成字段前独立注释块所使用的 i18n 键。
         """
@@ -419,17 +415,17 @@ class ConfigManager:
                 logger.debug(f"[Config] Config {q} has no default value, skipped to auto fill.")
                 return
 
-        # 只读检查置于此处而非方法体最前，因为无默认值的读取以 value=None 进入上方分支并提前返回，
-        # 不涉及写入，不应抛出异常。
+        # 无默认值的读取会以 value=None 进入上方分支提前返回。
+        # 只读检查置于此处，确保单纯读取配置项时不受只读模式拦截。
         cls._ensure_writable(q, table_name, secret)
         if table_name:
             table_name, secret = normalize_table(table_name, secret)
-            # 写入路径一律写入实例表（fallback=False），实例进程本就只读，此路径实际仅有 CLI 会触发，
-            # 而 CLI 明确知道自己在操作哪个实例。回退会将改动写入基础表，影响其他实例。
+            # 写入路径均作用于实例表（`fallback=False`），因为实例进程处于只读模式，仅 CLI 会写入并指定目标实例。
+            # 若回退至基础表，修改会影响其他实例。
             table_name = cls._resolve_table(table_name, fallback=False)
 
-        # “重新加载 → 修改 → 保存”必须在同一个临界区内完整完成。
-        # 否则本进程会以过时的内存副本整体覆盖磁盘，致使其他进程期间写入的配置项丢失。
+        # “重新加载 → 修改 → 保存”必须在同一临界区内完成，
+        # 避免当前进程用过时的内存副本覆盖磁盘而丢失其他进程期间写入的配置项。
         with cls._store.exclusive():
             if not _generate:
                 cls._store.load()
@@ -465,7 +461,7 @@ class ConfigManager:
         cls._ensure_writable(q, table_name)
         found = False
         table_name = "config" if not table_name else table_name.lower()
-        # 与 write() 同向，删除是编辑的另一半，同样一律作用于实例表，避免误删基础表中的键。
+        # 与 write() 保持一致，删除操作同样仅作用于实例表，避免误删基础配置表中的键。
         table_name = cls._resolve_table(table_name, fallback=False)
         try:
             for t in cls._store.user_values[table_name].keys():
@@ -497,7 +493,7 @@ class ConfigManager:
         :param q: 配置项键名。
         :param value: 修改值。
         :param cfg_type: 配置项类型。
-        :param secret: 是否为密钥配置项。（默认为 False）
+        :param secret: 是否为密钥配置项，默认为 False。
         :param table_name: 配置项表名。
         """
         with cls._writable():

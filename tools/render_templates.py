@@ -1,7 +1,7 @@
 """使用一组占位值渲染 CLI 包内 templates/ 目录的全部模板，并校验产物语法。
 
-模板以 ``.j2`` 后缀存放，ruff 等工具默认不会读取，因此需要本脚本保证模板与接口约定
-同步，以便任何一处占位符名称修改、括号写错或语法错误都能在此暴露。
+模板以 `.j2` 后缀存放，ruff 等工具默认不会读取，因此需要该脚本保证模板与接口约定
+同步，使占位符名称修改、括号错误或语法错误都能及时发现。
 
 用法：
     uv run python tools/render_templates.py
@@ -31,7 +31,7 @@ SAMPLE_CONTEXT = {
     "license": "AGPL-3.0",
 }
 
-# 占位符形式为 [@name@]，两处替换均必须执行。路径占位符在复制目录时替换，
+# 占位符形式为 [@name@]，2 处替换均必须执行。路径占位符在复制目录时替换，
 # 文本占位符在渲染内容时替换。
 PLACEHOLDER_PATTERN = re.compile(r"\[@([a-z_]+)@\]")
 
@@ -61,7 +61,7 @@ def fill_placeholders(text: str) -> str:
 
 
 def output_name(name: str) -> str:
-    """模板路径移除 ``.j2`` 后缀，并把路径占位符替换为样例值。
+    """模板路径移除 `.j2` 后缀，并将路径占位符替换为样例值。
 
     :param name: 相对模板目录的模板路径。
     :return: 产物路径。
@@ -75,10 +75,10 @@ def template_names() -> list[str]:
 
 
 def describe_error(name: str, error: Exception) -> str:
-    """把校验异常转成一行可读说明。
+    """将校验异常转换为单行常规文本说明。
 
-    行号仅识别语法错误包含的 ``lineno``，不使用 ``getattr`` 的默认值。
-    ``AssertionError`` 等异常继承 ``str.msg``，会把整段说明视为行号打印出来。
+    行号仅读取语法错误自带的 `lineno` 属性，避免调用 `getattr` 回退至默认值。
+    `AssertionError` 等异常继承 `str.msg`，否则会将整段说明作为行号输出。
 
     :param name: 模板路径。
     :param error: 捕获到的异常。
@@ -95,7 +95,7 @@ class RenderError(Exception):
     """渲染产物不符合接口约定。
 
     :param message: 说明文本。
-    :param lineno: 产物中的行号，不适用时为 ``None``。
+    :param lineno: 产物中的行号，无对应行号时为 ``None``。
     """
 
     def __init__(self, message: str, lineno: int | None = None):
@@ -107,8 +107,8 @@ class RenderError(Exception):
 def unresolved_placeholders(rendered: str) -> list[str]:
     """列出产物中尚未替换的占位符。
 
-    语法校验不足以发现漏替换。一个拼错的占位符若出现在字符串里，产物仍是合法的 Python，
-    会静默交付给模块作者。此处单独把它们找出来。
+    语法校验不足以发现漏替换。拼错的占位符若出现在字符串中，产物仍是有效的 Python 代码，
+    会静默传递给模块作者，此处将其单独识别并报告。
 
     :param rendered: 渲染并还原后的文本。
     :return: 去重并排序后的占位符原文。
@@ -121,7 +121,7 @@ def validate_render(name: str, rendered: str, label: str, check) -> None:
 
     :param name: 模板路径，用于异常定位。
     :param rendered: 渲染并还原后的文本。
-    :param label: 产物类型的展示名。
+    :param label: 产物类型的展示名称。
     :param check: 校验函数，语法错误时抛出异常。
     :raises RenderError: 产物残留占位符，或缺失末尾换行。
     """

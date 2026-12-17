@@ -37,7 +37,7 @@ class ExternalException(Exception):
 class OptionalDependencyMissing(ImportError):
     """可选依赖（extra）未安装，异常消息应包含安装指引。
 
-    继承 ImportError，使既有的 ``except ImportError`` 回退逻辑（如公开接口模块的延迟导入）继续生效。
+    继承 ImportError，使既有的 ``except ImportError`` 回退逻辑（例如公开接口模块的按需导入）继续生效。
     """
 
 

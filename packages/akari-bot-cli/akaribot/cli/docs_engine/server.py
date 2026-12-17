@@ -1,7 +1,7 @@
 """构建产物的本机静态服务器。
 
 预览仅绑定调用方明确指定的地址，默认为回环地址。解析规则与 VitePress 的 ``cleanUrls`` 一致，
-``/foo`` 未找到文件时改用 ``foo.html``，目录请求改用 ``index.html``，其余交给 ``404.html``。
+``/foo`` 未找到文件时改用 ``foo.html``，目录请求改用 ``index.html``，其余请求返回 ``404.html``。
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ class StaticServer:
         return f"http://{display}:{address[1]}/"
 
     def start(self) -> str:
-        """启动服务并返回根 URL。重复调用返回同一地址。"""
+        """启动服务并返回根目录 URL，重复调用返回同一地址。"""
         if self._httpd is not None:
             return self.url
         handler = partial(_DocsRequestHandler, directory=self.directory)
@@ -69,7 +69,7 @@ class StaticServer:
         self._thread = None
 
     def wait(self) -> None:
-        """阻塞到服务停止。"""
+        """阻塞运行直至服务停止。"""
         if self._thread is not None:
             self._thread.join()
 
@@ -92,10 +92,10 @@ class _DocsRequestHandler(BaseHTTPRequestHandler):
         self.directory = Path(directory)
         super().__init__(*args, **kwargs)
 
-    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 的协议方法名。
+    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 规定的协议方法名称。
         self._serve(head=False)
 
-    def do_HEAD(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 的协议方法名。
+    def do_HEAD(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 规定的协议方法名称。
         self._serve(head=True)
 
     def log_message(self, format: str, *args: Any) -> None:

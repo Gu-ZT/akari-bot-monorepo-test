@@ -1,8 +1,10 @@
 """适配器作者的公开接口。
 
-收录仅平台适配器使用、且不属于模块公开接口的工具。模块包导入该模块通常意味着其承担了本应由
-适配器处理的职责。模块公开接口参见 :mod:`core.api`，两者共享的名称（``Bot``、``SessionInfo``、消息元素等）
-仅在 :mod:`core.api` 导出，适配器同时依赖两个公开接口模块。
+收录平台适配器专用的内部工具（独立于模块公开接口）。模块包导入该模块通常意味着其承担了本应由
+适配器处理的职责。
+
+模块公开接口参见 :mod:`core.api`，两者共享的名称（``Bot``、``SessionInfo``、消息元素等）
+仅在 :mod:`core.api` 导出，适配器同时依赖 2 个公开接口模块。
 
 与 :mod:`core.api` 相同，导入阶段不依赖实例配置，未绑定的名称由 ``__getattr__`` 在首次访问时重试。
 ``core.utils.s3`` 依赖可选的 boto3，因此导入块额外容忍 ``ImportError``，避免单个可选依赖缺失导致整个
@@ -16,7 +18,7 @@ from typing import Any
 
 from akaribot.core.constants.exceptions import ConfigFileNotFound
 
-# 适配器接口对外承诺的全部名称。新增导出需要同时更新 __all__ 与 LAZY_MODULES。
+# 适配器接口导出的全部名称。新增导出需要同时更新 __all__ 与 LAZY_MODULES。
 __all__ = [
     "BUTTON_TOKEN_PREFIX",
     "BotState",
@@ -45,7 +47,7 @@ __all__ = [
 ]
 
 try:
-    # 不依赖配置系统的符号，包括能力声明、机器人状态与进程内临时存储。
+    # 独立于配置系统的符号，包括能力声明、机器人状态与进程内临时存储。
     from akaribot.core.builtins.session.bot_state import BotState
     from akaribot.core.builtins.session.features import Features
     from akaribot.core.builtins.temp import Temp
@@ -79,8 +81,8 @@ try:
         resolve_media_path,
     )
 
-    # 对象存储依赖可选的 boto3，放在导入块末尾，缺失时仅影响这两个名称。
-    # S3Storage 是 core 配置构造好的单例，S3StorageAPI 供适配器自建客户端（构造时缺少依赖会提供安装指引）。
+    # 对象存储依赖可选的 boto3，放在导入块末尾，缺失时仅影响这 2 个名称。
+    # S3Storage 为按 core 配置创建的单例，S3StorageAPI 供适配器自行创建客户端（缺少依赖时提供安装指引）。
     from akaribot.core.utils.s3 import S3Storage, S3StorageAPI
 except (ConfigFileNotFound, ImportError):
     # 配置或可选依赖缺失时保留未导入的名称，由 __getattr__ 在首次访问时重试。
@@ -119,18 +121,15 @@ _LAZY_INDEX: dict[str, str] = {name: path for path, names in LAZY_MODULES.items(
 
 
 def __getattr__(name: str) -> Any:
-    """
-    按来源索引导入单个适配器接口名称。
+    """按来源索引导入单个适配器接口名称。
 
-        导入块中断时未绑定的名称在此重试。重试仍失败则原样抛出来源错误，让调用方看到真实原因。
-        解析结果写回模块命名空间，后续访问不再经过该函数。
+    导入块中断时未绑定的名称在此重试，重试仍失败则原样抛出来源错误，便于调用方定位真实原因。
+    解析结果写回模块命名空间，后续访问不再经过该函数。
 
-        :param name: 适配器接口名称。
-        :return: 名称对应的对象。
-        :raises AttributeError: 该名称不在适配器接口承诺的清单内。
+    :param name: 适配器接口名称。
+    :return: 名称对应的对象。
+    :raises AttributeError: 该名称不在适配器接口导出的清单中。
     """
-    # 导入块中断时未绑定的名称在此重试。重试仍失败则原样抛出来源错误，让调用方看到真实原因。
-    # 解析结果写回模块命名空间，后续访问不再经过该函数。
     module_path = _LAZY_INDEX.get(name)
     if module_path is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

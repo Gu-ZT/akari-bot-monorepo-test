@@ -29,18 +29,17 @@ from akaribot.modules.core.common_tools._union_merge import (
 )
 from akaribot.modules.core.common_tools.bind import b
 
-# 迁移码与 bind 的绑定码分开存储，两者不可混用，因为
-# 迁移码用于将退役实例上的数据迁移至新实例，与常规跨平台绑定在语义上属于不同操作。
+# 迁移码与 bind 的绑定码分开存储，两者不可混用。
+# 迁移码用于将退役实例上的数据迁移至新实例，与常规跨平台绑定语义不同。
 _sender_merge_codes = ExpiringTempDict(exp=BIND_CODE_EXPIRED)
 _target_merge_codes = ExpiringTempDict(exp=BIND_CODE_EXPIRED)
 
-# ``merge`` 是 ``bind`` 的别名，此处保留同名隐藏模块，仅承载退役公告触发器，因为
-# 退役策略的白名单按模块名称放行，公告正则需要挂载在白名单模块上方可在退役场景中继续匹配。
+# `merge` 是 `bind` 的别名，此处保留同名隐藏模块用于挂载退役公告触发器。
+# 退役策略白名单按模块名称放行，公告正则挂载在白名单模块上才能在退役场景中继续匹配。
 m = module("merge", base=True, hidden=True, load=bool(CoreConfig.retired_clients))
 
 
 def _take_merge_code(code: str) -> tuple[str, dict] | None:
-    # 读取并核销一项通过 ``merge`` 签发的迁移码。
     return take_code(
         code,
         ((UNION_SCOPE_SENDER, _sender_merge_codes), (UNION_SCOPE_TARGET, _target_merge_codes)),
@@ -48,9 +47,9 @@ def _take_merge_code(code: str) -> tuple[str, dict] | None:
 
 
 async def _unify_channel(initiator_target_id: str, current_target_id: str) -> int:
-    # 两个场景并入同一通道，使命令执行与消息推送仅由一方承担。
-    # 若两个机器人恢复共作，不同通道会导致同一命令被各自快速路径响应两次。
-    # 通道编号沿用发起方现有编号，并保留双方完整等价关系。
+    # 2 个场景并入同一通道，使命令执行与消息推送仅由一方承担。
+    # 若 2 个机器人恢复共作，不同通道会导致同一命令被各自快速路径响应 2 次。
+    # 通道编号保留发起方现有编号，并维护双方完整等价关系。
     channel_id = await TargetUnionInfo.unify_channels(initiator_target_id, current_target_id)
     if channel_id is not None:
         return channel_id
@@ -60,8 +59,8 @@ async def _unify_channel(initiator_target_id: str, current_target_id: str) -> in
     initiator_bind = by_id.get(initiator_target_id)
     current_bind = by_id.get(current_target_id)
     if initiator_bind and current_bind:
-        # 两行均存在却无法统一，说明迁移后的 Target Union 拓扑与调用约定不符。
-        # 此时不可将其中一侧静默移动至其他通道，避免掩盖未完成的 Union 合并。
+        # 2 条绑定记录均存在却无法统一，说明迁移后的 Target Union 关系与约定不符。
+        # 此时不可将其中一方静默移动至其他通道，避免掩盖未完成的 Union 合并。
         raise RuntimeError("Unable to unify migrated target channels.")
 
     fallback_channel = initiator_bind.channel_id if initiator_bind else 1
@@ -74,12 +73,12 @@ async def _unify_channel(initiator_target_id: str, current_target_id: str) -> in
 async def _(msg: Bot.MessageSession):
     session_info = msg.session_info
     # 迁移码需要记录签发方的客户端与场景，前者用于核销时校验迁移目标，
-    # 后者用于迁移完成后统一两侧的消息通道编号。
+    # 后者用于迁移完成后统一双方的消息通道编号。
     origin = {"source_client": session_info.client_name, "holder_target_id": session_info.target_id}
 
     if session_info.is_private:
-        # 私聊中的用户身份与私聊场景属于同一数据边界，应当一并迁移，
-        # 否则用户的个人数据仍残留在退役实例中。
+        # 私聊中的发送者身份与私聊场景属于同一数据边界，应当一并迁移，
+        # 否则个人数据仍残留在退役实例中。
         await issue_code(
             msg,
             _sender_merge_codes,
@@ -94,7 +93,7 @@ async def _(msg: Bot.MessageSession):
             code_key="core.message.bind.merge.code",
             command="merge token",
         )
-    # 场景迁移会改动整个场景的数据，需要管理员权限。私聊场景无此限制，校验在此处执行。
+    # 场景迁移会修改整个场景的数据，需要管理员权限。私聊场景无此限制，校验在此处执行。
     if not await msg.check_permission():
         await msg.finish(I18NContext("parser.admin.permission.denied.command"))
     await issue_code(
@@ -111,8 +110,8 @@ async def _(msg: Bot.MessageSession):
 
 async def _merge_private(msg: Bot.MessageSession, entry: dict) -> None:
     # 完成一次私聊迁移，将账号数据与私聊场景数据一并合并。
-    # 私聊中“该账号”与“该私聊场景”在表现上一致。仅合并其中一项会导致另一部分数据残留在退役实例中。
-    # 两者共用一次确认后统一执行，避免用户在第二次确认时取消而处于仅部分迁移的不一致状态。
+    # 私聊中“该账号”与“该私聊场景”在表现上一致，仅合并其中一项会导致另一部分数据残留在退役实例中。
+    # 两者共用一次确认后统一执行，避免在第二次确认时取消而处于部分迁移的不一致状态。
     session_info = msg.session_info
     sender_current = session_info.sender_union_info
     target_current = session_info.target_union_info
@@ -149,8 +148,8 @@ async def _merge_private(msg: Bot.MessageSession, entry: dict) -> None:
     if not await msg.wait_confirm(lines):
         await msg.finish()
 
-    # 场景选择需要在建立 sender barrier 前完成。普通 wait_confirm 会释放执行
-    # lease。sender barrier 建立后，其冲突选择保持 lease，直到合并写入结束。
+    # 场景冲突选择需要在建立 sender 预留前完成。常规 wait_confirm 会释放执行租约，
+    # 建立预留后的冲突选择则持续持有执行租约，直至合并写入结束。
     target_keep = await choose_conflicts(msg, target_plan["conflicts"]) if target_plan else set()
     if sender_plan:
         sender_plan = await reserve_sender_merge(msg, sender_plan)
@@ -182,8 +181,8 @@ async def _merge_private(msg: Bot.MessageSession, entry: dict) -> None:
     )
 
 
-# 命令字面量按“位置无关的标志”匹配，因为沿用 merge token 作为命令路径会被 bind token 抢先匹配
-# （``<code>`` 匹配并解析占用 "merge"），源平台便无法避让。用户端命令不变，通过别名映射至此处。
+# 命令字面量按位置无关的标志匹配，使用 `merge token` 作为命令路径会被 `bind token` 优先匹配
+# （`<code>` 会解析占用 "merge"），源平台便无法避让。命令入口不变，通过别名映射至此处。
 @b.command("merge-token <code> {{I18N:core.help.bind.merge.token}}", available_for=RETIRED_TARGETS)
 async def _(msg: Bot.MessageSession, code: str):
     taken = _take_merge_code(code)
@@ -201,8 +200,8 @@ async def _(msg: Bot.MessageSession, code: str):
     if not is_merge_route_allowed(entry.get("source_client"), msg.session_info.client_name):
         await msg.finish(I18NContext("core.message.bind.merge.route.mismatch"))
 
-    # 迁移码的签发与使用需要处于同类场景。私聊绑定码绑定发起方的场景组，如果在群聊中核销，
-    # 会将私聊场景的数据合并至群聊场景中，群聊迁移码在私聊中核销的规则亦相同。
+    # 迁移码的签发与使用需要处于同类场景。私聊迁移码绑定发起方的场景组，若在群聊中核销
+    # 会将私聊场景数据合并至群聊场景。群聊迁移码在私聊中核销也会导致相同问题。
     if entry["is_private"] != msg.session_info.is_private:
         await msg.finish(I18NContext("core.message.bind.merge.context.mismatch"))
 
@@ -253,6 +252,6 @@ async def _(msg: Bot.MessageSession, code: str):
 )
 async def _(msg: Bot.MessageSession):
     # 仅负责排队，公告由延时任务在数分钟后推送。
-    # 若挂载在命令拦截上，用户停止发命令后将无法收到公告。
+    # 若挂载在命令拦截上，发送者停止发送命令后将无法收到公告。
     # 启用单次触发，避免每条消息都查询数据库。
     await enqueue_notice(msg.session_info)

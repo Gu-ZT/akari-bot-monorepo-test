@@ -20,10 +20,10 @@ threshold = CoreConfig.media_compression_threshold
 
 
 async def resolve_media_path(element: ImageElement | AudioElement | VideoElement) -> str | None:
-    """取得媒体元素对应的本地文件路径，无法取得时返回 None。
+    """获取媒体元素对应的本机文件路径，无法获取时返回 None。
 
     :param element: 待解析的媒体元素。
-    :return: 本地文件路径。无法取得时返回 None。
+    :return: 本机文件路径，无法获取时返回 None。
     """
     if isinstance(element, ImageElement):
         try:
@@ -44,10 +44,10 @@ async def resolve_media_path(element: ImageElement | AudioElement | VideoElement
 
 
 async def resolve_media_base64(element: ImageElement | AudioElement | VideoElement) -> str | None:
-    """取得媒体元素内容的 Base64 编码，无法取得时返回 None。
+    """获取媒体元素内容的 Base64 编码，无法获取时返回 None。
 
     :param element: 待解析的媒体元素。
-    :return: 不带 MIME 前缀的 Base64 字符串。无法取得时返回 None。
+    :return: 纯 Base64 字符串（不包含 MIME 前缀），无法获取时返回 None。
     """
     path = await resolve_media_path(element)
     if path is None:
@@ -181,7 +181,6 @@ async def compress_media_chain(chain: MessageChain) -> MessageChain:
             Logger.exception(f"Unable to inspect media file {source}: ")
             continue
 
-        # 小于或等于阈值，不需要压缩，直接保留。
         if source_size <= threshold_bytes:
             valid_elements.append(element)
             continue

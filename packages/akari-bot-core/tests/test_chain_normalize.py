@@ -1,12 +1,7 @@
 """消息链原地修改的规范化单元测试。
 
-values 的声明类型为 list[MessageElement]。append 一类原地修改的方法直接写入输入参数，因此纯字符串
-会一直传递到 JobQueue 的序列化阶段，直到 cattrs 内部才以“'str' object is not a mapping”暴露，
-调用栈已难以追溯来源。
-
-assign() 会将字符串转换为文本元素，而原地修改的方法不会，两者行为不一致，导致以
-MessageChain.create() 起手并随后 append 纯字符串的写法（如 akaribot/modules/wiki/wiki.py 与
-akaribot/modules/idlist）出错。
+MessageChain.values 的元素类型为 MessageElement。append、+= 等原地修改方法必须与 assign() 保持一致，
+将纯字符串规范化为 PlainElement 并跳过空值，确保消息链在传递给 JobQueue 与 cattrs 序列化时结构有效。
 """
 
 from akaribot.core.builtins.converter import converter
@@ -31,9 +26,8 @@ async def _test_append_normalizes_str():
 
 
 async def _test_appended_chain_is_serialisable():
-    # 此用例复现线上异常场景。finish() 若接收到 MessageChain，get_message_chain()
-    # 则直接原样返回并跳过 assign 规范化，导致字符串类型直接传递至 cattrs 并引发
-    # TypeError: 'str' object is not a mapping。
+    # finish() 接收 MessageChain 时，get_message_chain() 会原样返回并跳过 assign() 规范化，
+    # 因此原地 append 后的消息链必须可直接由 cattrs 序列化。
     try:
         chain = MessageChain.create()
         chain.append("裸字符串")

@@ -36,33 +36,26 @@ class BaseElement:
 
     @classmethod
     def __name__(cls):
-        """
-        获取元素类名。
+        """获取元素类名。
 
-                :return: 类的名称字符串
+        :return: 类的名称字符串。
         """
-        # 获取元素类名。
         return cls.__name__
 
     def kecode(self):
         """转换为 KE 码格式（AkariBot 特定的消息格式）。
 
-        :return: KE 码格式的字符串
-        :raises NotImplementedError: 子类必须实现此方法
+        :return: KE 码格式的字符串。
+        :raises NotImplementedError: 子类必须实现此方法。
         """
         raise NotImplementedError
 
     def __str__(self):
-        """
-        转换为字符串表示。
+        """转换为可读的字符串表示。
 
-                该方法返回元素的可读字符串表示。
-
-                :return: 字符串表示
-                :raises NotImplementedError: 子类必须实现此方法
+        :return: 字符串表示。
+        :raises NotImplementedError: 子类必须实现此方法。
         """
-        # 转换为字符串表示。
-        # 该方法返回元素的可读字符串表示。
         raise NotImplementedError
 
 
@@ -101,14 +94,12 @@ class PlainElement(BaseElement):
         return f"[KE:plain,{','.join(params)}]"
 
     def __str__(self):
-        """
-        返回文本内容
-        """
+        """返回文本内容。"""
         return self.text
 
 
 def markdown_to_plain_text(text: str) -> str:
-    """把常见 Markdown 标记转换为适合纯文本平台展示的内容。"""
+    """将常见 Markdown 标记转换为适合纯文本平台展示的内容。"""
     lines = []
     fence_char = None
     fence_length = 0
@@ -179,7 +170,7 @@ def markdown_to_plain_text(text: str) -> str:
 
 @define
 class MarkdownElement(PlainElement):
-    """Markdown 文本元素。不支持 Markdown 时可转换为普通文本。"""
+    """Markdown 文本元素，在纯文本平台上可转换为纯文本。"""
 
     def to_plain(self) -> PlainElement:
         """移除 Markdown 标记并保留可读内容。"""
@@ -214,20 +205,17 @@ class URLElement(BaseElement):
     def assign(cls, url: str, trusted: bool | None = None, md_format: bool = False, md_format_name: str | None = None):
         """创建 URL 元素的工厂方法。
 
-        :param url: URL 地址
-        :param trusted: 链接是否已在代码中认证
-                       None 表示未表态，由会话的 URLManager 设置确定（默认）
-                       True 表示已认证，一律不作未认证处理
-                       False 表示显式不可信，强制作未认证处理
-        :param md_format: 是否使用 Markdown 格式（默认为 False）
-                         True 表示转换为 [名称](URL) 格式
-        :param md_format_name: Markdown 格式的链接名称（默认为 None，使用 URL 本身）
-        :return: URLElement 实例
+        :param url: URL 地址。
+        :param trusted: 链接是否已在代码中认证。None 表示未指定可信状态，由会话的 URLManager 确定，
+                        True 表示已认证并原样放行，False 表示明确标记为不可信并强制按未认证处理。
+        :param md_format: 是否转换为 `[名称](URL)` 形式的 Markdown 链接，默认为 False。
+        :param md_format_name: Markdown 链接的显示名称，默认为 None 时使用 URL 本身。
+        :return: URLElement 实例。
         """
         original_url = url
-        # 必须判断 is False，因为 None 意为未表态，交由会话确定，不可在此处包装为跳板链接。
+        # 必须判断 is False，因为 None 表示未指定可信状态，需要交由会话确定后再决定是否包装为跳转中转链接。
         if trusted is False:
-            # 使用 mm.teahouse.team 的跳板服务，用于隐藏原始链接。
+            # 使用 mm.teahouse.team 的跳转中转服务，用于隐藏原始链接。
             mm_url = "https://mm.teahouse.team/index.html?source=akaribot&rot13=%s"
             rot13 = str.maketrans(
                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -371,15 +359,14 @@ class I18NContextElement(BaseElement):
         disable_joke: bool = False,
         **kwargs: Any,
     ):
-        """
-        创建多语言消息元素的工厂方法。
+        """创建多语言消息元素的工厂方法。
 
-        :param key: 多语言的键名（如 "message.list" -> "消息列表"）
-        :param fallback: 是否启用 fallback（默认为 True）
-        :param locale_failed_prompt: 是否添加本地化失败提示（默认为 True）
-        :param disable_joke: 是否禁用玩笑功能（默认为 False）
-        :param kwargs: 多语言字符串中的变量（如 name="Alice", count=5）
-        :return: I18NContextElement 实例
+        :param key: 多语言键名，例如 `"message.list"`。
+        :param fallback: 是否启用回退机制，默认为 True。
+        :param locale_failed_prompt: 是否附加本地化失败提示，默认为 True。
+        :param disable_joke: 是否禁用玩笑功能，默认为 False。
+        :param kwargs: 多语言模板中的替换参数。
+        :return: I18NContextElement 实例。
         """
         return deepcopy(
             cls(
@@ -416,12 +403,10 @@ class I18NContextElement(BaseElement):
         return f"[KE:i18n,i18nkey={self.key}]"
 
     def __str__(self):
-        """
-        返回多语言标记表示。
+        """返回多语言标记格式的字符串表示。
 
-                :return: 多语言标记格式的字符串表示
+        :return: 多语言标记格式的字符串表示。
         """
-        # 返回多语言标记表示。
         if self.kwargs:
             params = ",".join(f"{k}={v}" for k, v in self.kwargs.items())
             return f"{{I18N:{self.key},{params}}}"
@@ -450,11 +435,11 @@ class ImageElement(BaseElement):
         """创建图片元素的工厂方法。
 
         :param path: 图片来源，可以是：
-                    - 本地文件路径（str 或 Path）
+                    - 本机文件路径（str 或 Path）
                     - URL 地址（以 `http://` 或 `https://` 开头）
                     - Base64 编码数据（以 base64 开头）
                     - PIL Image 对象
-        :param headers: 获取网络图片时的请求头（如用户代理、认证信息等）
+        :param headers: 获取网络图片时的请求标头（如用户代理、认证信息等）。
         :param max_h: QQBot Markdown 图片的最大显示宽度（像素）
         :param allow_split: 平台发送时是否允许按高度拆分图片
         :return: ImageElement 实例
@@ -510,22 +495,21 @@ class ImageElement(BaseElement):
     async def get(self) -> str:
         """获取图片的实际路径。
 
-        :return: 本地文件路径字符串
-        :raise FileNotFoundError: 本地图片文件不存在。
+        :return: 本机文件路径字符串。
+        :raise FileNotFoundError: 本机图片文件不存在。
         """
         if self.need_get:
             return str(await self.get_image())
-        # 本地路径需要确认文件存在，否则调用方应跳过该元素。
+        # 本机路径需要确认文件存在，否则调用方应跳过该元素。
         if not Path(self.path).is_file():
             raise FileNotFoundError(f"Image file not found: {self.path}")
-        # 返回本地路径。
         return self.path
 
     @retry(stop=stop_after_attempt(3))
     async def get_image(self) -> Path:
         """从网络下载图片。
 
-        :return: 本地缓存文件的 Path 对象
+        :return: 本机缓存文件的 Path 对象。
         :raise ValueError: 响应状态码异常或下载到的内容并非图片。
         """
         url = self.path
@@ -553,7 +537,6 @@ class ImageElement(BaseElement):
         with open(file, "rb") as f:
             img_b64 = base64.b64encode(f.read()).decode("UTF-8")
         self.cached_b64 = img_b64
-        # Logger.debug(f"ImageElement: Cached base64 for {file}")
 
         if mime:
             mime_type, _ = mimetypes.guess_type(file)
@@ -607,13 +590,11 @@ class ImageElement(BaseElement):
         return PILImage.open(await self.get())
 
     def __str__(self):
-        """
-        返回 KE 码格式
-        """
+        """返回 KE 码格式。"""
         return self.kecode()
 
     async def get_wh(self):
-        """获取图片的宽度和高度"""
+        """获取图片的宽度和高度。"""
         image = await self.to_PIL_image()
         width, height = image.size
         image.close()
@@ -628,22 +609,19 @@ class AudioElement(BaseElement):
 
     @classmethod
     def assign(cls, path: str | Path):
-        """
-        创建语音元素的工厂方法。
+        """创建语音元素的工厂方法。
 
-        :param path: 语音文件的本地路径（str 或 Path 对象）
-        :return: AudioElement 实例
+        :param path: 语音文件的本机路径（str 或 Path 对象）。
+        :return: AudioElement 实例。
         """
         return deepcopy(cls(str(path)))
 
     def kecode(self):
-        """转换为 KE 码格式"""
+        """转换为 KE 码格式。"""
         return f"[KE:audio,path={self.path}]"
 
     def __str__(self):
-        """
-        返回 KE 码格式
-        """
+        """返回 KE 码格式。"""
         return self.kecode()
 
 
@@ -655,22 +633,19 @@ class VideoElement(BaseElement):
 
     @classmethod
     def assign(cls, path: str | Path):
-        """
-        创建视频元素的工厂方法。
+        """创建视频元素的工厂方法。
 
-        :param path: 视频文件的本地路径（str 或 Path 对象）
-        :return: VideoElement 实例
+        :param path: 视频文件的本机路径（str 或 Path 对象）。
+        :return: VideoElement 实例。
         """
         return deepcopy(cls(str(path)))
 
     def kecode(self):
-        """转换为 KE 码格式"""
+        """转换为 KE 码格式。"""
         return f"[KE:video,path={self.path}]"
 
     def __str__(self):
-        """
-        返回 KE 码格式
-        """
+        """返回 KE 码格式。"""
         return self.kecode()
 
 
@@ -683,23 +658,19 @@ class MentionElement(BaseElement):
 
     @classmethod
     def assign(cls, user_id: str):
-        """
-        创建提及元素的工厂方法。
+        """创建提及元素的工厂方法。
 
-        :param user_id: 用户标识符，格式为 "client|userid"
-                       如 "QQ|123456789" 表示 QQ 平台的用户
-        :return: MentionElement 实例
+        :param user_id: 格式为 `"client|userid"` 的用户标识符，例如 `"QQ|123456789"`。
+        :return: MentionElement 实例。
         """
         return deepcopy(cls(client=user_id.split("|")[0], id=user_id.split("|")[-1]))
 
     def kecode(self):
-        """转换为 KE 码格式"""
+        """转换为 KE 码格式。"""
         return f"[KE:mention,userid={self.client}|{self.id}]"
 
     def __str__(self):
-        """
-        返回 AT 码格式
-        """
+        """返回 AT 码格式。"""
         return f"<AT:{self.client}|{self.id}>"
 
 
@@ -731,7 +702,7 @@ class CardElement(BaseElement):
         )
 
     def to_card(self) -> dict[str, Any]:
-        """转换为 QQ Bot 图文卡片载荷。"""
+        """转换为 QQ Bot 图文卡片数据。"""
         content = {
             key: value
             for key, value in (
@@ -773,7 +744,6 @@ class CardElement(BaseElement):
 
 
 def _as_inner_element(value: str | PlainElement | I18NContextElement) -> PlainElement | I18NContextElement:
-    # 将指令操作的文案输入参数规范化为消息元素。
     if isinstance(value, str):
         return PlainElement.assign(value)
     return value
@@ -783,9 +753,8 @@ def _resolve_inner_text(
     element: PlainElement | I18NContextElement | None,
     session_info: SessionInfo | None,
 ) -> str:
-    # 将指令操作的内层元素解析为字符串。
-    # 无会话信息时不作翻译，直接返回元素自身的字符串表示，如此已解析过的元素
-    # 再次解析仍是恒等变换，KE 码序列化等无会话的路径也不会破坏既有内容。
+    # 无会话信息时不翻译，直接返回元素自身的字符串表示。
+    # 这样可保证已解析元素再次解析时结果一致，避免 KE 码序列化等无会话路径破坏既有内容。
     if element is None:
         return ""
     if isinstance(element, I18NContextElement):
@@ -806,7 +775,7 @@ def _resolve_inner_text(
 
 @define
 class ActionTextElement(BaseElement):
-    """指令操作元素，用于在消息中嵌入可点击的命令入口。"""
+    """操作文本元素，用于在消息中嵌入可点击的命令入口。"""
 
     text: PlainElement | I18NContextElement
     show: PlainElement | I18NContextElement | None = None
@@ -823,15 +792,14 @@ class ActionTextElement(BaseElement):
         show_on_fallback: bool = True,
         quote_on_fallback: bool = False,
     ):
-        """
-        创建指令操作元素的工厂方法。
+        """创建操作文本元素的工厂方法。
 
-        :param text: 点击后插入输入框的文本
-        :param show: 消息内展示的文本（默认为 None，由平台取 text）
-        :param reference: 插入输入框时是否携带引用回复（默认为 False）
-        :param show_on_fallback: 回退为纯文本时是否包含 show（默认为 True）
-        :param quote_on_fallback: 回退为纯文本时是否为文案加上引号（默认为 False）
-        :return: ActionTextElement 实例
+        :param text: 点击后插入输入框的文本。
+        :param show: 消息内展示的文本，默认为 None 时由平台使用 text。
+        :param reference: 插入输入框时是否携带引用回复，默认为 False。
+        :param show_on_fallback: 回退为纯文本时是否包含 show，默认为 True。
+        :param quote_on_fallback: 回退为纯文本时是否为文案加上引号，默认为 False。
+        :return: ActionTextElement 实例。
         """
         return deepcopy(
             cls(
@@ -858,7 +826,7 @@ class ActionTextElement(BaseElement):
         )
 
     def to_plain(self, session_info: SessionInfo | None = None) -> PlainElement:
-        """转换为纯文本元素，用于不支持指令操作的平台。
+        """转换为纯文本元素，用于不支持操作文本的平台。
 
         :param session_info: 会话信息，用于多语言翻译与括号样式
         :return: 转换后的纯文本元素
@@ -884,7 +852,7 @@ class ActionTextElement(BaseElement):
         if resolved.show is not None:
             params.append(f"show={parse.quote(resolved.show.text, safe='')}")
         params.append(f"reference={1 if self.reference else 0}")
-        # 仅在非默认时写出，避免既有 KE 码平白变长。
+        # 仅在取非默认值时写入参数，避免 KE 码冗余变长。
         if not self.show_on_fallback:
             params.append("show_on_fallback=0")
         if self.quote_on_fallback:
@@ -892,9 +860,7 @@ class ActionTextElement(BaseElement):
         return f"[KE:action_text,{','.join(params)}]"
 
     def __str__(self):
-        """
-        返回 KE 码格式
-        """
+        """返回 KE 码格式。"""
         return self.kecode()
 
 
@@ -904,7 +870,7 @@ _BUTTON_PUBLIC_MARKER = "<a:1>"
 
 
 class ButtonPermission(str, Enum):
-    """按钮点击权限。默认仅允许发送按钮的用户点击。"""
+    """按钮点击权限，默认仅允许发送按钮的用户点击。"""
 
     OWNER = "owner"
     ALL = "all"
@@ -912,7 +878,7 @@ class ButtonPermission(str, Enum):
 
     @classmethod
     def normalize(cls, value: "ButtonPermission | str | bool | None") -> "ButtonPermission":
-        """把公开 API 接受的权限写法规范化为枚举值。"""
+        """将公开 API 接受的权限写法规范化为枚举值。"""
         if isinstance(value, cls):
             return value
         if value is True:
@@ -1129,12 +1095,10 @@ class EmbedFieldElement(BaseElement):
         return deepcopy(cls(name=name, value=value, inline=inline))
 
     def kecode(self):
-        """... KE 码格式未实现 ..."""
+        """未实现 KE 码格式转换。"""
 
     def __str__(self):
-        """
-        返回字符串表示
-        """
+        """返回字符串表示。"""
         return f"[EmbedField:{self.name},{self.value},{self.inline}]"
 
 
@@ -1246,12 +1210,10 @@ class EmbedElement(BaseElement):
         return message_chain
 
     def kecode(self):
-        """... KE 码格式未实现 ..."""
+        """未实现 KE 码格式转换。"""
 
     def __str__(self):
-        """
-        返回消息链的字符串表示
-        """
+        """返回消息链的字符串表示。"""
         return str(self.to_message_chain())
 
 
@@ -1263,21 +1225,18 @@ class RawElement(BaseElement):
 
     @classmethod
     def assign(cls, value: str):
-        """
-        创建原始元素的工厂方法。
+        """创建原始元素的工厂方法。
 
-        :param value: 原始数据值
-        :return: RawElement 实例
+        :param value: 原始数据值。
+        :return: RawElement 实例。
         """
         return deepcopy(cls(value=value))
 
     def kecode(self):
-        """... KE 码格式未实现 ..."""
+        """未实现 KE 码格式转换。"""
 
     def __str__(self):
-        """
-        返回原始值
-        """
+        """返回原始值。"""
         return self.value
 
 

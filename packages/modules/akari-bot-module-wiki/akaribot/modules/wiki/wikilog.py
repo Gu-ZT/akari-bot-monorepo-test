@@ -47,7 +47,7 @@ async def _check_wiki_available(msg: Bot.MessageSession, wiki_info: WikiLib):
         await msg.finish(I18NContext("wiki.message.invalid.blocked", name=exc.url))
 
 
-wikilog = module("wikilog", required_admin=True, doc=True, rss=True, required_superuser=True)
+wikilog = module("wikilog", required_admin=True, rss=True, required_superuser=True)
 
 
 @wikilog.command(
@@ -392,7 +392,7 @@ async def _(msg: Bot.MessageSession, apilink: str, note_words: Param("...", list
         await msg.finish(I18NContext("wikilog.message.config.wiki.failed", message=status.message))
 
 
-# 保活需要逐个查询订阅的 Wiki，耗时远超 Hook 默认执行预算。单个 Wiki 的失败在循环内直接转为会话消息。
+# 登录状态检查需要逐个查询订阅的 Wiki，耗时远超 Hook 默认最长执行时间。单个 Wiki 的失败在循环内直接转为会话消息。
 @wikilog.hook("keepalive", timeout=0)
 async def _(ctx: Bot.ModuleHookContext):
     data_ = await WikiLogTargetSetInfo.return_all_data()
@@ -400,7 +400,7 @@ async def _(ctx: Bot.ModuleHookContext):
         for wiki in data_[union_id]:
             if not data_[union_id][wiki].get("keep_alive"):
                 continue
-            # 保活结果与目标会话无关，每个 Wiki 仅查询一次，再交由组内推送按照消息通道分发。
+            # 登录状态检查结果与目标会话无关，每个 Wiki 仅查询一次，再交由组内推送按消息通道分发。
             try:
                 wiki_ = WikiLib(wiki)
                 await wiki_.fixup_wiki_info()
@@ -526,9 +526,8 @@ async def _():
     for id_ in matched:
 
         async def _send_logs(session_info, id_=id_):
-            # 在承担推送的会话上生成并逐条发送该组的日志。
-            # 日志文本必须按照目标会话现行计算，因为敏感词检查取决于该会话所在平台是否要求，同组的不同平台
-            # 要求可能不一致。逐条发送因此在此处完成，工厂随即返回 None，不再交由外层发送。
+            # 在承担推送的会话上按目标平台实时生成日志（各平台敏感词检查要求各异）并逐条发送。
+            # 回调内已完成全部发送，返回 None 以跳过外层发送流程。
             session = await FetchedMessageSession.from_session_info(session_info)
             for wiki in matched[id_]:
                 try:
@@ -554,9 +553,9 @@ async def _():
                         await session.send_direct_message(f"{wiki_name}{x}" if len(matched[id_]) > 1 else x)
             return None
 
-        # 拉取按照 union 去重，推送再按照消息通道去重，同一实际场景仅接收一份。
+        # 获取按 Union 去重，推送再按消息通道去重，同一实际场景仅接收一份。
         try:
             await Bot.send_direct_message_to_union_target(id_, _send_logs)
         except Exception as e:
-            # 单个场景组发送失败（如平台超时）不得中断其余场景组的推送。
+            # 单个场景组发送失败（例如平台超时）不得中断其余场景组的推送。
             Logger.error(f"Failed to push wiki logs to {id_}: {e}")

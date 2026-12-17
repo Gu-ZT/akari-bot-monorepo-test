@@ -48,9 +48,8 @@ RENAMED_MODULES = {
 }
 
 
-# 每次热重载均会重建依赖图（遍历并解析全部模块源码，实测 0.6 到 0.9 秒），
-# 冷文件缓存或高负载环境下会明显超过 1 秒，因此等待步骤统一预留容限时间，
-# 避免将响应缓慢误判定为无响应。
+# 每次热重载都会重建依赖图（遍历并解析全部模块源码，耗时约 0.6 至 0.9 秒）。
+# 冷缓存或高负载下常超过 1 秒，因此等待步骤统一预留容限时间，避免将缓慢误判为无响应。
 RELOAD_WAIT_TIMEOUT = 10
 
 
@@ -255,7 +254,7 @@ async def _cancel_reload_task(task: asyncio.Task | None):
 
 
 # 用例以 `akaribot.modules.__test_loader_*` 构造独立重载场景。因为注册表无法直接解析这些测试名称，
-# 用例在入口统一注入合成条目。真实包名称交由注册表本身解析。
+# 用例在入口统一注入合成条目。真实包名交由注册表本身解析。
 SYNTHETIC_PACKAGE_PREFIX = "akaribot.modules.__test"
 SYNTHETIC_PACKAGE_PATTERN = re.compile(rf"^{re.escape(SYNTHETIC_PACKAGE_PREFIX)}[._]")
 _real_by_import_path = PackageRegistry.by_import_path
@@ -705,8 +704,8 @@ def _test_reload_defers_cross_module_bindings():
 
 
 def _test_all_registered_modules_resolve_to_a_package():
-    # ``return_py_module()`` 返回 ``None`` 会导致热重载、locale 指纹、依赖图与模块卸载
-    # 四处静默失效且不报告错误。该项检查是“打包成 wheel 后功能未损坏”的关键防线，
+    # `return_py_module()` 返回 `None` 会导致热重载、语言快照校验、依赖图与模块卸载
+    # 四处静默失效并跳过错误上报。该项检查是“打包为 wheel 后功能未损坏”的关键防线，
     # 必须始终保留。
     missing = [name for name in ModulesManager.modules if ModulesManager.return_py_module(name) is None]
     if missing:
@@ -942,9 +941,8 @@ async def _test_concurrent_reload_fails_before_mutation():
             async with _patch_database_reload(prepare_database), _isolated_reload_lifecycle():
                 try:
                     first = asyncio.create_task(ModulesManager.reload_module(module_name))
-                    # The full suite can delay task scheduling while other async tests are unwinding.
-                    # This gate only observes entry into our database reload stub, so use a test-level
-                    # timeout that tolerates CI contention without allowing a real deadlock to hang.
+                    # 全量测试并发清理时调度可能延迟。此处等待进入数据库重载模拟回调，
+                    # 使用测试级超时以容忍 CI 负载波动，并拦截真实死锁。
                     await asyncio.wait_for(entered_database_reload.wait(), timeout=RELOAD_WAIT_TIMEOUT)
                     second_result = await asyncio.wait_for(
                         ModulesManager.reload_module("second"), timeout=RELOAD_WAIT_TIMEOUT
@@ -1058,9 +1056,8 @@ async def _test_cancelled_reload_restores_registry_and_status():
             async with _patch_database_reload(prepare_database), _isolated_reload_lifecycle():
                 try:
                     task = asyncio.create_task(ModulesManager.reload_module(module_name))
-                    # The full suite can delay task scheduling while other async tests are unwinding.
-                    # This gate only observes entry into our database reload stub, so use a test-level
-                    # timeout that tolerates CI contention without allowing a real deadlock to hang.
+                    # 全量测试并发清理时调度可能延迟。此处等待进入数据库重载模拟回调，
+                    # 使用测试级超时以容忍 CI 负载波动，并拦截真实死锁。
                     await asyncio.wait_for(entered_database_reload.wait(), timeout=RELOAD_WAIT_TIMEOUT)
                     task.cancel()
                     (result,) = await asyncio.gather(task, return_exceptions=True)
@@ -1129,9 +1126,8 @@ async def _test_cancelled_commit_keeps_committed_generation():
             async with _patch_database_reload(AsyncMock(return_value=object())), _isolated_reload_lifecycle():
                 try:
                     task = asyncio.create_task(ModulesManager.reload_module(module_name))
-                    # The full suite can delay task scheduling while other async tests are unwinding.
-                    # This gate only observes entry into our commit stub, so use a test-level timeout
-                    # that is long enough for CI contention without allowing a real deadlock to hang.
+                    # 全量测试并发清理时调度可能延迟。此处等待进入提交模拟回调，
+                    # 使用测试级超时以容忍 CI 负载波动，并拦截真实死锁。
                     await asyncio.wait_for(entered_commit.wait(), timeout=RELOAD_WAIT_TIMEOUT)
                     task.cancel()
                     release_commit.set()

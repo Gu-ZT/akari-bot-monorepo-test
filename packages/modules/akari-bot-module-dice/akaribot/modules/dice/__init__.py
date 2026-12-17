@@ -5,7 +5,6 @@ dice = module(
     "dice",
     alias=["rd", "roll"],
     desc="{I18N:dice.help.desc}",
-    doc=True,
 )
 
 

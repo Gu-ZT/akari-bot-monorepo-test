@@ -12,7 +12,6 @@ mod = module(
     "[@module_name@]",
 {% if aliases | default([]) %}    alias={{ aliases | default([]) | tojson }},
 {% endif %}    desc="{I18N:[@module_name@].help.desc}",
-    doc=True,
 {% if available_for | default([]) %}    available_for={{ available_for | default([]) | tojson }},
 {% endif %}{% if exclude_from | default([]) %}    exclude_from={{ exclude_from | default([]) | tojson }},
 {% endif %}{% if has_regex | default(false) %}    regex=True,
@@ -36,21 +35,21 @@ async def _(msg: Bot.MessageSession):
 
 @mod.schedule(IntervalTrigger(seconds=3600))
 async def _():
-    # 定时任务无会话上下文，投递目标须为已启用该模块的场景名。
+    # 定时任务无会话上下文，投递目标必须为已启用该模块的场景名称。
     await Bot.post_message("[@module_name@]", I18NContext("[@module_name@].message.scheduled"))
 {% endif -%}
 {% if has_hook | default(false) %}
 
 @mod.hook(point=HookPoint.MESSAGE_NORMALIZED)
 async def _(ctx: Bot.ModuleHookContext):
-    # 返回 None 表示不干预。需要截断或改写消息时返回 HookResult 类型化结果。
+    # 返回 None 表示跳过干预。需要截断或改写消息时返回 HookResult 类型化结果。
     return None
 {% endif -%}
 {% if has_event | default(false) %}
 
 @mod.event("member_joined")
 async def _(event: EventInfo):
-    # 事件名由平台适配器定义，不同平台可用的名称不同。
+    # 事件名称由平台适配器定义，不同平台可用的名称不同。
     return None
 {% endif -%}
 {% if has_assets | default(false) %}
@@ -66,10 +65,10 @@ def read_asset(name: str) -> str:
 {% if has_data_dir | default(false) %}
 
 def data_dir() -> Path:
-    """本模块在实例内的可写数据目录。
+    """该模块在实例内的可写数据目录。
 
-    目录不在这里创建，写入方以 ``mkdir(parents=True, exist_ok=True)`` 建目录。路径取自实例
-    布局：``AKARI_INSTANCE_DIR`` 未设置时与 core 一致地取进程工作目录。
+    目录不在此处创建，写入方通过 ``mkdir(parents=True, exist_ok=True)`` 创建目录。
+    路径遵循实例布局，``AKARI_INSTANCE_DIR`` 未设置时与 core 一致地使用进程工作目录。
     """
     root = Path(os.environ.get("AKARI_INSTANCE_DIR") or ".").resolve()
     return root / "data" / "module" / "[@module_name@]"

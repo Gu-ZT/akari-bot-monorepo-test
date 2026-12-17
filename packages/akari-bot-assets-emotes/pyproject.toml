@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-assets-emotes"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
-description = "AkariBot 表情资源包：assets/emotes 拆出的独立分发，随 akari-bot-core[full] 默认安装"
+description = "AkariBot 表情资源包，包含按钮验证码、输入状态与通用场景使用的表情 GIF"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
-# 纯资源包，包内仅包含 GIF、README 与一个定位函数，不依赖任何包（定位见 akaribot/assets/emotes/__init__.py）。
+# 纯资源包，包内仅包含 GIF、README 与定位函数，无外部依赖（定位函数参见 akaribot/assets/emotes/__init__.py）。
 dependencies = []
 
 [project.entry-points."akaribot.docs"]

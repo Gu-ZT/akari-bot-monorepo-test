@@ -13,11 +13,11 @@
 | `tests/helpers/` | RPC 节点等辅助进程 |
 | `packages/*/tests/` | 包内置的测试 |
 
-文件名称以 `test_` 开头。不同包可以存在同名文件，运行器按仓库相对路径生成模块名称。
+文件名以 `test_` 开头。不同包可以存在同名文件，运行器按仓库相对路径生成模块名称。
 
 ## `@func_case`
 
-由 `@func_case` 标记的 async 函数为一个测试用例，其参数为 `Tester`。用例通常在末尾执行 `return tester`，框架也会从传入对象中收集测试结果。在 pytest 前端下，任一子测试失败时，该 pytest 用例直接判定为失败。
+由 `@func_case` 标记的 async 函数为一个测试用例，其参数为 `Tester`。用例通常在末尾返回 `tester`，框架也会从传入对象中收集测试结果。在 pytest 前端下，任一子测试失败时，该 pytest 用例直接判定为失败。
 
 示例：
 
@@ -31,7 +31,7 @@ async def test_version(tester: Tester):
     return tester
 ```
 
-`Tester` 提供两个检查方法：
+`Tester` 提供 2 个检查方法：
 
 - `await tester.integrate(input_, expected=None, note=None, timeout=None)`：发送一条命令并校验输出。`input_` 为字符串列表时表示连续多条消息，用于交互式命令。
 - `await tester.test(func, note=None)`：调用纯函数或布尔判断函数，返回 `True` 即通过，支持同步与异步函数。
@@ -83,10 +83,10 @@ async def _(msg: Bot.MessageSession, word: str):
 
 ## 测试环境
 
-集成测试使用 `akaribot/testing/mock/parser.py` 的简化解析器，与生产解析器存在三点差异：
+集成测试使用 `akaribot/testing/mock/parser.py` 的简化解析器，与生产解析器存在 3 点差异：
 
-1. 不按平台过滤模块。
-2. 命令分发不检查模块是否处于启用状态，无需先执行 `~module enable`。
+1. 跳过平台过滤，加载全部模块。
+2. 命令分发跳过模块启用状态检查，直接调度所有已加载模块。
 3. 发送者默认具有超级用户身份，多数权限检查直接通过。
 
 因此测试通过并不代表命令在真实平台上可以正常触发。涉及平台过滤、模块启用状态与权限判定的修改需要另行验证。
@@ -122,9 +122,9 @@ HTTP 录制数据的文件名根据 URL、请求方法与请求体摘要计算�
 - 自动化运行必须设置 `CI=1`，未设置时人工复核与交互输入会在非交互终端中阻塞。
 - `tests/unit/` 中的 `@func_case` 用例由 pytest 收集。子测试失败时，该 pytest 用例直接判定为失败。
 - pytest 前端的单个用例超时通过 `@pytest.mark.akari_timeout` 或 `AKARI_TEST_TIMEOUT` 调整。
-- `tests/run_one.py` 强制 CI 模式，不适用于需要人工复核的用例。结束时调用的 `os._exit` 会跳过常规清理。
-- 仅检查对外行为，不要检查私有属性、调用次数、日志条数或提示文案的完整措辞。
+- `tests/run_one.py` 强制 CI 模式，仅适用于自动化断言用例。结束时调用的 `os._exit` 会跳过常规清理。
+- 仅检查对外行为，避免耦合私有属性、调用次数、日志条数或提示文案的完整措辞。
 - 比较结构化返回值时优先声明必需字段，避免因新增字段导致既有用例失败。
 - 集成用例会启动队列轮询与后台任务。用例结束前确保会话正常关闭，避免残留未完成的后台任务。
 - Windows 下运行中文测试时设置 `PYTHONIOENCODING=UTF-8`。
-- 请勿在本地运行全量测试。全量测试在 CI 中执行，本地开发仅需运行与改动相关的测试文件或测试函数。
+- 请勿在本机运行全量测试。全量测试在 CI 中运行，本机开发仅需要运行与改动相关的测试文件或测试函数。

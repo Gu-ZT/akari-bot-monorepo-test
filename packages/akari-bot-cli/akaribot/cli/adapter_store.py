@@ -60,8 +60,8 @@ class CoreCallError(RuntimeError):
 class InstanceLike(Protocol):
     """命令依赖的最小实例协议。
 
-    ``akaribot.cli.instance.Instance`` 满足该协议。该模块仅使用 ``root`` / ``meta`` / ``python`` 三项。
-    ``meta`` 既可以是映射（``akaribot.toml`` 的解析结果），也可以是带同名属性的对象。
+    ``akaribot.cli.instance.Instance`` 满足该协议。该模块仅使用 ``root`` / ``meta`` / ``python`` 3 项。
+    ``meta`` 既可以是映射（``akaribot.toml`` 的解析结果），也可以是包含同名属性的对象。
     """
 
     root: Path
@@ -101,7 +101,7 @@ class LocalInstance:
 def meta_get(container: Any, key: str) -> Any:
     """从映射或对象中读取一项配置。
 
-    :param container: 映射或带同名属性的对象。
+    :param container: 映射或包含同名属性的对象。
     :param key: 键名或属性名。
     :return: 获取的值，容器为空或不存在该项时返回 ``None``。
     """
@@ -166,7 +166,7 @@ def instance_module() -> Any | None:
 def system_python() -> Path:
     """解析非托管模式所用的系统 Python。
 
-    不得使用 ``sys.executable``，因为 Nuitka onefile 打包后它指向 CLI 可执行文件自身。优先复用
+    Nuitka onefile 打包后 ``sys.executable`` 指向 CLI 可执行文件自身，因此禁止直接使用该路径。优先复用
     ``akaribot.cli.instance.system_python``，该模块不可用时回退至当前模块的等价实现。
 
     :return: 解释器绝对路径。
@@ -187,7 +187,7 @@ def system_python() -> Path:
 def find_instance_root(start: Path | None = None) -> Path | None:
     """定位实例根目录。
 
-    优先调用 ``akaribot.cli.instance.find_instance_root`` 以确保发现规则一致。不可用时启用该函数的
+    优先调用 ``akaribot.cli.instance.find_instance_root`` 以确保发现规则一致。该模块缺失时启用
     备用实现，若 ``AKARI_INSTANCE_DIR`` 指向包含 ``akaribot.toml`` 的目录则直接采用，否则从 ``start`` 起
     逐级向上查找 ``akaribot.toml``。
 
@@ -229,7 +229,7 @@ def _colleague_instance(root: Path) -> InstanceLike | None:
         except TypeError:
             continue
         except Exception:
-            # 外部模块实现的入口可能抛出自身异常类型。此处仅负责定位，失败时回退至本地实例对象。
+            # 外部模块实现的入口可能抛出自身异常类型。此处仅负责定位，失败时回退至内置实例对象。
             break
         if candidate is not None:
             return candidate
@@ -315,16 +315,16 @@ class CoreCall:
 def spawn_core(instance: InstanceLike, *args: str, timeout: float = CORE_TIMEOUT_SECONDS) -> CoreCall:
     """以实例解释器执行 core 入口并捕获输出。
 
-    ``args`` 的第一项是入口模块名，其余为它的命令行参数，例如
+    ``args`` 的第一项是入口模块名称，其余为它的命令行参数，例如
     ``spawn_core(instance, "config", "schema", "--table", "bot_telegram", "--json")`` 对应
     ``<解释器> -m akaribot.core.entrypoints.config schema --table bot_telegram --json``。
 
     启动逻辑以实例对象为准。``akaribot.cli.instance.Instance`` 提供 ``run_core_capture``，解释器、环境
     变量与编码均由其控制。仅当该方法缺失时自行启动子进程（``run_core`` 仅返回退出码，无法获取
-    ``--json`` 输出，不足以支撑该函数的数据通道）。
+    ``--json`` 输出）。
 
     :param instance: 目标实例。
-    :param args: 入口模块名与其命令行参数。
+    :param args: 入口模块名称与其命令行参数。
     :param timeout: 超时秒数，超时按调用失败处理。
     :raises CoreCallError: 解释器无法启动、调用超时或实例对象返回错误。
     :return: 调用结果。
@@ -374,7 +374,7 @@ class InstalledAdapter:
     :param version: 已安装版本。
     :param import_path: 导入路径。
     :param config_table: 基础配置表名，如 ``bot_telegram``，registry 未提供时为空。
-    :param platform_name: 平台展示名，如 ``Telegram``，registry 未提供时为空。
+    :param platform_name: 平台展示名称，如 ``Telegram``，registry 未提供时为空。
     :param credential_fields: manifest 声明的登录信息字段，供重复登录信息检查使用。
     :param listen_fields: manifest 声明的监听字段，供端口冲突检查使用。
     """
@@ -395,12 +395,12 @@ class InstalledAdapter:
 
     @property
     def inferred_platform_name(self) -> bool:
-        """平台展示名是否为推断值。"""
+        """平台展示名称是否为推断值。"""
         return not self.platform_name
 
     @property
     def display_name(self) -> str:
-        """平台展示名。registry 未提供时按平台名称首字母大写推断。"""
+        """平台展示名称。registry 未提供时按平台名称首字母大写推断。"""
         return self.platform_name or self.name.capitalize()
 
 
@@ -410,7 +410,7 @@ class AdapterRegistry:
 
     :param adapters: 平台名称到已安装适配器的映射。
     :param available: ``registry --json`` 是否可用。
-    :param note: 不可用的原因或清单结构的补充说明。
+    :param note: 清单不可用的原因或结构补充说明。
     """
 
     adapters: Mapping[str, InstalledAdapter] = field(default_factory=dict)
@@ -428,7 +428,7 @@ def _unwrap_mapping(value: Any) -> dict[str, Any]:
 
 
 def _iter_package_entries(payload: Any) -> list[tuple[Mapping[str, Any], str]]:
-    # 兼容条目列表、``{"packages"|"adapters"|...: [...]}``、``{名称: 条目}`` 三种包装格式。
+    # 兼容条目列表、`{"packages"|"adapters"|...: [...]}`、`{名称: 条目}` 3 种包装格式。
     if isinstance(payload, Mapping):
         for key in ("packages", "adapters", "installed", "entries", "items", "registry"):
             value = payload.get(key)
@@ -453,7 +453,7 @@ def _string_tuple(value: Any) -> tuple[str, ...]:
 
 
 def _parse_installed_adapter(entry: Mapping[str, Any], hint: str = "") -> InstalledAdapter | None:
-    # 条目可采用扁平结构，也可以将 manifest 字段嵌套于 ``manifest`` 下，两种结构均受支持。
+    # 条目可采用扁平结构，也可以将 manifest 字段嵌套于 `manifest` 下，2 种结构均受支持。
     manifest = entry.get("manifest")
     manifest = manifest if isinstance(manifest, Mapping) else {}
     name = str(entry.get("name") or entry.get("stem") or "").strip()
@@ -481,7 +481,7 @@ def fetch_adapters(instance: InstanceLike) -> AdapterRegistry:
     """向 core 查询当前实例已安装的适配器。
 
     :param instance: 目标实例。
-    :return: 已安装适配器清单，入口不可用时 ``available`` 为 False 并附带失败原因。
+    :return: 已安装适配器清单，入口不可用时 ``available`` 为 ``False`` 并附带失败原因。
     """
     try:
         call = spawn_core(instance, "registry", "--json")
@@ -537,7 +537,7 @@ class AdapterInstanceConfig:
 
     @property
     def enable(self) -> bool | None:
-        """实例的 ``enable``。键缺失时返回 ``None``，不回退至默认值，视为未启用。"""
+        """实例的 ``enable``。键缺失时直接返回 ``None`` 并视为未启用，跳过默认值回退。"""
         value = self.values.get("enable")
         return None if value is None else bool(value)
 
@@ -567,12 +567,12 @@ class AdapterScan:
 
 
 def parse_bot_table(table: str) -> tuple[str, str] | None:
-    """由表名解析出平台名称与实例 ID。
+    """由表名解析平台名称与实例 ID。
 
     平台名称不包含 ``-``（由 CI 检查），因此首个 ``-`` 之后即实例 ID。
 
     :param table: 表名，如 ``bot_telegram`` / ``bot_telegram-alt``。
-    :return: 二元组（平台名称，实例 ID），不是 ``bot_`` 表时返回 ``None``。
+    :return: 包含平台名称与实例 ID 的二元组，非 ``bot_`` 表时返回 ``None``。
     """
     if not table.startswith(BOT_TABLE_PREFIX):
         return None
@@ -658,7 +658,7 @@ def scan_adapter_instances(instance: InstanceLike) -> AdapterScan:
 def resolve_client_name(platform_display: str, instance_id: str) -> str:
     """按平台名称与实例 ID 拼接 ``client_name``。
 
-    :param platform_display: 平台展示名，如 ``Telegram``。
+    :param platform_display: 平台展示名称，如 ``Telegram``。
     :param instance_id: 实例 ID，默认实例为空字符串。
     :return: ``client_name``，如 ``Telegram-alt``。
     """
@@ -670,7 +670,7 @@ def client_name_for(config: AdapterInstanceConfig, registry: AdapterRegistry) ->
 
     :param config: 实例配置。
     :param registry: 已安装适配器清单。
-    :return: 二元组——``client_name`` 与展示名是否为推断值。
+    :return: 包含 ``client_name`` 及展示名称是否为推断值的二元组。
     """
     adapter = registry.adapters.get(config.platform)
     if adapter is not None:
@@ -685,7 +685,7 @@ class ListenEndpoint:
     :param host: 主机部分。
     :param port: 端口，未指定时为 ``None``。
     :param raw: 配置中的原始值。
-    :param local: 是否为本机监听。带协议头的地址是外连目标（如 milky 的 ``qq_host``），不参与冲突比对。
+    :param local: 是否为本机监听。包含协议前缀的地址属于外连目标（例如 milky 的 ``qq_host``），冲突比对时自动忽略。
     """
 
     host: str
@@ -734,8 +734,8 @@ def _endpoint_from_value(value: Any) -> ListenEndpoint:
 
 
 def _guess_listen_fields(values: Mapping[str, Any]) -> tuple[str, ...]:
-    # 当前内置适配器的 manifest 均未声明 ``listen_fields``，因此端口检查依赖
-    # 此处推断，匹配 ``web_host`` / ``web_port`` / ``qq_host`` 等字段名称，其余平台不受影响。
+    # 当前内置适配器的 manifest 均未声明 `listen_fields`，因此端口检查依赖
+    # 此处推断，匹配 `web_host` / `web_port` / `qq_host` 等字段名称，其余平台不受影响。
     names: list[str] = []
     for key in values:
         lowered = str(key).lower()
@@ -788,7 +788,7 @@ def listen_endpoints(values: Mapping[str, Any], declared: Iterable[str] = ()) ->
 
 
 def hosts_overlap(first: str, second: str) -> bool:
-    """判断两个监听主机是否可能争用同一端口。
+    """判断 2 个监听主机是否可能争用同一端口。
 
     :param first: 主机一。
     :param second: 主机二。
@@ -836,8 +836,8 @@ class SchemaField:
     def initial_value(self) -> Any:
         """生成文件时该键应写入的值。
 
-        ``enable`` 一律明确写入 ``false``。实例文件的 ``enable`` 不回退至基础配置表，新实例必须由用户确认后
-        自行启用，否则“新建实例文件”等同于“立即上线一个机器人”。
+        ``enable`` 一律明确写入 ``false``。实例文件的 ``enable`` 不回退至基础配置表，新实例必须手动确认后
+        自行启用，避免新建实例文件后直接上线机器人。
 
         :return: 写入值。
         """
@@ -848,7 +848,7 @@ class SchemaField:
         return self.default
 
     def needs_filling(self) -> bool:
-        """该键是否需要用户填写。"""
+        """该键是否需要手动填写。"""
         return self.key != "enable" and (self.placeholder or self.default is None)
 
 
@@ -971,9 +971,8 @@ def _read_header_lines(path: Path) -> list[str]:
 def base_config_path(instance: InstanceLike, base_table: str) -> Path:
     """基础配置表配置文件的路径。
 
-    采用与其他配置表一致的一名一文件扁平布局，因为 core 的 ``CFGManager.load()`` 仅扫描
-    ``config/*.toml``，写入 ``config/adapters/`` 的表对 core 不可见。写入一律保存在扁平位置，
-    ``config set`` 因此会另外写入一份扁平文件。读取同时兼容扁平与分层两种布局。
+    core 的 ``CFGManager.load()`` 仅扫描 ``config/*.toml``，写入 ``config/adapters/`` 的配置表对 core
+    不可见，因此每个配置表采用独立文件的扁平布局。写入一律保存在 ``config/`` 根目录，读取同时兼容扁平与分层 2 种布局。
 
     :param instance: 目标实例。
     :param base_table: 基础配置表名，如 ``bot_telegram``。
@@ -994,11 +993,11 @@ def base_table_stem(base_table: str) -> str:
 def base_header_lines(instance: InstanceLike, base_table: str) -> list[str]:
     """获取基础配置表文件的文件头注释，供新实例文件复用。
 
-    分层布局优先，布局迁移尚未执行时回退至扁平的 ``config/bot_<平台>.toml``。
+    优先读取分层布局，文件不存在时回退至扁平的 ``config/bot_<平台>.toml``。
 
     :param instance: 目标实例。
     :param base_table: 基础配置表名。
-    :return: 注释行，两处都不存在时为空列表。
+    :return: 注释行，2 处均不存在时为空列表。
     """
     root = config_root(instance)
     stem = base_table_stem(base_table)
@@ -1054,7 +1053,7 @@ def fetch_peers(
 def remove_instance_config(config: AdapterInstanceConfig) -> bool:
     """移除一个实例的配置。
 
-    文件中若还有其他表，仅移除该实例的表。否则删除整个文件。
+    文件中若还包含其他配置表，仅移除该实例的配置表，否则删除整个文件。
 
     :param config: 目标实例配置。
     :raises OSError: 文件读写失败。

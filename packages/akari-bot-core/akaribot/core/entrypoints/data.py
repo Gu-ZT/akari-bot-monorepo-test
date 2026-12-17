@@ -1,6 +1,6 @@
 """实例数据浏览与按主键写入入口。
 
-供 CLI 的 ``db`` 子命令与 TUI 的数据库页以子进程调用。读 ``AKARI_INSTANCE_DIR`` 确定实例。
+供 CLI 的 ``db`` 子命令与 TUI 的数据库页以子进程调用，通过读取 ``AKARI_INSTANCE_DIR`` 确定实例。
 表与列仅接受 Tortoise 已注册模型声明的标识，拒绝原始 SQL 或任意表名。
 """
 
@@ -22,18 +22,17 @@ MAX_LIMIT = 200
 _INT_FIELDS = frozenset({"IntField", "BigIntField", "SmallIntField"})
 _TRUE_WORDS = frozenset({"true", "1", "yes", "y", "on"})
 _FALSE_WORDS = frozenset({"false", "0", "no", "n", "off"})
-# 仅文本列支持执行包含与前后缀匹配。其余类型仅支持等值与大小比较。
+# 仅文本列支持包含匹配与前后缀匹配，其余类型仅支持等值与大小比较。
 _TEXT_FIELDS = frozenset({"CharField", "TextField"})
 _NULL_WORDS = frozenset({"null", "none"})
-# 运算符按“先长后短”排列，确保双字符运算符先命中，否则不等号与取反包含符会被视为单字符运算符拆开，
-# 导致列名与取值错位。
+# 运算符按长度降序排列，确保双字符运算符优先匹配，避免不等号与取反包含符被拆分为单字符运算符。
 _CONDITION_OPERATORS = ("!=", ">=", "<=", "!~", "~", "^", "$", "=", ">", "<")
 _COMPARISON_LOOKUPS = {"=": "exact", "!=": "exact", ">": "gt", ">=": "gte", "<": "lt", "<=": "lte"}
 _TEXT_LOOKUPS = {"~": "icontains", "!~": "icontains", "^": "istartswith", "$": "iendswith"}
 
 
 class DataError(RuntimeError):
-    """用户错误（未知表或列、缺少必填字段、主键不存在、值无法按列类型转换）。"""
+    """输入参数错误，包括未知表或列、缺少必填字段、主键不存在或值无法按列类型转换。"""
 
 
 def _registered_tables() -> list[tuple[str, Any]]:
@@ -76,7 +75,7 @@ def _table_owners() -> dict[str, str]:
     try:
         PackageRegistry.discover()
         entries = list(PackageRegistry.modules().values()) + list(PackageRegistry.adapters().values())
-    except Exception:  # noqa: BLE001 - 清单读取失败仅使 package 一栏留空，不应阻断浏览。
+    except Exception:  # noqa: BLE001 - 清单读取失败仅使 package 一栏为空，继续保留浏览功能。
         return {}
     owners: dict[str, str] = {}
     for entry in entries:
@@ -160,7 +159,6 @@ def _parse_assignment(raw: str, *, table: str) -> tuple[str, str]:
     return column, value
 
 
-# 将 ``<列><运算符><值>`` 拆分为三段。运算符与值都可以省略（省略时按等值处理）。
 def _split_condition(raw: str, *, table: str) -> tuple[str, str, str]:
     text = raw.strip()
     if not text:
@@ -188,14 +186,13 @@ def _condition_query(fields: Mapping[str, Any], table: str, raw: str) -> Any:
     if operator in _TEXT_LOOKUPS and kind not in _TEXT_FIELDS:
         raise DataError(f"表 {table} 的列 {column} 是 {kind}，不支持包含或前后缀匹配；改用 =、!= 或大小比较。")
     coerced = _coerce(field, value, table=table, column=column)
-    # Tortoise 的等值筛选不支持 ``__exact`` 后缀，直接写列名。
+    # Tortoise 的等值筛选直接使用列名，跳过拼接 `__exact` 后缀。
     lookup = _COMPARISON_LOOKUPS[operator] if operator in _COMPARISON_LOOKUPS else _TEXT_LOOKUPS[operator]
     key = column if lookup == "exact" else f"{column}__{lookup}"
     condition = Q(**{key: coerced})
     return ~condition if operator.startswith("!") else condition
 
 
-# 在所有文本列上执行不区分大小写的包含匹配。表中未包含文本列时拒绝。
 def _search_query(fields: Mapping[str, Any], table: str, keyword: str) -> Any:
     from tortoise.expressions import Q
 
@@ -224,7 +221,7 @@ def _order_terms(fields: Mapping[str, Any], table: str, pk_name: str, order_by: 
         term = f"-{column}"
     else:
         raise DataError(f"排序方向 {direction!r} 不是 asc 或 desc。")
-    # 主键作次级排序键，确保分页时同值行之间有稳定顺序，翻页不会重复或漏行。
+    # 将主键作为次级排序键，确保分页时同值行顺序稳定，避免翻页出现重复或遗漏。
     return [term] if column == pk_name else [term, f"-{pk_name}"]
 
 
@@ -233,7 +230,7 @@ def _row_payload(fields: Mapping[str, Any], row: Mapping[str, Any]) -> dict[str,
 
 
 async def _write(coro: Any, table: str) -> Any:
-    # 唯一约束、外键约束这类拒绝由数据库返回，属调用方传入了错误的值，按用户错误上报。
+    # 唯一约束与外键约束异常由数据库触发，属于调用方传入了无效值，因此转换为输入参数错误。
     from tortoise.exceptions import IntegrityError
 
     try:
@@ -243,7 +240,7 @@ async def _write(coro: Any, table: str) -> Any:
 
 
 async def _table_rows(model: Any) -> int | None:
-    # 包已安装但实例尚未创建该表时无法读取条数。此时保留表并如实返回“未知”，不让一张表导致整份清单异常。
+    # 包已安装但实例尚未创建该表时无法读取条数，此时保留表并如实返回未知，避免单个数据表导致整份清单异常。
     try:
         return await model.all().count()
     except Exception:  # noqa: BLE001 - 不同后端缺少数据表的异常类型不同，统一按未知处理。
@@ -288,20 +285,20 @@ async def _rows(
 ) -> dict[str, Any]:
     table, model = _table_or_fail(table_name)
     fields = _fields(model)
-    # 用户错误先校验完成再访问数据库，未知列与非法取值不应先触发数据库异常。
+    # 访问数据库前先校验输入参数，避免未知列或无效取值触发数据库异常。
     terms = _order_terms(fields, table, _pk_name(model), order_by)
     conditions = [_condition_query(fields, table, raw) for raw in filters]
     if search.strip():
         conditions.append(_search_query(fields, table, search))
     query = model.filter(*conditions)
-    # 大表执行 COUNT 会触发全表扫描，分页时可跳过总数统计；此时 total 返回 null，由调用方沿用上次值。
+    # 大表执行 COUNT 会触发全表扫描，分页时可跳过总数统计。此时 total 返回 null，由调用方保留上次结果。
     total = await query.count() if count else None
     rows = await query.order_by(*terms).limit(limit).offset(offset).values(*fields)
     return {
         "table": table,
         "total": total,
         "rows": [_row_payload(fields, row) for row in rows],
-        # 回显分页与筛选状态，便于调用方据此显示“第几页 / 共几条 / 当前条件”，无需自行记录。
+        # 回显分页与筛选状态，便于调用方直接显示“第几页 / 共几条 / 当前条件”。
         "limit": limit,
         "offset": offset,
         "order_by": order_by or f"-{_pk_name(model)}",
@@ -312,7 +309,7 @@ async def _rows(
 
 
 async def _set(table_name: str, *, key: str, assignments: Sequence[str]) -> dict[str, Any]:
-    # 一行多列更新时，所有取值先转换完再提交，且在同一次 UPDATE 中写入，不会出现处于部分修改状态的记录行。
+    # 更新单行多列时，先完成全部取值转换并在同一次 UPDATE 中提交，避免记录处于部分修改状态。
     table, model = _table_or_fail(table_name)
     fields = _fields(model)
     pk_name = _pk_name(model)
@@ -330,7 +327,7 @@ async def _set(table_name: str, *, key: str, assignments: Sequence[str]) -> dict
     converted_key = _coerce(_column_or_fail(fields, table, pk_name), key, table=table, column=pk_name)
     from tortoise.transactions import in_transaction
 
-    # 连接名称必须明确指定。实例同时挂载 default 与 local 两个数据库，省略连接名称将被 Tortoise 拒绝。
+    # 连接名称必须明确指定。实例同时挂载 default 与 local 2 个数据库，省略连接名称会被 Tortoise 拒绝。
     async with in_transaction("default"):
         updated = await _write(model.filter(**{pk_name: converted_key}).update(**values), table)
     if not updated:
@@ -400,7 +397,7 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="python -m akaribot.core.entrypoints.data",
         description="浏览实例数据库的表与数据项，并按主键写入。",
     )
-    # 输出恒为 JSON，``--json`` 仅为与其他入口的命令行形态保持一致。
+    # 该入口始终输出 JSON，保留 `--json` 选项以与其他入口的命令行形式保持一致。
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--json", action="store_true", help="兼容开关，输出恒为 JSON")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -456,7 +453,7 @@ def _emit(payload: Any) -> None:
 
 
 def _fail(message: str, code: int) -> int:
-    # 失败原因同时写入 stdout 的 JSON，因为调用方（CLI 与界面）仅解析 stdout，若仅写入 stderr 则无法获取结构化原因。
+    # 调用方（CLI 与界面）仅解析标准输出，失败原因必须同步写入标准输出的 JSON，避免丢失结构化原因。
     _emit({"error": message})
     print(f"数据操作失败：{message}", file=sys.stderr)
     return code
@@ -465,7 +462,7 @@ def _fail(message: str, code: int) -> int:
 def main(argv: list[str] | None = None) -> int:
     """入口。
 
-    :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
+    :param argv: 命令行参数，默认使用 ``sys.argv[1:]``。
     :return: 进程退出码，0 表示成功，1 表示运行时失败，2 表示输入参数错误。
     """
     parser = _build_parser()

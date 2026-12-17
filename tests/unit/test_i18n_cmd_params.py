@@ -23,7 +23,7 @@ INDIRECT_PROVIDER = "packages/akari-bot-core/akaribot/modules/core/common_tools/
 
 
 def _iter_call_args(source: str, key: str):
-    # 以键名称字面量为锚点，向前找到本次调用的左括号，再向后按照括号配平查找右括号。
+    # 从键名字面量所在位置出发，向前定位本次调用的左括号，再向后按括号匹配查找右括号。
     for match in re.finditer(re.escape(f'"{key}"'), source):
         depth = 0
         left = match.start()
@@ -89,8 +89,8 @@ def _test_every_call_passes_cmd():
 
 
 def _test_indirect_keys_have_provider():
-    # 豁免清单会掩盖真实遗漏的传入参数，因此要求其对应的参数补充代码持续有效。若 issue_code() 不再构造 ActionText，
-    # 此处即失效。逐项说明具体原因而不笼统忽略异常，避免读取文件失败被误判为检查通过。
+    # 豁免清单会掩盖真实遗漏的传入参数，因此要求其对应的参数补充代码持续有效。若 issue_code() 未构造 ActionText，
+    # 该校验即失败。逐项说明具体原因并明确报告异常，避免读取文件失败被误判定为检查通过。
     try:
         with open(INDIRECT_PROVIDER, encoding="utf-8") as f:
             provider = f.read()

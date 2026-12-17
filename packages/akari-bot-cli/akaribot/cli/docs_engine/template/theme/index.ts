@@ -1,9 +1,13 @@
 import DefaultTheme from "vitepress/theme"
 import ChatExample from "./components/ChatExample.vue"
+import CliCommandList from "./components/CliCommandList.vue"
 import CommandUsage from "./components/CommandUsage.vue"
+import DocMetric from "./components/DocMetric.vue"
+import FactList from "./components/FactList.vue"
 import ModuleMeta from "./components/ModuleMeta.vue"
 import NoticeBox from "./components/NoticeBox.vue"
 import ApiCatalog from "./components/ApiCatalog.vue"
+import PackageCatalog from "./components/PackageCatalog.vue"
 import PackageDependencies from "./components/PackageDependencies.vue"
 import SupportedLanguages from "./components/SupportedLanguages.vue"
 import ModuleAlias from "./components/ModuleAlias.vue"
@@ -31,6 +35,10 @@ export default {
     app.component("ModuleData", ModuleData)
     app.component("AdapterCapabilities", AdapterCapabilities)
     app.component("CliCommandOptions", CliCommandOptions)
+    app.component("DocMetric", DocMetric)
+    app.component("PackageCatalog", PackageCatalog)
+    app.component("CliCommandList", CliCommandList)
+    app.component("FactList", FactList)
     app.component("PixelPreview", PixelPreview)
   },
 }

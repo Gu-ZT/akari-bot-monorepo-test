@@ -135,7 +135,7 @@ def _start_detached(target, args: list[str], *, as_json: bool, stopped: StopOutc
         launched = target.spawn_detached(*args, log_path=log_path)
     except CliError as exc:
         fail(str(exc))
-    # 仅在成功获取锁后才判定为启动成功，因为进程可能在 pre-init 阶段因配置或数据库异常退出。
+    # 进程可能在启动初始化阶段因配置或数据库异常退出，因此仅在成功获取锁后才判定为启动成功。
     ready = wait_until(lambda: target.is_running() or not pid_alive(launched.pid), timeout=READY_TIMEOUT_SECONDS)
     if ready and target.is_running():
         _remember_desired(target, STATE_RUNNING)

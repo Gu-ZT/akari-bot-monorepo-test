@@ -1,4 +1,4 @@
-"""Parser / 出站入口 hook 的上下文对象。"""
+"""Parser / 出站入口 Hook 的上下文对象。"""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def _readonly_value(value: Any, memo: dict[int, Any] | None = None) -> Any:
     from akaribot.core.i18n import Locale
 
     if isinstance(value, (MessageChain, MessageNodes, Locale)):
-        # 值对象允许在独立副本上使用翻译与消息 API。复制失败时必须拒绝读取，不能回退至源引用。
+        # 值对象允许在独立副本上使用翻译与消息 API。复制失败时必须拒绝读取，禁止回退至源引用。
         return deepcopy(value)
     return _ReadOnlyObjectView(value)
 
@@ -96,7 +96,7 @@ class SessionInfoView:
 
 @dataclass
 class OutgoingPayload:
-    """出站 before_send 的可变载荷。"""
+    """出站 before_send 的可变消息数据。"""
 
     chain: Any
     quote: bool = True
@@ -126,7 +126,7 @@ class OutgoingPayload:
         return OutgoingPayload(chain=self._clone_chain(self.chain), quote=self.quote, message_ids=ids)
 
     def apply_from(self, other: "OutgoingPayload") -> None:
-        # 提交时再断开一次引用，防止成功 hook 继续持有草稿消息链后，之后的就地修改污染正式结果。
+        # 提交时再断开一次引用，防止成功 Hook 继续持有草稿消息链后，之后的就地修改污染正式结果。
         self.chain = self._clone_chain(other.chain)
         self.quote = other.quote
         if other.message_ids is not None:
@@ -137,7 +137,7 @@ class OutgoingPayload:
 class ParserHookContext:
     """入口订阅执行时的受控上下文。"""
 
-    # 结果类型作为上下文能力暴露，内置模块无需为简单控制流重复导入。
+    # 将结果类型挂载为上下文类属性，内置模块无需为简单控制流重复导入。
     Continue: ClassVar[type[Continue]] = Continue
     Stop: ClassVar[type[Stop]] = Stop
     StopScope: ClassVar[type[StopScope]] = StopScope
@@ -156,7 +156,7 @@ class ParserHookContext:
 
     @property
     def session_info(self) -> SessionInfoView:
-        """只读视图。写入字段请使用 ``draft``。"""
+        """只读视图。修改字段时通过 ``draft`` 提交。"""
         if self._session_view is None:
             self._session_view = SessionInfoView(self.msg.session_info)
         return self._session_view
@@ -170,7 +170,7 @@ class ParserHookContext:
         parsed = getattr(self.msg, "parsed_msg", None)
         if parsed is None:
             return None
-        # 深拷贝解析结果，防止 hook 对嵌套列表/字典的就地修改写回原解析结果。
+        # 深拷贝解析结果，防止 Hook 对嵌套列表/字典的就地修改写回原解析结果。
         return deepcopy(dict(parsed))
 
 

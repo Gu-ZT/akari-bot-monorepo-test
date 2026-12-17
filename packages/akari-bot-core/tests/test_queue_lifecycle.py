@@ -147,7 +147,7 @@ async def _test_concurrent_consumers_claim_once():
         try:
             row = await JobQueuesTable.get(task_id=task_id)
         finally:
-            # 读取失败也必须放行对等节点，否则异常将表现为无进展挂起，掩盖真实原因。
+            # 读取失败也必须放行对等节点，否则异常将表现为持续阻塞，掩盖真实原因。
             readers += 1
             if readers >= 2:
                 both_read.set()
@@ -158,7 +158,7 @@ async def _test_concurrent_consumers_claim_once():
 
     def _capture_task(coro, **kwargs):
         task = asyncio.get_running_loop().create_task(coro, **kwargs)
-        # 同上，仅记录该任务派发的处理协程，避免等待其他轮询器的执行中任务。
+        # 仅记录当前任务派发的处理协程，避免等待同一事件循环中其他轮询器的执行中任务。
         if str(kwargs.get("name", "")).endswith(str(task_id)):
             scheduled.append(task)
         return task

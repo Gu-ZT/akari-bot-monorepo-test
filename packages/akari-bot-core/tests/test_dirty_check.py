@@ -25,7 +25,7 @@ def _test_parse_data_protects_at_code():
 
         dirty = {"RiskLevel": "high", "Result": [{"Confidence": 100, "RiskWords": "BADWORD", "Label": "mock"}]}
         # AT 码的合法形式是 <AT:client|id>（参见 core/builtins/message/mention.py），
-        # 中间的额外字段为展示名，与 client、id 一并豁免。
+        # 中间的额外字段为展示名称，与 client、id 一并豁免。
         code = "<AT:TEST|123|BADWORD>"
 
         inside_only = parse_data(f"hello {code} world", dirty)
@@ -34,7 +34,7 @@ def _test_parse_data_protects_at_code():
         return (
             inside_only["status"] is True
             and inside_only["content"] == f"hello {code} world"
-            # 豁免不得扩大成整条消息不过滤，AT 码之外的同一个词仍应被替换。
+            # 豁免不得扩大为整条消息不过滤，AT 码之外的同一个词仍应被替换。
             and outside_too["status"] is False
             and code in outside_too["content"]
             and outside_too["content"].count("BADWORD") == 1

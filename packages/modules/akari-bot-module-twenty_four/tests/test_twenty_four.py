@@ -5,7 +5,7 @@ from akaribot.modules.twenty_four import calc, check_valid, contains_all_numbers
 
 # 需要借助除法与括号才能组合为 24 的典型数值，用于检验求解器不仅支持整数四则运算。
 TRICKY_NUMBERS = (3, 3, 8, 8)
-# 四个 1 最多计算得出 4，必定无解。
+# 4 个 1 最多计算得出 4，必定无解。
 NO_SOLUTION_NUMBERS = (1, 1, 1, 1)
 
 

@@ -14,7 +14,6 @@ total_list = TotalList()
 mai_regex = module(
     "maimai-regex",
     desc="{I18N:maimai.help.maimai-regex.desc}",
-    doc=True,
     recommend_modules=["maimai"],
     alias=["maimai_regex", "mai_regex"],
     support_languages=["zh_cn", "zh_tw"],

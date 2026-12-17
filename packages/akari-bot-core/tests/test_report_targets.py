@@ -1,12 +1,13 @@
 """上报场景展开单元测试（需要数据库）。
 
 `report_targets` 配置的是场景组，上报必须发送至该组下的全部平台场景。同一现实场景的多个
-平台入口由 pick_channel_heads 汇总为一条并互为备用，配置项指向的客户端离线时仍有
-下一跳可切换。配置值不得直接当作平台场景 ID 获取会话，否则组内其余成员不参与时 next_hops 恒为空，
+平台入口由 `pick_channel_heads` 合并为一条并互为备用，配置项指向的客户端离线时仍有备用会话可切换。
+
+配置值不得直接视为平台场景 ID 获取会话，否则组内其余成员不参与时 `next_hops` 恒为空，
 该客户端离线后整条上报会静默丢失。
 
-组内展开与退役滤除统一收在 fetch_union_target_list，按场景组推送的
-send_direct_message_to_union_target 亦走这条路，其行为另由 test_union_push.py 守住。
+组内展开与退役场景过滤统一集中在 `fetch_union_target_list` 中，按场景组推送的
+`send_direct_message_to_union_target` 也通过该方法处理，其行为由 `test_union_push.py` 覆盖。
 """
 
 from datetime import UTC, datetime, timedelta
@@ -20,8 +21,8 @@ _CLIENT = "REPORTTEST"
 
 
 async def _register_client():
-    # 获取会话时需要由拓扑缓存反向查找场景所属的客户端，未注册者无法获取会话。缓存非空时
-    # ``Alive.determine_client(None)`` 还会直接抛出异常，而 ``fetch_target`` 会静默忽略该异常，
+    # 获取会话时需要由在线客户端缓存反向查找场景所属的客户端，未注册的客户端无法获取会话。
+    # 缓存非空时 `Alive.determine_client(None)` 会直接抛出异常，而 `fetch_target` 会静默忽略，
     # 表现为静默缺少部分会话。
     metadata = {
         "target_prefix_list": [f"{_CLIENT}|Group"],

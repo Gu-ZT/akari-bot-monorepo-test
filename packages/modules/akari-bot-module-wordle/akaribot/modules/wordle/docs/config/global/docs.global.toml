@@ -1,6 +1,6 @@
 schema = 1
 title = "wordle"
-summary = "猜测五个字母的英文单词，六次机会内完成挑战。"
+summary = "猜测 5 个字母的英文单词，6 次机会内完成挑战。"
 order = 500
 category = "娱乐互动"
 category_order = 500

@@ -19,10 +19,15 @@ order: 58
 - 若存在尚未热加载的包，机器人会提示执行 `~restart`。若全部包均已完成热加载，执行报告会直接说明该状态。
 
 <ChatExample
-  :log="[
-    '用户：~update',
-    '机器人：更新成功：3 个包（CLI：/usr/local/bin/akaribot，退出码 0）。',
-    '成功：akari-bot-core、akari-bot-module-dice、akari-bot-module-petal',
-    '以下包尚未热装载：akari-bot-core；请执行 `~restart` 让新版本生效。',
+  :messages="[
+    { role: 'user', text: '~update' },
+    {
+      role: 'bot',
+      lines: [
+        '更新成功：3 个包（CLI：/usr/local/bin/akaribot，退出码 0）。',
+        '成功：akari-bot-core、akari-bot-module-dice、akari-bot-module-petal',
+        '以下包尚未热装载：akari-bot-core；请执行 `~restart` 让新版本生效。',
+      ],
+    },
   ]"
 />

@@ -22,12 +22,12 @@ NOTIFIED_STORED_KEY = "retired_notified"
 RETIRED_NOTIFY_DELAY_MIN = 300
 RETIRED_NOTIFY_DELAY_MAX = 86400
 
-# 已排入延时队列、尚未推送的场景。防止用户在等待期间连续发送消息导致重复排队。
+# 已排入延时队列但尚未推送的场景，避免等待期间收到连续消息时重复排队。
 # 仅保存在进程内存中，重启即清空。因为已发送记录仅在推送成功后写入数据库，重启后将自动重新排队。
 pending_notices: set[str] = set()
 _notice_tasks: set[asyncio.Task] = globals().get("_notice_tasks", set())
 
-# ``enqueue_notice`` 的判断与 set 占位之间包含 await，需要通过互斥锁保护。
+# `enqueue_notice` 的判断与 set 占位之间包含 await，需要通过互斥锁保护。
 # 锁仅覆盖判断与占位操作，实际的延时投递不在临界区内。
 _notice_enqueue_lock = asyncio.Lock()
 
@@ -36,7 +36,7 @@ _notice_enqueue_lock = asyncio.Lock()
 _notified: dict[str, str] | None = None
 _notified_lock = asyncio.Lock()
 # 公告投递可能并发完成，每次持久化都从内存字典生成快照。
-# 若两次 save 写入交错，旧快照可能后写入，导致重启后重复发送公告。
+# 若 2 次 save 写入交错，旧快照可能后写入，导致重启后重复发送公告。
 _notified_write_lock = asyncio.Lock()
 _MISSING_NOTIFIED = object()
 
@@ -44,7 +44,7 @@ _MISSING_NOTIFIED = object()
 RETIRED_ROUTE_SEPARATOR = "->"
 
 # 退役实例上仍可执行的模块，命令路径与正则路径共用该套判断规则。
-# 白名单按用户输入的首词匹配。解析所得的模块名称如果不在白名单中，则回退至改写前的首词。
+# 白名单按消息首词匹配。解析所得的模块名称如果不在白名单中，则回退至改写前的首词。
 RETIRED_ALLOWED_MODULES = {"merge"}
 
 
@@ -52,12 +52,12 @@ def parse_retired_routes(entries: list) -> dict[str, str | None]:
     """
     将 ``"源 -> 目标"`` 形式的配置解析为映射。
 
-    两侧均按 ``client_name`` 解释，即针对具体实例而非整个平台种类，例如 ``"Telegram -> QQBot"``
-    仅退役默认实例 ``Telegram``，多实例下的 ``Telegram-alt`` 不受影响。如果需要退役特定实例，请配置
-    ``"Telegram-alt -> QQBot"``。在单实例部署场景中，``client_name`` 即为平台名称。
+    两端均按 ``client_name`` 解释，仅作用于具体实例而非整个平台种类。例如 ``"Telegram -> QQBot"``
+    仅退役默认实例 ``Telegram``，多实例下的 ``Telegram-alt`` 不受影响。配置 ``"Telegram-alt -> QQBot"``
+    可退役特定实例。在单实例部署场景中，``client_name`` 即为平台名称。
 
-    如果仅填写源客户端且目标为 None，表示该客户端退役但不提供迁移目标。格式错误的项一律跳过并记录警告，
-    避免导致解析失败，因为退役属于运营配置，一处笔误不应阻断整个实例的启动。
+    如果仅填写源客户端且目标为 None，表示该客户端仅退役并无迁移目标。退役属于运营配置，
+    单处笔误不应阻断实例启动，因此格式错误的项一律跳过并记录警告。
 
     :param entries: 配置中的原始条目。
     :return: ``源客户端 → 目标客户端`` 的映射，目标可能为 None。
@@ -95,7 +95,7 @@ def reload_retired_routes() -> None:
     """重新解析迁移关系配置。"""
     global RETIRED_ROUTES
     RETIRED_ROUTES = parse_retired_routes(CoreConfig.retired_clients)
-    # 就地改写而非重新赋值，因为装饰器可能已持有这两个列表对象的引用。
+    # 直接修改原列表，因为装饰器可能已持有这 2 个列表对象的引用。
     RETIRED_SOURCES[:] = list(RETIRED_ROUTES.keys())
     RETIRED_TARGETS[:] = list(dict.fromkeys(t for t in RETIRED_ROUTES.values() if t))
 
@@ -152,16 +152,16 @@ def is_merge_route_allowed(source_client: str | None, current_client: str | None
 
 
 def filter_retired_targets(target_ids: list[str]) -> list[str]:
-    """从推送目标列表中滤除属于已退役客户端的场景。
+    """从推送目标列表中过滤属于已退役客户端的场景。
 
     :param target_ids: 待推送的场景 ID 列表。
-    :return: 滤除退役场景后的列表。
+    :return: 过滤退役场景后的列表。
     """
     return [target_id for target_id in target_ids if not is_retired_target(target_id)]
 
 
 def should_yield_channel(target_id: str, channels: dict[str, int], channel_id: int) -> bool:
-    """判断一个退役场景是否应当把消息让给同通道内的其他场景处理。
+    """判断退役场景是否应当将消息避让给同通道内的其他场景处理。
 
     :param target_id: 当前场景 ID。
     :param channels: 同组内“场景 ID → 消息通道编号”的映射。
@@ -181,7 +181,6 @@ async def is_yielding_retired_session(target_id: str, union_id: str, channel_id:
 
 
 async def _load_notified() -> dict[str, str]:
-    # 加载已发送公告的场景记录，首次调用时从存储读入并转换为字典。
     global _notified
     if _notified is not None:
         return _notified
@@ -216,8 +215,7 @@ async def has_notified(target_id: str) -> bool:
 
 
 async def mark_notified(target_id: str) -> None:
-    """
-    记录某个场景已收到退役公告，并将内存记录全量写回存储。
+    """记录指定场景已收到退役公告，并将内存记录全量写入存储。
 
     :param target_id: 场景 ID。
     """
@@ -231,8 +229,8 @@ async def mark_notified(target_id: str) -> None:
             stored.value = [{"target_id": tid, "timestamp": ts} for tid, ts in notified.items()]
             await stored.save()
         except BaseException:
-            # 内存状态是后续排队判断的数据来源。持久化失败时如果不进行回滚，当前进程会误认为已经投递，
-            # 后续消息将永远无法重试，直到下一次进程重启。
+            # 内存状态是后续排队判断的数据来源。持久化失败时若不回滚，当前进程会误认为已完成投递，
+            # 导致后续消息在进程重启前均无法重试。
             if previous is _MISSING_NOTIFIED:
                 notified.pop(target_id, None)
             else:
@@ -243,7 +241,7 @@ async def mark_notified(target_id: str) -> None:
 def read_notice(client_name: str, locale: str, base_path: Path | None = None) -> str | None:
     """读取某个已退役客户端的公告文案。
 
-    :param client_name: 客户端名称，用于定位目录，匹配时转为小写。
+    :param client_name: 客户端名称，用于定位目录，匹配时转换为小写。
     :param locale: 当前会话的语言。
     :param base_path: 公告文案的基础目录，默认为 ``data/retired``。测试可传入临时目录。
     :return: 公告正文，无可用文案时为 None。
@@ -278,7 +276,7 @@ def pick_notice_delay() -> int:
     """
     获取公告推送的随机延迟秒数。
 
-    :return: 取值范围在 :data:`RETIRED_NOTIFY_DELAY_MIN` 至 :data:`RETIRED_NOTIFY_DELAY_MAX` 的秒数。
+    :return: 取值范围为 :data:`RETIRED_NOTIFY_DELAY_MIN` 到 :data:`RETIRED_NOTIFY_DELAY_MAX` 的秒数。
     """
     return Random.randint(RETIRED_NOTIFY_DELAY_MIN, RETIRED_NOTIFY_DELAY_MAX)
 
@@ -305,9 +303,8 @@ def build_notice(client_name: str, locale: str, prefix: str) -> list:
 
 
 async def _deliver_notice(session_info, delay: int) -> None:
-    # 等待指定时长后向场景推送退役公告。
-    # 仅在推送成功后才记录已发送状态，因为发送失败通常意味着场景已永久失效（群解散、机器人被移出），
-    # 此时不进行重试，待进程重启后转交该场景的下一条消息重新排队。
+    # 仅在推送成功后记录已发送状态。发送失败通常意味着场景已失效（如群聊解散或机器人被移出），
+    # 因此不重试，待进程重启后由该场景的下一条消息重新触发排队。
     target_id = session_info.target_id
     try:
         await asyncio.sleep(delay)
@@ -318,7 +315,7 @@ async def _deliver_notice(session_info, delay: int) -> None:
             session_info.locale.locale,
             session_info.prefixes[0] if session_info.prefixes else "~",
         )
-        # 传入单元素会话列表，使按通道合并仅划分出一组，公告不会被转投至同通道的其他平台。
+        # 传入包含单个元素的会话列表，使按通道合并仅划分出一组，公告不会被转投至同通道的其他平台。
         await bot.post_message("*", message, session_list=[session_info])
         await mark_notified(target_id)
         Logger.info(f"Delivered retired notice to {target_id}.")

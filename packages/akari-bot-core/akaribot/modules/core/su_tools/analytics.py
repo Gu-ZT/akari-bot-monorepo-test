@@ -27,7 +27,7 @@ async def get_first_record():
 
 
 def _pyplot():
-    # matplotlib 是 core 体积最大的可选依赖（extra ``image``），默认安装不引入，缺少该依赖时绘图命令跳过绘图并提示安装。
+    # matplotlib 是 core 体积最大的可选依赖（extra `image`），默认安装不引入，缺少该依赖时绘图命令跳过绘图并提示安装。
     try:
         import matplotlib.pyplot as plt
     except ImportError:
@@ -37,11 +37,12 @@ def _pyplot():
 
 def annotate_points(plt, data_x: list[str], data_y: list[int]) -> None:
     """
-    在折线的各数据点上方标注数值，并按需抬高 y 轴上限。
+    在折线的各数据点上方标注数值，并按需提高 y 轴上限。
 
-    标注按相对数据点的像素偏移放置，此类标注不参与坐标轴自动缩放，默认 5% 的上边距
-    无法容纳最高点的标注，标注会超出坐标区。因此在绘制后测算标注实际向上占用的像素高度，
-    随后据此推算 y 轴上限的调整目标，该计算逻辑与数据量级及图幅大小均无关。
+    标注按相对数据点的像素偏移放置，独立于坐标轴自动缩放。默认 5% 的上边距无法容纳最高点的标注，
+    导致标注超出坐标区。
+
+    绘制后测算标注实际向上占用的像素高度，再据此推算 y 轴上限目标，计算结果与数据量级及图幅大小均无关。
 
     :param plt: ``matplotlib.pyplot`` 模块。
     :param data_x: 横轴刻度。
@@ -67,12 +68,12 @@ def annotate_points(plt, data_x: list[str], data_y: list[int]) -> None:
         return
 
     bottom, top = ax.get_ylim()
-    # 将最高点放置于“坐标区顶端向下 headroom 像素”处。取较大者以确保仅抬高而不压缩。
+    # 将最高点放置于“坐标区顶端向下 headroom 像素”处，取较大值确保仅提高上限。
     needed_top = bottom + (max(data_y) - bottom) * axes_height / (axes_height - headroom)
     ax.set_ylim(bottom, max(top, needed_top))
 
 
-ana = module("analytics", alias="ana", required_superuser=True, base=True, doc=True)
+ana = module("analytics", alias="ana", required_superuser=True, base=True)
 
 
 @ana.command("{{I18N:core.help.analytics}}")
@@ -117,7 +118,7 @@ async def _(msg: Bot.MessageSession, module: str | None = None):
                 first_record=first_record,
             )
         data_ = {}
-        # 零点在循环外部获取一次，避免逐次取值在跨越零点时将前后两天的边界混合。
+        # 零点在循环外部获取一次，避免循环跨越零点时将前后 2 天的边界混合。
         midnight = core_midnight()
         for d in range(30):
             old = midnight - timedelta(days=29 - d)
@@ -164,7 +165,7 @@ async def _(msg: Bot.MessageSession, module: str | None = None):
                 first_record=first_record,
             )
         data_ = {}
-        # 本月一日在循环外部获取一次，避免逐次取值在跨越零点时将前后两个月的边界混合。
+        # 当月 1 日在循环外部获取一次，避免循环跨越零点时将前后 2 个月的边界混合。
         first_day = core_midnight().replace(day=1)
         for m in range(12):
             old = first_day - relativedelta(months=11 - m)

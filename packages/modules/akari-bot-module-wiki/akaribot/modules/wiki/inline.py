@@ -41,7 +41,6 @@ from .wiki import (
 wiki_inline = module(
     "wiki-inline",
     desc="{I18N:wiki.help.wiki-inline.desc}",
-    doc=True,
     recommend_modules=["wiki"],
     alias=["wiki_inline", "wiki_regex"],
     regex=True,

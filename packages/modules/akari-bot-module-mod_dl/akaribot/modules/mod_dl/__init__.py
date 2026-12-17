@@ -7,7 +7,6 @@ from akaribot.modules.mod_dl.config import ModDlConfig
 mod_dl = module(
     module_name="mod-dl",
     desc="{I18N:mod_dl.help.desc}",
-    doc=True,
     recommend_modules=["mcmod"],
     alias=["mod_dl", "moddl"],
 )
@@ -61,7 +60,7 @@ async def _(msg: Bot.MessageSession, mod_name: str, version: str | None = None):
         results = []
         resp = await get_url(url, 200, fmt="json", timeout=5, attempt=3, headers=headers)
         if resp:
-            if not enable_mirror:  # 接口未提供分页参数。
+            if not enable_mirror:  # 镜像接口不返回 pagination 字段，仅官方接口检查结果总数。
                 if resp.get("pagination", {}).get("resultCount", 0) == 0:
                     return None
             for mod in resp.get("data", []):
@@ -99,17 +98,14 @@ async def _(msg: Bot.MessageSession, mod_name: str, version: str | None = None):
             data = resp.get("data", [])
             return data[0] if data else None
 
-    # 搜索 Mod
     result = await asyncio.gather(*(search_modrinth(mod_name, ver), search_curseforge(mod_name, ver)))
     cache_result = []
     if not result[0] and not result[1]:
         await msg.finish(I18NContext("mod_dl.message.not_found"))
     else:
-        # 合并搜索结果。
         reply_chain = []
         count = 0
 
-        # 先显示 CurseForge 的结果。
         if not result[1]:
             reply_chain.append(I18NContext("mod_dl.message.curseforge.not_found"))
         else:
@@ -131,7 +127,6 @@ async def _(msg: Bot.MessageSession, mod_name: str, version: str | None = None):
         reply = await msg.wait_reply(reply_chain, delete=True)
         replied = reply.as_display(text_only=True)
 
-        # 查找 Mod
         mod_info = None
         if is_int(replied):
             replied = int(replied)
@@ -142,7 +137,7 @@ async def _(msg: Bot.MessageSession, mod_name: str, version: str | None = None):
         else:
             await msg.finish(I18NContext("mod_dl.message.invalid.non_digital"))
 
-        if mod_info and mod_info[0] == "modrinth":  # modrinth mod
+        if mod_info and mod_info[0] == "modrinth":
             if not ver:
                 reply2 = await msg.wait_reply(
                     f"{str(I18NContext('mod_dl.message.version'))}\n"
@@ -171,7 +166,7 @@ async def _(msg: Bot.MessageSession, mod_name: str, version: str | None = None):
                         await msg.finish(
                             f"{' '.join(version_info.get('loaders', []))}\n{str(I18NContext('mod_dl.message.download_url'))}{files[0].get('url', '')}\n{str(I18NContext('mod_dl.message.filename'))}{files[0].get('filename', '')}"
                         )
-        else:  # curseforge mod
+        else:
             version_index = await get_curseforge_mod_version_index(mod_info[2]) or []
             ver_list = []
             for version_ in version_index:

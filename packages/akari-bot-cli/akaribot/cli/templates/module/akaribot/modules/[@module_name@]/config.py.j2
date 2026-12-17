@@ -5,10 +5,10 @@ from akaribot.core.api import on_module_config
 class [@module_class@]Config:
     """模块配置的字段声明。
 
-    字段名一律以模块名作前缀，默认值即配置文件首次生成时写入的值。字段注释取自 locale 的
-    ``config.comments.module_[@module_name@].<字段名>``，缺少该键时该字段没有注释。
+    字段名称一律以模块名称作前缀，默认值即配置文件首次生成时写入的值。
+    配置注释读取自 locale 的 ``config.comments.module_[@module_name@].<字段名称>``，缺少该键时该字段无注释。
 
-    登录信息字段另起一个类，并把 ``secret=True`` 传给装饰器：该表不进入 ``~config`` 的明文输出。
+    登录信息字段需要新建一个配置类并向装饰器传入 ``secret=True``，该表不进入 ``~config`` 的明文输出。
     """
 
     [@module_name@]_example: str = ""

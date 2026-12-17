@@ -1,9 +1,10 @@
 """包文档清单入口。
 
-CLI 以子进程调用该模块列出各包 ``docs/`` 目录与页面。包发现仅按 entry point 的导入路径定位包目录，
-不导入目标包，以免执行包内配置模板与其他导入阶段副作用。API 目录为例外，因为获取类与函数的签名需要
-导入 ``akaribot.core.api``。实例尚未写入配置文件时使用一次性沙箱目录，导入产生的配置与日志均写入
-沙箱。
+CLI 以子进程调用该模块列出各个包的 ``docs/`` 目录与页面。包发现仅按 entry point 的导入路径定位目录，
+以免触发配置模板等导入阶段副作用。
+
+生成 API 目录时需要导入 ``akaribot.core.api`` 以获取签名。实例尚未生成配置文件时，使用临时沙箱目录
+存放导入产生的配置与日志。
 """
 
 from __future__ import annotations
@@ -29,8 +30,8 @@ from packaging.requirements import InvalidRequirement, Requirement
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
-# API 目录仅保留 ``akaribot.core.api`` 模块层直接导入的成员。
-# 按需加载成员在导入时读取配置，未写入配置会失败。路径常量在导入 core 时即固定，需提前设置环境变量。
+# API 目录仅保留 `akaribot.core.api` 模块层直接导入的成员。
+# 按需加载成员在导入时读取配置，路径常量也在导入 core 时固定，因此需要提前设置环境变量。
 _CONFIG_FILENAME = "config.toml"
 _INSTANCE_DIR_ENV = "AKARI_INSTANCE_DIR"
 _CONFIG_PATH_ENV = "AKARI_CONFIG_PATH"
@@ -38,8 +39,8 @@ _CONFIG_READONLY_ENV = "AKARI_CONFIG_READONLY"
 
 
 def _instance_config_file() -> Path:
-    # 取值规则与 akaribot.core.paths 一致，环境变量优先，其次是实例目录下的 config。这里直接读取环境变量，
-    # 因为导入该模块会让路径在导入阶段就固定，之后无法修改。
+    # 取值规则与 akaribot.core.paths 一致，环境变量优先，其次为实例目录下的 config。
+    # 此处直接读取环境变量，避免导入该模块导致路径在导入阶段固定而无法修改。
     instance = Path(os.environ.get(_INSTANCE_DIR_ENV) or ".").expanduser().resolve()
     directory = os.environ.get(_CONFIG_PATH_ENV)
     config = Path(directory).expanduser().resolve() if directory else instance / "config"
@@ -47,10 +48,10 @@ def _instance_config_file() -> Path:
 
 
 def _prepare_catalog_sandbox() -> None:
-    # 缺少配置文件时使用一次性沙箱目录。空文件即可，配置管理器会自动补齐缺失的默认值并写回。
+    # 缺少配置文件时使用一次性沙箱目录。空文件即可，配置管理器会自动补充缺失的默认值并写入。
     if _instance_config_file().is_file():
         return
-    # 实例目录一并指向沙箱。导入按需加载成员会创建实例的日志与数据库目录，这两类产物同样写入沙箱。
+    # 实例目录一并指向沙箱。导入按需加载成员会创建实例的日志与数据库目录，这 2 类产物同样写入沙箱。
     # 一次性目录需要写入默认值，因此同时移除只读标记，该标记仅约束实例配置。
     directory = Path(tempfile.mkdtemp(prefix="akaribot-docs-sandbox-"))
     (directory / _CONFIG_FILENAME).write_text("", encoding="utf-8")
@@ -63,7 +64,7 @@ def _prepare_catalog_sandbox() -> None:
 _prepare_catalog_sandbox()
 
 from akaribot.core.constants.default import lang_list  # noqa: E402 - 必须在确定配置目录之后导入。
-from akaribot.core.entrypoints.doc_facts import collect_package_facts  # noqa: E402 - 同上。
+from akaribot.core.entrypoints.doc_facts import collect_package_facts  # noqa: E402 - 必须在确定配置目录之后导入。
 
 
 DOCS_GROUP = "akaribot.docs"
@@ -121,7 +122,7 @@ def _as_category(value: Any, label: str, warnings: list[str]) -> str:
 def _dist_from_path(import_path: str) -> str:
     parts = import_path.split(".")
     if parts[:2] == ["akaribot", "modules"] and len(parts) >= 3:
-        # 内置模块与核心运行时属于同一成员包，不按模块成员包命名规则命名。
+        # 内置模块与核心运行时同属 akari-bot-core 成员包，单独映射包名。
         return "akari-bot-core" if parts[2] == "core" else f"akari-bot-module-{parts[2]}"
     if parts[:2] == ["akaribot", "adapters"] and len(parts) >= 3:
         return f"akari-bot-adapter-{parts[2]}"
@@ -155,7 +156,7 @@ def _dist_version(dist: Any) -> str:
         return DEFAULT_VERSION
     try:
         return str(dist.version)
-    except Exception:  # noqa: BLE001 - 元数据残缺时按源码克隆方式处理。
+    except Exception:  # noqa: BLE001 - 元数据残缺时按当前源码目录处理。
         return DEFAULT_VERSION
 
 
@@ -170,9 +171,8 @@ def _dist_summary(dist: Any) -> str:
 _SPECIFIER_ORDER = {"===": 0, "==": 1, "~=": 2, ">=": 3, ">": 4, "<=": 5, "<": 6, "!=": 7}
 
 
-# 按项目声明顺序显示依赖，忽略 extra 声明的可选依赖。
+# 忽略包含 extra 标记的可选依赖，并按固定运算符顺序格式化版本范围。
 def _format_dependency(text: str) -> str:
-    ""
     try:
         requirement = Requirement(text)
     except InvalidRequirement:
@@ -196,9 +196,7 @@ def _format_dependency(text: str) -> str:
     return base
 
 
-# 读取运行依赖，忽略 extra 声明的可选依赖。
 def _dist_dependencies(dist: Any) -> list[str]:
-    ""
     try:
         requires = getattr(dist, "requires", None) or []
     except Exception:  # noqa: BLE001 - 元数据残缺时按无依赖处理。
@@ -224,7 +222,7 @@ def _is_editable(dist: Any) -> bool:
         return True
     try:
         raw = dist.read_text("direct_url.json")
-    except Exception:  # noqa: BLE001 - 无法读取安装记录时按普通安装处理。
+    except Exception:  # noqa: BLE001 - 无法读取安装记录时按常规安装处理。
         return False
     if not raw:
         return False
@@ -249,9 +247,8 @@ def _locate_doc_dir(import_path: str, find_spec: Callable[[str], Any]) -> Path:
     return (root / DOCS_DIR).resolve()
 
 
-# 依次返回全局、用户覆盖与迁移兼容的文档元数据文件。
+# 按默认层、用户覆盖层与兼容旧路径的顺序返回存在的文档元数据文件。
 def _doc_meta_paths(doc_dir: Path) -> tuple[Path, ...]:
-    ""
     global_files = tuple(
         path
         for path in (doc_dir / DOC_META_DIR / DOC_META_GLOBAL_DIR / name for name in DOC_META_GLOBAL_FILES)
@@ -585,7 +582,7 @@ def _api_catalog(warnings: list[str]) -> dict[str, Any]:
     for title, module in (("akaribot.core.api", api), ("akaribot.core.api.adapters", adapters)):
         entries: list[dict[str, Any]] = []
         missing: list[str] = []
-        for name in getattr(module, "__all__", ()):  # noqa: B007 - 仅遍历公开承诺接口。
+        for name in getattr(module, "__all__", ()):  # noqa: B007 - 仅遍历公开接口。
             try:
                 obj = getattr(module, name)
             except Exception:
@@ -746,7 +743,7 @@ def _stale_docs_entries() -> Iterable[Any]:
         try:
             if any(entry.group == DOCS_GROUP for entry in dist.entry_points):
                 continue
-        except Exception:  # noqa: BLE001 - 元数据残缺的包不参与补入。
+        except Exception:  # noqa: BLE001 - 元数据残缺的包不参与补充。
             continue
         source = _editable_source(dist)
         if source is None:
@@ -771,7 +768,7 @@ def collect(
     find_spec: Callable[[str], Any] | None = None,
     stale_entries: Callable[[], Iterable[Any]] | None = None,
 ) -> dict[str, Any]:
-    """收集各包的文档清单。
+    """收集各个包的文档清单。
 
     :param entry_points: 返回 ``akaribot.docs`` 条目的可调用对象。默认读取已安装元数据。
     :param find_spec: 按导入路径定位包的可调用对象。默认使用 :func:`importlib.util.find_spec`。
@@ -847,8 +844,8 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """入口。
 
-    :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
-    :return: 进程退出码，0 成功、2 参数错误。
+    :param argv: 命令行参数，默认使用 ``sys.argv[1:]``。
+    :return: 进程退出码，0 表示成功，2 表示参数错误。
     """
     args = _build_parser().parse_args(argv)
     data = collect()

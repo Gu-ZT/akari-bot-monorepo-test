@@ -52,7 +52,7 @@ const columns = computed<AdapterColumn[]>(() => {
   return match ? [match] : [];
 });
 
-/** 文案给出的顺序在前，其余按键名排在后面。 */
+/** 文案中声明的顺序排列在前，其余按键名排序。 */
 const labelOrder = computed<string[]>(() => {
   const order: string[] = [];
   for (const key of Object.keys(labels.value)) {

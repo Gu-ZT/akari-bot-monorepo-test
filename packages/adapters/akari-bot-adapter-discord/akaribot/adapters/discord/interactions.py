@@ -19,7 +19,7 @@ _BUTTON_ERROR_KEYS = {
 
 @define(frozen=True)
 class DiscordActionTextContext:
-    """保留 Modal 操作用户，并按需携带原消息引用。"""
+    """保留 Modal 交互发起者，并按需携带原消息引用。"""
 
     interaction: discord.Interaction
     message: discord.Message | None = None
@@ -86,7 +86,7 @@ async def handle_action_text_submit(
     origin_message: discord.Message | None,
     ctx_slot: int | None = None,
 ) -> None:
-    """将 Discord Modal 中编辑后的命令作为用户输入重新进入消息流程。"""
+    """将 Discord Modal 中编辑后的命令作为输入消息重新进入消息流程。"""
     if not interaction.response.is_done():
         await interaction.response.defer()
 

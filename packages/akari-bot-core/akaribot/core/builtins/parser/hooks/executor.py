@@ -1,4 +1,4 @@
-"""Parser / 出站入口 hook 执行器。"""
+"""Parser / 出站入口 Hook 执行器。"""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 _CONTROL_RESULTS = (Stop, RecoveryProposal, Handled)
 _PROTOCOL_EXCEPTIONS = (SessionFinished, WaitCancelException, SendMessageFailed)
 
-# 同一会话发生嵌套分发且父 hook 仍在执行时，子分发直接跳过，避免子事务提交后父级失败无法撤销。
+# 同一会话发生嵌套分发且父 Hook 仍在执行时，子分发直接跳过，避免子事务提交后父级失败无法撤销。
 _active_dispatch: ContextVar[tuple[int, HookPoint] | None] = ContextVar("parser_hook_active_dispatch", default=None)
 
 # 观察入口禁止控制结果中断后续执行。
@@ -161,7 +161,7 @@ class ParserHookExecutor(HookExecutor):
         outgoing: OutgoingPayload | None = None,
     ) -> HookDispatchOutcome:
         session_info = msg.session_info
-        # 父 hook 尚未结束时拒绝同会话的嵌套分发，因为子事务的提交无法随父失败撤销。
+        # 父 Hook 尚未结束时拒绝同会话的嵌套分发，因为子事务的提交无法随父失败撤销。
         active = _active_dispatch.get()
         if active is not None and active[0] == id(session_info):
             Logger.warning(f"Nested parser hook dispatch for the same session skipped at {point} (active={active[1]}).")
@@ -177,7 +177,7 @@ class ParserHookExecutor(HookExecutor):
             is_observer = point in _OBSERVER_POINTS
             shared_data = dict(data or {})
             for sub in subscriptions:
-                # 前序 hook 等待期间可能停用或重载后续订阅方。调用前必须按最新状态复核。
+                # 前序 Hook 等待期间可能停用或重载后续订阅方。调用前必须按最新状态复核。
                 eligible, is_stale = self._subscription_eligible(
                     sub,
                     session_info.target_from,
@@ -187,7 +187,7 @@ class ParserHookExecutor(HookExecutor):
                 outcome.skipped_stale += int(is_stale)
                 if not eligible:
                     continue
-                # 快照构建也在 hook 边界内，克隆失败按当前 hook 失败处理，不得中断后续 hook。
+                # 快照构建也在 Hook 边界内，克隆失败按当前 Hook 失败处理，继续执行后续 Hook。
                 try:
                     draft: SessionDraft | None = build_session_draft(session_info) if use_draft else None
                     outgoing_draft: OutgoingPayload | None = outgoing.snapshot() if outgoing is not None else None
@@ -247,7 +247,7 @@ class ParserHookExecutor(HookExecutor):
                 if budget is not None and budget > 0 and elapsed > budget:
                     Logger.warning(f"Parser hook {sub.subscription_id} ({point}) took {elapsed:.3f}s.")
 
-                # 观察入口将控制结果视为失败，不中断后续执行。
+                # 观察入口将控制结果视为失败，同时继续后续执行。
                 if is_observer and isinstance(result, _CONTROL_RESULTS):
                     if draft is not None:
                         draft.revoke()

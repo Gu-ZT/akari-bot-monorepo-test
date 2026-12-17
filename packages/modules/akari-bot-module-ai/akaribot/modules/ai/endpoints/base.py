@@ -36,7 +36,7 @@ def _split_api_url(api_url: str) -> tuple[str, str]:
 def create_gemini_client(api_url: str, api_key: str) -> GenaiClient:
     base_url, api_version = _split_api_url(api_url)
     return GenaiClient(
-        # SDK 拒绝空密钥，不校验鉴权的自建代理会忽略该请求头。
+        # SDK 拒绝空密钥，关闭鉴权的自建代理会忽略该请求标头。
         api_key=api_key or "-",
         http_options=genai_types.HttpOptions(
             base_url=base_url,
@@ -84,7 +84,7 @@ def _resolve_top_p(generation: dict) -> float | None:
 
 def _resolve_top_logprobs(generation: dict) -> int | None:
     value = generation["top_logprobs"] if "top_logprobs" in generation else top_logprobs
-    # 显式 null 或负数均表示不请求对数概率。
+    # 明确设为 null 或负数均表示不请求对数概率。
     return value if value is not None and value >= 0 else None
 
 
@@ -126,7 +126,7 @@ class GeminiGenerateContentRateLimitError(GeminiGenerateContentError):
     pass
 
 
-# 超时 / 限流等可重试异常，统一在 llm.py 中转换为 ExternalException。
+# 超时与频率限制等可重试异常，统一在 llm.py 中转换为 ExternalException。
 RETRYABLE_EXCEPTIONS = (
     APITimeoutError,
     RateLimitError,

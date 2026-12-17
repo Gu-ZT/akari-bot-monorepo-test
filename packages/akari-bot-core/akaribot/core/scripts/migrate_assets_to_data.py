@@ -1,5 +1,4 @@
-"""
-assets / data 布局迁移脚本。
+"""assets / data 布局迁移脚本。
 
 该脚本用于将运行时产物、部署者提供的内容以及模块下载资源迁移至 ``data`` 目录。
 模块包的可写数据挂载至实例目录，位置由 ``PackageRegistry.package_data()`` 确定。
@@ -10,7 +9,7 @@ assets / data 布局迁移脚本。
 
 实例内迁移要求 ``AKARI_INSTANCE_DIR`` 指向实例根目录，未设置时使用当前目录。
 
-脚本仅执行移动操作，不覆盖目标位置已存在的文件，因而支持重复执行。已经迁移过的条目会被跳过。
+脚本仅移动文件并保留目标位置已有文件，具备幂等性。已经迁移过的条目会被跳过。
 """
 
 import os
@@ -18,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-# （旧路径，新路径），二者均相对仓库根目录解析。
+# 每个元素为 (旧路径, 新路径) 二元组，均相对仓库根目录解析。
 MOVES = [
     ("assets/i18n_cache", "data/i18n_cache"),
     ("assets/private", "data/private"),
@@ -37,7 +36,7 @@ MOVES = [
     ("modules/threedsdb/data", "modules/threedsdb/assets/data"),
 ]
 
-# （仓库内旧路径，实例内新路径）。仅收录部署者提供的文件，下载产物可重新获取，无需迁移。
+# 每个元素为 (仓库内旧路径, 实例内新路径) 二元组。仅收录部署者提供的文件，下载产物可重新获取并略过迁移。
 INSTANCE_MOVES = [
     ("modules/ai/data/llm_api_list.yaml", "data/module/ai/llm_api_list.yaml"),
     ("modules/ai/data/llm_api_list.yml", "data/module/ai/llm_api_list.yml"),
@@ -56,7 +55,7 @@ def migrate(root: Path, dry_run: bool = False) -> int:
     """按 :data:`MOVES` 与 :data:`INSTANCE_MOVES` 逐条迁移。
 
     :param root: 仓库根目录。
-    :param dry_run: 为 True 时只打印计划，不做实际改动。
+    :param dry_run: 为 True 时仅输出迁移计划，跳过实际文件修改。
     :return: 实际处理（或 dry run 下预计处理）的条目数。
     """
     instance = instance_root()

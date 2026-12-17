@@ -1,8 +1,9 @@
 """``module add`` 的兼容性检查测试。
 
 ``uv pip install`` 求解时不考虑其他已安装包的依赖，因此兼容性检查按 uv 的安装计划（``--dry-run``）核对全部已安装包。
-待安装包的依赖版本仅需调整时放行并提示，安装计划会破坏已安装包或 uv 无解时拦截。用例不实际执行 uv，
-安装计划与环境探测均注入模拟对象。
+
+待安装包的依赖版本仅需调整时放行并提示，安装计划会破坏已安装包或 uv 无解时拦截。
+用例为安装计划与环境探测注入模拟对象，离线验证放行提示与拦截逻辑。
 """
 
 import io
@@ -95,7 +96,7 @@ def _test_editable_packages_are_judged_by_source():
 
 
 def _test_plan_that_breaks_installed_packages_is_blocked():
-    # 直接依赖与间接依赖的调整均需要核对。uv 无法求解时同样予以拦截并记录原因。
+    # 直接依赖与间接依赖的调整均需要核对。uv 无法求解时同样拦截并记录原因。
     cases = [
         (
             DICE,
@@ -139,7 +140,7 @@ def _test_plan_that_breaks_installed_packages_is_blocked():
 
 
 def _test_api_version_probe_reads_core_constant():
-    # 兼容性检查据此判断 requires_core_api。读取位置错误时恒为 None，检查将被隐式跳过。
+    # 兼容性检查据此判断 requires_core_api。读取位置错误时恒为 None，检查会被隐式跳过。
     return isinstance(engine.probe_api_version(Path(sys.executable)), int)
 
 

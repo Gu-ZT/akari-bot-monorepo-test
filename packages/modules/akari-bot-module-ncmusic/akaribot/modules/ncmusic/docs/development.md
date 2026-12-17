@@ -29,7 +29,7 @@ akaribot module add akari-bot-module-ncmusic
 
 ## 权限与平台能力
 
-此模块的命令对普通用户开放，不要求管理员或超级用户权限。模块声明的支持语言为简体中文。
+此模块的命令对所有用户开放，声明的支持语言为简体中文（`zh_cn`）。
 
 按 ID 获取音乐的命令仅对 QQ 群聊与 QQ 私聊开放，其他平台仍可以使用搜索与详情命令。卡片消息仅在 QQ 中发送，并且要求启用 `ncmusic_enable_card`，形式为 `[CQ:music,type=163,id=<sid>]`。
 

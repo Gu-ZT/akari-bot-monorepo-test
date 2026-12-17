@@ -20,7 +20,9 @@ akaribot module add akari-bot-module-arcaea
 
 ## 权限与平台能力
 
-`download`、`random` 与 `rank` 三项命令通过 WebRender 请求官方接口，使用前需要启用 `webrender.enable`。`calc` 为纯本地计算，不依赖网络。曲绘从包内 `assets/jacket/<song_id>.jpg` 读取。曲绘文件缺失时，命令仅发送文本。
+`download`、`random` 与 `rank` 3 项命令通过 WebRender 请求官方接口，使用前需要启用 `webrender.enable`。`calc` 在本机离线直接计算。
+
+曲绘从包内 `assets/jacket/<song_id>.jpg` 读取。曲绘文件缺失时，命令仅发送文本。
 
 ## 数据表
 

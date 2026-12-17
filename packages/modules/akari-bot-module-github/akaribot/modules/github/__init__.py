@@ -9,7 +9,6 @@ github = module(
     "github",
     alias="gh",
     desc="{I18N:github.help.desc}",
-    doc=True,
 )
 
 

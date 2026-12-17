@@ -8,7 +8,7 @@ import wikitextparser as wtp
 from akaribot.core.api import Logger
 
 # 引用来源、图库、代码块等标签的内容不属于正文。
-# wikitextparser 的 plain_text() 不剥离标签内容，因此必须在其之前显式清除。
+# wikitextparser 的 plain_text() 不剥离标签内容，因此必须预先清除。
 NOISE_TAGS = frozenset(
     {
         "div",
@@ -24,27 +24,27 @@ NOISE_TAGS = frozenset(
     }
 )
 
-# 章节标题行，形如 == 标题 == 或 === 子标题 ===
+# 章节标题行，形如 `== 标题 ==` 或 `=== 子标题 ===`。
 _HEADING = re.compile(r"^={2,6}.*?={2,6}$")
 
-# MediaWiki 行为开关，如 __TOC__、__NOTOC__、__NOEDITSECTION__。
-# 其仅控制页面渲染，不属于正文，而 plain_text() 不会执行剥离。
+# MediaWiki 行为开关，例如 __TOC__、__NOTOC__、__NOEDITSECTION__。
+# 行为开关仅控制页面渲染而非正文内容，且 plain_text() 会将其原样保留。
 _BEHAVIOR_SWITCH = re.compile(r"__[A-Z][A-Z_]*__")
 
-# 分类链接与跨语言链接的目标前缀，如 Category:、分类：、de:、zh-hans:。
-# 这两类链接不出现在渲染后的正文中，但 plain_text() 会将其还原为链接目标文本。
+# 分类链接与跨语言链接的目标前缀，例如 `Category:`、`分类:`、`de:`、`zh-hans:`。
+# 这 2 类链接不出现在渲染后的正文中，但 plain_text() 会将其还原为链接目标文本。
 _HIDDEN_LINK = re.compile(
     r"^\s*:?\s*(?:category|分类|分類|カテゴリ|kategorie|categoría|catégorie|категория"
     r"|[a-z]{2,3}(?:-[a-z0-9-]+)?)\s*:",
     re.I,
 )
 
-# 语义属性链接 [[属性：值：]]，在页面上渲染为其值。值中可能包含嵌套的内外链接，因此需要允许单层嵌套。
-# 必须在解析前以文本替换处理，因为将 WikiLink 的 string 改写成非链接文本会导致该对象失效，
-# 其后 plain_text() 遍历到它便会抛出 AttributeError。
+# 语义属性链接 `[[属性::值]]` 在页面上渲染为其值。值中可能包含嵌套的内外链接，因此允许单层嵌套。
+# 将 WikiLink.string 修改为非链接文本会使节点失效，导致 plain_text() 遍历时抛出 AttributeError，
+# 因此必须在解析前直接替换文本。
 _SEMANTIC_LINK = re.compile(r"\[\[[^\[\]|]*?::((?:[^\[\]]|\[\[[^\[\]]*?\]\]|\[[^\[\]]*?\])*?)\]\]")
 
-# 未被 wikitextparser 识别的扩展标签，如 Translate 扩展的 <translate>。
+# 未被 wikitextparser 识别的扩展标签，例如 Translate 扩展的 <translate>。
 # 这类标签包裹的是正文本身，仅去除标签并保留内容。
 _RESIDUAL_TAG = re.compile(r"</?[a-zA-Z][a-zA-Z0-9_:-]*(?:\s[^>]*?)?/?>")
 
@@ -61,17 +61,16 @@ _SENTENCE_END = r"(.*?(?:!\s|\?\s|\.\s|！|？|。)).*"
 _SENTENCE_END_AFTER_BRACKET = r"(.*?[)}\]>\"\'》】’”」）].*?(?:!\s|\?\s|\.\s|！|？|。)).*"
 _OPEN_BRACKET = r"[({\[>\"\'《【‘“「（]"
 
-# 首句短于此长度时追加第二句。“石头（Stone）是在主世界中大量存在的方块。”为 23 字符，
-# 属于应当补充的范围。首句本身超过此长度的条目不再追加。
+# 首句短于此长度时追加第二句。“石头（Stone）是在主世界中大量存在的方块。”为 23 个字符，
+# 属于应当补充的范围。首句超过此长度的条目不追加第二句。
 MIN_FIRST_SENTENCE_LENGTH = 40
 MAX_SUMMARY_LENGTH = 250
 MAX_SUMMARY_LINES = 5
 
 
 def _strip_braced(text: str) -> str:
-    # 必须在解析前自行扫描，无法交由 wikitextparser 处理。若结构内部包含未配对的花括号，
-    # 括号匹配将发生偏差，导致残留在 plain_text() 输出中被视为正文。
-    # 仅移除成对结构，避免因贪婪匹配至结尾导致正文丢失。
+    # 若结构内部存在未配对的花括号，wikitextparser 匹配会产生偏差，使残缺文本混入 plain_text() 输出。
+    # 因此在解析前自行扫描，并且仅移除成对结构，防止贪婪匹配截断正文。
     spans = []
     stack = []
     i = 0
@@ -84,7 +83,7 @@ def _strip_braced(text: str) -> str:
         if text.startswith("}}", i):
             if stack:
                 start = stack.pop()
-                if not stack:  # 最外层构造闭合，整段一并移除。
+                if not stack:  # 最外层构造闭合，移除整段内容。
                     spans.append((start, i + 2))
             i += 2
             continue
@@ -101,13 +100,11 @@ def _strip_braced(text: str) -> str:
 
 
 def _normalize_section(title: str) -> str:
-    # 规范化章节名以供比较。
-    # 章节锚点中的下划线与标题中的空格等价，wikilib 传入的章节名已将空格替换为下划线。
+    # 章节锚点中的下划线与标题中的空格等价，wikilib 传入的章节名称已将空格替换为下划线。
     return title.strip().replace("_", " ")
 
 
 def _select_section(parsed: wtp.WikiText, section: str | None):
-    # 取出目标章节。
     sections = parsed.sections
     if not sections:
         return None
@@ -140,14 +137,13 @@ def _templatedata_description(wikitext: str) -> str:
 
 
 def _extract_section_text(wikitext: str, section: str | None) -> str:
-    # 解析 Wikitext 并取出指定章节的正文纯文本。
-    # 行为开关、模板类构造与语义属性链接必须在解析前以文本处理，因为行为开关不构成任何
-    # 可识别的节点，模板类构造可能因内部包含未配对的花括号而不被识别，改写链接节点则会使其失效。
+    # 行为开关、模板类构造与语义属性链接必须在解析前以文本处理，因为行为开关缺少对应节点，
+    # 模板类构造遇到未配对花括号时会识别失败，直接修改链接节点则会使其失效。
     cleaned = _BEHAVIOR_SWITCH.sub("", wikitext)
     cleaned = _strip_braced(cleaned)
     cleaned = _SEMANTIC_LINK.sub(r"\1", cleaned)
     parsed = wtp.parse(cleaned)
-    # 倒序清除，避免靠前的节点被置空后导致靠后节点的 span 偏移。
+    # 按逆序清除，防止靠前节点置空后使后续节点的 span 发生偏移。
     for tag in reversed(parsed.get_tags()):
         if tag.name in NOISE_TAGS:
             tag.string = ""
@@ -161,7 +157,7 @@ def _extract_section_text(wikitext: str, section: str | None) -> str:
     target = _select_section(parsed, section)
     if target is None:
         return ""
-    # 过滤章节标题行与仍包含结构标记的残留行，前者一并覆盖目标章节自身的标题
+    # 过滤章节标题行与仍包含结构标记的残留行，前者同时覆盖目标章节自身的标题
     # 与其下的子章节标题。
     lines = [
         line.strip()
@@ -172,18 +168,18 @@ def _extract_section_text(wikitext: str, section: str | None) -> str:
 
 
 def extract_summary(wikitext: str, section: str | None = None) -> str:
-    """离线解析 Wikitext，取出指定章节的正文纯文本。
+    """离线解析 Wikitext，提取指定章节的正文纯文本。
 
     :param wikitext: 页面的原始 Wikitext。
-    :param section: 章节名。为 None 时取引言段。
-    :returns: 清理后的纯文本。解析失败或未匹配到章节时返回空字符串。
+    :param section: 章节名称，为 None 时提取引言段。
+    :return: 清理后的纯文本。解析失败或未匹配到章节时返回空字符串。
     """
     if not wikitext:
         return ""
     try:
         text = _extract_section_text(wikitext, section)
         if not text and not section:
-            # TemplateData 仅作为补充，引言已有散文者以引言为准，指定章节时也不覆盖正文。
+            # TemplateData 仅作为补充，引言已有正文时以引言为准，指定章节时也不覆盖正文。
             description = _templatedata_description(wikitext)
             if description:
                 text = _extract_section_text(description, None)
@@ -194,13 +190,12 @@ def extract_summary(wikitext: str, section: str | None = None) -> str:
 
 
 def _take_sentence(text: str) -> str | None:
-    # 取出文本开头的一个完整句子。
     matched = re.findall(_SENTENCE_END, text, re.S | re.M)
     if not matched:
         return None
     if re.findall(_OPEN_BRACKET, matched[0]):
         after_bracket = re.findall(_SENTENCE_END_AFTER_BRACKET, text, re.S | re.M)
-        # 括号未闭合时选取首个匹配结果。此处若直接取下标，空列表会抛出 IndexError 并导致整段摘要缺失。
+        # 括号未闭合时回退选取首个匹配结果，防止访问空列表触发 IndexError。
         if after_bracket:
             return after_bracket[0]
     return matched[0]
@@ -210,7 +205,7 @@ def truncate_summary(text: str) -> str:
     """将正文截断为摘要。
 
     :param text: 待截断的正文纯文本。
-    :returns: 截断后的摘要。
+    :return: 截断后的摘要。
     """
     try:
         desc = "\n".join([line for line in text.split("\n") if line != ""])
@@ -218,8 +213,8 @@ def truncate_summary(text: str) -> str:
         if first:
             summary = first
             if len(summary) < MIN_FIRST_SENTENCE_LENGTH:
-                # 第二句必须与首句同处一段。句末标点的匹配跨换行，不加此限制会将
-                # TextExtracts 输出中的章节标题、子章节正文一类的无关内容并入摘要。
+                # 第二句必须与首句同处一段。句末标点匹配会跨换行，限制在同段内可防止
+                # TextExtracts 输出中的章节标题或子章节正文混入摘要。
                 remainder = desc[len(first) :].split("\n", 1)[0]
                 second = _take_sentence(remainder)
                 if second:

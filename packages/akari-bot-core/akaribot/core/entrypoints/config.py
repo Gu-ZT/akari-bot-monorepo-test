@@ -1,7 +1,7 @@
 """配置读写入口。
 
-供 CLI 以子进程调用。CLI 不导入 core，配置的读取、写入与安装后的补全均在此处完成。
-JSON 输出至 stdout，日志与进度输出至 stderr。写入一律通过 ``CFGManager.edit_write()`` 的原子路径。
+供 CLI 以子进程调用，负责配置的读取、写入与安装后的补全。
+JSON 结果输出至标准输出，日志与进度输出至标准错误，写入操作统一通过 ``CFGManager.edit_write()`` 的原子路径执行。
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ class ConfigInputError(ValueError):
 
 
 def _bootstrap() -> None:
-    # 入口以子进程运行，builtins 包本身不自动初始化，读取任何配置表之前先加载（包含版本迁移），重复调用无副作用。
+    # 入口以子进程运行时，读取配置表前必须先加载 builtins 配置（包含版本迁移），重复调用具备幂等性。
     from akaribot.core.builtins.config.bootstrap import bootstrap_config
 
     bootstrap_config()
@@ -85,15 +85,15 @@ def _localized_comment(table: str, key: str, secret: bool) -> str | None:
         candidates.append(COMMENT_KEY.format(table="bot", key=key))
     for candidate in candidates:
         text = locale.t(candidate, locale_failed_prompt=False)
-        # 缺失的键可能回退为键名，也可能回退为 ``{I18N:键名}`` 标记。
+        # 缺失的键可能回退为键名，也可能回退为 `{I18N:键名}` 标记。
         if text not in (candidate, f"{{I18N:{candidate}}}"):
             return text
     return None
 
 
 def _connect_locale() -> None:
-    # 子进程未持有 bot 启动阶段的快照，未关联快照时 ``Locale.t`` 一律回退为键名（注释会显示成
-    # ``{I18N:...}`` 标记）。仅执行一次。
+    # 子进程未持有启动阶段的 i18n 快照，未关联快照时 `Locale.t` 会回退为键名或 `{I18N:...}` 标记。
+    # 快照仅需初始化并关联一次。
     global _LOCALE_READY
     if _LOCALE_READY:
         return
@@ -106,8 +106,7 @@ def _connect_locale() -> None:
 
 
 def _table_values(table: str, document: Mapping[str, Any]) -> list[dict[str, Any]]:
-    # 键清单以配置文件为准（模板在生成阶段已将声明字段全部写入磁盘）。占位判定是 schema 与
-    # placeholders 共用的判定标准，仅在此处出现一次。
+    # 键清单以配置文件为准（模板在生成阶段已将声明字段全部写入磁盘）。占位符判定逻辑由 schema 与 placeholders 共用。
     table, only_secret = _base_table(table)
     plain = {} if only_secret else document.get(table) or {}
     secret_table = "secret" if table == "config" else f"{table}_secret"
@@ -150,7 +149,7 @@ def _schema(table: str) -> list[dict]:
 
 
 def _read_table_file(table: str) -> Any:
-    # 任一文件损坏都会让 ``CFGManager.load()`` 整体失败，因此按表读取文件，未能读取的表单独归集。
+    # 单张表损坏会阻断 `CFGManager.load()` 的整体加载，此处按表逐个读取并单独记录失败项。
     from tomlkit import parse as toml_parser
 
     from akaribot.core.paths import Paths
@@ -181,7 +180,7 @@ def _placeholder_report(tables: str | None) -> dict[str, Any]:
         except (OSError, UnicodeDecodeError) as error:
             failed[table] = f"读取失败：{type(error).__name__}: {error}"
             continue
-        except Exception as error:  # noqa: BLE001 - 解析错误类型取决于 tomlkit，逐表归集后继续。
+        except Exception as error:  # noqa: BLE001 - 解析异常类型取决于 tomlkit，逐表记录后继续。
             failed[table] = f"解析失败：{type(error).__name__}: {error}"
             continue
         values = _table_values(table, document)
@@ -239,7 +238,7 @@ def _declared_defaults(table: str) -> dict[str, dict]:
 
 def _coerce(table: str, key: str, value: str) -> Any:
     # 若不执行类型转换，会将 `enable` 这类布尔项写入为字符串。
-    # 实例表名（`bot_telegram-alt`）按前缀匹配到基础配置表（`bot_telegram`）的声明。
+    # 实例表名（`bot_telegram-alt`）按前缀匹配基础配置表（`bot_telegram`）的声明。
     meta = _declared_defaults(table).get(key, {})
     cfg_type = meta.get("type")
     if cfg_type is None:
@@ -300,7 +299,7 @@ def _resolve_table(table: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     """入口。
 
-    :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
+    :param argv: 命令行参数，默认使用 ``sys.argv[1:]``。
     :return: 进程退出码。
     """
     parser = argparse.ArgumentParser(
@@ -405,12 +404,12 @@ def main(argv: list[str] | None = None) -> int:
         module_name = f"{entry.import_path}.config"
         try:
             importlib.import_module(module_name)
-            # 配置模板在导入时写入磁盘。当前进程启动时尚未生成该数据表，必须重新加载后再读取 schema。
+            # 配置模板在导入时写入磁盘。当前进程启动时尚未生成该配置表，必须重新加载后再读取 schema。
             from akaribot.core.builtins.config import CFGManager
 
             CFGManager.load()
         except ModuleNotFoundError as exc:
-            # 包没有模块配置模板（core 内置模块即如此，其配置由首次运行扫描生成），不是失败。
+            # 包未提供模块配置模板时属于正常状态，例如 core 内置模块的配置在首次运行扫描时生成。
             if exc.name != module_name:
                 raise
             print(f"{args.package} 没有模块配置模板，无需补写。", file=sys.stderr)

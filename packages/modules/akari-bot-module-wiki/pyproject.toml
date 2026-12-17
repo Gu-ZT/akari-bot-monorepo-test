@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-wiki"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 authors = [
     { name = "OasisAkari" },
     { name = "Dianliang233" },
 ]
-description = "查询一个 Wiki 页面。"
+description = "查询 MediaWiki 页面、解析内联 Wiki 语法、管理 URL 审核与 Wiki 日志订阅。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
@@ -18,7 +18,7 @@ dependencies = [
     "akari-bot-core>=0.1.0,<1.0",
     "akari-bot-html2text>=0.1.0,<1.0",
     "Pillow>=13.0.0,<13.1.0",
-    # aiocqhttp 是模块至平台 SDK 的现存违规依赖（T4.2 §7.6），在 core HTTP 层接管之前必须保留。
+    # utils/__init__.py 导入了 aiocqhttp.exceptions.NetworkError，因此需要保留该依赖。
     "aiocqhttp>=1.4.3,<2.0.0",
     "akari-bot-webrender==0.7.4",
     "attrs>=26.1.0",

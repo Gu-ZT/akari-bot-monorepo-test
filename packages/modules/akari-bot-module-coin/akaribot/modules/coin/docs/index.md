@@ -20,9 +20,8 @@
 - 出现多种结果时，分别统计正面、反面与立起的数量。
 
 <ChatExample
-  :log="[
-    '用户：~coin 3',
-    '机器人：你抛了 3 枚硬币，其中…',
-    '…有 2 枚是正面，1 枚是反面。',
+  :messages="[
+    { role: 'user', text: '~coin 3' },
+    { role: 'bot', lines: [{ key: 'coin.message.mix.prompt', params: { count: 3 } }, { parts: [{ key: 'coin.message.mix.head_and_tail', params: { head: 2, tail: 1 } }, { key: 'message.end' }] }] },
   ]"
 />

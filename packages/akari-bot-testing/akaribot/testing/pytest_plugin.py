@@ -1,6 +1,6 @@
 """tests/unit 的 pytest 插件，负责收集 ``@func_case`` 入口、引导运行时并施加超时。
 
-根目录 conftest.py 通过 ``pytest_plugins`` 注册本模块。用例在会话事件循环中执行，全程仅有一个
+根目录 conftest.py 通过 ``pytest_plugins`` 注册该模块。用例在会话事件循环中执行，全程仅有一个
 循环，与生产环境里数据库连接、HTTP 客户端和队列节点的绑定方式一致。``@func_case`` 入口内的
 :meth:`Tester.test` 失败即 pytest 用例失败。
 """
@@ -27,7 +27,7 @@ _session_loop: asyncio.AbstractEventLoop | None = None
 
 
 def get_session_loop() -> asyncio.AbstractEventLoop:
-    """返回整个测试会话共用的事件循环，不存在时新建并设为当前循环。"""
+    """返回整个测试会话共用的事件循环，尚未创建时新建并设为当前循环。"""
     global _session_loop
     if _session_loop is None or _session_loop.is_closed():
         _session_loop = asyncio.new_event_loop()
@@ -125,7 +125,7 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> 
     baseline = item.stash.get(TASK_BASELINE, None)
     if run_in_session_loop(cancel_orphan_tasks(baseline)):
         return
-    # 未完成取消收尾的任务会携带已关闭的数据库上下文继续运行，后续用例不再可信。
+    # 未完成取消收尾的任务会携带已关闭的数据库上下文继续运行，导致后续用例结果失效。
     pytest.exit("用例遗留的后台任务未能完成取消收尾。", returncode=1)
 
 
@@ -133,7 +133,7 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> 
 def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
     """在会话事件循环中执行测试，并施加超时。
 
-    同步测试同样在循环内执行，否则被测代码取到的事件循环不是运行中的那一个。
+    同步测试同样在循环内运行，确保被测代码获取到当前运行中的事件循环。
     """
     kwargs = {name: pyfuncitem.funcargs[name] for name in pyfuncitem._fixtureinfo.argnames}
     run_test_call(pyfuncitem.obj, kwargs, resolve_timeout(pyfuncitem))

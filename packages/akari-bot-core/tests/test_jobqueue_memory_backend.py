@@ -1,4 +1,4 @@
-"""无需访问 JobQueue ORM 表即可验证共享运行时接口约定。"""
+"""脱离 JobQueue ORM 表独立验证共享运行时接口约定。"""
 
 import asyncio
 from contextlib import asynccontextmanager

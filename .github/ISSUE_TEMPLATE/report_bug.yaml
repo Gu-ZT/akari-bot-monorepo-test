@@ -18,7 +18,7 @@ body:
       label: 开始之前……
       description: 让我们看看你的登机牌准备好了吗
       options:
-        - label: 我已在 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues) 中搜索过我的问题，确定没有人提出过此问题/给出过其他解决方法。
+        - label: 我已在 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues) 中搜索过我的问题，确定无人提出过此问题或提供其他解决方法。
           required: true
   - type: dropdown
     id: platform
@@ -61,7 +61,7 @@ body:
         执行命令时发生错误：
         异常测试。
         请将此信息报告给机器人所有者。
-        错误汇报地址：https://s.wd-ljt.com/botreportbug
+        错误反馈地址：https://s.wd-ljt.com/botreportbug
     validations:
       required: false
   - type: textarea
@@ -79,7 +79,7 @@ body:
       description: 你是如何触发这个问题的。
       placeholder: |
         1. 执行 `~github search 小可`
-        2. 报错
+        2. 触发异常
     validations:
       required: true
   - type: textarea

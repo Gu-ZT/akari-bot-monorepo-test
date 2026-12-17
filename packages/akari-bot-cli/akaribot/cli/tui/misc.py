@@ -38,7 +38,7 @@ class MiscSource(Protocol):
     """项目迁移数据源接口。"""
 
     def migrate_legacy(self, project: str, *, dry_run: bool = False, flags: Sequence[str] = ()) -> OperationResult:
-        """将旧版项目迁移至当前实例。``dry_run`` 为 True 时仅预览，``flags`` 为附加的 CLI 参数。"""
+        """将旧版项目迁移至当前实例。``dry_run`` 为 ``True`` 时仅预览，``flags`` 为附加的 CLI 参数。"""
 
 
 class StaticMiscSource:
@@ -53,7 +53,7 @@ class StaticMiscSource:
         self.migrated: list[tuple[str, bool, tuple[str, ...]]] = []
 
     def migrate_legacy(self, project: str, *, dry_run: bool = False, flags: Sequence[str] = ()) -> OperationResult:
-        """见 :meth:`MiscSource.migrate_legacy`。"""
+        """参见 :meth:`MiscSource.migrate_legacy`。"""
         self.calls["migrate"] += 1
         self.migrated.append((project, dry_run, tuple(flags)))
         return self._result
@@ -64,7 +64,7 @@ class SubprocessMiscSource:
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param timeout: 迁移子进程的超时秒数。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
     def __init__(
@@ -84,7 +84,7 @@ class SubprocessMiscSource:
         return self._client.root
 
     def migrate_legacy(self, project: str, *, dry_run: bool = False, flags: Sequence[str] = ()) -> OperationResult:
-        """见 :meth:`MiscSource.migrate_legacy`。"""
+        """参见 :meth:`MiscSource.migrate_legacy`。"""
         self.calls["migrate"] += 1
         label = i18n.t("cli.tui.misc.label_dry_run" if dry_run else "cli.tui.misc.label_migrate")
         # 必须明确指定 --instance，确保迁移目标为界面当前实例。
@@ -103,7 +103,7 @@ class SubprocessMiscSource:
 
 
 class MiscPage(compat.StatusLogMixin, compat.Vertical):
-    """杂项页控件。
+    """迁移页控件。
 
     :param source: 数据源，默认为 :class:`SubprocessMiscSource`。
     """
@@ -222,7 +222,7 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         self._sync_actions()
 
     def activate(self) -> None:
-        """本页面无需预取数据。"""
+        """该页面无需预取数据。"""
 
     def focus_primary(self) -> None:
         """聚焦按钮。"""
@@ -347,7 +347,7 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
             self._set_status(i18n.t("cli.tui.misc.cancelled"))
             return
         if choice == CHOICE_DRY_RUN:
-            # 迁移预览不写入数据，无需执行确认防抖检查。
+            # 迁移预览仅作只读检查，直接启动以跳过防抖确认。
             self._start_migration(project, dry_run=True)
             return
         # 防抖检查用于避免提交路径后因连续按 Enter 键误触确认执行迁移。
@@ -447,5 +447,5 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
             self.action_dry_run()
 
     async def wait_for_idle(self) -> None:
-        """等待本页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)

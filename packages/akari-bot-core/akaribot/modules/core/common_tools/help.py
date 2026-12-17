@@ -31,7 +31,7 @@ use_font_mirror = CoreConfig.use_font_mirror
 
 regex_disable_prefixes = CoreConfig.regex_disable_prefix
 
-hlp = module("help", base=True, doc=True)
+hlp = module("help", base=True)
 
 
 @dataclass(frozen=True)
@@ -134,10 +134,10 @@ def should_use_markdown_table(msg: Bot.MessageSession, force_image: bool = False
 
 
 def build_clickable_modules(msg: Bot.MessageSession, groups: list[tuple[str, list[str | ModuleListEntry]]]) -> list:
-    """把若干组模块名构造成可点击的消息链片段。
+    """将若干组模块名称构造为可点击的消息链片段。
 
     :param msg: 消息会话。
-    :param groups: ``(标题多语言键, 模块名列表)`` 的序列，模块名为空的组会被跳过。
+    :param groups: ``(标题多语言键, 模块名称列表)`` 的序列，模块名称为空的组会被跳过。
     :return: 消息元素列表。所有组均为空时返回空片段，空状态文案由调用方负责。
     """
     prefix = msg.session_info.prefixes[0]
@@ -164,18 +164,18 @@ def build_clickable_modules(msg: Bot.MessageSession, groups: list[tuple[str, lis
 
 def end_inline_run(chain: MessageChain) -> None:
     """
-    终止行内连排，使其后追加的元素能各自成行。
+    终止行内连排，使其后追加的元素各自成行。
 
-    可点击的模块列表以指令操作收尾，而适配器会将紧随指令操作之后的文本合并至同一行
-    （参见 ``akaribot/adapters/qqbot/context.py`` 中 send_msg_markdown() 的 ``inline_pending``）。
-    该规则本是为“文字 + 标签 + 收尾文字”这类同出一句话的场合而设，跨消息元素时却会
-    将调用方随后追加的提示语紧贴在最后一个模块名称之后。补充一个纯文本片段即可断开行内连排。
+    可点击的模块列表以操作文本收尾。适配器会将紧随操作文本之后的文本合并至同一行
+    （参见 ``akaribot/adapters/qqbot/context.py`` 中 ``send_msg_markdown()`` 的 ``inline_pending``）。
 
-    片段使用单个空格而非空字符串，因为消息链会将空文本替换为错误提示（见
-    ``akaribot/core/builtins/message/chain.py`` 对空文本的处理）。换行同样不可取，适配器随后
-    仍会按元素补充一次换行，两者叠加会产生多余的空行。
+    该规则面向同一句话内的行内标签，跨消息元素时会将调用方追加的提示语紧贴在最后一个模块名称后。
+    追加一个纯文本片段即可断开行内连排。
 
-    该函数仅在具备指令操作能力的平台上生效，调用点均已通过 ``use_clickable`` 控制。
+    片段使用单个空格，避免消息链将空字符串替换为错误提示（参见 ``akaribot/core/builtins/message/chain.py``）。
+    使用换行符也会与适配器按元素追加的换行叠加，产生多余空行。
+
+    该函数仅在支持操作文本的平台上生效，调用点均已通过 ``use_clickable`` 控制。
 
     :param chain: 待收尾的消息链，就地修改。
     """
@@ -191,26 +191,26 @@ def build_module_table(
     """
     将若干组模块名称排列为 Markdown 表格。
 
-    各组同处于单个表格中，组与组之间以一行仅包含组名称的分隔行分开。首组的组名称即为表头。
-    表格至多 :data:`~akaribot.core.utils.table.TABLE_MAX_ROWS` 行、
-    至少 :data:`~akaribot.core.utils.table.TABLE_MIN_COLUMNS` 列，模块数增多时通过增加列数分摊。
-    末行不足处补充空单元格，因为 Markdown 要求各行的列数保持一致。
+    各组同处于单个表格中，组间以一行仅包含组名称的分隔行分开，首组名称即为表头。表格至多
+    :data:`~akaribot.core.utils.table.TABLE_MAX_ROWS` 行、至少
+    :data:`~akaribot.core.utils.table.TABLE_MIN_COLUMNS` 列，模块数增多时通过增加列数分摊。
 
-    ``include_help_header`` 开启时，机器人名称、当前语言、版本与用户权限将成为整个表格的首行。
-    此时表格至少使用四列，列数更多时在首行末尾补空单元格，所有行始终保持相同列数。
+    末行不足处补充空单元格，以满足 Markdown 各行列数一致的要求。``include_help_header`` 开启时，
+    机器人名称、当前语言、版本与权限信息构成首行，此时表格至少 4 列，列数更多时在首行末尾补空单元格。
 
-    模块名称渲染为指令操作，点击后即可将 ``<前缀>help <模块名>`` 填入输入框。标签之所以能置于单元格
-    中间，依赖的正是适配器将指令操作及其后续文本一并合并至上一项的行为（见
-    ``akaribot/adapters/qqbot/context.py`` 的 ``inline_pending``），整张表格因此累积为一个文本块，
-    竖线与换行均通过当前函数显式输出。该函数生成的元素中不得出现相邻的两个纯文本，
-    因为适配器仅在指令操作之后才会执行合并，两个纯文本之间会被补充换行符，表格将随之被拆分为两部分。
-    区隔行因此与上一组的收尾同处一个元素。
+    模块名称渲染为操作文本，点击后即可将 ``<前缀>help <模块名称>`` 填入输入框。标签能置于单元格中间，
+    依赖适配器将操作文本及其后续文本合并至上一项的行为（参见 ``akaribot/adapters/qqbot/context.py``）。
+
+    整张表格因此累积为一个文本块，竖线与换行均由该函数明确输出。适配器仅在操作文本后合并文本，
+    因此生成的元素中不得出现相邻的 2 个纯文本。
+
+    相邻纯文本之间会被插入换行符而拆分表格，区隔行与上一组的收尾因而合并在同一个元素中。
 
     :param msg: 消息会话。
-    :param groups: (组名称多语言键, 模块名称列表) 的序列，模块名称为空的组会被跳过。
+    :param groups: ``(组名称多语言键, 模块名称列表)`` 的序列，模块名称为空的组会被跳过。
     :param include_help_header: 是否在模块表格内加入 help 顶栏。
     :param permission: 顶栏权限类型，可选 ``user``、``admin`` 或 ``superuser``。
-    :return: 消息元素列表。所有组都为空时返回空片段，空状态文案转交调用方提供。
+    :return: 消息元素列表。所有组都为空时返回空片段，空状态文案交由调用方提供。
     """
     locale = msg.session_info.locale
     prefix = msg.session_info.prefixes[0]
@@ -327,19 +327,19 @@ def strip_command_arguments(command: str) -> str:
 
 
 def build_command_table(msg: Bot.MessageSession, help_doc: dict, regex_rows: list[tuple[str, str]]) -> list:
-    """把一个模块的命令、选项与正则排成一张 markdown 表。
+    """将单个模块的命令、选项与正则排列为一张 Markdown 表格。
 
     :param msg: 消息会话。
-    :param help_doc: :meth:`CommandParser.return_json_help_doc` 的产出。
-    :param regex_rows: (正则表达式， 说明) 序列。
-    :return: 消息元素列表。无任何内容时返回空片段。
+    :param help_doc: :meth:`CommandParser.return_json_help_doc` 返回的结果。
+    :param regex_rows: ``(正则表达式, 说明)`` 序列。
+    :return: 消息元素列表，无任何内容时返回空片段。
     """
     locale = msg.session_info.locale
     args = help_doc.get("args") or []
     options = help_doc.get("options") or []
 
     # 每节由区隔行文案与若干列定义组成，列定义是种类、首列、次列的三元组。命令分组不包含区隔行。
-    # 种类控制首列在单元格中的呈现方式，其中 command 渲染为指令操作，code 已是成型的行内代码，
+    # 种类控制首列在单元格中的呈现方式，其中 command 渲染为操作文本，code 已是成型的行内代码，
     # text 则正常转义。
     sections = []
     if args:
@@ -348,7 +348,7 @@ def build_command_table(msg: Bot.MessageSession, help_doc: dict, regex_rows: lis
         rows = [("text", flag, desc) for option in options for flag, desc in option.items()]
         sections.append((locale.t("core.message.help.table.options"), rows))
     if regex_rows:
-        # 正则包含大量格式标记字符，使用行内代码原样呈现，不需要逐字符转义。
+        # 正则包含大量格式标记字符，使用行内代码原样呈现，避免逐字符转义。
         rows = [("code", format_table_code(pattern), desc) for pattern, desc in regex_rows]
         sections.append((locale.t("core.message.help.table.regex"), rows))
     if not sections:
@@ -368,7 +368,7 @@ def build_command_table(msg: Bot.MessageSession, help_doc: dict, regex_rows: lis
         if title:
             pending += f"| {escape_table_cell(title)} |{blanks}\n"
         for start in range(0, len(rows), pairs):
-            # 末行用于补齐空白的成对单元格，Markdown 要求各行的列数保持一致。
+            # 末行用于补充空白的成对单元格，Markdown 要求各行的列数保持一致。
             chunk = rows[start : start + pairs]
             chunk += [("text", "", "")] * (pairs - len(chunk))
             pending += "| "
@@ -388,10 +388,10 @@ def build_command_table(msg: Bot.MessageSession, help_doc: dict, regex_rows: lis
 
 
 def get_help_link_buttons(msg: Bot.MessageSession, include_modules: bool = True) -> list[tuple[str, str]]:
-    """构造帮助菜单底部的三个入口按钮，包括模块列表、在线文档与关于机器人。
+    """构造帮助菜单底部的 3 个入口按钮，包括模块列表、在线文档与关于机器人。
 
     :param msg: 消息会话。
-    :return: ``(标签, 命令)`` 序列。会话不具备按钮能力时为空列表。
+    :return: ``(标签, 命令)`` 序列。会话不支持按钮时为空列表。
     """
     if not msg.session_info.support_button:
         return []
@@ -415,7 +415,7 @@ def get_setup_button_data(msg: Bot.MessageSession) -> list[ButtonRows]:
     """构造帮助菜单底部直达设置面板的按钮。
 
     :param msg: 消息会话。
-    :return: 按钮数据。会话不具备按钮能力时为空列表。
+    :return: 按钮数据。会话不支持按钮时为空列表。
     """
     if not msg.session_info.support_button:
         return []
@@ -470,7 +470,7 @@ async def _(msg: Bot.MessageSession, module: str, img: bool = False, legacy: boo
     if msg.parsed_msg:
         mdocs = []
         malias = []
-        # 表格版另外需要成对的（正则，说明），与拼接成一行的 mdocs 并行收集。
+        # 表格版需要成对的 (正则, 说明)，与拼接为单行的 mdocs 并行收集。
         regex_rows = []
 
         help_name = alias[module].split()[0] if module in alias else module.split()[0]
@@ -479,10 +479,10 @@ async def _(msg: Bot.MessageSession, module: str, img: bool = False, legacy: boo
 
             if not module_._db_load:
                 await msg.finish(I18NContext("parser.module.unloaded", module=help_name))
-            # 会话缺少推送能力时订阅扩展模块无法启用，展示其帮助会误导用户。
+            # 会话缺少推送能力时订阅扩展模块无法启用，展示其帮助会造成误导。
             if module_.unsupported_reason(msg.session_info) == "rss":
                 await msg.finish(I18NContext("core.message.help.not_found"))
-            # 仅在模块确实含有管理员条目时才查询平台权限，普通模块的帮助不额外付出一次接口调用。
+            # 仅在模块包含管理员条目时查询平台权限，常规模块的帮助不额外发起一次接口调用。
             is_admin = is_superuser or (module_has_admin_entries(module_) and await check_context_admin(msg))
             if (
                 (module_.required_superuser and not is_superuser)
@@ -530,7 +530,7 @@ async def _(msg: Bot.MessageSession, module: str, img: bool = False, legacy: boo
                         elif isinstance(regex.pattern, re.Pattern):
                             pattern = regex.pattern.pattern
                         if pattern:
-                            # 表格版将正则包装为行内代码，不需要包含该层反斜杠转义，
+                            # 表格版将正则包装为行内代码，跳过该层反斜杠转义，
                             # 因此在转义前先保留一份原始文本。
                             raw_pattern = pattern
                             if msg.session_info.support_markdown:
@@ -619,10 +619,6 @@ async def _(msg: Bot.MessageSession, module: str, img: bool = False, legacy: boo
                             use_font_mirror=use_font_mirror,
                             dark_mode=msg.session_info.dark_mode,
                         )
-
-                        # fname = f"{random_cache_path()}.html"
-                        # with open(fname, "w", encoding="utf-8") as fi:
-                        #     fi.write(html_content)
 
                         images = await web_render.element_screenshot(
                             ElementScreenshotOptions(
@@ -740,7 +736,7 @@ async def help_overview(msg: Bot.MessageSession, img: bool = False, legacy: bool
             ]
 
         if use_table:
-            # 各类模块同处同一表格，以一行区隔行分开。表格以纯文本收尾，不需要调用 end_inline_run()。
+            # 各类模块同处同一表格，以一行区隔行分开。表格以纯文本收尾，直接跳过 end_inline_run()。
             help_msg = MessageChain.assign(
                 build_module_table(
                     msg,
@@ -819,7 +815,7 @@ async def help_overview(msg: Bot.MessageSession, img: bool = False, legacy: bool
 
 
 async def modules_list_help(msg: Bot.MessageSession, legacy, force_image=False):
-    # 理由与 ~help 相同，表格不可用时优先保留图片，图片生成失败后再降级至文字版。
+    # 理由与 ~help 相同，表格不可用时优先生成图片，图片生成失败后回退至文字版。
     use_table = should_use_markdown_table(msg, force_image, legacy)
     use_clickable = not use_table and not legacy and msg.session_info.support_action_text
     is_admin = await check_context_admin(msg)

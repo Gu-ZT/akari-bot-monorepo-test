@@ -248,7 +248,7 @@ def _allocate_span(
             raw_first = round(total * _clamp_ratio(ratio))
         first = max(min_first, min(total - min_second, raw_first))
         return first, total - first
-    # 总空间不足以满足两项最小约束时按最小约束比例缩放，避免任一子框宽或高归零。
+    # 总空间不足以满足 2 项最小约束时按最小约束比例缩放，避免任一子框宽或高归零。
     weight = max(1, min_first + min_second)
     first = max(1, min(total - 1, round(total * (min_first / weight))))
     return first, total - first
@@ -715,12 +715,12 @@ def adjust_pane_split(root: DockNode, pane_id: str, delta_ratio: float) -> DockN
 
 
 def pane_axis_to_peer(root: DockNode, pane_id: str, peer_id: str) -> Axis | None:
-    """返回两个内容框的最近公共分割节点方向。
+    """返回 2 个内容框的最近公共分割节点方向。
 
     :param root: 布局树根节点。
     :param pane_id: 首个内容框标识。
     :param peer_id: 另一个内容框标识。
-    :return: ``x`` 表示水平并排，``y`` 表示垂直堆叠，不存在公共节点时返回 ``None``。
+    :return: ``x`` 表示水平并排，``y`` 表示垂直堆叠，无公共节点时返回 ``None``。
     """
     if isinstance(root, DockLeaf):
         return None
@@ -784,7 +784,7 @@ def detect_drop_zone(
     :param rect: 目标内容框矩形区域。
     :param px: 指针横坐标。
     :param py: 指针纵坐标。
-    :param allow_center: 是否允许判定为中央换位，为 ``False`` 时始终返回最近的四边方位。
+    :param allow_center: 是否允许判定为中央交换位置，为 ``False`` 时始终返回最近的四边方位。
     :return: 停靠方位标识。
     """
     if rect.width <= 0 or rect.height <= 0:

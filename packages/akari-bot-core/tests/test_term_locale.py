@@ -52,7 +52,7 @@ EXPECTED_WORDING = (
     ("TEST|Console", False, "场景"),
 )
 
-# 无会话上下文的 Locale 构造点，该类出口渲染的并非会话文案，或另有语言来源。
+# 无会话上下文的 Locale 构造点，该类调用点渲染的并非会话文案，或另有语言来源。
 NON_SESSION_LOCALE_FILES = {
     "core/config/__init__.py": "配置模板注释",
     "core/config/update.py": "配置注释补写",
@@ -87,7 +87,7 @@ def _test_candidate_chain_building():
     for target_from, is_private, expected in EXPECTED_CANDIDATES:
         if build_term_candidates(target_from, is_private) != expected:
             return False
-    # 前缀格式由平台方确定，非法字符会被剔除。剔除后为空的整条消息链改用基础术语，流程不中断。
+    # 前缀格式由平台方确定，无效字符会被剔除。剔除后候选列表为空时回退至基础术语，流程不中断。
     if build_term_candidates("Bad.Prefix|X", False) != ("badprefix.x", "badprefix"):
         return False
     if build_term_candidates("QQ||Group", False) != ():
@@ -117,7 +117,7 @@ def _test_term_resolves_in_raw_text():
         scoped.t_str("{TERM:target}") == "群聊"
         and scoped.t_str("{I18N:core.message.setup.list.target}") == "【群聊设置】"
         and scoped.t_str("{TERM:target} / {I18N:i18n.unit.1}") == "群聊 / 万"
-        # 术语缺失时原样保留占位符，不抛出异常。
+        # 术语缺失时静默保留原占位符。
         and scoped.t_str("{TERM:no_such_term}") == "{TERM:no_such_term}"
     )
 
@@ -171,7 +171,7 @@ def _test_locale_files_pass_term_audit():
 
 
 def _test_term_keys_live_in_terms_directory():
-    # 术语词条仅应出现在 `locales/terms/` 下。顶层残留副本会被术语目录覆盖并报告审计条目。
+    # 术语词条仅应出现在 `locales/terms/` 下。顶层残留副本会被术语目录覆盖并触发审计错误。
     offenders = []
     for base, prefix in _locale_package_roots(include_adapters=True):
         for path in sorted((base / "locales").glob("*.json")):
@@ -208,7 +208,7 @@ def _scan_unscoped_locale_sites() -> list[str]:
             source = path.read_text(encoding="utf-8")
             lines = source.splitlines()
             snippets = FALLBACK_LOCALE_SNIPPETS.get(relative, ())
-            # 按语法树而不是物理行判定，避免多行调用与注释中的字样造成误报。
+            # 按语法树判定，避免多行调用与注释中的同名文本造成误报。
             for node in ast.walk(ast.parse(source)):
                 if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or node.func.id != "Locale":
                     continue

@@ -1,6 +1,6 @@
 """数据库迁移入口。
 
-供 CLI 在安装/升级/卸载包后以子进程调用。读 ``AKARI_INSTANCE_DIR`` 确定实例，不依赖仓库根目录作为当前工作目录。
+供 CLI 在安装、升级或卸载包后以子进程调用，通过读取 ``AKARI_INSTANCE_DIR`` 确定目标实例目录。
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from packaging.utils import canonicalize_name
 
 
 class PurgeError(RuntimeError):
-    """卸载清理不满足前提（包未包含在发现结果中，或没有可删除的表）。"""
+    """卸载清理不满足前提条件，例如目标包未在发现结果中或无可删除的数据表。"""
 
 
 def _is_installed(dist: str) -> bool:
@@ -28,8 +28,8 @@ def _is_installed(dist: str) -> bool:
 
 
 def _owned_tables(dist: str) -> tuple[str, ...]:
-    # 表名仅从 manifest 读取，**绝不接受调用方传入**，因为 purge 是破坏性操作，各表归属仅能由包自身声明。
-    # CLI 即使被改动或由人工直接调用，也无法通过该入口删除未声明的数据表。
+    # purge 属于破坏性操作，表名仅从 manifest 读取并拒绝外部传入，确保各数据表所属的包仅由包自身声明。
+    # 即使直接调用该入口，也无法删除未在 manifest 中声明的数据表。
     from akaribot.core.registry import PackageRegistry
 
     PackageRegistry.discover()
@@ -84,24 +84,23 @@ async def _upgrade(package: str | None) -> dict:
 
     await init_db(generate_schemas=False)
     try:
-        # 迁移记录表由创建数据表负责。写入进程同样先执行 generate_schemas 再迁移，
-        # 否则全新实例上第一条迁移会因 schema_migrations 不存在而失败。
+        # 先调用 `generate_schemas` 创建基础数据表再运行迁移，避免全新实例因缺少 `schema_migrations` 表而失败。
         from tortoise import Tortoise
 
         await Tortoise.generate_schemas(safe=True)
         if package is not None:
             discovered = await MigrationRunner.discover()
-            # 迁移按包名记录，core 的迁移记录为 "core"，而 CLI 传的是包名 akari-bot-core。
+            # 迁移记录按包标识存储，core 记录为 "core"，因此将 CLI 传入的 akari-bot-core 映射为 "core"。
             if package not in discovered and package == "akari-bot-core" and "core" in discovered:
                 package = "core"
             if package not in discovered:
-                # 缺少迁移目录属于合法状态，本仓库各模块包不创建数据表。仅当成员包未安装时才判定为用户错误。
+                # 缺少迁移目录属于合法状态，部分成员包无需迁移。仅当目标成员包未安装时才判定为输入参数错误。
                 if not _is_installed(package):
                     print(f"未安装分发包 {package!r}。", file=sys.stderr)
                     raise SystemExit(2)
                 print(f"{package} 没有数据库迁移，无需执行。", file=sys.stderr)
                 return {"applied": []}
-        # 旧版本号转换与按包执行迁移记录一并处理，旧数据库升级到指定版本后其迁移记录视为已应用。
+        # 旧版本号转换与按包应用迁移记录一并处理，旧数据库升级至指定版本后其迁移记录视为已应用。
         await convert_legacy_version()
         applied = await MigrationRunner.upgrade(package)
     finally:
@@ -150,7 +149,7 @@ def _emit_purge(payload: dict, as_json: bool) -> None:
 def main(argv: list[str] | None = None) -> int:
     """入口。
 
-    :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
+    :param argv: 命令行参数，默认使用 ``sys.argv[1:]``。
     :return: 进程退出码。
     """
     parser = argparse.ArgumentParser(
@@ -200,8 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return int(exc.code or 0)
     except PurgeError as exc:
-        # 失败原因写入 stdout 的 JSON，因为调用方仅解析 stdout，
-        # 若仅写入 stderr 则无法获取结构化原因，仅能退回“退出码 1”这一无用信息。
+        # 调用方仅解析标准输出，失败原因必须同步写入标准输出的 JSON，避免仅写标准错误而丢失结构化原因。
         if getattr(args, "json", False):
             json.dump(
                 {"dist": args.package, "error": str(exc), "dropped": [], "missing": []}, sys.stdout, ensure_ascii=False

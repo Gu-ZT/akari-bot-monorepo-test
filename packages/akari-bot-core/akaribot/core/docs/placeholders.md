@@ -1,6 +1,6 @@
 # 占位符
 
-本文介绍 KE 码、I18N 标记与 AT 码的适用场景、语法格式、解析顺序与转义规则。阅读前建议先通过[消息 API](message-api.md)了解标准 Python 消息元素。
+本文介绍 KE 码（富媒体消息占位符）、I18N 标记与 AT 码（行内用户提及占位符）的适用场景、语法格式、解析顺序与转义规则。阅读前建议先通过[消息 API](message-api.md)了解标准 Python 消息元素。
 
 ## 适用场景
 
@@ -8,7 +8,7 @@
 
 仅当需要在纯文本、配置文件或本地化文案中内嵌富媒体或提及元素时，才使用占位符。
 
-三种占位符的分工如下：
+3 种占位符的分工如下：
 
 | 占位符 | 语法形式 | 用途 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 
 <NoticeBox type="warning" title="解析顺序与嵌套">
 
-纯文本先由 `Locale.t_str()` 替换 I18N 标记，再由 `match_kecode()` 解析 KE 码。AT 码不参与这两步，由平台适配器在发送时渲染。
+纯文本先由 `Locale.t_str()` 替换 I18N 标记，再由 `match_kecode()` 解析 KE 码。AT 码不参与这 2 步，由平台适配器在发送时渲染。
 
 KE 码与 I18N 标记可以互相嵌套，参数值中的结构字符必须按本页的转义规则处理。
 
@@ -28,6 +28,8 @@ KE 码与 I18N 标记可以互相嵌套，参数值中的结构字符必须按�
 
 语法为 `[KE:元素类型,参数1=值1,参数2=值2]`。元素类型不区分大小写，参数间用逗号分隔，解析后作为独立消息元素插入。
 
+示例：
+
 ```text
 [KE:plain,text=hello]
 [KE:image,path=https://example.com/a.png]
@@ -35,25 +37,14 @@ KE 码与 I18N 标记可以互相嵌套，参数值中的结构字符必须按�
 [KE:button,show=确定,value=confirm,permission=all]
 ```
 
-支持的元素类型与参数：
+核心解析器当前支持 <DocMetric name="core.ke_codes" /> 种 KE 码类型：
 
-| 类型 | 参数 |
-| --- | --- |
-| `plain` | `text` 必填，可选 `disable_joke=1`、`allow_parse=0` |
-| `markdown` | 同 `plain`，按 Markdown 渲染，平台不支持时降级为纯文本 |
-| `image` | `path` 必填（支持 URL、`file://`、`base64://` 与 data URI），可选 `headers`（Base64 JSON）、`max_h`、`allow_split=0` |
-| `audio` / `video` | `path` 必填，本地文件路径 |
-| `card` | `title`、`description`、`url`、`pic_url` 均可选，渲染为图文卡片 |
-| `i18n` | `i18nkey` 必填，其余键作为翻译参数，可选 `fallback=0`、`locale_failed_prompt=0`、`disable_joke=1` |
-| `mention` | `userid` 必填，格式为 `客户端\|用户 ID`（行内提及请改用 AT 码） |
-| `url` | `text` 必填，可选 `trusted=1` 或 `trusted=0` |
-| `action_text` | `text` 必填，可选 `show`、`reference=1`、`show_on_fallback=0`、`quote_on_fallback=1` |
-| `button` | `show`、`value` 必填，可选 `reply_id`、`permission=all`（默认仅发送者可点击）、`click_limit`（`0` 表示不限次数） |
-| `button_frame` | `data` 必填，按钮行数组的 URL 编码 JSON（建议由 `ButtonFrameElement.kecode()` 生成） |
+<FactList source="core.ke_codes" />
 
 说明：
 
 - 所有参数值解析前都会执行 HTML 实体反转义。`plain`、`markdown`、`card`、`url`、`action_text` 与按钮的文本参数还会执行 URL 解码。
+- 行内提及用户建议使用 AT 码。`button` 默认仅发送者可点击（可设 `permission=all`），`click_limit=0` 表示不限次数。`button_frame` 的 `data` 建议由 `ButtonFrameElement.kecode()` 生成。
 - 参数值中应避免直接出现 `[KE:`，否则解析器扫描消息块时会在该处提前截断。
 
 ## I18N 标记
@@ -67,7 +58,7 @@ KE 码与 I18N 标记可以互相嵌套，参数值中的结构字符必须按�
 说明：
 
 - 键名不可包含空白字符、逗号或花括号。参数名必须匹配 `\w+`，参数值不可直接包含逗号（使用 `&#44;` 转义）。
-- `{I18N:...}` 在字符串内执行行内替换，`[KE:i18n]` 则生成独立的 `I18NContextElement`。在 Python 代码中推荐直接使用 `I18NContext("键名", ...)`。
+- `{I18N:...}` 在字符串内直接替换文本，`[KE:i18n]` 则生成独立的 `I18NContextElement`。在 Python 代码中建议直接使用 `I18NContext("键名", ...)`。
 
 ## AT 码
 
@@ -97,12 +88,14 @@ KE 码与 I18N 标记可以互相嵌套，参数值中的结构字符必须按�
 | `{` / `}` | `&#123;` / `&#125;` |
 | `<` / `>` | `&lt;` / `&gt;` |
 
+示例：
+
 ```text
 [KE:plain,text=&#91;示例&#93;&#44;含逗号]
 {I18N:core.message.brackets,msg=a&#44;b}
 ```
 
-AT 码不支持转义语法，ID 中应避免包含 `|` 与 `>`。Python 代码中可调用 `escape_special_char()` 对 KE 码参数执行转义。
+AT 码不支持转义语法，ID 中应避免包含 `|` 与 `>`。Python 代码中可调用 `escape_special_char()` 转义 KE 码参数。
 
 ## 相关文档
 

@@ -29,7 +29,7 @@ def apply_monkey_patch(module, monkey_patches: dict[str, object] | None):
 
 
 async def load_modules(show_logs=True, monkey_patches: dict[str, object] | None = None, load_fixtures: bool = True):
-    # 测试显式配置默认 RPC 节点，与生产入口一致，避免依赖模块导入顺序。
+    # 测试主动配置默认 RPC 节点，与生产入口一致，避免依赖模块导入顺序。
     from akaribot.core.queue.server import JobQueueServer
     from akaribot.core.queue.rpc import set_default_peer
 
@@ -41,7 +41,6 @@ async def load_modules(show_logs=True, monkey_patches: dict[str, object] | None 
         err_prompt.append("I18N loaded failed:")
         err_prompt.append("\n".join(locale_loaded_err))
 
-    # Load HTTP fixtures if available
     if load_fixtures:
         try:
             from akaribot.testing.mock.fixtures import load_http_fixtures
@@ -66,8 +65,8 @@ async def load_modules(show_logs=True, monkey_patches: dict[str, object] | None 
     if show_logs:
         Logger.info("Attempting to load modules...")
 
-    # 测试不检查模块是否已启用，因此直接读取发现层的清单，与生产入口同源。刻意不使用
-    # load_order()，因为测试不校验跨包依赖声明，按包名称字典序枚举即可，测试框架不必依赖依赖图机制。
+    # 测试不检查模块启用状态与跨包依赖声明，因此直接按包名顺序枚举发现层清单，
+    # 与生产入口保持同一发现来源，直接跳过 load_order() 依赖排序。
     for entry in PackageRegistry.modules().values():
         module_py_name = entry.import_path
 

@@ -8,7 +8,7 @@ from akaribot.testing import Tester, func_case
 
 RECORD = ModuleRecord(name="coin", dist="akari-bot-module-coin", version="0.1.0", state="installed")
 
-# 每个标签四个汉字（八格）加两格内边距，因此每个按钮十格。八个按钮一行需要 80 格。
+# 每个标签 4 个汉字（8 格）加 2 格内边距，因此每个按钮 10 格。8 个按钮一行需要 80 格。
 SPECS = tuple((f"b{index}", "切换实例") for index in range(8))
 MIXED_SPECS = (
     ("b0", "安装"),
@@ -40,7 +40,6 @@ class _FlowPage(compat.Vertical):
         self._breaks = breaks
 
     def compose(self) -> compat.ComposeResult:
-        """装配按钮区。"""
         yield compat.ButtonFlow(*self._specs, breaks=self._breaks, id="flow")
 
 
@@ -70,7 +69,7 @@ async def _test_wide_screen_keeps_one_row():
 
 
 async def _test_narrow_screen_breaks_at_group():
-    # 窄屏幕终端按 breaks 指定的分组折行，每行四个按钮。
+    # 窄屏幕终端按 breaks 指定的分组折行，每行 4 个按钮。
     async def body(app, page, pilot):
         flow = page.query_one("#flow", compat.ButtonFlow)
         rows = _rows(flow)

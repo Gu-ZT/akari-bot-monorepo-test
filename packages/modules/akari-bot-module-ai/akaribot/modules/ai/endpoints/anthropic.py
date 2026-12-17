@@ -79,7 +79,7 @@ def _messages_to_anthropic(messages: list[dict]) -> tuple[str, list[dict]]:
             last_is_tool_result = False
         elif role == "tool":
             block = {"type": "tool_result", "tool_use_id": msg["tool_call_id"], "content": content}
-            # anthropic 要求 user/assistant 交替，多个并行 tool_result 需要合并至同一个 user 消息。
+            # Anthropic 要求 user/assistant 交替，多个并行 tool_result 需要合并至同一个 user 消息。
             if last_is_tool_result:
                 anthropic_messages[-1]["content"].append(block)
             else:
@@ -107,7 +107,7 @@ class AnthropicEndpoint:
 
     async def create(self, messages: list[dict], tool_choice: str) -> base.ParsedResult:
         system, anthropic_messages = _messages_to_anthropic(messages)
-        # anthropic 的 tool_choice 需要为 {"type": "auto"/"none"/"any"/"tool"} 结构，而不是字符串。
+        # Anthropic 要求 tool_choice 为 {"type": "auto"/"none"/"any"/"tool"} 对象结构。
         kwargs = {
             "model": self.model_name,
             "max_tokens": base.max_tokens,

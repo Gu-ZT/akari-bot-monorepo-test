@@ -33,7 +33,7 @@ def _test_generation_extracts_overrides():
         "reasoning_effort": "high",
     }
     assert setting.get_llm_generation({"name": "x"}) == {}
-    # 显式 null 保留为空值，用于指示该参数不发送。
+    # 明确设为 null 时保留为空值，表示不发送该参数。
     assert setting.get_llm_generation({"temperature": None, "name": "x"}) == {"temperature": None}
     return True
 
@@ -291,7 +291,7 @@ async def _test_completions_keeps_deepseek_thinking():
 
 def _test_anthropic_thinking_adaptive_when_enabled():
     assert endpoints._anthropic_thinking("high") == {"type": "adaptive"}
-    # minimal 不映射到 output_config，但仍启用思考。
+    # minimal 不映射至 output_config，但仍启用思考。
     assert endpoints._anthropic_thinking("minimal") == {"type": "adaptive"}
     return True
 
@@ -338,7 +338,7 @@ async def _test_anthropic_omits_thinking_when_none():
 
 @func_case
 async def test_ai_reasoning_effort(tester: Tester):
-    """akaribot.modules.ai 采样、思考强度与对数概率模型级覆盖测试"""
+    """akaribot.modules.ai 模型的采样、思考强度与对数概率覆盖测试"""
     await tester.test(_test_qwen_thinking_support_detection, "仅混合思考模式的千问模型支持 enable_thinking")
     await tester.test(_test_generation_extracts_overrides, "仅提取已配置的覆盖项")
     await tester.test(_test_completions_uses_generation_overrides, "模型覆盖项透传给端点")

@@ -1,8 +1,7 @@
-"""``akaribot logs``：文件名解析、增量读取与命令输出。
+"""``akaribot logs`` 文件名解析、增量读取与命令输出测试。
 
-日志文件名约定与 offset 增量读取都在 ``akaribot.cli.logs``，界面日志页与命令共用同一份实现。
-用例锁定约定本身、环形缓冲的丢弃统计，以及命令层在进程过滤、级别选择、``--json`` / ``--path``
-与跟随上的行为。整份用例在本地独立运行，无须启动实例进程或连接 core。
+日志文件名约定与字节偏移量增量读取均在 ``akaribot.cli.logs`` 中实现，由界面日志页与命令行共用。
+用例离线验证文件名约定、环形缓冲的丢弃统计，以及进程过滤、级别选择、``--json``、``--path`` 与跟随输出。
 """
 
 import json
@@ -23,7 +22,7 @@ DEBUG_NAME = "BotDaemon_debug_2026-09-25.log"
 
 
 class _FakeInstance:
-    # 命令仅读取实例根目录的 ``logs`` 子目录，模拟对象仅需提供一个 root。
+    # 命令仅读取实例根目录的 `logs` 子目录，模拟对象仅需提供一个 root。
     def __init__(self, root: Path) -> None:
         self.root = Path(root)
 
@@ -266,7 +265,7 @@ async def _test_follow_file_emits_new_lines():
                 path.write_text("first\nsecond\nthird\n", encoding="utf-8")
 
         def stop() -> bool:
-            # 上限同时覆盖“跟随未继续前进”的回归，此时循环不会自行退出。
+            # 轮次上限同时覆盖跟随偏移量停止前进的场景，避免循环无法退出。
             rounds["count"] += 1
             return len(batches) >= 2 or rounds["count"] > 10
 

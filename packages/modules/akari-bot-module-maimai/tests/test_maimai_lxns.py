@@ -260,7 +260,7 @@ async def _test_lxns_friend_code_route():
         with patch.object(lxns_apidata, "LXNS_DEVELOPER_ENABLED", False):
             explicit = await get_record_lx(empty, None, "1234567890", use_cache=False)
             fallback = await get_record_lx(empty, bind, use_cache=False)
-        # 配置密钥后优先使用资料中的好友码，改用开发者端点。测试内置密钥开关，不受配置文件影响。
+        # 配置密钥后优先使用资料中的好友码，通过开发者端点查询。测试直接通过覆盖开关常量模拟配置。
         with (
             patch.object(lxns_apidata, "LXNS_DEVELOPER_ENABLED", True),
             patch.object(lxns_apidata, "fetch_player_field", fake_field),

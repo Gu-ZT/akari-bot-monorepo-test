@@ -10,7 +10,7 @@ from akaribot.core.api import MessageChain, I18NContext, Url, Logger, get_url, p
 from akaribot.modules.maimai.config import MaimaiConfig, MaimaiSecretConfig
 from ..database.models import DivingProberBindInfo
 
-# 授权服务器根地址。端点路径直接在代码中定义，不读取元数据发现文档。
+# 授权服务器基础地址。各端点路径直接在代码中静态定义。
 DF_AUTH_SERVER = "https://auth.diving-fish.com"
 DF_TOKEN_URL = f"{DF_AUTH_SERVER}/oauth/token"
 DF_DEVICE_AUTHORIZATION_URL = f"{DF_AUTH_SERVER}/oauth/device_authorization"
@@ -22,7 +22,7 @@ DF_MAIMAI_RECORDS_URL = f"{DF_API_BASE}/maimaidxprober/player/records"
 DF_CLIENT_ID = MaimaiConfig.diving_fish_client_id
 DF_OAUTH_ENABLED = bool(DF_CLIENT_ID)
 DF_CLIENT_SECRET = MaimaiSecretConfig.diving_fish_client_secret
-# 控制台将应用设置为机密客户端时会另行生成 client_secret，配置中填写该项即表明该应用属于此类型。
+# 控制台将应用设置为机密客户端时会生成 client_secret，配置中填写该项即表明该应用属于机密客户端。
 DF_CONFIDENTIAL_CLIENT = bool(DF_CLIENT_SECRET)
 
 DF_SCOPE_MAIMAI = "prober.records.read"
@@ -61,7 +61,7 @@ class DivingFishTokenRevoked(DivingFishOAuthError):
 
 
 class DivingFishConsentRequired(DivingFishTokenRevoked):
-    """该用户未授权本应用，换取令牌请求被拒绝。"""
+    """该用户未授权该应用，换取令牌请求被拒绝。"""
 
 
 class DivingFishRateLimited(DivingFishOAuthError):
@@ -94,7 +94,7 @@ def diving_fish_bind_usable(bind_info: DivingProberBindInfo | None, confidential
     """判断一条水鱼绑定记录当前是否可用于获取分数。
 
     :param bind_info: 该用户的绑定记录。
-    :param confidential: 是否按机密客户端判断，默认取配置。
+    :param confidential: 是否按机密客户端判断，默认从配置读取。
     :return: 是否可用。
     """
     if not bind_info:
@@ -107,15 +107,15 @@ def diving_fish_bind_usable(bind_info: DivingProberBindInfo | None, confidential
 
 
 def _authenticated(payload: dict) -> dict:
-    # 令牌端点严格比对认证方式。机密客户端缺少 client_secret 或公开客户端多余传入时，均会返回
-    # `401 invalid_client`，且两种情形的响应完全相同，因此仅能根据配置中是否存在 client_secret 进行判断。
+    # 机密客户端漏传或公开客户端多传 client_secret 均返回相同的 `401 invalid_client`。
+    # 无法从响应区分 2 种客户端类型，按配置中是否存在 client_secret 决定是否携带。
     if DF_CONFIDENTIAL_CLIENT:
         payload["client_secret"] = DF_CLIENT_SECRET
     return payload
 
 
 async def _post_form(url: str, payload: dict, *, attempt: int = 3, expect_json: bool = True) -> dict:
-    # 换取令牌端点响应 400 invalid_grant 时说明授权码无效或已过期，返回面向用户的友好提示。
+    # OAuth 端点在 4xx 响应体中通过 `error` 字段返回错误详情，因此传入 `status_code=None` 保留响应体。
     try:
         resp = await post_url(
             url,
@@ -179,14 +179,14 @@ async def request_device_code(label: str) -> DivingFishDeviceCode:
 
 
 async def poll_device_token(device_code: str) -> dict | None:
-    """轮询一次设备码，尝试取得该用户的令牌。
+    """轮询一次设备码，尝试获取该用户的令牌。
 
     :param device_code: 设备码端点返回的设备码。
     :return: 令牌响应。用户尚未完成授权时返回 `None`。
-    :raise DivingFishSlowDown: 轮询过快，调用方应延长间隔后继续。
-    :raise DivingFishAuthorizationDenied: 用户拒绝授权。
-    :raise DivingFishDeviceCodeExpired: 设备码已过期。
-    :raise DivingFishOAuthError: 其它错误。
+    :raises DivingFishSlowDown: 轮询过快，调用方应延长间隔后继续。
+    :raises DivingFishAuthorizationDenied: 用户拒绝授权。
+    :raises DivingFishDeviceCodeExpired: 设备码已过期。
+    :raises DivingFishOAuthError: 其他错误。
     """
     resp = await _post_form(
         DF_TOKEN_URL,
@@ -204,7 +204,7 @@ async def poll_device_token(device_code: str) -> dict | None:
         if not resp.get("access_token"):
             raise DivingFishOAuthError(f"Device code exchange returned no token: {resp!r}")
         if DF_CONFIDENTIAL_CLIENT:
-            # 授权服务器可能在 400 状态下同时返回包含错误详情的响应体，优先读取描述字段。
+            # 机密客户端通过用户标识 `sub` 换取新令牌续期，响应必须包含 `sub`。
             if resp.get("sub") is None:
                 raise DivingFishOAuthError(f"Device code exchange returned no subject: {resp!r}")
         elif not resp.get("refresh_token"):
@@ -225,9 +225,9 @@ async def refresh_access_token(refresh_token: str) -> dict:
     """以 refresh token 换取新的 access token 与 refresh token。
 
     :param refresh_token: 当前持有的 refresh token。
-    :return: 令牌响应，含轮换后的 `refresh_token`。
-    :raise DivingFishTokenRevoked: 该 refresh token 已失效，用户需要重新绑定。
-    :raise DivingFishOAuthError: 其它刷新错误。
+    :return: 令牌响应，包含轮换后的 `refresh_token`。
+    :raises DivingFishTokenRevoked: 该 refresh token 已失效，用户需要重新绑定。
+    :raises DivingFishOAuthError: 其他刷新错误。
     """
     resp = await _post_form(
         DF_TOKEN_URL,
@@ -251,13 +251,13 @@ async def refresh_access_token(refresh_token: str) -> dict:
 
 
 async def exchange_on_behalf_of(subject: str) -> dict:
-    """用应用的登录信息换取一张代表指定用户的短期令牌。
+    """使用应用的登录信息换取代表指定用户的短期令牌。
 
     :param subject: 用户标识，写法为 `sub:<水鱼用户 ID>`。
-    :return: 令牌响应，含 `access_token` 与 `expires_in`，不含 refresh token。
-    :raise DivingFishConsentRequired: 该用户未授权本应用，需引导其重新绑定。
-    :raise DivingFishRateLimited: 换取令牌过于频繁。
-    :raise DivingFishOAuthError: 其它换取令牌错误，如客户端登录信息有误。
+    :return: 仅包含 `access_token` 与 `expires_in` 的短期令牌响应。
+    :raises DivingFishConsentRequired: 该用户未授权该应用，需要引导其重新绑定。
+    :raises DivingFishRateLimited: 换取令牌过于频繁。
+    :raises DivingFishOAuthError: 其他换取令牌错误，例如客户端登录信息有误。
     """
     resp = await _post_form(
         DF_TOKEN_URL,
@@ -303,12 +303,12 @@ def drop_access_token(union_id: str) -> None:
 
 
 async def get_access_token(bind_info: DivingProberBindInfo) -> str:
-    """取得代表该绑定用户的 access token，未过期时复用进程内缓存。
+    """获取代表该绑定用户的 access token，未过期时复用进程内缓存。
 
     :param bind_info: 该用户的绑定记录。
     :return: access token。
-    :raise DivingFishTokenRevoked: 登录信息已失效或用户不再授权，用户需要重新绑定。
-    :raise DivingFishOAuthError: 其它刷新或换取令牌错误。
+    :raises DivingFishTokenRevoked: 登录信息已失效或用户已撤销授权，需要重新绑定。
+    :raises DivingFishOAuthError: 其他刷新或换取令牌错误。
     """
     union_id = bind_info.union_id
     cached = _cached_access_token(union_id)
@@ -318,14 +318,14 @@ async def get_access_token(bind_info: DivingProberBindInfo) -> str:
     # 并发刷新会使旧的 refresh token 失效，同一用户的刷新串行执行。
     lock = _refresh_locks.setdefault(union_id, asyncio.Lock())
     async with lock:
-        # 授权服务器可能将错误信息嵌套在不同层级的 JSON 中，统一提取错误信息。
+        # 等待锁期间可能已有其他任务完成令牌获取，复查缓存可避免重复请求。
         cached = _cached_access_token(union_id)
         if cached:
             return cached
         if DF_CONFIDENTIAL_CLIENT:
             subject = bind_info.subject
             if not subject:
-                # 换取令牌需要用户标识，记录中未包含该项时通常为旧流程绑定数据，重新绑定即可补充完整。
+                # 换取令牌需要用户标识，记录中未包含该项时说明绑定信息不完整，重新绑定即可补全。
                 raise DivingFishTokenRevoked("No Diving-Fish user id stored for this user.")
             resp = await exchange_on_behalf_of(f"sub:{subject}")
             token = str(resp["access_token"])
@@ -378,7 +378,7 @@ async def request_player_data(
     try:
         return await _send(token)
     except Exception as e:
-        # 未执行换取令牌操作时，旧 refresh token 仍可能有效，回写以保留原有绑定信息。
+        # 收到 401 说明令牌无效或已过期，丢弃缓存并刷新一次后重试。
         if not str(e).startswith("401"):
             raise
     drop_access_token(bind_info.union_id)
@@ -387,8 +387,11 @@ async def request_player_data(
 
 
 async def revoke_token(token: str, token_type_hint: str = "refresh_token") -> None:
-    # 撤销成功或已被撤销时端点均返回 200，其余情况抛出异常。
-    # 撤销无需 client_secret，公开客户端与机密客户端共用同一端点。
+    """撤销指定的 OAuth 令牌。
+
+    :param token: 待撤销的令牌。
+    :param token_type_hint: 令牌类型提示，默认为 `refresh_token`。
+    """
     await _post_form(
         DF_REVOKE_URL,
         _authenticated(
@@ -407,7 +410,7 @@ async def fill_bind_username(bind_info: DivingProberBindInfo) -> str:
 
     :param bind_info: 该用户的绑定记录。
     :return: 昵称。获取失败时返回空字符串。
-    :raise DivingFishTokenRevoked: 令牌已失效，用户需要重新绑定。
+    :raises DivingFishTokenRevoked: 令牌已失效，用户需要重新绑定。
     """
     try:
         data = await request_player_data(bind_info, DF_MAIMAI_RECORDS_URL)
@@ -427,7 +430,7 @@ async def fill_bind_username(bind_info: DivingProberBindInfo) -> str:
 
 
 async def store_binding(union_id: str, token: dict) -> bool:
-    """把一次成功的设备码绑定写入数据库。
+    """将成功的设备码绑定记录写入数据库。
 
     :param union_id: 用户联合 ID。
     :param token: 设备码兑换所得的令牌响应。
@@ -501,7 +504,7 @@ async def bind_account(msg) -> None:
         await msg.finish(I18NContext("maimai.message.oauth.failed"))
 
     union_id = msg.session_info.sender_union_id
-    # 刷新令牌仅支持机密客户端。公开客户端未配置 client_secret，无法自行执行令牌刷新。
+    # 同一设备码无法再次兑换令牌，必须先写入数据库再继续后续操作。
     if not await store_binding(union_id, token):
         await msg.finish(I18NContext("maimai.message.oauth.failed"))
     _cache_token(union_id, str(token["access_token"]), _expires_in(token))
@@ -512,13 +515,13 @@ async def bind_account(msg) -> None:
 
 
 async def unbind_account(msg) -> None:
-    """撤销授权并删除本地绑定记录。
+    """撤销授权并删除数据库中的绑定记录。
 
     :param msg: 消息会话。
     """
     bind_info = await DivingProberBindInfo.get_by_sender_id(msg, create=False)
     if bind_info:
-        # 机密客户端未持有 refresh token，改为撤销缓存中的 access token。
+        # 机密客户端未持有 refresh token，此时撤销缓存中的 access token。
         token = bind_info.refresh_token
         token_type_hint = "refresh_token"
         if not token:

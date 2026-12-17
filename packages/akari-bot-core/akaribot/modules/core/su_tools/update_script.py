@@ -1,8 +1,7 @@
-"""更新并重启模块，更新交由 CLI 执行，重启沿用既有逻辑。
+"""更新并重启模块，更新交由 CLI 执行，重启复用既有流程。
 
-实例中安装的是包，不存在仓库工作树。``uv sync`` 同步的是实例 venv，无法执行 ``git pull``。更新部分
-因此与 ``~update`` 共用 :func:`delegate_update`。该模块仅负责重启编排，依次执行确认、写入重启缓存与
-触发 :func:`restart`。
+实例环境中通过包安装运行，``uv sync`` 用于同步实例虚拟环境，更新流程与 ``~update`` 共用
+:func:`delegate_update`。该模块负责重启编排，依次完成确认、写入重启缓存与调用 :func:`restart`。
 """
 
 import time
@@ -21,7 +20,6 @@ upds = module(
     required_superuser=True,
     alias="u&r",
     base=True,
-    doc=True,
     exclude_from=["Web"],
     load=Bot.Info.subprocess,
 )

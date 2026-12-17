@@ -1,7 +1,7 @@
-"""Vercel 部署 provider。
+"""Vercel 部署提供方。
 
 命令固定在实例的 ``.docs/vercel`` 目录执行，使 ``vercel link`` 记录的项目配置保存在实例目录中。
-令牌与项目标识仅通过环境变量传入，不出现在命令行、日志或异常消息中。
+令牌与项目标识仅通过环境变量传入，避免写入命令行、日志或异常消息。
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ Runner = Callable[[Sequence[str], Path, Mapping[str, str]], subprocess.Completed
 
 
 class VercelProvider:
-    """Vercel 部署 provider。
+    """Vercel 部署提供方。
 
     :param config: ``docs.toml`` 的 ``[deploy.vercel]`` 子表。
     :param instance_root: 实例根目录，命令状态目录位于其 ``.docs/vercel``。
@@ -59,7 +59,7 @@ class VercelProvider:
         self._windows = os.name == "nt" if windows is None else windows
 
     def plan(self, site_dir: Path) -> DeployTarget:
-        """返回目标摘要，不启动子进程。"""
+        """仅读取本机配置并返回目标摘要。"""
         site = _require_site(site_dir)
         project = self._project_value()
         if not project:
@@ -76,7 +76,7 @@ class VercelProvider:
     ) -> DeployResult:
         """执行 ``vercel deploy --prod``。
 
-        Vercel 的历史部署不提供删除入口，``delete`` 对本 provider 无效。
+        Vercel 的历史部署不提供删除入口，``delete`` 对该提供方无效。
         """
         site = _require_site(site_dir)
         project = self._project_value()
@@ -160,7 +160,7 @@ def _default_runner(
     cwd: Path,
     environment: Mapping[str, str],
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 - 命令由本模块组装，登录信息仅通过环境变量传递。
+    return subprocess.run(  # noqa: S603 - 命令由该模块组装，登录信息仅通过环境变量传递。
         list(argv),
         cwd=str(cwd),
         env=dict(environment),

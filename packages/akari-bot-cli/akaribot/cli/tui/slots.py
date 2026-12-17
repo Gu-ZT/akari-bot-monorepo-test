@@ -1,6 +1,6 @@
 """TUI 插槽协议与入口发现。
 
-通过 ``importlib.metadata`` 发现外部包声明的 ``akaribot.tui.slots`` 入口，并与具体品牌资源包保持解耦。
+通过 ``importlib.metadata`` 发现外部包声明的 ``akaribot.tui.slots`` 入口，无需直接依赖具体品牌资源包。
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """``akaribot venv add/remove/status`` 测试，覆盖环境中的全部包与清单记录的运行库。
 
-这组命令是对 uv 的轻量封装，``add`` 与 ``remove`` 用于安装与卸载运行库，``--save`` 控制是否记录至实例清单
-（``akaribot.toml`` 的 ``runtime.requirements``，环境重建时据此补充安装）。用例不实际执行 uv，命令执行器
-与探测结果均注入模拟对象，仅检查 argv、清单写回与 JSON 结构。
+这组命令是对 uv 的轻量封装，``add`` 与 ``remove`` 用于安装与卸载运行库。
+``--save`` 控制是否记录至 ``akaribot.toml`` 的 ``runtime.requirements``，用例注入模拟对象以离线验证 argv、清单写入与 JSON 结构。
 """
 
 import io
@@ -26,9 +25,9 @@ def _use_cli_locale() -> None:
     i18n.connect_locale_snapshot("akaribot-cli")
 
 
-# 记录 uv 调用，不实际执行。dry_run 与 verbose 与真实执行器同名，命令层会原样传进来。
+# 仅记录 uv 调用并跳过实际执行。dry_run 与 verbose 与真实执行器同名，由命令层原样传入。
 class _FakeRunner:
-    # 命令层自行构造执行器，因此按构造顺序留一份引用，供用例读取实际 argv。
+    # 命令层自行构造执行器，因此按构造顺序保留引用，供用例读取实际 argv。
     created: list["_FakeRunner"] = []
 
     def __init__(self, *, dry_run: bool = False, verbose: bool = False) -> None:
@@ -38,7 +37,6 @@ class _FakeRunner:
         _FakeRunner.created.append(self)
 
     def run_checked(self, argv, *, what, env=None, stream=False) -> None:
-        """记录 argv，不执行。"""
         self.calls.append([str(item) for item in argv])
 
 
@@ -159,7 +157,7 @@ def _test_add_unresolvable_reference_warns_and_skips_record():
         with patch.object(engine, "probe_environment", return_value=_installed()):
             result, _runner, _text = _invoke(instance, ["add", "git+https://example.invalid/repo"])
         recorded = _requirements(instance)
-    # 警告通过 stderr 输出，CliRunner 把两路合在 output 里。
+    # 警告通过 stderr 输出，CliRunner 会将标准输出与标准错误合并至 output 中。
     return result.exit_code == 0 and recorded == () and "git+https://example.invalid/repo" in result.output
 
 
@@ -228,7 +226,7 @@ def _test_recreate_reinstalls_recorded_requirements():
 
 
 def _test_probe_sees_distributions_without_entry_points():
-    # 探针按包名前缀判定 AkariBot 包，资源包这类不带入口点的包也必须被枚举到。
+    # 环境探测函数按包名前缀判定 AkariBot 包，资源包这类不包含入口点的包也必须被枚举到。
     found = engine.probe_environment(engine.system_python())
     return "akari-bot-core" in found and "akari-bot-html2text" in found
 

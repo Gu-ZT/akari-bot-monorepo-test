@@ -52,7 +52,7 @@ def get_registry() -> list[CaseEntry]:
 
 
 def func_case(fn: Callable):
-    """标记函数是否为测试函数（在测试期间由运行器调用）。"""
+    """标记函数为测试入口函数，供运行器在测试期间调用。"""
     setattr(fn, "_func_case", True)
     return fn
 

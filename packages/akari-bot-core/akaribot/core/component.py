@@ -1,5 +1,7 @@
 import inspect
 import re
+import sys
+from pathlib import Path
 from typing import overload
 
 from apscheduler.triggers.combining import AndTrigger, OrTrigger
@@ -12,7 +14,7 @@ from akaribot.core.builtins.config.decorator import process_config_class
 from akaribot.core.constants.exceptions import InvalidTemplatePattern
 from akaribot.core.loader import ModulesManager
 from akaribot.core.module_runtime import ModuleRuntimeManager, RuntimeResource
-from akaribot.core.registry import PackageRegistry, declared_authors
+from akaribot.core.registry import PackageRegistry, declared_authors, has_package_docs
 from akaribot.core.scheduler import IntervalTrigger
 from akaribot.core.types import Module
 from akaribot.core.types.module.component_meta import *
@@ -46,15 +48,15 @@ class Bind:
             模板中的参数与选项可直接映射为被装饰函数的参数：
 
             - ``<name>``：位置参数，对应同名函数参数。未提供时使用默认值或 ``None``。
-            - ``[flag]``：标志选项，对应同名函数参数，标注为 ``bool`` 时直接得到选项是否传入。
+            - ``[flag]``：标志选项，对应同名函数参数，标注为 ``bool`` 时直接解析为表示选项是否传入的布尔值。
             - ``[-b]`` / ``[--foo <bar>]``：以连字符开头的选项，对应同名函数参数，参数名中的
-              下划线按连字符匹配（如参数 ``no_cover`` 对应 ``--no-cover``）。
+              下划线按连字符匹配（例如参数 ``no_cover`` 对应 ``--no-cover``）。
               带子参数且仅包含单个子参数时，将该子参数的值直接传入。
-            - 也可直接使用选项的子参数名，如 ``[-p <page>]`` 对应函数参数 ``page``。
+            - 也可直接使用选项的子参数名，例如 ``[-p <page>]`` 对应函数参数 ``page``。
             - ``-i``、``<address:port>`` 等无法作为函数参数名的模板元素，可用 ``Param``
-              标注指定对应的模板元素，如 ``data: Param("-i", bool) = False``。
+              标注指定对应的模板元素，例如 ``data: Param("-i", bool) = False``。
 
-            示例：:
+            示例：
 
                 @module.command("test [-b] [--foo <bar>]")
                 async def _(msg: Bot.MessageSession, b: bool = False, foo: str | None = None):
@@ -132,7 +134,7 @@ class Bind:
                     RegexMeta(
                         function=function,
                         pattern=pattern,
-                        # 注册阶段规范化，匹配时不必对每条正则再转成大写。
+                        # 在注册阶段转换为大写，避免匹配时重复转换。
                         mode=mode.upper(),
                         flags=flags,
                         desc=desc,
@@ -176,16 +178,16 @@ class Bind:
             timeout: float = 5.0,
             server_scope: bool = False,
         ):
-            """注册具名 hook 或 parser 入口订阅。
+            """注册带名称的 Hook 或 parser 入口订阅。
 
-            :param name: 带名称的能力名。入口订阅时可作为稳定订阅 ID 后缀。
+            :param name: 带名称的能力名称。入口订阅时可作为固定订阅 ID 后缀。
             :param point: ``HookPoint`` 入口常量或其字符串值。与 name 同时提供时通过入口索引查找。
             :param priority: 入口订阅优先级，升序执行。
-            :param available_for: 入口订阅的平台限制，语义同 command。
-            :param exclude_from: 入口订阅的平台排除，语义同 command。
+            :param available_for: 入口订阅的平台限制，语义与 ``command`` 相同。
+            :param exclude_from: 入口订阅的平台排除，语义与 ``command`` 相同。
             :param load: 入口订阅开关。
-            :param timeout: 入口订阅单次执行预算（秒）。<=0 表示不限时。
-            :param server_scope: 系统扩展作用域，不受场景 enabled_modules 限制。
+            :param timeout: 入口订阅的单次最长执行时间（单位为秒）。传入 <= 0 时不限制执行时间。
+            :param server_scope: 系统扩展作用域，全局生效并跳过场景 ``enabled_modules`` 检查。
             """
 
             def decorator(function):
@@ -375,6 +377,26 @@ class Bind:
             return wrap(cls)
 
 
+def _caller_package_root(frame) -> Path | None:
+    caller_module = frame.f_globals.get("__name__", "")
+    entry = PackageRegistry.by_import_path(caller_module)
+    if entry is not None:
+        return entry.root
+    caller_package = frame.f_globals.get("__package__") or ""
+    if isinstance(caller_package, str) and caller_package:
+        # 沿包前缀由外向内查找首个包含 __file__ 的常规包目录，跳过无 __file__ 的命名空间包。
+        parts = [part for part in caller_package.split(".") if part]
+        for depth in range(1, len(parts) + 1):
+            pkg = sys.modules.get(".".join(parts[:depth]))
+            pkg_file = getattr(pkg, "__file__", None) if pkg is not None else None
+            if isinstance(pkg_file, str) and pkg_file:
+                return Path(pkg_file).resolve().parent
+    caller_file = frame.f_globals.get("__file__")
+    if isinstance(caller_file, str) and caller_file:
+        return Path(caller_file).resolve().parent
+    return None
+
+
 def module(
     module_name: str,
     alias: str | list | tuple | dict | None = None,
@@ -382,7 +404,6 @@ def module(
     recommend_modules: str | list | tuple | None = None,
     required_admin: bool = False,
     base: bool = False,
-    doc: bool = False,
     hidden: bool = False,
     load: bool = True,
     rss: bool = False,
@@ -399,37 +420,39 @@ def module(
     """
     绑定模块。
 
+    模块是否存在在线文档由框架自动判断，依据为模块包根目录下是否存在 ``docs/index.md``。
+
     :param module_name: 绑定的命令前缀。
     :param alias: 此命令的别名。
     同时用于命令解析。此项不为空时会尝试解析其中的语法，并将结果存入 MessageSession.parsed_msg。
     :param desc: 此命令的简介。
-    :param recommend_modules: 推荐打开的其他模块。
+    :param recommend_modules: 推荐启用的其他模块。
     :param required_admin: 此命令是否需要场景管理员权限。
-    :param base: 将此命令设为基础命令。设为基础命令后此命令将被强制开启。（默认为 False）
-    :param doc: 此命令是否存在线上说明文件。（默认为 False）
-    :param hidden: 将此命令设为隐藏命令。设为隐藏命令后此命令在帮助列表中不可见。（默认为 False）
-    :param load: 设置此命令是否加载。（默认为 True）
-    :param rss: 将此命令设为 RSS 命令。（默认为 False）
-    :param regex: 将此命令设为正则命令。（默认为 False）
-    :param event: 将此命令设为事件模块。事件模块要求平台可读取全部消息。（默认为 False）
-    :param required_superuser: 将此命令设为仅机器人的超级用户可执行。（默认为 False）
-    :param required_base_superuser: 将此命令设为仅机器人的基础超级用户可执行。（默认为 False）
+    :param base: 将此命令设为基础命令，设为 ``True`` 时强制启用，默认为 ``False``。
+    :param hidden: 将此命令设为隐藏命令，设为 ``True`` 时在帮助列表中不可见，默认为 ``False``。
+    :param load: 设置此命令是否加载，默认为 ``True``。
+    :param rss: 将此命令设为 RSS 命令，默认为 ``False``。
+    :param regex: 将此命令设为正则命令，默认为 ``False``。
+    :param event: 将此命令设为事件模块，事件模块要求平台可读取全部消息，默认为 ``False``。
+    :param required_superuser: 将此命令设为仅机器人的超级用户可执行，默认为 ``False``。
+    :param required_base_superuser: 将此命令设为仅机器人的基础超级用户可执行，默认为 ``False``。
     :param required_bot_permissions: 启用模块前要求机器人具备的平台权限字段。
     :param suppress_invalid_prompt: 命令未能匹配任何模板时是否抑制语法错误提示。
-    适用于命令按平台分流、匹配不上属于预期结果的模块。（默认为 False）
-    :param available_for: 此命令支持的平台列表。（默认为 `*`）
+        适用于按平台分流且未匹配模板属于预期结果的模块，默认为 ``False``。
+    :param available_for: 此命令支持的平台列表，默认为 ``*``。
     :param exclude_from: 此命令排除的平台列表。
     :param support_languages: 此命令支持的语言列表。
     """
 
-    # 调用方即定义模块本身，外层为 importlib，获取到的值为 "importlib._bootstrap"。
+    # 调用方即定义模块本身，外层为 importlib，获取的值为 "importlib._bootstrap"。
     frame = inspect.currentframe().f_back
     caller_module = frame.f_globals["__name__"]
 
-    # 包名由发现层解析，因为按调用方文件路径推导时，目录布局变化
-    # 会静默得到空字符串，连带使热重载、locale 指纹、依赖图与模块卸载失去依据。
+    # 包名由发现层解析，避免按调用方文件路径推导在目录布局变化时返回空字符串，
+    # 进而影响热重载、locale 变更检测、依赖图与模块卸载。
     entry = PackageRegistry.by_import_path(caller_module)
     py_module_name = entry.stem if entry and entry.kind == "module" else ""
+    package_root = _caller_package_root(frame)
 
     module = Module.assign(
         module_name=module_name,
@@ -438,7 +461,7 @@ def module(
         recommend_modules=recommend_modules,
         developers=declared_authors(entry.root, entry.dist_name) if entry else [],
         base=base,
-        doc=doc,
+        doc=has_package_docs(package_root),
         hidden=hidden,
         load=load,
         rss=rss,

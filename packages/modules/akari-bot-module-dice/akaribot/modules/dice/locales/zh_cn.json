@@ -1,6 +1,6 @@
 {
-    "config.comments.module_dice.dice_count_limit": "投掷骰子。",
-    "config.comments.module_dice.dice_detail_count": "dice 模块 n 次投掷的骰子总量超过该值时，不再显示详细信息。",
+    "config.comments.module_dice.dice_count_limit": "dice 模块单条表达式中允许的骰子项数上限。",
+    "config.comments.module_dice.dice_detail_count": "dice 模块投掷次数与骰子项数乘积达到该值时隐藏投掷明细，仅显示每项汇总。",
     "config.comments.module_dice.dice_limit": "dice 模块一次投掷骰子数量上限。",
     "config.comments.module_dice.dice_output_count": "dice 模块输出数据量上限。",
     "config.comments.module_dice.dice_output_digit": "dice 模块输出数据数位上限，超过则使用 10 的指数幂形式。",

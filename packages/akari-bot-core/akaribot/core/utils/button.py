@@ -34,17 +34,16 @@ def arrange_buttons(
     *,
     small: bool = True,
 ) -> list[ButtonRows]:
-    """
-    将（展示文本，点击数据）序列整理为 ``ButtonFrame`` 所需的按钮行。
+    """将 ``(展示文本, 点击数据)`` 序列整理为 ``ButtonFrame`` 所需的按钮行。
 
     行数通过 ``per_row`` 计算后固定，再将按钮均分至各行，使各行的数量至多相差一个。
-    如果直接按照 ``per_row`` 切片，会得到类似 ``[3, 3, 3, 1]`` 这类参差不齐的末行。行数超出平台上限时
+    若直接按 ``per_row`` 切片，末行可能出现类似 ``[3, 3, 3, 1]`` 的不均分布。行数超出平台上限时
     压缩至上限，此时每行的数量将突破 ``per_row``，至多达到 ``MAX_BUTTONS_PER_ROW``。
 
-    :param buttons: （标签，命令）序列。标签表示按钮上展示的文本，命令表示点击后发送的内容。
+    :param buttons: ``(标签, 命令)`` 序列。标签表示按钮展示文本，命令表示点击后发送的内容。
     :param per_row: 每行按钮数量的可读性上限。
     :param small: 是否使用紧凑按钮样式。
-    :return: 按钮行列表。输入为空时返回空列表。
+    :return: 按钮行列表，输入为空时返回空列表。
     """
     if not buttons:
         return []
@@ -72,7 +71,7 @@ def arrange_buttons(
 
 
 def build_button_rows(rows: list[dict[str, str]]) -> list[ButtonRows]:
-    """将旧式的按行映射转换为类型化按钮行。"""
+    """将按行映射转换为类型化按钮行。"""
     return [ButtonRows.assign([ButtonElement.assign(show, value) for show, value in row.items()]) for row in rows]
 
 
@@ -97,7 +96,7 @@ def _iter_buttons(value):
 
 
 def bind_callback_reply_ids(message, callback_id: str | None = None) -> list[str]:
-    """为消息中的按钮绑定 callback 使用的虚拟 ``reply_id``。"""
+    """为消息中的按钮绑定回调使用的虚拟 ``reply_id``。"""
     buttons = []
     reply_ids = []
     for button in _iter_buttons(message):
@@ -121,14 +120,14 @@ def bind_callback_reply_ids(message, callback_id: str | None = None) -> list[str
         if button.reply_id is not None and button.reply_id not in reply_ids:
             reply_ids.append(button.reply_id)
 
-    # 兼容显式 callback_id 但消息内未包含按钮的既有调用。
+    # 兼容明确传入 callback_id 但消息内未包含按钮的既有调用。
     if generated_reply_id is not None and generated_reply_id not in reply_ids:
         reply_ids.append(generated_reply_id)
     return reply_ids
 
 
 def public_button_reply_ids(message) -> set[str]:
-    """返回消息中允许所有人点击的按钮 callback ID。"""
+    """返回消息中允许所有人点击的按钮回调 ID。"""
     return {
         button.reply_id
         for button in _iter_buttons(message)

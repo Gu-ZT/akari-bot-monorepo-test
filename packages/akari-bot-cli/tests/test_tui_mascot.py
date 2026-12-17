@@ -1,4 +1,4 @@
-"""角色装饰插槽测试，覆盖品牌解耦、入口发现、动画交互、页面反应与缩放持久化。"""
+"""角色装饰插槽测试，覆盖无品牌包回退、入口发现、动画交互、页面反应与缩放持久化。"""
 
 from __future__ import annotations
 
@@ -843,7 +843,7 @@ async def _test_render_mode_block_half_auto_and_prefs() -> bool:
                 )
             )
 
-            # 按 F7 打开渲染方式弹窗，按 4 选择半块字符。
+            # 按 F7 键打开渲染方式弹窗，按 4 键选择半块字符。
             await pilot.press("f7")
             await pilot.pause()
             f7_dialog_ok = app.screen.id == "mascot-render-screen"
@@ -860,7 +860,7 @@ async def _test_render_mode_block_half_auto_and_prefs() -> bool:
                 and store.load().mascot.render_mode == "half"
             )
 
-            # 右键点击画布打开同一弹窗，按 1 切换至自动。
+            # 右键点击画布打开同一弹窗，按 1 键切换至自动。
             await pilot.click("#mascot-canvas", offset=(4, 4), button=3)
             await pilot.pause()
             right_click_dialog_ok = app.screen.id == "mascot-render-screen"
@@ -868,7 +868,7 @@ async def _test_render_mode_block_half_auto_and_prefs() -> bool:
             await pilot.pause()
             auto_ok = dock.render_mode == "auto" and store.load().mascot.render_mode == "auto"
 
-            # 聚焦画布按 m 键打开弹窗，按 3 切换回实色块并验证偏好已持久化。
+            # 聚焦画布按 m 键打开弹窗，按 3 键切换回实色块并验证偏好已持久化。
             canvas.focus()
             await pilot.pause()
             await pilot.press("m")
@@ -1070,7 +1070,7 @@ async def _test_native_terminal_graphics_protocols() -> bool:
                     await pilot.pause()
                 await pilot.press("q")
 
-        # 验证 iTerm2 协议下同内容帧不重复写入，新帧原地覆盖且不触发画布空白重绘。
+        # 验证 iTerm2 协议下跳过相同内容帧的重复写入，新帧原地覆盖并避免画布空白重绘。
         iterm_written: list[str] = []
 
         class _ItermFakeDriver:
@@ -1216,7 +1216,7 @@ async def _test_mascot_three_placement_modes() -> bool:
                 if not pane_mascot.display:
                     sidebar_no_inner_ok = False
 
-            # 2. 在画布聚焦时按 f 键打开位置弹窗并切换至页内独立模式，验证各页挂载独立实例且隐藏页暂停。
+            # 2. 在画布聚焦时按 f 键打开位置弹窗并切换至页内独立模式，验证各页挂载独立实例且隐藏页面暂停。
             app.show_page("dashboard")
             await pilot.pause()
             shell_dock = app.mascot_dock()
@@ -1276,7 +1276,7 @@ async def _test_mascot_three_placement_modes() -> bool:
                 and not logs_dock.is_animating
             )
 
-            # 3. 切换至独立自由浮层，验证移动、边框缩放、键盘缩放、页面无挤压且浮层外可点击穿透。
+            # 3. 切换至独立自由浮层，验证移动、边框缩放、键盘缩放、页面无挤压且浮层外区域仍可直接点击。
             await pilot.press("f9")
             await pilot.pause()
             await pilot.press("4")
@@ -1321,7 +1321,7 @@ async def _test_mascot_three_placement_modes() -> bool:
                 and store.load().mascot.float_height == resized_h
             )
 
-            # 浮层画布聚焦时按 +、- 键缩放，再点击浮层外的侧边栏仍可正常切换页面（点击穿透）。
+            # 浮层画布聚焦时按 +、- 键缩放，再点击浮层外的侧边栏仍可正常切换页面。
             float_dock.query_one(compat.PixelCanvas).focus()
             await pilot.pause()
             await pilot.press("plus")
@@ -1335,7 +1335,7 @@ async def _test_mascot_three_placement_modes() -> bool:
             await pilot.pause()
             click_through_ok = app.active_page == "logs" and overlay.display
 
-            # 浮层状态下按 Ctrl+B 停用再启用，位置与模式保持不变。
+            # 浮层状态下按 Ctrl+B 键停用再启用，位置与模式保持不变。
             await pilot.press("ctrl+b")
             await pilot.pause()
             float_hide_ok = not overlay.display and not float_dock.is_animating
@@ -1456,7 +1456,7 @@ async def _test_mascot_bottom_transparent_pet_mode() -> bool:
             await app.page("dashboard").wait_for_idle()
             await pilot.pause()
 
-            # 1. 进入独立浮层后拖至页面最底部，验证拖拽中透明预览与释放后进入底部透明桌宠模式。
+            # 1. 进入独立浮层后拖拽至页面底部，验证拖拽中透明预览与释放后进入底部透明桌宠模式。
             app.set_mascot_placement("floating", float_pos=(20, 12), notify_user=False)
             await pilot.pause()
             overlay = app.floating_mascot_overlay()
@@ -1483,7 +1483,7 @@ async def _test_mascot_bottom_transparent_pet_mode() -> bool:
                 and store.load().mascot.float_pet is True
             )
 
-            # 2. 透明背景可透出下层概览页真实文案，且每行总显示宽度保持完整，不因中文宽字符错位。
+            # 2. 透明背景可透出下层概览页真实文案，且每行总显示宽度保持完整，中文宽字符排版准确。
             half_lines = [canvas.render_line(y) for y in range(int(canvas.content_size.height))]
             half_passthrough_ok = any(any(ch not in " ▄▀" for ch in strip.text) for strip in half_lines) and all(
                 compat.display_width(strip.text) == int(canvas.content_size.width) for strip in half_lines
@@ -1540,7 +1540,7 @@ async def _test_mascot_bottom_transparent_pet_mode() -> bool:
             resized_h = overlay.geometry[3]
             resize_floor_ok = resized_h > old_h and resized_y + resized_h == 41
 
-            # 5. 直接按住桌宠向上拖入实例清单中央开阔区，退出桌宠模式并恢复常规有框浮层。
+            # 5. 直接按住桌宠向上拖拽至实例清单中央区域，退出桌宠模式并恢复常规有框浮层。
             inst_pane = app.page("dashboard").query_one(compat.DockWorkspace).pane("instances")
             if inst_pane is None:
                 return False
@@ -1573,7 +1573,7 @@ async def _test_mascot_bottom_transparent_pet_mode() -> bool:
             )
             await pilot.press("q")
 
-        # 7. 重启恢复底部透明桌宠模式，以及 --mascot-placement pet 启动覆盖和无品牌包解耦校验。
+        # 7. 重启恢复底部透明桌宠模式，以及 --mascot-placement pet 启动覆盖与无品牌包回退校验。
         restored = TuiApp(
             source=_module_source(),
             sources=_base_sources(),
@@ -1620,7 +1620,7 @@ async def _test_mascot_bottom_transparent_pet_mode() -> bool:
             )
             await pilot.press("q")
 
-        # 8. 原生图像协议在透明桌宠模式下输出透明背景 PNG（不填充不透明纯色背景）。
+        # 8. 原生图像协议在透明桌宠模式下输出透明背景 PNG，保持透明通道完整。
         iterm_written: list[str] = []
 
         class _PetDriver:

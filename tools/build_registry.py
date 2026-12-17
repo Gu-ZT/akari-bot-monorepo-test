@@ -1,21 +1,21 @@
-"""从各包元数据生成 registry.json 索引。
+"""从各成员包元数据生成 registry.json 索引。
 
-汇总 workspace 全部包的静态文件，产出 CLI 安装模块所需的在线清单（结构参见 tasks 附录 A.3）：
+汇总 workspace 全部成员包的静态文件，生成 CLI 安装模块所需的在线清单：
 
-    pyproject.toml       分发名、版本、简介（[project].description）、entry point 名与导入路径
-    manifest.toml        requires_core_api、locales 路径、provides_modules，以及可选的平台与分类声明
-    locales/<code>.json  ``<entry point 名>.help.desc``，缺失时退回 ``<entry point 名>.help``
-    core/registry.py     CORE_API_VERSION，registry 顶层 core.api_version 的取值来源
+- pyproject.toml：分发名、版本、简介（[project].description）、entry point 名称与导入路径
+- manifest.toml：requires_core_api、locales 路径、provides_modules，以及可选的平台与分类声明
+- locales/<code>.json：`<entry point 名称>.help.desc`，缺失时回退至 `<entry point 名称>.help`
+- core/registry.py：CORE_API_VERSION，registry 顶层 core.api_version 的取值来源
 
-成员清单与包名的判定标准与 tools/lint_versions.py 一致。根目录 pyproject.toml 的 [tool.uv.workspace].members glob
-展开，不固定写入包名。工具仅读取文件、不导入 akaribot，未配置的实例与未安装 akaribot 的 CI 环境都能运行。
+成员清单与包名的判定标准与 tools/lint_versions.py 一致，由根目录 pyproject.toml 的 [tool.uv.workspace].members glob
+动态展开。工具仅读取静态文件，因此未配置的实例与未安装 akaribot 的 CI 环境都能运行。
 
-generated_at 默认取 HEAD 提交时间（SOURCE_DATE_EPOCH 与 --generated-at 可覆盖），因此输入未变时两次
+generated_at 默认使用 HEAD 提交时间（SOURCE_DATE_EPOCH 与 --generated-at 可覆盖），因此输入未变时 2 次
 运行的输出完全一致，registry.json 的 diff 仅反映包元数据的真实变更。
 
 用法：
     uv run python tools/build_registry.py                     # 写入仓库根目录的 registry.json
-    uv run python tools/build_registry.py --json              # 打印到 stdout
+    uv run python tools/build_registry.py --json              # 输出至 stdout
     uv run python tools/build_registry.py --dist-dir dist --dist-base-url https://host/wheels
     uv run python tools/build_registry.py --verify-against-installed --python .venv/bin/python
 
@@ -64,7 +64,7 @@ SUMMARY_KEY_TEMPLATES = ("{name}.help.desc", "{name}.help")
 # manifest 中未收录于 PackageManifest 的字段，若清单已声明则直接读取，未声明则保留为空。
 OPTIONAL_MANIFEST_SEQUENCE_FIELDS = ("available_for", "exclude_from", "categories")
 
-# A.3 未列出的两个键，承载该工具新增的构建产物定位信息。
+# 用于记录构建产物定位信息的扩展字段。
 ARTIFACT_FIELDS = ("url", "sha256")
 ENTRY_REQUIRED_FIELDS = (
     "name",
@@ -98,15 +98,15 @@ class ConfigError(RuntimeError):
 class Package:
     """一个 workspace 成员包。
 
-    :param kind: ``module`` 或 ``adapter``，取决于 entry point 所在分组。
-    :param name: entry point 名，也是 registry 条目的 ``name``。
-    :param dist: pyproject 书写的分发名。
+    :param kind: `module` 或 `adapter`，取决于 entry point 所在分组。
+    :param name: entry point 名称，也是 registry 条目的 `name`。
+    :param dist: pyproject.toml 中声明的分发名。
     :param version: 静态版本。
-    :param description: ``[project].description``，简介的最后回退来源。
+    :param description: `[project].description`，简介的最后回退来源。
     :param import_path: entry point 指向的导入路径。
-    :param path: 该包 pyproject.toml 相对仓库根目录的 POSIX 路径，用于报告。
+    :param path: 该包 pyproject.toml 相对仓库根目录的 POSIX 路径，用于错误报告。
     :param root: import_path 对应的包目录。
-    :param manifest: manifest.toml 的原始内容。文件缺失时为空字典。
+    :param manifest: manifest.toml 的原始内容，文件缺失时为空字典。
     """
 
     kind: PackageKind
@@ -127,7 +127,7 @@ def load_toml(path: Path) -> dict[str, Any]:
 
 
 def workspace_pyprojects() -> list[Path]:
-    """按照根目录 pyproject 的 members glob 展开成员清单，排除 exclude 项。"""
+    """按照根目录 pyproject.toml 的 members glob 展开成员清单，排除 exclude 项。"""
     workspace = load_toml(ROOT_PYPROJECT).get("tool", {}).get("uv", {}).get("workspace", {})
     excluded = {path for pattern in workspace.get("exclude", []) for path in PROJECT_ROOT.glob(pattern)}
     found: set[Path] = set()
@@ -148,7 +148,7 @@ def entry_points(project: dict[str, Any], group: str, path: str) -> dict[str, st
 
     :param project: 解析后的 ``[project]`` 表。
     :param group: 分组名称，如 ``akaribot.modules``。
-    :param path: 出错信息中用于定位的 pyproject 路径。
+    :param path: 出错信息中用于定位的 pyproject.toml 路径。
     :return: 名称到导入路径的映射。分组不存在时为空字典。
     """
     groups = project.get("entry-points", {})
@@ -163,10 +163,10 @@ def entry_points(project: dict[str, Any], group: str, path: str) -> dict[str, st
 def package_root(pyproject: Path, import_path: str) -> Path:
     """由 entry point 的导入路径定位包目录。
 
-    源码根目录优先取分发包根目录本身，其次取分发包根目录下的 ``src``，避免按固定层级拼接
-    在另一种布局下无提示地失效或直接报告“目录不存在”。
+    源码根目录优先检查分发包根目录本身，其次检查其下的 `src` 目录，避免按固定层级拼接
+    在另一种布局下静默失效或直接提示目录不存在。
 
-    :param pyproject: 该分发的 pyproject.toml。
+    :param pyproject: 该成员包的 pyproject.toml 路径。
     :param import_path: entry point 的导入路径。
     :return: 导入包目录。
     """
@@ -180,9 +180,9 @@ def package_root(pyproject: Path, import_path: str) -> Path:
 
 
 def read_manifest(package_path: str, root: Path) -> dict[str, Any]:
-    """读取包内 manifest.toml。缺少文件时按运行阶段的行为使用全部默认值。
+    """读取包内 manifest.toml，缺少文件时按运行阶段的行为使用全部默认值。
 
-    schema 不认识时直接失败，因为运行阶段会退回默认值，生成阶段必须报告，否则清单字段会被静默忽略。
+    schema 无法识别时直接抛出异常。运行阶段会回退至默认值，因此生成阶段必须报错，避免清单字段被静默忽略。
     """
     manifest_path = root / MANIFEST_FILENAME
     if not manifest_path.is_file():
@@ -197,7 +197,7 @@ def read_manifest(package_path: str, root: Path) -> dict[str, Any]:
 def discover_packages() -> tuple[list[Package], list[str]]:
     """遍历全部成员，按 entry point 分组归类为模块包与适配器包。
 
-    :return: 二元组——包清单（按分发名规范化排序），以及无模块与适配器 entry point 的分发名。
+    :return: 包清单（按分发名规范化排序）与跳过的分发名列表（无模块与适配器 entry point）组成的二元组。
     """
     packages: list[Package] = []
     skipped: list[str] = []
@@ -237,7 +237,7 @@ def discover_packages() -> tuple[list[Package], list[str]]:
 
 
 def provides(package: Package) -> list[str]:
-    """条目声明的可安装单元，模块包取清单中的 provides_modules，适配器取自身名称。"""
+    """条目声明的可安装单元，模块包读取清单中的 provides_modules，适配器使用自身名称。"""
     if package.kind == "adapter":
         return [package.name]
     declared = package.manifest.get("provides_modules", [])
@@ -249,8 +249,8 @@ def provides(package: Package) -> list[str]:
 def locale_summaries(package: Package) -> dict[str, str]:
     """读取包内 locales 的逐语言简介。
 
-    键使用 entry point 名称而非分发名，因为 ``module()`` 的 desc= 指向 ``<名称>.help.desc``，
-    无该键的模块退回 ``<名称>.help``（模块级帮助首行）。
+    键使用 entry point 名称而非分发名，因为 `module()` 的 desc= 指向 `<名称>.help.desc`，
+    无该键的模块回退至 `<名称>.help`（模块级帮助首行）。
     """
     directory = package.root / str(package.manifest.get("locales") or DEFAULT_LOCALES_DIR)
     if not directory.is_dir():
@@ -283,8 +283,8 @@ def order_summaries(summaries: dict[str, str]) -> dict[str, str]:
 def entry_summary(package: Package) -> dict[str, str]:
     """按 manifest 简介、locales 描述键、pyproject description 的顺序合成一句话简介。
 
-    pyproject 的 description 只有一种语言，写入默认 locale。其余语言的缺项留空不补，
-    以免把中文写入 en_us 这类键。
+    pyproject.toml 的 description 仅包含一种语言，写入默认 locale。其余语言的缺项保持为空，
+    以免将中文写入 en_us 这类键。
     """
     declared = package.manifest.get("summary")
     if isinstance(declared, dict) and declared:
@@ -300,12 +300,12 @@ def entry_summary(package: Package) -> dict[str, str]:
 
 
 def legacy_module_map(package: Package) -> list[str]:
-    """生成下划线形式的模块名映射，将连字符替换为下划线并保留同名项。"""
+    """生成下划线形式的模块名称映射，将连字符替换为下划线并保留同名项。"""
     return [name.replace("-", "_") for name in provides(package)]
 
 
 def as_str_list(value: Any) -> list[str]:
-    """将清单中的序列字段规整为字符串列表，单值按照一元列表处理。"""
+    """将清单中的序列字段规范化为字符串列表，单值按照一元列表处理。"""
     if isinstance(value, str):
         return [value]
     return [str(item) for item in value] if isinstance(value, list) else []
@@ -322,7 +322,7 @@ def wheel_artifact(package: Package, dist_dir: Path, base_url: str | None) -> tu
     :param package: 目标包。
     :param dist_dir: wheel 所在目录。
     :param base_url: 托管地址前缀。未提供时使用 wheel 的 ``file://`` 绝对路径。
-    :return: 二元组——下载地址与 sha256 十六进制摘要。
+    :return: 下载地址与 sha256 十六进制摘要组成的二元组。
     """
     escaped = WHEEL_NAME_ESCAPE_PATTERN.sub("_", package.dist)
     matches = sorted(dist_dir.glob(f"{escaped}-{package.version}-*.whl"))
@@ -371,7 +371,7 @@ def core_api_version(packages: list[Package]) -> int:
     core = next((item for item in packages if canonicalize_name(item.dist) == CORE_NAME), None)
     if core is None:
         raise ConfigError(f"workspace 里没有 {CORE_DISTRIBUTION}，registry 的 core 段无来源")
-    # import_path 末段为包名称，其上各级依次为 modules 与 akaribot 命名空间根目录。
+    # import_path 末段为包名，其上各级依次为 modules 与 akaribot 命名空间根目录。
     namespace_root = core.root.parents[len(core.import_path.split(".")) - 2]
     source = namespace_root / "core" / "registry.py"
     if not source.is_file():
@@ -383,7 +383,7 @@ def core_api_version(packages: list[Package]) -> int:
 
 
 def resolve_generated_at(explicit: str | None) -> str:
-    """按照显式参数、SOURCE_DATE_EPOCH 与 HEAD 提交时间依次获取内容时间戳。"""
+    """按照明确传入的参数、SOURCE_DATE_EPOCH 与 HEAD 提交时间依次获取内容时间戳。"""
     if explicit:
         return explicit
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
@@ -423,9 +423,9 @@ def build_registry(
 
 
 def source_module_names(package: Package) -> set[str]:
-    """通过 AST 扫描包源码中 ``module()`` 注册的名称，支持位置参数与 ``module_name=`` 两种写法。
+    """通过 AST 扫描包源码中 `module()` 注册的名称，支持位置参数与 `module_name=` 2 种写法。
 
-    名称写成非常量表达式时无法扫描到，此时会提示“清单声明但源码未注册”，必须改为字面量。
+    名称使用非常量表达式时无法通过静态扫描识别，会触发“清单声明但源码未注册”错误，必须使用字符串字面量。
     """
     found: set[str] = set()
     for path in sorted(package.root.rglob("*.py")):
@@ -445,7 +445,7 @@ def source_module_names(package: Package) -> set[str]:
 
 
 def check_manifest_sources(packages: list[Package]) -> list[str]:
-    """核对清单中的 provides_modules 与源码中实际注册的模块名，防止清单未同步。"""
+    """核对清单中的 provides_modules 与源码中实际注册的模块名称，防止清单未同步。"""
     problems: list[str] = []
     for package in packages:
         if package.kind != "module" or canonicalize_name(package.dist) == CORE_NAME:
@@ -482,7 +482,7 @@ def self_check(registry: dict[str, Any]) -> list[str]:
                 problems.append(f"{label} 的 {provides_field} 为空")
             if not entry.get("summary"):
                 problems.append(f"{label} 没有一句话简介")
-            # name 取自 entry point 名称，与注册名称允许不一致（threedsdb 包注册的名称为 3dsdb）。
+            # name 读取自 entry point 名称，与注册名称允许不一致（threedsdb 包注册的名称为 3dsdb）。
             if not entry.get("name"):
                 problems.append(f"{label} 的 name 为空")
             if len(set(provided)) != len(provided):
@@ -510,7 +510,7 @@ def installed_registry(python: str) -> dict[str, Any]:
 
 
 def check_against_installed(registry: dict[str, Any], installed: dict[str, Any]) -> list[str]:
-    """交叉核对 registry 与已安装包视图的包名称、entry point 名称与提供的模块名称。"""
+    """交叉核对 registry 与已安装包视图的包名、entry point 名称与提供的模块名称。"""
     problems: list[str] = []
     views: dict[str, dict[str, dict[str, Any]]] = {}
     for item in installed.get("packages", []):
@@ -528,7 +528,7 @@ def check_against_installed(registry: dict[str, Any], installed: dict[str, Any])
             entry, view = built[key], found[key]
             if entry["name"] != view.get("name"):
                 problems.append(f"{entry['dist']} 的 entry point 名不一致：{entry['name']} / {view.get('name')}")
-            # 已安装视图的 modules 字段对适配器为命名空间名，因此适配器仅比对 entry point 名。
+            # 已安装视图的 modules 字段对适配器为命名空间名称，因此适配器仅比对 entry point 名称。
             if section == "adapters":
                 continue
             declared = [str(item) for item in entry.get(provides_field, [])]
@@ -539,7 +539,7 @@ def check_against_installed(registry: dict[str, Any], installed: dict[str, Any])
 
 
 def dumps(registry: dict[str, Any]) -> str:
-    """序列化为稳定文本，固定缩进、不转义非 ASCII 字符，并在末尾添加换行符。"""
+    """序列化为稳定文本，固定缩进、保留非 ASCII 字符原样，并在末尾添加换行符。"""
     return json.dumps(registry, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -562,11 +562,11 @@ def collect_artifacts(
     base_url: str | None,
     allow_missing: bool,
 ) -> tuple[dict[str, tuple[str, str]], list[str]]:
-    """按需为每个分发算 wheel 的下载地址与校验和。
+    """按需为每个成员包计算 wheel 的下载地址与校验和。
 
-    core 不参与，因为 A.3 的 core 段仅承载包名、版本与 API 版本，不存放产物信息。
+    core 除外，因为 core 段仅包含包名、版本与 API 版本。
 
-    :return: 二元组——分发名到（地址， sha256）的映射，以及缺 wheel 的分发名列表。
+    :return: 分发名到 `(url, sha256)` 的映射，以及缺少 wheel 的分发名列表。
     """
     artifacts: dict[str, tuple[str, str]] = {}
     missing: list[str] = []

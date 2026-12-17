@@ -17,8 +17,8 @@ from akaribot.core.constants.path import assets_path, cache_path, data_path, mod
 from akaribot.core.paths import Paths
 from .auth import verify_jwt
 
-# 展示路径的基准根目录采用实例目录，因为存储根目录均位于实例 assets/data/cache 目录下，实例根目录始终为其祖先。
-# 按文件深度反推仓库根目录在 wheel 分发形态下会解析至 site-packages 之外。
+# assets、data、cache 目录均位于实例目录下，因此展示路径以实例目录为基准。
+# 若按文件层级反推仓库根目录，在 wheel 包安装形式下会解析至 site-packages 之外。
 ROOT_DIR = Paths.instance
 
 MAX_PATH_LENGTH = 256

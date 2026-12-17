@@ -89,7 +89,7 @@ def add_instance(
     name: Annotated[str | None, typer.Option("--name", help=i18n.t("cli.instance_cmd.add.option_name"))] = None,
     locale: Annotated[str | None, typer.Option("--locale", help=i18n.t("cli.instance_cmd.add.option_locale"))] = None,
 ) -> None:
-    """添加一个已存在的实例目录。仅记录位置，不修改实例本身。"""
+    """将已存在的实例目录写入本机实例列表，仅记录目录位置。"""
     try:
         entry = _registry().add(path, name=name, locale=locale or "")
     except RegistryError as error:
@@ -102,7 +102,7 @@ def remove_instance(
     name: Annotated[str, typer.Argument(help=i18n.t("cli.instance_cmd.arg_name"))],
     yes: Annotated[bool, typer.Option("--yes", "-y", help=i18n.t("cli.common.yes_option"))] = False,
 ) -> None:
-    """删除一条记录。实例目录本身保留。"""
+    """从本机实例列表中删除指定记录，保留实例目录及其文件。"""
     if not yes:
         typer.confirm(i18n.t("cli.instance_cmd.remove.confirm", name=name), abort=True)
     try:
@@ -118,7 +118,7 @@ def remove_instance(
 def use_instance(
     name: Annotated[str, typer.Argument(help=i18n.t("cli.instance_cmd.arg_name"))],
 ) -> None:
-    """将某个实例设为默认，在实例目录外部时命令与界面均以该实例执行。"""
+    """将指定实例设为默认实例，在实例目录外部运行命令或界面时默认使用该实例。"""
     try:
         _registry().set_default(name)
     except RegistryError as error:

@@ -41,9 +41,8 @@ enable_tos = CoreConfig.enable_tos
 mention_required = CoreConfig.mention_required
 quick_confirm = CoreConfig.quick_confirm
 
-# 本平台退役后不再追究针对机器人自身的不友好行为。退役实例已停止服务，将机器人禁言或移出群聊
-# 是管理员的正常处置，不应据此追责。两侧的账号与场景同属一个 union，在此处封禁会连带波及
-# 用户在新平台上的身份，将合理的清退处置误判定为违规封禁。
+# 该平台退役后不再追究针对机器人自身的不友好行为。管理员在退役实例中禁止发言或移出群聊
+# 属于正常处置。新旧平台的账号与场景同属同一 Union，若在此处封禁会连带波及新平台身份。
 client_retired = is_retired_client(client_name)
 
 enable_temp_session = AiocqhttpConfig.qq_enable_temp_session

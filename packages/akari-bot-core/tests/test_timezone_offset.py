@@ -10,7 +10,7 @@ from akaribot.core.logger import Logger
 from akaribot.testing import func_case, Tester
 from akaribot.testing.mock.config import mock_config
 
-# 场景与用户数据中承载时区偏移的键，写入方为 modules/core/common_tools/setup.py。
+# 场景与发送者数据中保存时区偏移的键，由 modules/core/common_tools/setup.py 写入。
 OFFSET_KEY = "timezone_offset"
 
 

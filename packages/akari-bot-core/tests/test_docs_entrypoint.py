@@ -1,7 +1,7 @@
-"""``docs`` 入口的单元测试。
+"""`docs` 入口的单元测试。
 
-发现过程不导入目标包，测试一律以假 entry point 与假 find_spec 注入包目录。另覆盖 docs.toml、
-front matter、隐藏页、无文档告警、符号链接逃逸、目录扫描回退与命令行输出。
+发现过程不导入目标包，测试统一通过模拟 entry point 与模拟 find_spec 注入包目录。
+同时覆盖 docs.toml、front matter、隐藏页面、无文档告警、符号链接越界、目录扫描回退与命令行输出。
 """
 
 import io
@@ -639,7 +639,7 @@ def _test_api_catalog_covers_public_exports():
 
 def _test_api_catalog_without_instance_config():
     # 在线构建的文档站点使用缺少配置文件的实例，此时 API 目录的按需加载成员仍应全部可获取。用例必须在
-    # 子进程中运行，配置目录与实例目录在 core 导入阶段就固定，进程内无法更换。
+    # 子进程中运行，配置目录与实例目录在 core 导入阶段即固定，进程内无法更换。
     from akaribot.core import api
     from akaribot.core.api import adapters
 

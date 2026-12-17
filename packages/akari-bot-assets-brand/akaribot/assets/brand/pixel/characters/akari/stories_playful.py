@@ -1009,7 +1009,7 @@ def _windup_reboot(grid, pose, paint):
     land = 0.34 * land1 + 0.40 * land2
     celebrate = _window(time, 3060, 180, 4120, 320)
 
-    # 断电卡顿逐级歪倒至 -17°，随后按三段棘轮节拍分步回正并带微过冲回弹。
+    # 断电卡顿逐级歪倒至 -17°，随后按 3 段棘轮节拍分步回正并带微过冲回弹。
     base_tilt = -17.0 * stutter_w + 6.0 * t1 + 6.0 * t2 + 5.0 * t3
     overshoot = 1.9 * click1 + 1.7 * click2 + 2.1 * click3
     stutter_tick = 1.6 * sin(time * tau / 420) * (1.0 - 0.5 * drain) if time < 1160 else 0.0

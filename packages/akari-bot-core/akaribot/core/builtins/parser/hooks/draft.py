@@ -1,4 +1,4 @@
-"""SessionInfo 会话草稿，允许入口 hook 修改有限字段，仅在执行成功后提交。"""
+"""SessionInfo 会话草稿，允许入口 Hook 修改有限字段，仅在执行成功后提交。"""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ WRITABLE_FIELDS = frozenset({"tmp", "prefixes", "messages", "bot_name", "muted",
 
 
 class SessionDraftError(RuntimeError):
-    """草稿使用错误（重复提交、已撤销、非法字段）。"""
+    """草稿使用错误，包括重复提交、已撤销或无效字段。"""
 
 
 def _copy_messages(messages):
@@ -212,11 +212,11 @@ class SessionDraft:
             return self._source
         prepared = self._prepare_commit()
         target = self._source
-        # Locale 对象也先构造，与字段校验同属“准备”阶段。构造失败则整次提交不发布，
-        # 避免其余字段已写回而 locale 静默降级造成的部分提交。
+        # 预先构造 Locale 对象并归入准备阶段。构造失败时中止整次提交，
+        # 避免其余字段已写回而 locale 静默回退导致部分提交。
         new_locale = None
         if "locale_lang" in self._dirty:
-            # 通过生成接口以保留术语作用域。新建 Locale 会使本会话之后的渲染回退至基础术语。
+            # 通过生成接口以保留术语作用域，新建 Locale 会使当前会话之后的渲染回退至基础术语。
             new_locale = target.locale.with_locale(prepared["locale_lang"])
         if "tmp" in self._dirty:
             if not hasattr(target, "tmp") or target.tmp is None:

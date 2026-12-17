@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-wolframalpha"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 authors = [
     { name = "DoroWolf" },
 ]
-description = "使用 WolframAlpha。"
+description = "向 WolframAlpha 提交问题并返回图片或简短文本解答。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

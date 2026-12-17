@@ -13,8 +13,8 @@ from akaribot.core.module_runtime import ModuleRuntimeManager
 def get_scheduled_tasks(module_name: str | None = None) -> list[dict]:
     """获取已注册的计划任务列表。
 
-    :param module_name: 指定模块名，None 则返回所有模块的计划任务
-    :returns: 计划任务信息列表，每项包含 module_name, function, trigger
+    :param module_name: 指定模块名称，为 None 时返回全部模块的计划任务。
+    :returns: 计划任务信息列表，每项包含 module_name、function 与 trigger。
     """
     tasks = []
     modules = ModulesManager.modules
@@ -41,9 +41,9 @@ def get_scheduled_tasks(module_name: str | None = None) -> list[dict]:
 
 
 def get_schedule_summary() -> dict[str, list[str]]:
-    """获取所有模块的计划任务概览。
+    """获取全部模块的计划任务概览。
 
-    :returns: {module_name: [trigger_type, ...]} 字典
+    :returns: ``{module_name: [trigger_type, ...]}`` 字典。
     """
     summary = {}
     tasks = get_scheduled_tasks()
@@ -58,9 +58,9 @@ def get_schedule_summary() -> dict[str, list[str]]:
 async def run_schedule_function(func: Callable, timeout: float = 30, *, module_name: str | None = None) -> dict:
     """手动执行一个计划任务函数。
 
-    :param func: 计划任务函数
-    :param timeout: 超时时间（秒）
-    :returns: {"success": bool, "error": str | None, "elapsed": float}
+    :param func: 计划任务函数。
+    :param timeout: 超时时间（秒）。
+    :returns: ``{"success": bool, "error": str | None, "elapsed": float}`` 字典。
     """
     import time
 
@@ -79,11 +79,11 @@ async def run_schedule_function(func: Callable, timeout: float = 30, *, module_n
 
 
 async def run_all_schedules_for_module(module_name: str, timeout: float = 30) -> list[dict]:
-    """执行指定模块的所有计划任务。
+    """执行指定模块的全部计划任务。
 
-    :param module_name: 模块名
-    :param timeout: 每个任务的超时时间
-    :returns: 执行结果列表
+    :param module_name: 模块名称。
+    :param timeout: 单个任务的超时时间（秒）。
+    :returns: 执行结果列表。
     """
     tasks = get_scheduled_tasks(module_name)
     results = []
@@ -143,7 +143,7 @@ async def force_run_schedule(
 ) -> list[dict]:
     """忽略内部限制条件，立即触发指定模块的全部定时任务。
 
-    :param module_name: 注册的模块名，用于取出其定时任务。
+    :param module_name: 注册的模块名称，用于获取其定时任务。
     :param module_path: 模块导入路径，提供时会重置其 startup_mute。
     :param stored_keys: 需要清空的持久化去重列表键名。
     :param timeout: 单个任务的超时时间（秒）。
@@ -161,10 +161,10 @@ async def force_run_schedule(
 
 
 def get_module_hooks(module_name: str | None = None) -> dict[str, Callable]:
-    """获取已注册的带名称 Hook。
+    """获取已注册的命名 Hook。
 
-    :param module_name: 指定模块名，None 则返回全部钩子。
-    :returns: {钩子全名： 钩子函数} 字典。
+    :param module_name: 指定模块名称，为 None 时返回全部 Hook。
+    :returns: ``{Hook 完整名称: Hook 函数}`` 字典。
     """
     subscriptions = ModulesManager.modules_hook_subscriptions
     hooks = {
@@ -179,13 +179,13 @@ def get_module_hooks(module_name: str | None = None) -> dict[str, Callable]:
 
 
 async def run_hook(hook_name: str, args: dict | None = None, session_info=None, timeout: float = 30) -> dict:
-    """按名手动触发一个带名称的 Hook。
+    """按名称手动触发一个命名 Hook。
 
-    :param hook_name: 钩子全名，形如 ``wikilog.keepalive``。
-    :param args: 传递给钩子的参数字典。
-    :param session_info: 触发钩子的会话，部分钩子依赖它取得场景信息。
+    :param hook_name: Hook 完整名称，形如 ``wikilog.keepalive``。
+    :param args: 传递给 Hook 的参数字典。
+    :param session_info: 触发 Hook 的会话，部分 Hook 依赖其获取场景信息。
     :param timeout: 超时时间（秒）。
-    :returns: {"success": bool, "error": str | None, "result": Any}
+    :returns: ``{"success": bool, "error": str | None, "result": Any}`` 字典。
     """
     from akaribot.core.builtins.hooks import dispatch_module_hook
 

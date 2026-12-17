@@ -324,7 +324,6 @@ async def _test_outgoing_message_nodes_isolated():
         original = OutgoingPayload(chain=MessageNodes.assign([MessageChain.assign("original safe")]))
         outcome = await ParserHookExecutor(mm).dispatch(HookPoint.OUTGOING_BEFORE_SEND, _FakeMsg(), outgoing=original)
         assert outcome.failed == 1
-        # 正式 payload 的节点文本未被失败 Hook 改写。
         assert original.chain.values[0].values[0].text == "original safe"
         return True
     except Exception:
@@ -346,7 +345,6 @@ async def _test_apply_from_detaches_draft_reference():
             return Continue()
 
         async def h2(ctx):
-            # h2 修改 h1 保留的草稿消息链，随后失败。
             held["draft"].values[0].text = "late mutation of prior draft"
             raise RuntimeError("boom")
 
@@ -382,7 +380,6 @@ def _test_draft_messages_type_validated():
         except SessionDraftError:
             pass
         assert msg.session_info.messages is None
-        # MessageChain 可以正常提交。
         from akaribot.core.builtins.message.chain import MessageChain
 
         draft2 = SessionDraft(msg.session_info)

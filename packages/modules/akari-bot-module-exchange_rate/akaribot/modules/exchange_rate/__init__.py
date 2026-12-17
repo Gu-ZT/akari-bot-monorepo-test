@@ -9,7 +9,6 @@ api_key = ExchangeRateConfig.exchange_rate_api_key
 excr = module(
     "exchange-rate",
     desc="{I18N:exchange_rate.help.desc}",
-    doc=True,
     alias=["exchange_rate", "exchangerate", "exchange", "excr"],
     regex=True,
 )

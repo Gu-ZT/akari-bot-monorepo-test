@@ -6,7 +6,7 @@
 
 入站时，适配器将平台 SDK 收到的消息转换为 `SessionInfo` 并提交给 Server。出站时，适配器将 Server 传递的消息与管理操作交由平台 SDK 执行。
 
-开发新适配器按以下四步推进：
+开发新适配器按以下 4 步推进：
 
 1. 建立包结构与 `info.py`，声明平台标识、ID 前缀与 `akaribot.adapters` 入口点。
 2. 在 `features.py` 中声明平台能力，并按需返回机器人权限快照 `BotState`。
@@ -14,6 +14,8 @@
 4. 在 `bot.py` 中注册上下文管理器、初始化客户端，并将平台事件交由 `Bot.process_message()` 处理。
 
 ## 包结构与平台身份
+
+标准适配器包的目录结构如下：
 
 ```text
 akari-bot-adapter-<平台>/
@@ -57,7 +59,7 @@ target_prefix_list = [f"{client_name}|Private", f"{client_name}|Group"]
 说明：
 
 - `platform_name` 为平台展示名称，`client_name` 在多实例部署时附带实例后缀（如 `Telegram-alt`）。
-- 两个前缀列表传入 `client_init()`，用于校验会话 ID 与建立平台路由映射。
+- 2 个前缀列表传入 `client_init()`，用于校验会话 ID 与建立平台路由映射。
 - 守护进程在导入适配器前设置 `instance_id`，当 `bot_<平台>.toml` 中 `enable = true` 时启动该实例。
 
 ## 声明平台能力
@@ -88,7 +90,7 @@ features = Features(support_image=True, support_delete=True, support_private_msg
 
 ## 实现 `ContextManager`
 
-`ContextManager` 通过类属性维护 `session_id` 到平台上下文的映射，并提供三组生命周期方法：
+`ContextManager` 通过类属性维护 `session_id` 到平台上下文的映射，并提供 3 组生命周期方法：
 
 - `add_context()` / `del_context()`：记录与移除上下文。
 - `activate_context()` / `deactivate_context()`：标记入站消息处理区间，区间内不释放上下文。

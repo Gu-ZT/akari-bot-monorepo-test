@@ -10,7 +10,7 @@ from akaribot.core.logger import Logger
 from akaribot.core.types import Param
 from akaribot.core.utils.func import is_float, is_int
 
-cfg_ = module("config", required_superuser=True, alias="cfg", base=True, doc=True)
+cfg_ = module("config", required_superuser=True, alias="cfg", base=True)
 
 
 @cfg_.command("get <k> [<table_name>] {{I18N:core.help.config.get}}")
@@ -46,7 +46,7 @@ async def _(msg: Bot.MessageSession, k: str, v: str, table_name: str | None = No
         secret = True
 
     if not CFGManager.has(k, secret=secret, table_name=table_name):
-        # 新建配置项会改变配置文件结构，与修改已有值不同，需要执行额外确认。
+        # 新建配置项会改变配置文件结构，与修改已有值不同，需要额外确认。
         if not await msg.wait_confirm(
             I18NContext(
                 "core.message.config.write.create.confirm",

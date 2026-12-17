@@ -1,7 +1,7 @@
 """查看实例日志。
 
-日志文件名约定为 ``<进程>[_debug]_<日期>.log``，解析与增量读取在 :mod:`akaribot.cli.logs`，与界面
-日志页共用同一份实现。该模块仅负责参数校验、目标文件选择与输出。
+日志文件名约定为 ``<进程>[_debug]_<日期>.log``，解析与增量读取逻辑位于 :mod:`akaribot.cli.logs`，
+与界面日志页共用同一份实现。该模块仅负责参数校验、目标文件选择与输出。
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ FOLLOW_INTERVAL_SECONDS = 1.0
 """跟随模式的读取周期（秒）。"""
 
 LEVEL_LABELS = {"auto": "", "info": "INFO", "debug": "debug"}
-"""目标文件选择策略的展示标签：最新、最新的 INFO 文件、最新的 debug 文件。"""
+"""目标文件选择策略的展示标签，依次对应最新文件、最新的 INFO 文件与最新的 debug 文件。"""
 
 app = typer.Typer(
     help=i18n.t("cli.logs.help"),
@@ -50,9 +50,9 @@ def logs(
     as_json: Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json_option"))] = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """打印日志文件末尾的若干行。``--follow`` 持续输出新增行，直到 Ctrl+C。
+    """输出日志文件末尾的若干行，指定 ``--follow`` 时持续输出新增行直至按 Ctrl+C 终止。
 
-    ``--path`` 只打印选中的文件路径，便于脚本自行处理。``--json`` 输出结构化结果，
+    指定 ``--path`` 时仅输出选中的文件路径，便于脚本调用。指定 ``--json`` 时输出结构化结果，
     跟随模式下每批新增行输出一行 JSON。
     """
     target = require_instance(instance)
@@ -87,7 +87,7 @@ def logs(
         if chunk.truncated:
             warn(i18n.t("cli.logs.truncated", count=len(chunk.lines)))
         elif not chunk.lines:
-            # 实例空闲时当天的日志为空，不作说明易使用户误认为命令未生效。
+            # 实例空闲时当天日志为空，此处提示原因以免调用方误认为命令未生效。
             warn(i18n.t("cli.logs.empty_file", path=chosen.path))
     if not follow:
         return
@@ -109,15 +109,15 @@ def follow_file(
     should_stop: Callable[[], bool] | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """从 ``offset`` 起持续读取新增行并交给 ``emit``，直到 ``should_stop`` 返回 True。
+    """从 ``offset`` 起持续读取新增行并传递至 ``emit`` 回调，直至 ``should_stop`` 返回 True。
 
-    :param path: 日志文件。
-    :param offset: 起始字节偏移。
-    :param emit: 每批新增行的回调。
-    :param interval: 两轮读取之间的间隔秒数。非正数表示不等待。
-    :param should_stop: 停止判定条件。``None`` 表示持续跟随。
-    :param sleep: 等待实现，测试用它避免真实等待。
-    :return: 结束时的字节偏移。
+    :param path: 日志文件路径。
+    :param offset: 起始字节偏移量。
+    :param emit: 接收每批新增行的回调函数。
+    :param interval: 2 轮读取之间的间隔秒数，非正数表示不等待。
+    :param should_stop: 停止判定回调，``None`` 表示持续跟随。
+    :param sleep: 等待函数，测试场景可注入自定义实现以跳过真实等待。
+    :return: 结束时的字节偏移量。
     """
     if interval > 0:
         sleep(interval)

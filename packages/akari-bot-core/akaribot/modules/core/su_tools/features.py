@@ -5,7 +5,7 @@ from akaribot.core.builtins.message.internal import I18NContext, Plain
 from akaribot.core.builtins.session.features import Features
 from akaribot.core.component import module
 
-features = module("features", required_superuser=True, base=True, doc=True)
+features = module("features", required_superuser=True, base=True)
 
 
 @features.command("{{I18N:core.help.features}}")
@@ -34,7 +34,7 @@ async def _(msg: Bot.MessageSession):
     result = [I18NContext("core.message.features.prompt", target=msg.session_info.target_from, disable_joke=True)]
     if not fetched:
         result.append(I18NContext("core.message.features.fetch.failed"))
-    # 特性名是代码标识符，不能参与文本替换。
+    # 特性名称为代码标识符，必须跳过文本替换。
     result.append(Plain("\n".join(lines), disable_joke=True))
     if diff_count:
         result.append(I18NContext("core.message.features.diff", count=diff_count))

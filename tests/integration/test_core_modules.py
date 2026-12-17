@@ -40,7 +40,11 @@ async def test_help(tester: Tester):
         ContainsAll("~url-audit allowlist", "~url-audit blocklist"),
         "合并后的 URL 模块帮助应展示允许列表与阻止列表子命令",
     )
-    await tester.integrate("~help mojang-status", Contains("~mojang-status"), "help 应展示无文档模块自身的默认命令")
+    await tester.integrate(
+        "~help mojang-status",
+        ContainsAll("~mojang-status", "在线模块文档"),
+        "help 应展示仅注册默认命令的模块用法与在线文档链接",
+    )
     await tester.integrate(
         "~help bilibili",
         ContainsAll("提示：", regex_disable_prefixes[0]),

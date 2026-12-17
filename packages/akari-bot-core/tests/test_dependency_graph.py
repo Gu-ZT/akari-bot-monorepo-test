@@ -1,7 +1,7 @@
 """模块依赖图单元测试。
 
-覆盖 T0.7，包括拓扑排序、发现阶段的三类校验（缺少依赖、版本不满足、成环）、extra 标记过滤，
-以及 AST 扫描出未声明依赖时的告警与闭包保留。分发 metadata 全部使用模拟对象，不执行实际安装。
+覆盖拓扑排序、发现阶段的 3 类校验（缺少依赖、版本不满足、循环依赖）、extra 标记过滤，
+以及 AST 扫描发现未声明依赖时的告警与依赖闭包保留。包元数据全部使用模拟对象。
 """
 
 import importlib.metadata
@@ -279,7 +279,7 @@ def _test_disjoint_cycles_are_all_rejected():
 
 
 def _test_dependency_on_api_rejected_package_cascades():
-    # 条目顺序特意使依赖方先行出现，使初始判定时被依赖方尚未被标记为拒绝，仅能通过级联机制实现拦截。
+    # 特意将依赖方排在前面。初始判定时所依赖的包尚未拒绝，依赖方仅能通过级联机制拦截。
     alpha = _entry("module", "alpha", "akari-bot-module-alpha")
     beta = PackageEntry(
         kind="module",

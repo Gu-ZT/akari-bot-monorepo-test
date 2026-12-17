@@ -1,7 +1,7 @@
 """tools/check_versions.py 的跳过豁免解析测试。
 
-此处固定两条语义。正文里提到 token 不算声明，仅独立 trailer 才视为有效声明。豁免绑定到具体分发，
-而不是用单个标记放行整个区间，否则正文里一句解释功能的话就能关闭整段区间的检查。
+正文中提及 token 不视为声明，仅独立 trailer 才视为有效声明。豁免默认绑定至具体包名，
+避免正文中的说明文字意外关闭整段区间的检查。
 """
 
 import importlib.util
@@ -16,9 +16,9 @@ from akaribot.testing import func_case, Tester
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL_PATH = REPO_ROOT / "tools" / "check_versions.py"
 TOKEN = "Skip-Version"
-# 整段区间被放行的提交中，正文中两次提及历史标记，但从未写过独立 trailer。
+# 整段区间被放行的提交中，正文中 2 次提及历史标记，但从未包含独立 trailer。
 POISONED_COMMIT = "b337364d3"
-# 版本检查依赖真实历史时易受区间内的豁免声明影响，因此用例自建仓库测试数据。
+# 版本检查依赖真实历史时易受区间内的豁免声明影响，因此用例创建独立仓库测试数据。
 FIXTURE_ROOT_PYPROJECT = '[tool.uv.workspace]\nmembers = ["packages/*"]\n'
 FIXTURE_MEMBER_PYPROJECT = '[project]\nname = "example"\nversion = "0.1.0"\ndependencies = []\n'
 

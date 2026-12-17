@@ -1,6 +1,6 @@
 """Textual 兼容接口、终端宽度计算与公共控件。
 
-TUI 的其他模块通过本模块使用 Textual 和 Rich。
+TUI 的其他模块通过该模块使用 Textual 和 Rich。
 """
 
 from __future__ import annotations
@@ -185,7 +185,7 @@ KEY_ALIASES = {
 }
 """键名别名表。
 
-Textual 的键名以 ``slash`` 表示 ``/``；绑定时将 Unicode 名称等别名统一为该键名。
+Textual 的键名以 ``slash`` 表示 ``/``，绑定时将 Unicode 名称等别名统一为该键名。
 """
 
 
@@ -271,10 +271,10 @@ def column_width(values: Iterable[str]) -> int:
 
 
 def align_rows(rows: Sequence[tuple[str, str]], gap: int = 2, align: str = "left") -> list[str]:
-    """将两列文本按显示宽度对齐。
+    """将 2 列文本按显示宽度对齐。
 
-    :param rows: 二元组序列——左列（标签）与右列（值）。
-    :param gap: 两列之间的空格数。
+    :param rows: 二元组序列，依次为左列（标签）与右列（值）。
+    :param gap: 2 列之间的空格数。
     :param align: 左列对齐方式。
     :return: 每行一条、左列已补齐的文本。
     """
@@ -287,7 +287,7 @@ def align_rows(rows: Sequence[tuple[str, str]], gap: int = 2, align: str = "left
 
 # region 包内资源与样式表。
 
-# 冻结环境中的源文件路径不可用，样式表通过包内资源读取。资源缺失时使用内联样式。
+# 用 Nuitka 打包后源文件路径不可用，样式表通过包内资源读取，缺失时使用内联样式。
 
 
 def read_resource_text(package: str, resource: str) -> str | None:
@@ -295,7 +295,7 @@ def read_resource_text(package: str, resource: str) -> str | None:
 
     :param package: 包名，如 ``akaribot.cli.tui``。
     :param resource: 包内相对路径，如 ``app.tcss``。
-    :return: 资源文本。资源缺失或当前打包形态不提供可读资源时返回 ``None``。
+    :return: 资源文本。资源缺失或当前打包方式不提供可读资源时返回 ``None``。
     """
     try:
         target = importlib.resources.files(package).joinpath(resource)
@@ -310,7 +310,7 @@ def read_resource_text(package: str, resource: str) -> str | None:
 
 
 def resource_inventory(package: str) -> list[str]:
-    """列出包内可读资源名称，供自检报告打包产物的资源可达性。"""
+    """列出包内可读资源名称，供自检报告打包产物的资源是否可读。"""
     try:
         entries = importlib.resources.files(package).iterdir()
     except (ImportError, ModuleNotFoundError, OSError, TypeError):
@@ -328,9 +328,9 @@ def load_stylesheet(package: str, resource: str, fallback: str) -> tuple[str, st
     """加载样式表文本，优先包内资源，缺失时回退内联常量。
 
     :param package: 资源所在包。
-    :param resource: 包内资源名。
+    :param resource: 包内资源名称。
     :param fallback: 内联样式表文本。
-    :return: 二元组——样式表文本与来源说明（``resource:app.tcss`` 或 ``inline:app.py``）。
+    :return: 二元组，包含样式表文本与来源说明（``resource:app.tcss`` 或 ``inline:app.py``）。
     """
     text = read_resource_text(package, resource)
     if text is None:
@@ -390,8 +390,8 @@ AKARI_LIGHT_PALETTE: dict[str, str] = {
 def build_theme(name: str, palette: Mapping[str, str], *, dark: bool) -> Theme:
     """按调色板构造主题对象。
 
-    :param name: 主题名。
-    :param palette: 颜色映射，键同 :class:`~textual.theme.Theme` 的字段名称。
+    :param name: 主题名称。
+    :param palette: 颜色映射，键与 :class:`~textual.theme.Theme` 的字段名称一致。
     :param dark: 是否为深色主题。
     :return: 主题对象。
     """
@@ -402,8 +402,8 @@ def install_akari_themes(app: App[Any], *, dark: bool = True) -> str:
     """注册品牌主题并激活其中一个。
 
     :param app: 应用实例。
-    :param dark: 设为 True 时激活深色版，否则激活浅色版。
-    :return: 激活的主题名。
+    :param dark: 设为 ``True`` 时激活深色版，否则激活浅色版。
+    :return: 激活的主题名称。
     """
     app.register_theme(build_theme(AKARI_THEME_DARK, AKARI_DARK_PALETTE, dark=True))
     app.register_theme(build_theme(AKARI_THEME_LIGHT, AKARI_LIGHT_PALETTE, dark=False))
@@ -416,7 +416,7 @@ def toggle_akari_theme(app: App[Any]) -> str:
     """在品牌深色与浅色主题之间切换。
 
     :param app: 应用实例。
-    :return: 切换后的主题名。
+    :return: 切换后的主题名称。
     """
     chosen = AKARI_THEME_LIGHT if app.theme == AKARI_THEME_DARK else AKARI_THEME_DARK
     app.theme = chosen
@@ -433,7 +433,7 @@ def bind(key: str, action: str, description: str, *, show: bool = True) -> Bindi
     """构造快捷键绑定并规范键名。
 
     :param key: 键名，如 ``q``、``ctrl+r``。
-    :param action: 对应的动作名。
+    :param action: 对应的键位动作名称。
     :param description: 快捷键说明。
     :param show: 是否在页脚显示。
     :return: Textual 绑定对象。
@@ -442,7 +442,7 @@ def bind(key: str, action: str, description: str, *, show: bool = True) -> Bindi
 
 
 def key_display(key: str) -> str:
-    """记录用户按键并识别连续触发，用于防止模态框重复弹出。"""
+    """将键名格式化为按钮与页脚展示用的简短提示，如将 ``ctrl+r`` 转换为 ``^r``。"""
     modifiers, name = Binding(KEY_ALIASES.get(key, key), "", "").parse_key()
     name = format_key(name)
     if "ctrl" in modifiers:
@@ -459,7 +459,7 @@ def key_hint(label: str, key: str) -> str:
 def bindings(*items: tuple[str, str, str] | tuple[str, str, str, bool]) -> list[BindingType]:
     """批量构造快捷键绑定。
 
-    :param items: 三元组 ``(key, action, description)`` 或含 ``show`` 的四元组。
+    :param items: 三元组 ``(key, action, description)`` 或包含 ``show`` 的四元组。
     :return: 绑定列表。``show=False`` 的快捷键不在页脚显示。
     """
     result: list[BindingType] = []
@@ -507,12 +507,10 @@ class PendingConfirm:
 
 
 def rebuild_rows(list_view: ListView, labels: Sequence[str], index: int | None) -> None:
-    """重建列表条目并把高亮落到 ``index`` 行。
+    """重建列表条目并恢复高亮至 ``index`` 行。
 
-    页面直接连续调用 ``clear()``、``extend()`` 并设置 ``index`` 存在时序问题，因为 ``clear()`` 的移除是异步的，
-    未等待完成即挂载新条目时，``ListView._nodes`` 中仍是待删除的旧条目，``index`` 的赋值会落在旧行上，
-    移除完成后的新条目反而失去高亮。这里将三步放入 worker 顺序执行，
-    并复用 :func:`highlight_row`。
+    ``clear()`` 的移除为异步操作。若未等待完成即挂载新条目，``index`` 赋值会作用于待移除的旧条目，
+    导致新条目失去高亮。此处将 3 步放入 worker 顺序执行，并复用 :func:`highlight_row`。
 
     :param list_view: 目标列表。
     :param labels: 新的条目文本，按显示顺序。
@@ -532,9 +530,10 @@ async def _rebuild_rows(list_view: ListView, labels: Sequence[str], index: int |
 def highlight_row(list_view: ListView, index: int | None) -> None:
     """将高亮恢复到指定行，供重建列表之后调用。
 
-    ``ListView`` 仅在 ``index`` 变化时更新高亮（``watch_index``）。页面重建列表（``clear()`` 之后
-    ``extend()``）时新条目均无高亮，而重建后的下标常与重建前相同（刷新、重新扫描或内容变化），
-    因此选中行不会自动高亮。此处明确设置目标条目的 ``highlighted`` 并同步 ``index``，下标越界时按未选中处理。
+    ``ListView`` 仅在 ``index`` 变化时更新高亮（``watch_index``）。
+    列表重建后新条目均无高亮，且下标常与重建前相同，因此选中行不会自动高亮。
+
+    此处明确设置目标条目的 ``highlighted`` 并同步 ``index``，下标越界时按未选中处理。
 
     :param list_view: 目标列表。
     :param index: 要高亮的行下标。``None`` 表示不高亮任何行。
@@ -598,7 +597,7 @@ def focus_first(page: Widget, *selectors: str) -> bool:
     for selector in selectors:
         try:
             widget = page.query_one(selector)
-        except Exception:  # noqa: BLE001 - 跳过尚未装配的候选控件。
+        except Exception:  # noqa: BLE001 - 跳过尚未初始化的候选控件。
             continue
         if isinstance(widget, ListView) and len(widget) == 0:
             continue
@@ -612,7 +611,7 @@ def plain_text(value: str, style: str | None = None) -> Text:
     """构造不解析标记的富文本。
 
     :param value: 原始文本。
-    :param style: 可选的 Rich 样式名。
+    :param style: 可选的 Rich 样式名称。
     :return: 可用于 ``Static.update`` 的文本对象。
     """
     return Text(value, style=style)
@@ -707,7 +706,7 @@ class TextPromptScreen(Screen[str | None]):
         self.cancel_label = cancel_label
 
     def compose(self) -> ComposeResult:
-        """装配输入框与确认及取消按钮。"""
+        """初始化输入框与确认及取消按钮。"""
         with Vertical(id="prompt-box"):
             with VerticalScroll(id="prompt-description"):
                 yield Static(plain_text(self.prompt_title), id="prompt-title", markup=False)
@@ -733,7 +732,7 @@ class TextPromptScreen(Screen[str | None]):
         self._submit()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        """点击按钮执行提交或取消。"""
+        """点击按钮提交或取消。"""
         if event.button.id == "prompt-confirm":
             self._submit()
         elif event.button.id == "prompt-cancel":
@@ -825,7 +824,7 @@ class ChoiceScreen(Screen[str | None]):
         self.cancel_label = cancel_label
 
     def compose(self) -> ComposeResult:
-        """装配标题、说明及各选项对应的按钮。"""
+        """初始化标题、说明及各选项对应的按钮。"""
         with Vertical(id="choice-box"):
             with VerticalScroll(id="choice-description"):
                 yield Static(plain_text(self.choice_title), id="choice-title", markup=False)
@@ -890,7 +889,7 @@ def ask_choice(
 
 
 class _PickList(ListView):
-    # 回车提交对话框。单击仅移动高亮，避免因误点击而直接执行。
+    # 按 Enter 键提交对话框。单击仅移动高亮，避免因误点击而直接执行。
     BINDINGS = [Binding("enter", "submit_pick", show=False)]
 
     def action_submit_pick(self) -> None:
@@ -912,8 +911,8 @@ class PickTextScreen(Screen[tuple[str, str] | None]):
     :param confirm_label: 确认按钮文字。
     :param cancel_label: 取消按钮文字。
     :param placeholder: 输入框占位符。
-    :param selected: 初始高亮的取值。不在选项中时高亮首项。
-    :param validate: 接收取值与去除首尾空白的文本，返回错误说明。非空时显示在输入框下方且不关闭。
+    :param selected: 初始高亮的取值。找不到对应选项时高亮首项。
+    :param validate: 接收取值与去除首尾空白的文本，返回错误说明。非空时显示在输入框下方并保持对话框打开。
     :param with_input: 是否显示输入框。
     """
 
@@ -991,7 +990,7 @@ class PickTextScreen(Screen[tuple[str, str] | None]):
         self.with_input = with_input
 
     def compose(self) -> ComposeResult:
-        """装配说明、选项列表、输入框、错误提示与两个按钮。"""
+        """初始化说明、选项列表、输入框、错误提示与 2 个按钮。"""
         values = [value for value, _ in self.options]
         initial = values.index(self.selected) if self.selected in values else 0
         with Vertical(id="pick-box"):
@@ -1026,13 +1025,13 @@ class PickTextScreen(Screen[tuple[str, str] | None]):
         self.call_after_refresh(self._fit)
 
     def _list_height(self) -> int:
-        # 列表边框占两行。
+        # 列表边框占 2 行。
         return min(max(len(self.options), 1), self.LIST_ROWS) + 2
 
     def _fit(self) -> None:
         if not self.is_mounted:
             return
-        # 输入框占三行。错误提示在窄屏幕终端下可能折行，按实际内容计算高度。
+        # 输入框占 3 行。错误提示在窄屏幕终端下可能折行，按实际内容计算高度。
         error = self.query_one("#pick-error", Static)
         width = max(self.query_one("#pick-box").content_region.width, 1)
         error_rows = max(error.get_content_height(self.size, self.size, width), 1)
@@ -1064,7 +1063,7 @@ class PickTextScreen(Screen[tuple[str, str] | None]):
         self.submit()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        """点击按钮执行提交或取消。"""
+        """点击按钮提交或取消。"""
         if event.button.id == "pick-confirm":
             self.submit()
         elif event.button.id == "pick-cancel":
@@ -1075,7 +1074,7 @@ class PickTextScreen(Screen[tuple[str, str] | None]):
         self.dismiss(None)
 
     def submit(self) -> None:
-        """校验并提交高亮项与输入文本。校验失败时显示原因且不关闭。"""
+        """校验并提交高亮项与输入文本。校验失败时显示原因并保持对话框打开。"""
         index = highlighted_index(self.query_one("#pick-list", ListView))
         if index is None or index >= len(self.options):
             return
@@ -1177,7 +1176,7 @@ def mounted(widget: Widget) -> bool:
 
 
 class RenderGuard:
-    """记录页面不可用时跳过的渲染次数及最近一次方法名。"""
+    """记录页面不可用时跳过的渲染次数及最近一次方法名称。"""
 
     def __init__(self) -> None:
         self._skipped_renders = 0
@@ -1190,7 +1189,7 @@ class RenderGuard:
 
     @property
     def last_skipped_method(self) -> str:
-        """最近一次因页面不可用而跳过的渲染方法名，未跳过时为空字符串。"""
+        """最近一次因页面不可用而跳过的渲染方法名称，未跳过时为空字符串。"""
         return self._last_skipped_method
 
     def _record_skip(self, method: str) -> None:
@@ -1216,7 +1215,7 @@ def guard_renders(page: Widget) -> None:
 
 
 def _guard_mount(page: Widget) -> None:
-    # 首次 on_mount 需要执行渲染，卸载检查仅适用于已完成挂载的页面。
+    # 首次 on_mount 需要渲染界面，卸载检查仅适用于已完成挂载的页面。
     original = getattr(page, "on_mount", None)
 
     def on_mount() -> None:
@@ -1239,7 +1238,7 @@ def _guarded(page: Widget, method: Callable[..., Any]) -> Callable[..., Any]:
         try:
             return method(*args, **kwargs)
         except NoMatches:
-            # 检查后仍可能发生卸载，仅在控件不可用时忽略此竞态产生的异常。
+            # 检查后仍可能发生卸载，仅在控件不可用时忽略并发卸载产生的异常。
             if mounted(page):
                 raise
             _record_skip(page, name)
@@ -1483,7 +1482,7 @@ class HelpScreen(Screen[None]):
         self.close_label = close_label
 
     def compose(self) -> ComposeResult:
-        """装配标题、说明与键位清单。"""
+        """初始化标题、说明与键位清单。"""
         with Vertical(id="help-box"):
             yield Static(plain_text(self.help_title), id="help-title", markup=False)
             if self.help_hint:
@@ -1714,7 +1713,7 @@ class FatalAppBase(App[Any]):
         self._fatal_records.append((error, text))
 
     def _handle_exception(self, error: Exception) -> None:
-        # 先捕获纯文本 traceback，避免 Rich 展开局部变量的渲染失败导致错误堆栈丢失。
+        # 先捕获纯文本 traceback，防止 Rich 展开局部变量失败而丢失错误堆栈。
         self.record_fatal_error(error)
         self._return_code = 1
         if self._exception is None:
@@ -1764,7 +1763,7 @@ def run_app(app: App[Any], *, mouse: bool = True, headless: bool = False) -> Any
 
     :param app: 应用实例。
     :param mouse: 是否请求鼠标追踪。哑终端或 tmux 下可关闭以规避转义序列残留。
-    :param headless: 是否无头运行，供自检使用。
+    :param headless: 是否以无界面模式运行，供自检使用。
     :return: ``App.run`` 的返回值，发生未捕获异常时返回 ``None`` 并由调用方读取错误记录。
     """
     if isinstance(app, FatalAppBase):
@@ -1806,7 +1805,7 @@ async def app_test(app: App[Any], size: tuple[int, int] = (80, 24)) -> AsyncIter
         async with app.run_test(headless=True, size=size) as pilot:
             yield pilot
     except WorkerFailed as error:
-        # 原始异常可能保存在 WorkerFailed.error 或 __cause__ 中，必须检查两种来源。
+        # 原始异常可能保存在 WorkerFailed.error 或 __cause__ 中，必须检查 2 种来源。
         cause = getattr(error, "error", None) or error.__cause__
         if app.is_running or not isinstance(cause, NoMatches):
             raise
@@ -1872,7 +1871,7 @@ def status_log_css(page_name: str, *, status_id: str = "status") -> str:
 
 
 class LogToggle(Static):
-    """可聚焦、支持回车与空格切换的底部日志展开按钮。"""
+    """可聚焦、支持按 Enter 键与空格切换的底部日志展开按钮。"""
 
     can_focus = True
 
@@ -1897,7 +1896,7 @@ class LogToggle(Static):
     """
 
     def on_key(self, event: events.Key) -> None:
-        """聚焦时按回车或空格展开/收起日志面板。"""
+        """聚焦时按 Enter 键或空格展开或收起日志面板。"""
         if event.key not in ("enter", "space"):
             return
         for ancestor in self.ancestors:
@@ -1919,7 +1918,7 @@ class StatusLogMixin:
         self._log_visible: bool = False
 
     def compose_status_log(self, initial_status: str, *, status_id: str = "status") -> ComposeResult:
-        """装配可展开的日志面板以及包含状态文本与展开按钮的底栏。"""
+        """初始化可展开的日志面板以及包含状态文本与展开按钮的底栏。"""
         with VerticalScroll(id="log-pane"):
             yield Static("", id="log", markup=False)
         with Horizontal(id="status-row"):
@@ -4681,7 +4680,7 @@ class DockWorkspace(Horizontal):
                 nav_zone = "bottom"
             return shell_ws, "nav", nav_zone, layout_tree.preview_rect(nav_local, nav_zone)
 
-        # 指针位于活跃页面内部工作区时，边缘触发页内停靠，中央开阔区留空以允许脱离为自由浮层。
+        # 指针位于活跃页面内部工作区时，边缘触发页内停靠，中央开阔区不触发停靠以允许脱离为自由浮层。
         if (
             page_ws is not None
             and page_ws.display
@@ -4700,7 +4699,7 @@ class DockWorkspace(Horizontal):
                 return page_ws, page_hit[0], page_hit[1], page_hit[2]
             return None
 
-        # 页面工作区之外的主内容框边缘（如底栏与标题行）支持外层相对主内容框停靠，中央留空用于脱离浮层。
+        # 页面工作区之外的主内容框边缘（如底栏与标题行）支持外层相对主内容框停靠，中央区域用于脱离浮层。
         shell_pane = shell_ws._resolve_pane_drop_target(
             source_id,
             screen_x,

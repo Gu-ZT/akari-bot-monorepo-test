@@ -10,14 +10,14 @@ from akaribot.core.builtins.message.internal import I18NContext
 from akaribot.core.constants.path import filter_words_path
 from akaribot.core.logger import Logger
 
-# 词库文件约束。WebUI 与命令写入前按此校验，避免把机器人无法读取的文件放入目录。
+# 词库文件约束。WebUI 与命令写入前按此校验，避免将机器人无法读取的文件放入目录。
 FILTER_WORD_SUFFIX = ".txt"
 MAX_FILTER_CATEGORIES = 64
 MAX_FILTER_WORDS_PER_CATEGORY = 20000
 MAX_FILTER_WORD_LENGTH = 128
 MAX_FILTER_FILE_BYTES = 1024 * 1024
 
-# 分类名同时用作文件名，因此限制为字母、数字、下划线与连字符。
+# 分类名称同时用作文件名，因此限制为字母、数字、下划线与连字符。
 _CATEGORY_NAME_PATTERN = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 
 _write_lock = threading.Lock()
@@ -73,7 +73,7 @@ def reload_filter_words() -> dict[str, list[str]]:
 
 
 def normalize_category(category: str) -> str:
-    """校验分类名，非法时抛出 :class:`FilterWordError`。"""
+    """校验分类名称，无效时抛出 :class:`FilterWordError`。"""
     value = str(category).strip()
     if not _CATEGORY_NAME_PATTERN.fullmatch(value):
         raise FilterWordError("invalid_category")
@@ -202,7 +202,7 @@ def _find_badword_matches(content: str) -> list[tuple[int, int, str]]:
             seen.add(word)
             replace_tasks.append((word, label))
 
-    # 长关键词优先，避免短关键词抢先占用匹配区间。
+    # 按长度降序排列，避免短关键词提前占用长关键词的匹配区间。
     replace_tasks.sort(key=lambda item: len(item[0]), reverse=True)
 
     protected_intervals = get_protected_intervals(content)
@@ -216,11 +216,11 @@ def _find_badword_matches(content: str) -> list[tuple[int, int, str]]:
         for match in re.finditer(re.escape(word), content):
             start, end = match.start(), match.end()
 
-            # 命中 AT / I18N / KE 结构部分时跳过。
+            # 位于 AT / I18N / KE 保护区间内时跳过。
             if is_protected(protected_intervals, start, end):
                 continue
 
-            # 已经被更长关键词占用的区间不再重复处理。
+            # 跳过已被更长关键词占用的区间。
             if any(
                 start < replaced_end and end > replaced_start for replaced_start, replaced_end in replaced_intervals
             ):
@@ -239,7 +239,7 @@ def filter_badwords(content: str) -> str:
     if not matches:
         return content
 
-    # 从后向前执行替换，避免改变前向索引位置。
+    # 从后向前替换，避免改变前向索引位置。
     matches.sort(key=lambda item: item[0], reverse=True)
 
     for start, end, replacement in matches:

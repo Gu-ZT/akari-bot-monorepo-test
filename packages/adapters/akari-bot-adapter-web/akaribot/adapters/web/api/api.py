@@ -243,9 +243,8 @@ async def server_info(request: Request):
 async def get_analytics(request: Request, days: int = Query(1)):
     verify_jwt(request)
     try:
-        # 时间窗口必须以带时区的 datetime 传入，因为 AnalyticsData.timestamp 是 DatetimeField，
-        # 传入 Unix 时间戳会被原样绑定为数字并与日期时间比对，任何记录均无法落入该区间。
-        # 传入不带时区的本地时间则会被视为 UTC 处理，窗口整体偏移一个时区差。
+        # AnalyticsData.timestamp 为 DatetimeField，时间窗口必须传入带时区的 datetime。
+        # Unix 时间戳按数字比对会查无记录，本机无时区时间按 UTC 处理会引起窗口偏移。
         now = datetime.now(UTC)
         past = now - timedelta(days=days)
         data = await AnalyticsData.get_values_by_times(now, past)
@@ -408,7 +407,7 @@ async def delete_config_file(request: Request, cfg_filename: str):
             Logger.warning(f'[WebUI] {ip} failed to delete the protected config file: "{cfg_filename}"')
             raise HTTPException(status_code=403, detail="protected_config")
 
-        # 文件本身不存在时同样返回成功，便于前端执行幂等的重试删除。
+        # 文件本身不存在时同样返回成功，便于前端以幂等方式重试删除。
         changed = cfg_file_path.is_file()
         if changed:
             cfg_file_path.unlink()
@@ -554,7 +553,7 @@ async def edit_target_info(request: Request, target_id: str):
             target_union_info.locale = locale
         if modules is not None:
             target_union_info.modules = modules
-        # 权限名单使用 union ID，控制台输入的平台账号 ID 需要统一解析。
+        # 权限名单使用 Union ID，控制台输入的平台账号 ID 需要统一解析。
         if custom_admins is not None:
             target_union_info.custom_admins = await resolve_sender_unions(custom_admins)
         if banned_users is not None:

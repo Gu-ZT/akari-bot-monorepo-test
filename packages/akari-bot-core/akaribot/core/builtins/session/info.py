@@ -29,7 +29,7 @@ default_locale = BaseConfig.default_locale
 
 
 async def _none():
-    # 并发解析时用于占位的空协程，使 gather 的两路返回值位置保持固定。
+    # 并发解析时用于占位的空协程，使 gather 的 2 路返回值位置保持固定。
     return None
 
 
@@ -74,7 +74,7 @@ class EventInfo:
     target_id: str | None = None
     target_from: str | None = None
     client_name: str | None = None
-    # 多实例的平台两段，语义同 SessionInfo。默认实例下分别等于 client_name 与 target_from。
+    # 多实例的平台标识字段，语义与 SessionInfo 相同。默认实例下分别等于 client_name 与 target_from。
     platform_name: str = ""
     platform_from: str = ""
     owner_peer_id: str | None = None
@@ -99,7 +99,7 @@ class EventInfo:
         sender_from: str | None = None,
         create: bool = True,
     ) -> Self:
-        """将上下文字段复制到当前对象。"""
+        """构建并初始化 EventInfo 对象。"""
         if target_id and target_from is None:
             target_from = Alive.determine_target_from(target_id)
         if target_from and not client_name:
@@ -142,7 +142,7 @@ class EventInfo:
         return list(dict.fromkeys([*custom_prefixes, *command_prefix]))
 
     async def refresh_info(self) -> Self:
-        """反序列化后从数据库恢复 union 对象及场景前缀。"""
+        """反序列化后从数据库恢复 Union 对象及场景前缀。"""
         target_union_info, sender_union_info = await asyncio.gather(
             TargetUnionInfo.get_by_target_id(self.target_id, create=False) if self.target_id else _none(),
             SenderUnionInfo.get_by_sender_id(self.sender_id, create=False) if self.sender_id else _none(),
@@ -164,12 +164,12 @@ class SessionInfo:
     target_id: str
     target_from: str
     client_name: str
-    # 多实例的平台两段（纯字符串以便跨进程序列化），默认实例下分别等于 client_name 与
-    # target_from，四元组条件回退为两段。缺失时按同一规则补齐。
+    # 多实例的平台 2 段（纯字符串以便跨进程序列化），默认实例下分别等于 client_name 与
+    # target_from，四元组条件回退为 2 段。缺失时按同一规则补齐。
     platform_name: str = ""
     platform_from: str = ""
     # 与平台 SDK 上下文绑定的入站会话必须路由回原始 Client 实例。
-    # 主动会话保持留空，以使用服务组 anycast 路由。
+    # 主动会话保持为空，以使用服务组 anycast 路由。
     owner_peer_id: str | None = None
     sender_id: str | None = None
     sender_from: str | None = None
@@ -201,8 +201,8 @@ class SessionInfo:
     support_markdown_toggle: bool = False
     timestamp: float | None = None
     session_id: str | None = None
-    # 场景 union 由 assign() 解析，无法解析时即抛出异常，因此此后必定有值。
-    # 用户 union 则不同，缺少 sender_id 的会话（如主动推送场景）不存在该对象。
+    # 场景 Union 由 assign() 解析，无法解析时即抛出异常，因此此后必定有值。
+    # 用户 Union 则不同，缺少 sender_id 的会话（如主动推送场景）不存在该对象。
     target_union_info: TargetUnionInfo = field(default=None)
     sender_union_info: SenderUnionInfo | None = None
     target_union_id: str = ""
@@ -211,8 +211,8 @@ class SessionInfo:
     target_channel_id: int = 1
     banned_users: list | None = None
     custom_admins: list | None = None
-    # 会话一律通过 assign() 建立，其中必定按场景语言赋值。此处的默认值仅用于
-    # 反序列化等未赋值情形，因此声明为非可选，免去各调用点无谓的空值检查。
+    # 会话均通过 assign() 创建并按场景语言赋值。此处的默认值仅用于反序列化等未赋值情形，
+    # 声明为非可选以避免各调用点执行无谓的空值检查。
     locale: Locale = field(factory=lambda: Locale(default_locale))
     _tz_offset: str | None = None
     timezone_offset: timedelta | None = None
@@ -226,15 +226,15 @@ class SessionInfo:
     enabled_modules: list | None = None
     petal: int | None = None
     prefixes: list[str] = field(factory=list)
-    # 平台消息入口额外声明的前缀（如 Discord Slash、QQ 官方的 ``/``）。
+    # 平台消息入口额外声明的前缀（如 Discord Slash、QQ 官方的 `/`）。
     # refresh_info() 会刷新数据库中的自定义前缀，但必须保留这一组入口能力。
     platform_prefixes: list[str] = field(factory=list)
     # 主动推送的备用场景 ID 列表。本次发送失败时由客户端回调服务端，改用列表中的下一场景重新发送。
     next_hops: list[str] = field(factory=list)
     ctx_slot: int | None = 0
     fetch: bool = False
-    # 是否为私聊场景。由平台适配器在构造会话时判定，各平台对“私聊”的表达互不相同
-    # （QQ 为 Private、Discord 为 DM 频道、QQ 官方分 C2C 与频道私信等），核心不作推断。
+    # 是否为私聊场景，由平台适配器在构造会话时判定。
+    # 各平台对私聊的表达不同（如 QQ 的 Private、Discord 的 DM 频道、QQ 官方的 C2C 与频道私聊），核心不作推断。
     is_private: bool = False
     require_enable_modules: bool = True
     read_all_messages: bool = True
@@ -269,16 +269,15 @@ class SessionInfo:
         platform_name: str | None = None,
         platform_from: str | None = None,
     ) -> Self:
-        """
-        用于构建并初始化 SessionInfo 对象。
+        """构建并初始化 SessionInfo 对象。
 
-        :param platform_name: 平台展示名，未提供时取当前进程的 Info.platform_name（平台进程内可用）。
-        :param platform_from: 平台场景前缀，未提供时由 target_from 的客户端段替换而来。
+        :param platform_name: 平台展示名称，未提供时使用当前进程的 Info.platform_name（平台进程内可用）。
+        :param platform_from: 平台场景前缀，未提供时由 target_from 的客户端段替换生成。
         :return: SessionInfo 对象。
         """
         if target_from is None:
             target_from = Alive.determine_target_from(target_id)
-        # 场景与用户的 union 解析互不依赖，并发执行可节省往返等待时间。
+        # 场景与用户的 Union 解析互不依赖，并发执行可节省往返等待时间。
         # 主数据库位于远端时，该项延迟按单次往返的网络延迟计算。
         target_union_info, sender_union_info = await asyncio.gather(
             TargetUnionInfo.get_by_target_id(target_id, create),
@@ -375,7 +374,7 @@ class SessionInfo:
                 _c.ctx_slot = get_params.get("ctx_slot_index", 999)
                 routed_platform_name = get_params.get("platform_name")
                 if routed_platform_name:
-                    # 主动会话在 server 进程构造，本进程的 Info.platform_name 是 "Server"。
+                    # 主动会话在 Server 进程构造，当前进程的 Info.platform_name 为 "Server"。
                     # 平台名称仅能从被路由到的客户端元数据中获取，否则平台级声明无法作用于该会话。
                     _c.platform_name, _c.platform_from = resolve_platform_identity(
                         _c.target_from, _c.client_name, str(routed_platform_name)
@@ -392,8 +391,8 @@ class SessionInfo:
 
     async def refresh_info(self):
         """从数据库同步会影响当前消息解析的 Union 状态。"""
-        # 跨进程反序列化的会话（包含升级前入队的旧消息）可能缺少平台两段。此处按当前已知的
-        # client_name / target_from 补齐，缺少字段时回退为两段判定条件，不会误判定为其他实例。
+        # 跨进程反序列化的会话（包含升级前入队的旧消息）可能缺少平台 2 段。此处按当前已知的
+        # client_name / target_from 补齐，缺少字段时回退为 2 段判定条件，避免误判定为其他实例。
         self.platform_name, self.platform_from = resolve_platform_identity(
             self.target_from, self.client_name, self.platform_name, self.platform_from
         )
@@ -403,8 +402,8 @@ class SessionInfo:
             SenderUnionInfo.get_by_sender_id(self.sender_id, create=False) if self.sender_id else _none(),
             TargetUnionInfo.get_by_target_id(self.target_id, create=False) if self.target_id else _none(),
         )
-        # assign() 已在平台进程为入站消息建立两侧映射。消息排队期间若管理员删除了
-        # 对应 Union，刷新时绝不能再创建一套默认状态继续执行，否则会重新创建已删除的身份，
+        # assign() 已在平台进程为入站消息创建双方映射。消息排队期间若管理员删除了
+        # 对应 Union，刷新时不得重新创建默认状态继续执行。否则会恢复已删除的身份，
         # 并可能绕过原 Union 上的封禁、禁止发言或模块配置。
         if self.sender_id and sender_union_info is None:
             raise ValueError(f"SenderUnionInfo not found for sender_id: {self.sender_id}")
@@ -457,15 +456,15 @@ class SessionInfo:
     def channel_key(self) -> str:
         """现实场景的标识，形如 ``UTID|8B1F...|1``。
 
-        :return: union ID 与消息通道编号拼接生成的键。
+        :return: Union ID 与消息通道编号拼接生成的键。
         """
         return f"{self.target_union_id}|{self.target_channel_id}"
 
     @property
     def typing_prompt_enabled(self) -> bool:
-        """本会话是否应显示“正在输入……”提示。
+        """当前会话是否应显示“正在输入……”提示。
 
-        :return: 是否显示输入提示，无从得知用户偏好时不显示。
+        :return: 是否显示输入提示，无法获取用户偏好时不显示。
         """
         if not self.sender_union_info:
             return False
@@ -473,23 +472,23 @@ class SessionInfo:
 
     @property
     def invalid_module_prompt_enabled(self) -> bool:
-        """本会话是否应提示所输入的模块不存在。
+        """当前会话是否应提示所输入的模块不存在。
 
-        :return: 是否发出提示，场景未设置过时默认发出。
+        :return: 是否发出提示，场景未设置时默认发出。
         """
         return self.target_union_info.target_data.get("invalid_module_prompt", True)
 
     @property
     def emote_enabled(self) -> bool:
-        """本会话是否使用表情资源。"""
+        """当前会话是否使用表情资源。"""
         target_data = (self.target_union_info.target_data or {}) if self.target_union_info else {}
         return CoreConfig.use_emote and target_data.get("use_emote", True)
 
     @property
     def dark_mode(self) -> bool:
-        """本会话是否使用深色模式渲染图片。
+        """当前会话是否使用深色模式渲染图片。
 
-        :return: 是否使用深色模式，用户未设置过或会话无用户信息时为浅色。
+        :return: 是否使用深色模式，未设置或会话缺少用户信息时返回 False。
         """
         if not self.sender_union_info:
             return False

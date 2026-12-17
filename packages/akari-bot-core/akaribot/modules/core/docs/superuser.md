@@ -15,9 +15,9 @@ order: 14
 此命令将用户设置为超级用户。若数据库中尚无该用户的 Union 记录，机器人会先请求确认，确认通过后再创建记录。
 
 <ChatExample
-  :log="[
-    '用户：~superuser add QQ|123456',
-    '机器人：成功将用户 QQ|123456 设置为超级用户。',
+  :messages="[
+    { role: 'user', text: '~superuser add QQ|284719305' },
+    { role: 'bot', key: 'core.message.superuser.add.success', params: { sender: 'QQ|284719305' } },
   ]"
 />
 
@@ -30,8 +30,8 @@ order: 14
 `config.toml` 中的 `base_superuser` 是基础超级用户名单，启动时写入数据库，仅可通过配置文件维护。
 
 <ChatExample
-  :log="[
-    '用户：~superuser remove QQ|123456',
-    '机器人：成功将用户 QQ|123456 移出超级用户。',
+  :messages="[
+    { role: 'user', text: '~superuser remove QQ|284719305' },
+    { role: 'bot', key: 'core.message.superuser.remove.success', params: { sender: 'QQ|284719305' } },
   ]"
 />

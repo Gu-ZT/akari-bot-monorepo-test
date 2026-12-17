@@ -5,7 +5,6 @@ msg_types = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"]
 hitokoto = module(
     "hitokoto",
     desc="{I18N:hitokoto.help.desc}",
-    doc=True,
     alias=["htkt", "yiyan"],
     support_languages=["zh_cn", "zh_tw"],
 )

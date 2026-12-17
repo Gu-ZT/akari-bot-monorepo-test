@@ -2,7 +2,7 @@
 
 本文介绍 AkariBot 的业务模型定义、Union 跨平台实体、双连接布局、迁移脚本与热重载机制。阅读前建议先通过[模块开发](module-development.md)了解成员包清单结构。
 
-数据库层采用以下两项核心设计：
+数据库层采用以下 2 项核心设计：
 
 - **业务数据与本机缓存分离**：需要长期保存的业务数据通过 `default` 连接写入主数据库，可随时重建的本机缓存通过 `local` 连接单独存储。
 - **通过 Union 实体统一跨平台身份**：平台原生账号或场景 ID 可能变动，且同一用户可能跨平台绑定多个账号，因此业务数据统一关联至持久化 `union_id`。
@@ -33,7 +33,7 @@ class MyModuleData(DBModel):
 
 ## Union 实体与并发写入
 
-所有业务数据统一关联至四张核心 Union 表：
+所有业务数据统一关联至 4 张核心 Union 表：
 
 | 表名 | 关键列 | 说明 |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ async def bind(union_id: str, username: str) -> bool:
 
 ## 双连接布局
 
-`init_db()` 注册两个独立的 Tortoise ORM 连接：
+`init_db()` 注册 2 个独立的 Tortoise 对象关系映射（ORM）连接：
 
 | 连接 | 默认连接字符串 | 应用 | 用途 |
 | --- | --- | --- | --- |
@@ -87,7 +87,7 @@ async def bind(union_id: str, username: str) -> bool:
 
 说明：
 
-- `default` 连接字符串由 `CoreSecretConfig.db_path` 提供。SQLite 相对路径以实例根目录为基准解析，不受进程当前目录影响。
+- `default` 连接字符串由 `CoreSecretConfig.db_path` 提供。SQLite 相对路径始终以实例根目录为基准解析，独立于进程当前目录。
 - SQLite 连接默认设置 `busy_timeout=30000` 并启用预写日志（WAL）模式，降低并发启动时的锁等待冲突。
 
 ## 迁移与热重载
@@ -110,29 +110,29 @@ async def upgrade(ctx):
 - **版本与执行顺序**：`REVISION` 不可为空，`DEPENDS_ON` 仅能指向同包内的迁移记录（未声明时按字典序执行）。启动时固定先执行 `core` 的迁移，再按包名字典序执行各成员包迁移。
 - **记录与校验**：已应用的迁移记录至 `schema_migrations` 数据表，按 `(package, revision)` 去重，并通过 `checksum` 校验脚本是否被篡改。
 - **幂等性要求**：SQLite 将单条迁移与版本记录纳入同一事务，而 MySQL 的数据定义语句（DDL）会自动提交事务，因此脚本必须先检查数据表或列是否存在再执行变更。
-- **运行边界**：迁移仅在具备写入权限的 pre-init 进程中运行，平台进程与 Server 仅执行数据读写。
+- **运行边界**：迁移仅在具备写入权限的初始化前阶段（`pre-init`）进程中运行，平台进程与 Server 仅读写数据。
 
-`upgrade(ctx)` 接收的 `MigrationContext` 会按当前数据库方言生成 SQL，常用方法分为三类：
+`upgrade(ctx)` 接收的 `MigrationContext` 会按当前数据库方言生成 SQL，常用方法分为 3 类：
 
 | 类别 | 方法 | 用途 |
 | --- | --- | --- |
 | 检查结构 | `has_table()`、`has_column()`、`column_is_nullable()`、`has_index()` | 执行 DDL 前检查数据表、列、可空性与索引是否存在 |
-| 修改结构 | `add_column()`、`drop_column()`、`rename_table()`、`rename_column()`、`create_index()`、`generate_schemas()` | 新增列、删除列、重命名列、重命名数据表、创建索引或补充创建缺失的数据表 |
+| 修改结构 | `add_column()`、`drop_column()`、`rename_table()`、`rename_column()`、`create_index()`、`generate_schemas()` | 新增列、删除列、重命名数据表、重命名列、创建索引或补充创建缺失的数据表 |
 | 执行 SQL | `quote()`、`execute()`、`execute_script()`、`fetch_all()` | 标识符转义与直接执行原生 SQL 查询或脚本 |
 
 ### 热重载
 
-模块安装、卸载或执行数据库维护时，框架按以下顺序无缝切换连接：
+模块安装、卸载或执行数据库维护时，框架按以下顺序切换连接：
 
 1. `prepare_db_reload()` 在旧连接仍可用时初始化新上下文。
 2. 等待 JobQueue 处理完队列中的现有任务，并使 Scheduler 进入维护时段。
 3. `activate_db_reload()` 原子替换全局上下文并关闭旧连接。
-4. 若准备或切换失败，`close_prepared_db_reload()` 丢弃新上下文，保留原有连接可用。
+4. 若准备或切换失败，`close_prepared_db_reload()` 丢弃新上下文，保持原有连接可用。
 
 进程退出时，`close_db()` 释放连接并清理 Tortoise 的全局与任务级上下文。
 
 ## 相关文档
 
-- `owned_tables` 与 `migrations` 清单字段说明，参见[模块开发](module-development.md#包结构与清单)。
-- pre-init 与维护时段调度机制，参见[架构](architecture.md#进程与生命周期)与 [JobQueue](queue.md)。
+- `owned_tables` 与 `migrations` 清单字段说明，参见[模块开发](module-development.md#完整包结构与清单)。
+- `pre-init` 与维护时段调度机制，参见[架构](architecture.md#进程与生命周期)与 [JobQueue](queue.md)。
 - 数据库相关导出符号清单，参见[公开 API](public-api.md)。

@@ -446,8 +446,8 @@ async def _test_cancelled_reload_does_not_publish_partial_context():
 
 
 def _test_module_database_discovery_follows_file_existence():
-    # 清单为空仅表示该包未声明数据库模型。包内缺失依赖导致的失败通过 ``init_db()`` 在实际导入
-    # 模型时抛出（参见下一条用例），发现阶段不作处理。
+    # 清单为空仅表示该包未声明数据库模型。包内缺少依赖导致的异常由 `init_db()` 在实际导入
+    # 模型时抛出（参见下一条用例），发现阶段不触发导入。
     with TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
         with_models = root / "with_models"
@@ -506,7 +506,7 @@ async def _test_missing_module_dependency_fails_initialization():
 
 @func_case
 async def test_database_init(tester: Tester):
-    """SQLite 参数自动补全，且仅 pre-init 模式创建数据表。"""
+    """SQLite 参数自动补全，且仅 ``pre-init`` 模式创建数据表。"""
     await tester.test(_test_sqlite_defaults_are_added, "SQLite 缺失参数自动补全")
     await tester.test(_test_sqlite_explicit_fields_are_preserved, "SQLite 显式参数保持不变")
     await tester.test(_test_runtime_init_does_not_generate_schemas, "运行期初始化不创建数据表")

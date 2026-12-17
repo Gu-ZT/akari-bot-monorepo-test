@@ -52,15 +52,15 @@ _ENVIRONMENT_NARROW_TREE: layout_tree.DockNode = layout_tree.DockSplit(
 
 @dataclass(frozen=True)
 class EnvironmentPackage:
-    """环境中的分发或清单中的未安装记录。
+    """环境中的包或清单中的未安装记录。
 
     :param dist: 分发名。
     :param version: 版本。
     :param editable: 是否为可编辑安装。
     :param recorded: 是否记录在实例清单中。
-    :param akari: 是否属于 AkariBot 分发。
-    :param groups: 该分发提供的入口点分组。
-    :param requires: 分发元数据中的依赖声明。
+    :param akari: 是否属于 AkariBot 包。
+    :param groups: 该包提供的入口点分组。
+    :param requires: 包元数据中的依赖声明。
     :param url: 直接引用的来源地址。
     :param installed: 是否已安装。``False`` 表示仅有清单记录。
     """
@@ -100,7 +100,7 @@ class EnvironmentPackage:
     def row_text(self, layout: EnvironmentLayout) -> str:
         """返回列表行文本。
 
-        :param layout: 表头与数据行共用的列宽计划。
+        :param layout: 表头与数据行共用的列宽配置。
         """
         mark = MARK_RECORDED if self.recorded else MARK_PLAIN
         name = compat.fit_cells(self.dist, layout.name_width)
@@ -113,7 +113,7 @@ class EnvironmentPackage:
 
 @dataclass(frozen=True)
 class EnvironmentLayout:
-    """包列表的列宽计划。
+    """包列表的列宽配置。
 
     :param name_width: 名称列宽。
     :param version_width: 版本列宽。
@@ -223,13 +223,13 @@ class EnvironmentSource(Protocol):
         """返回实例是否在运行。探测失败时返回 ``None``。"""
 
     def action(self, kind: str, *, dry_run: bool = False) -> OperationResult:
-        """执行 ``adopt`` / ``release`` / ``recreate``。``dry_run`` 为 True 时仅执行预览。"""
+        """执行 ``adopt`` / ``release`` / ``recreate``。``dry_run`` 为 ``True`` 时仅预览计划。"""
 
     def add_package(self, spec: str, *, save: bool, upgrade: bool = False) -> OperationResult:
-        """安装运行库。``save`` 为 True 时同时写入实例清单。"""
+        """安装运行库。``save`` 为 ``True`` 时同时写入实例清单。"""
 
     def remove_package(self, dist: str, *, save: bool) -> OperationResult:
-        """卸载运行库。``save`` 为 True 时同时删除清单记录。"""
+        """卸载运行库。``save`` 为 ``True`` 时同时删除清单记录。"""
 
 
 @dataclass(frozen=True)
@@ -238,7 +238,7 @@ class PackageCall:
 
     :param kind: ``add`` 或 ``remove``。
     :param target: 依赖声明或分发名。
-    :param save: 是否写实例清单。
+    :param save: 是否写入实例清单。
     :param upgrade: 是否允许升级已安装版本。
     """
 
@@ -290,29 +290,29 @@ class StaticEnvironmentSource:
         self.package_calls: list[PackageCall] = []
 
     def state(self) -> EnvironmentState:
-        """见 :meth:`EnvironmentSource.state`。"""
+        """参见 :meth:`EnvironmentSource.state`。"""
         self.calls["state"] += 1
         return self._state
 
     def running(self) -> bool | None:
-        """见 :meth:`EnvironmentSource.running`。"""
+        """参见 :meth:`EnvironmentSource.running`。"""
         self.calls["running"] += 1
         return self._running
 
     def action(self, kind: str, *, dry_run: bool = False) -> OperationResult:
-        """见 :meth:`EnvironmentSource.action`。"""
+        """参见 :meth:`EnvironmentSource.action`。"""
         self.calls["action"] += 1
         self.actions.append(f"{kind}{DRY_RUN_SUFFIX}" if dry_run else kind)
         return self._action_result
 
     def add_package(self, spec: str, *, save: bool, upgrade: bool = False) -> OperationResult:
-        """见 :meth:`EnvironmentSource.add_package`。"""
+        """参见 :meth:`EnvironmentSource.add_package`。"""
         self.calls["package"] += 1
         self.package_calls.append(PackageCall("add", spec, save, upgrade))
         return self._package_result
 
     def remove_package(self, dist: str, *, save: bool) -> OperationResult:
-        """见 :meth:`EnvironmentSource.remove_package`。"""
+        """参见 :meth:`EnvironmentSource.remove_package`。"""
         self.calls["package"] += 1
         self.package_calls.append(PackageCall("remove", dist, save))
         return self._package_result
@@ -328,7 +328,7 @@ class SubprocessEnvironmentSource:
     :param root: 实例根目录，默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param query_timeout: 查询类调用的秒数上限。
     :param action_timeout: 环境操作的秒数上限。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
     def __init__(
@@ -350,7 +350,7 @@ class SubprocessEnvironmentSource:
         return self._client.root
 
     def state(self) -> EnvironmentState:
-        """见 :meth:`EnvironmentSource.state`。"""
+        """参见 :meth:`EnvironmentSource.state`。"""
         self.calls["state"] += 1
         payload = self._invoke(("venv", "status", "--json"), timeout=self.query_timeout)
         packages = payload.get("installed")
@@ -392,7 +392,7 @@ class SubprocessEnvironmentSource:
         return bool(payload.get("running"))
 
     def action(self, kind: str, *, dry_run: bool = False) -> OperationResult:
-        """见 :meth:`EnvironmentSource.action`。``--yes`` 由界面自动确认。"""
+        """参见 :meth:`EnvironmentSource.action`。``--yes`` 由界面自动确认。"""
         self.calls["action"] = self.calls.get("action", 0) + 1
         label = i18n.t(f"cli.tui.environment.label_{kind}")
         args = ["venv", kind, "--yes"]
@@ -401,7 +401,7 @@ class SubprocessEnvironmentSource:
         return self._run(args, label=label)
 
     def add_package(self, spec: str, *, save: bool, upgrade: bool = False) -> OperationResult:
-        """见 :meth:`EnvironmentSource.add_package`。"""
+        """参见 :meth:`EnvironmentSource.add_package`。"""
         self.calls["package"] = self.calls.get("package", 0) + 1
         label = i18n.t("cli.tui.environment.label_add_package", spec=spec)
         args = ["venv", "add", spec, "--save" if save else "--no-save"]
@@ -410,7 +410,7 @@ class SubprocessEnvironmentSource:
         return self._run(args, label=label)
 
     def remove_package(self, dist: str, *, save: bool) -> OperationResult:
-        """见 :meth:`EnvironmentSource.remove_package`。"""
+        """参见 :meth:`EnvironmentSource.remove_package`。"""
         self.calls["package"] = self.calls.get("package", 0) + 1
         label = i18n.t("cli.tui.environment.label_remove_package", dist=dist)
         return self._run(("venv", "remove", dist, "--save" if save else "--no-save"), label=label)
@@ -658,7 +658,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def state(self) -> EnvironmentState:
-        """返回缓存中的环境快照，不重新读取数据。"""
+        """仅返回缓存中的环境快照。"""
         return self._state
 
     @property
@@ -779,7 +779,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         """弹出解释器菜单，仅列出当前托管方式可用的操作。"""
         kinds = [kind for kind in ("adopt", "release", "recreate") if not self._blocker(kind)]
         if not kinds:
-            # 忙碌、运行中或托管方式未知时三项均不可用，原因相同。
+            # 忙碌、运行中或托管方式未知时 3 项均不可用，原因相同。
             compat.notify(
                 self.app,
                 self._blocker("adopt"),
@@ -806,7 +806,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         self.request_action(kind)
 
     def request_action(self, kind: str) -> None:
-        """请求解释器动作。执行重建需要输入确认，预览仅读取计划。
+        """请求解释器操作。重建需要输入确认，预览仅读取计划。
 
         :param kind: ``adopt`` / ``release`` / ``recreate``。
         """
@@ -831,10 +831,10 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def start_action(self, kind: str, choice: str | None) -> None:
-        """按选择执行解释器动作。
+        """按选择执行解释器操作。
 
         :param kind: ``adopt`` / ``release`` / ``recreate``。
-        :param choice: ``run`` 请求执行，``dry`` 只预览，``None`` 表示取消。
+        :param choice: ``run`` 请求执行，``dry`` 仅预览，``None`` 表示取消。
         """
         self._gate.reset()
         if choice not in ("run", "dry"):
@@ -990,7 +990,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
                 callback=lambda mode: self.start_uninstall(package, mode),
             )
             return
-        # 未记录在清单中的包仍会修改当前虚拟环境，执行卸载前必须确认。
+        # 未记录在清单中的包仍会修改当前虚拟环境，卸载前必须确认。
         if not self._gate.accept(f"uninstall:{package.dist}"):
             return
         compat.ask_choice(
@@ -1142,7 +1142,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         inner_width = self._inner_width()
         layout = self._layout(inner_width)
         rows = tuple(package.row_text(layout) for package in packages)
-        # 重建与恢复高亮交由 _compat.rebuild_rows 处理，因为 clear() 的移除是异步的，顺序出错时高亮会停留在旧条目上。
+        # clear() 异步移除旧行，顺序出错时高亮会停留在旧条目，由 _compat.rebuild_rows 统一重建。
         compat.rebuild_rows(list_view, rows, 0 if rows else None)
         self._rows = rows
         self._render_columns(layout, inner_width)
@@ -1192,7 +1192,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         self._render_all()
 
     def action_toggle_recorded_only(self) -> None:
-        """切换“仅看已记录”筛选复选框。"""
+        """切换“仅显示清单记录”筛选复选框的键位动作。"""
         checkbox = self.query_one("#recorded-only", compat.Checkbox)
         checkbox.value = not checkbox.value
 
@@ -1223,5 +1223,5 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
             self.refresh_state(force=True)
 
     async def wait_for_idle(self) -> None:
-        """等待本页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)

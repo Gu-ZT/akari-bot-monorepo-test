@@ -1,11 +1,11 @@
 """检查行注释是否使用书面语。
 
-按 generated_docs/monorepo_refactor_prep.md §8 的规则，对本仓库的行注释执行可机械判定的检查。
+按 docs/agents/conventions.md 的注释约定，对当前仓库的行注释执行可机械判定的检查。
 既有违规记录在 tools/comment_lint_baseline.txt 中豁免，检查仅对新增与修改的行生效。
 
 用法：
-    uv run python tools/lint_comments.py                    # 检查全部文件，仅报基准外违规
-    uv run python tools/lint_comments.py --diff HEAD~1      # 仅检查该提交之后新增/修改的行
+    uv run python tools/lint_comments.py                    # 检查全部文件，仅报告基准外违规
+    uv run python tools/lint_comments.py --diff HEAD~1      # 仅检查该提交之后新增或修改的行
     uv run python tools/lint_comments.py --generate-baseline  # 重建基准文件
 """
 
@@ -29,23 +29,23 @@ BASELINE_PATH = PROJECT_ROOT / "tools" / "comment_lint_baseline.txt"
 SCAN_DIRS = ("packages", "tests", "templates", "tools")
 SCAN_ROOT_FILES = ("bot.py", "tester.py", "conftest.py")
 EXCLUDED_DIR_NAMES = {"__pycache__", ".venv", ".git"}
-# 内嵌的第三方副本保持上游原样，不按照仓库书写规范改写。
+# 内嵌的第三方副本保持上游原样，豁免仓库书写规范检查。
 EXCLUDED_DISTS = ("packages/akari-bot-html2text",)
 
-# 工具指令注释不构成文档内容，不执行检查。
+# 工具指令注释仅用于静态检查控制，跳过散文检查。
 TOOL_DIRECTIVE_PATTERN = re.compile(
     r"^#\s*(noqa|type:|skipcq|ruff:|fmt:|pragma:|mypy:|pyright:|pylint:|isort:|coverage:|nosec)\b"
 )
 SHEBANG_PATTERN = re.compile(r"^#!")
 CODING_PATTERN = re.compile(r"^#.*coding[:=]")
 
-# 规则 5 检查装饰性分隔注释。同一分隔字符在首尾各出现三次以上，中间允许夹带标题。
+# 规则 5 检查装饰性分隔注释。同一分隔字符在首尾各出现 3 次以上，中间允许夹带标题。
 # 纯字符行与“### 标题”格式的 Markdown 标题不在此列。
 _DECORATION_CHARS = "=-*~_+"
 DECORATIVE_SEPARATOR_PATTERN = re.compile(rf"^#\s*([{re.escape(_DECORATION_CHARS)}])\1{{2,}}.*?\1{{3,}}\s*$")
 MARKDOWN_HEADING_PATTERN = re.compile(r"^#+\s")
 
-# 规则 4 检查口语词。仅收录在仓库语境下无歧义的搭配，避免伤及正常用词（如“处理”“弄清”）。
+# 规则 4 检查口语词。仅收录在仓库语境下无歧义的搭配，避免误报正常用词（如“处理”“弄清”）。
 COLLOQUIAL_PATTERN = re.compile(
     r"("
     r"踩坑|踩过坑|填坑|大坑"
@@ -59,12 +59,12 @@ COLLOQUIAL_PATTERN = re.compile(
     r")"
 )
 
-# 规则 2 检查第一/第二人称。仅收录原文明确点名的词，避免“我”在其他语境下的误判。
-# “关于我们”是帮助菜单中的入口名称，不是叙述人称。
+# 规则 2 检查第一与第二人称。仅收录规范明确列出的词，避免“我”在其他语境下的误判。
+# “关于我们”是帮助菜单中的入口名称，而非叙述人称。
 PERSON_PATTERN = re.compile(r"(我们|咱们|你们|您)")
 PERSON_EXEMPT_PATTERN = re.compile(r"关于我们")
 
-# 规则 3 检查语气词与情绪标点。省略号仅识别中文双省略号、四个以上英文点与行尾三点，
+# 规则 3 检查语气词与情绪标点。省略号仅识别中文双省略号、4 个以上英文点与行尾 3 点，
 # 避免将代码占位符（`<...>`、`[...]`）与引用文本中的标点误判为情绪标点。
 TONE_PATTERN = re.compile(
     r"("
@@ -74,7 +74,7 @@ TONE_PATTERN = re.compile(
     r"|……|\.{4,}|\.{3}$"
     r")"
 )
-# 条件连词后的省略号表示省略含义，不视为情绪标点。
+# 条件连词后的省略号表示省略含义，豁免情绪标点判定。
 ELLIPSIS_EXEMPT_PATTERN = re.compile(r"(如果|若|否则|比如|例如|如|诸如|等)[^。]{0,20}(…|\.{3,})")
 # 引号内是面向用户的原文（如“正在输入……”），其中的省略号属于该文案本身。
 QUOTED_ELLIPSIS_PATTERN = re.compile(r"[“「][^”」]*(?:…|\.{3,})[^”」]*[”」]")
@@ -94,21 +94,21 @@ NARRATION_PATTERN = re.compile(
 # 规则 9 检查中文文本中的半角标点。反引号包裹的代码片段与 Sphinx 字段（`:param x:`）预先排除。
 HALFWIDTH_PUNCT_PATTERN = re.compile(r"[\u4e00-\u9fff][,;!?]|[,;!?][\u4e00-\u9fff]")
 BACKTICK_SPAN_PATTERN = re.compile(r"`[^`]*`")
-# 形如 `种类:包名`、`(用例名, 类型, 消息)` 的取值格式说明属于代码记号，不属于中文句子中的标点。
+# 形如 `种类:包名`、`(用例名称, 类型, 消息)` 的取值格式说明属于代码记号，豁免中文标点检查。
 CODE_SHAPE_PATTERN = re.compile(r"\([^()]*[,:][^()]*\)")
-# docstring 中的示例代码整行均不属于散文，不按照中文排版规则检查。
+# docstring 中的示例代码整行均不属于散文，豁免中文排版检查。
 CODE_LINE_PATTERN = re.compile(r"[(){}\[\]=\"]|^\s*>|^\s*\.\.\.")
 
 # 规则 10 检查中英文之间缺少空格。数字与拉丁字母均视为“西文”，但行内代码、URL、占位符预先排除。
 CJK_LATIN_PATTERN = re.compile(r"[\u4e00-\u9fff][A-Za-z0-9]|[A-Za-z0-9][\u4e00-\u9fff]")
 # 整行不包含中文时属于外部引用文本（英文规范原文、英文 docstring），中文排版与长度规则均不适用。
 CJK_PATTERN = re.compile(r"[\u4e00-\u9fff]")
-# 双下划线方法属于语言协议，不属于非公开 API。
+# 双下划线方法属于语言协议，归为公开接口。
 DUNDER_PATTERN = re.compile(r"^__\w+__$")
 URL_PATTERN = re.compile(r"https?://\S+")
 PLACEHOLDER_PATTERN = re.compile(r"\$\{[^}]*\}")
 
-# 规则 7 检查连续行注释块。规范允许单条说明写到三行，四行起视为应当抽取为独立函数或补充文档。
+# 规则 7 检查连续行注释块。规范允许连续行注释最多 3 行，达到 4 行起视为应当抽取为独立函数或补充至文档页。
 COMMENT_BLOCK_MIN_LINES = 4
 
 # 行注释长度上限，与 Ruff 的 line-length 配置保持一致。
@@ -162,7 +162,7 @@ class Violation:
     text: str
 
     def key(self) -> str:
-        """基准文件的稳定键。不包含行号，代码位置变动后仍能匹配豁免项。"""
+        """基准文件的稳定键（省略行号，代码位置变动后仍能匹配豁免项）。"""
         return f"{self.path}\t{self.rule}\t{self.text}"
 
     def __str__(self) -> str:
@@ -191,10 +191,10 @@ def iter_source_files() -> list[Path]:
 
 
 def extract_comments(source: str) -> tuple[dict[int, str], set[int]]:
-    """抽取行注释。
+    """提取行注释。
 
     :param source: 文件源码。
-    :return: 二元组，包含行号到注释文本的映射与含代码记号的行号集合。
+    :return: 二元组，依次为行号到注释文本的映射，以及包含代码记号的行号集合。
     """
     comments: dict[int, str] = {}
     code_lines: set[int] = set()
@@ -232,7 +232,7 @@ def prose_for_spacing(text: str) -> str:
     """移除代码记号，仅保留需要按中文排版检查的散文部分。
 
     行内代码、URL 与模板占位符不是句子成分。`` `config/` `` 前后不加空格是既有排版，
-    ``${name}`` 与链接同理。
+    `${name}` 与链接规则相同。
 
     :param text: 注释或 docstring 正文。
     :return: 剔除代码记号后的文本。
@@ -292,23 +292,23 @@ def check_comment(path: str, line: int, comment: str) -> list[Violation]:
 def is_private_symbol(name: str) -> bool:
     """该符号是否属于非公开 API。
 
-    双下划线方法实现的是语言协议（``__init__``、``__str__``、``__getattr__``），属于公开接口，
-    与模块内部的 ``_helper`` 不同。
+    双下划线方法实现的是语言协议（`__init__`、`__str__`、`__getattr__`），属于公开接口，
+    与模块内部的 `_helper` 不同。
 
-    :param name: 符号名。
-    :return: 非公开时为 ``True``。
+    :param name: 符号名称。
+    :return: 非公开时返回 `True`。
     """
     return name.startswith("_") and not DUNDER_PATTERN.match(name)
 
 
 def extract_docstrings(source: str) -> dict[int, tuple[str, bool]]:
-    """抽取模块、类与函数的 docstring，按起始行号索引。
+    """提取模块、类与函数的 docstring，按起始行号索引。
 
-    “只描述当前状态”与中文排版同时约束 docstring——规范面向的是全部书面说明，不只是行注释。
-    同时标出该符号是否非公开（名字以 ``_`` 开头）。非公开符号不应有 docstring，其说明归行注释。
+    “仅描述当前状态”与中文排版同时约束 docstring，因为规范面向全部书面说明，覆盖范围包含行注释与 docstring。
+    同时标出该符号是否非公开（名称以 `_` 开头），非公开符号不应有 docstring，其说明归行注释。
 
     :param source: 文件源码。
-    :return: 起始行号到 ``(正文, 是否非公开)`` 的映射。
+    :return: 起始行号到 `(正文, 是否非公开)` 的映射。
     """
     found: dict[int, tuple[str, bool]] = {}
     try:
@@ -331,7 +331,7 @@ def extract_docstrings(source: str) -> dict[int, tuple[str, bool]]:
 
 
 def check_docstring(path: str, line: int, text: str) -> list[Violation]:
-    """对 docstring 逐行施加规则 1~4、8~10。
+    """对 docstring 逐行施加规则 1 至 4 与 8 至 10。
 
     :param path: 相对仓库根目录的路径。
     :param line: docstring 起始行号。
@@ -344,7 +344,7 @@ def check_docstring(path: str, line: int, text: str) -> list[Violation]:
         if not body:
             continue
         current = line + offset
-        # docstring 中的示例代码整行按代码块处理。不包含中文的整行属于外部引用文本，均不适用散文规则。
+        # docstring 中的示例代码整行按代码块处理，纯非中文行属于外部引用文本，均豁免散文规则。
         if CODE_LINE_PATTERN.search(body) or not CJK_PATTERN.search(body):
             continue
         if len(body) > MAX_COMMENT_LENGTH:
@@ -379,7 +379,7 @@ def check_comment_blocks(path: str, comments: dict[int, str], code_lines: set[in
 
 
 def check_file(path: Path) -> list[Violation]:
-    """执行单文件检查。"""
+    """检查单个文件。"""
     relative = path.relative_to(PROJECT_ROOT).as_posix()
     source = path.read_text(encoding="utf-8")
     comments, code_lines = extract_comments(source)
@@ -411,7 +411,7 @@ def changed_lines(base_ref: str) -> set[tuple[str, int]]:
     """获取 `git diff <base_ref>` 中新增或修改的行号集合。
 
     :param base_ref: 比较基准，如 `HEAD~1` 或提交 SHA。
-    :return: (POSIX 路径， 行号) 集合。diff 失败时返回空集，调用方应回退到全量检查。
+    :return: `(POSIX 路径, 行号)` 集合，diff 失败时返回空集，调用方应回退至全量检查。
     """
     try:
         result = subprocess.run(

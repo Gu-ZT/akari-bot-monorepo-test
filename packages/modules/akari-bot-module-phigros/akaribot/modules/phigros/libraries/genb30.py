@@ -16,7 +16,7 @@ def get_song_rank(score: int, fc: bool) -> tuple[str, str]:
     """按分数与 Full Combo 状态判定评级与配色。
 
     :param score: 分数。
-    :param fc: 是否 Full Combo。
+    :param fc: 是否为 Full Combo。
     """
     if score == 1000000:
         return "Φ", "#FFD700"
@@ -38,7 +38,7 @@ def get_song_rank(score: int, fc: bool) -> tuple[str, str]:
 
 
 async def get_b30(msg: Bot.MessageSession, bind_info) -> str:
-    """生成 B30 图。
+    """生成 B30 图片。
 
     :param msg: 消息会话。
     :param bind_info: 绑定信息记录。
@@ -48,7 +48,7 @@ async def get_b30(msg: Bot.MessageSession, bind_info) -> str:
     save_data, summary = await get_save(msg, bind_info)
     records = get_records(save_data, song_info)
 
-    # Legacy 谱面不计入 rks，卡片的难度标签与配色也仅有四档，因此在挑选前过滤。
+    # Legacy 谱面不计入 rks，卡片的难度标签与配色也仅有 4 档，因此在挑选前过滤。
     filtered = {
         song_id: {level: record for level, record in levels.items() if level in LEVEL_INDEX}
         for song_id, levels in records.items()

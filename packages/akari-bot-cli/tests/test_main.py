@@ -1,8 +1,7 @@
 """CLI 根命令的入口行为测试。
 
-验证三项行为，包括 ``--version`` 仅将 metadata 中的版本号输出至 stdout 并以 0 退出、无参数调用打印帮助而非
-``Missing command.`` 错误，以及打包产物无法获取分发 metadata 时版本查询仍不抛出异常。用例仅通过
-:class:`typer.testing.CliRunner` 调用根应用，全程在进程内完成，无子进程与实例目录访问。
+覆盖 3 项行为，包括 ``--version`` 输出版本号并以 0 退出、无参数调用输出帮助信息，以及打包产物缺少元数据时版本查询不抛出异常。
+用例通过 :class:`typer.testing.CliRunner` 在进程内直接调用根应用。
 """
 
 import inspect
@@ -28,27 +27,17 @@ class _FrozenMetadata:
 
     @staticmethod
     def version(name: str) -> str:
-        """复现冻结环境下 importlib.metadata 的失败路径。
-
-        :param name: 分发名。
-        :return: 不会返回，固定抛 PackageNotFoundError。
-        """
         raise metadata.PackageNotFoundError(name)
 
 
 class _UnreadableMetadata:
     @staticmethod
     def version(name: str) -> str:
-        """复现读取元数据时的 I/O 失败。
-
-        :param name: 分发名。
-        :return: 不会返回，固定抛 OSError。
-        """
         raise OSError(f"cannot read metadata for {name}")
 
 
 def _use_cli_locale() -> None:
-    # 框架连接的是 core 的 akari-bot 命名空间，获取 CLI 文案前需要关联本包的快照。
+    # 框架连接的是 core 的 akari-bot 命名空间，获取 CLI 文案前需要关联该包的快照。
     i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [i18n.locales_dir()], "akaribot-cli")
     i18n.connect_locale_snapshot("akaribot-cli")
 
@@ -136,7 +125,7 @@ async def _test_subcommand_still_dispatches():
 
 
 async def _test_bare_invocation_enters_tui_on_terminal():
-    # 可交互终端下无参数调用时默认进入界面，不打印帮助信息。
+    # 可交互终端下无参数调用时直接进入界面，跳过帮助信息输出。
     calls: list[str] = []
     try:
         with (
@@ -193,8 +182,8 @@ async def _test_bare_invocation_aborts_when_init_declined():
 
 
 async def _test_init_is_callable_with_defaults():
-    # ``_ensure_instance`` 仅传入路径与语言，因此 init 其余参数必须均有有效默认值。
-    # 若参数改为必填或默认值变为 OptionInfo，无参数调用会失败而 ``akaribot init`` 仍可运行，本测试验证此差异。
+    # `_ensure_instance` 仅传入路径与语言，因此 init 其余参数必须均有有效默认值。
+    # 若参数设为必填或默认值变为 OptionInfo，无参数调用会失败而 `akaribot init` 仍可运行，该用例验证此差异。
     try:
         signature = inspect.signature(init_command)
         required = [
@@ -213,7 +202,7 @@ async def _test_init_is_callable_with_defaults():
 
 
 async def _test_tui_entry_registers_active_instance():
-    # 在实例目录中进入界面时自动补充记录，本机清单与自启策略随后才有对象可供管理。
+    # 在实例目录中进入界面时自动补充记录，本机清单与自动启动策略随后才有对象可供管理。
     from akaribot.cli.commands import tui as tui_cmd
     from akaribot.cli.instances import InstanceRegistry
 
@@ -291,7 +280,7 @@ async def _test_tui_entry_adopts_the_only_child_instance():
                 with mock.patch("akaribot.cli.instance.Path.cwd", return_value=project):
                     single = tui_cmd.register_active()
                     switched = context.active_root()
-                # 再次放入一个实例并更换为空注册表，下级存在两个实例时不执行选择，仅返回候选列表。
+                # 再次放入 1 个实例并更换为空注册表，下级存在 2 个实例时不自动选择，仅返回候选列表。
                 second = project / "second"
                 second.mkdir()
                 (second / "akaribot.toml").write_text("[instance]\n", encoding="utf-8")

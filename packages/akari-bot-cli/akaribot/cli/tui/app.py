@@ -1,4 +1,4 @@
-"""TUI 应用装配、页面注册、全局快捷键与启动入口。"""
+"""TUI 应用初始化、页面注册、全局快捷键与启动入口。"""
 
 from __future__ import annotations
 
@@ -277,7 +277,7 @@ class TuiApp(compat.FatalAppBase):
     :param mouse_enabled: 是否启用鼠标交互提示。
     """
 
-    # 文案在类定义时解析，因为 main.py 的 --lang 早于界面模块导入，更改语言后必须重启进程。
+    # main.py 先于界面模块解析 --lang，类定义时文案已固定，更改语言后必须重启进程。
     TITLE = i18n.t("cli.tui.app.title")
     SUB_TITLE = i18n.t("cli.tui.app.subtitle")
     CSS = STYLESHEET
@@ -424,7 +424,7 @@ class TuiApp(compat.FatalAppBase):
                 source = getattr(workspace, "_drag_source", None)
                 if source:
                     drag_sources.append(f"{workspace.workspace_id}:{source}")
-        except Exception:  # noqa: BLE001 - 采集崩溃上下文不得抛出二次异常。
+        except Exception:  # noqa: BLE001 - 采集崩溃上下文不得再次抛出异常。
             pass
         captured = getattr(self, "mouse_captured", None)
         size = getattr(self, "size", None)
@@ -439,7 +439,7 @@ class TuiApp(compat.FatalAppBase):
         }
 
     def _instance_label(self) -> str:
-        # 实例名称优先采用注册表记录，未记录时使用目录名称。
+        # 实例名称优先采用注册表记录，未记录时使用目录名。
         root = self.instance_root or context.active_root()
         if root is None:
             return i18n.t("cli.tui.app.instance_unknown")
@@ -1482,7 +1482,7 @@ class TuiApp(compat.FatalAppBase):
         """向当前可见的角色装饰插槽派发界面事件。
 
         :param kind: 事件类型标识。
-        :param payload: 可选事件负载。
+        :param payload: 可选事件数据。
         """
         if self._mascot_slot is None:
             return
@@ -1565,7 +1565,7 @@ class TuiApp(compat.FatalAppBase):
         if not self._is_mascot_default_side_by_side():
             return True
         content_floor = auto_content_min_width(self.active_page)
-        # 主工作区包含导航与主内容两侧两条分隔条，为宽表与多栏页面保留完整内容宽度。
+        # 主工作区包含导航与主内容两侧 2 条分隔条，为宽表与多栏页面保留完整内容宽度。
         available = term_width - NAV_WIDTH - SPLITTER_WIDTH * 2 - content_floor
         return available >= MIN_DOCK_WIDTH
 
@@ -1888,7 +1888,7 @@ class TuiApp(compat.FatalAppBase):
                 yield float_dock
 
     def _nav_items(self) -> list[compat.ListItem]:
-        # 分组标题支持高亮，选中时折叠或展开对应分组，不切换页面。
+        # 分组标题支持高亮，选中时仅折叠或展开对应分组，保持当前页面不变。
         items: list[compat.ListItem] = []
         for position, (kind, value) in enumerate(NAV_PLAN):
             if kind == "group":
@@ -1913,7 +1913,7 @@ class TuiApp(compat.FatalAppBase):
             module_source = source if source is not None else self.module_source
             page = page_class(module_source, cache_ttl=self.cache_ttl, id=f"page-{key}")
         elif key == "dashboard":
-            # 概览页另有实例清单、服务控制与首次使用摘要三个数据源，分别由对应键注入。
+            # 概览页另有实例清单、服务控制与首次使用摘要 3 个数据源，分别由对应键注入。
             instances = self.sources.get("dashboard_instances")
             control = self.sources.get("dashboard_service")
             setup = self.sources.get("dashboard_setup")
@@ -1929,7 +1929,7 @@ class TuiApp(compat.FatalAppBase):
             page = page_class(id=f"page-{key}")
         else:
             page = page_class(source, id=f"page-{key}")
-        # 各页面自行声明 __init__ 签名（不接受 classes），因此样式类在此追加。
+        # 各页面自行声明 __init__ 签名且未声明 classes 参数，因此样式类在此追加。
         page.add_class("page")
         # 仅保留当前活跃页面可见，避免在挂载阶段触发隐藏页面的布局计算。
         page.display = key == self.active_page
@@ -2008,7 +2008,7 @@ class TuiApp(compat.FatalAppBase):
         self._sync_mascot_layout(play_entrance=False, width=int(event.size.width), height=int(event.size.height))
 
     def _collapse_default_groups(self) -> None:
-        # 开发与迁移分组面向进阶用户，默认折叠以降低普通用户的导航密度。
+        # 开发与迁移分组面向进阶使用场景，默认折叠以降低日常导航密度。
         for position, (kind, value) in enumerate(NAV_PLAN):
             if kind != "group" or value != "cli.tui.nav.group.dev":
                 continue
@@ -2208,7 +2208,7 @@ class TuiRunResult:
     """一次 TUI 运行的统计。
 
     :param exit_code: 进程退出码。
-    :param startup_ms: 从进入 ``run_tui`` 到 ``on_mount`` 的毫秒数，含 Textual 导入与样式解析。
+    :param startup_ms: 从进入 ``run_tui`` 到 ``on_mount`` 的毫秒数，包含 Textual 导入与样式解析。
     :param first_paint_ms: 到首帧渲染完成的毫秒数。
     :param total_ms: 应用运行的总毫秒数。
     :param error_traceback: 发生致命异常时的完整 traceback 报告文本，正常退出时为空字符串。

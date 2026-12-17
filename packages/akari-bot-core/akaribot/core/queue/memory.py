@@ -15,7 +15,7 @@ class _MemoryDelivery:
 
 
 class InMemoryBroker:
-    """由同一测试集群中的多个内存后端实例共享的权威状态。"""
+    """由同一测试集群中的多个内存后端实例共享的队列与节点状态。"""
 
     def __init__(self):
         import asyncio

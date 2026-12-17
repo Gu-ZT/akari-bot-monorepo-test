@@ -1,5 +1,5 @@
 # 适配器包清单。
 # config_table 为适配器 config.py 中 on_bot_config() 声明的配置表，
-# credential_fields 供守护进程在启动前检查同一平台的两个实例是否配置了同一账号。
+# credential_fields 供守护进程在启动前检查同一平台的 2 个实例是否配置了同一账号。
 
 config_table = "bot_milky"

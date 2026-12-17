@@ -19,9 +19,9 @@ order: 21
 切换“正在输入”状态提示。此开关默认处于启用状态，设置保存在个人域。
 
 <ChatExample
-  :log="[
-    '用户：~setup typing',
-    '机器人：已关闭输入提示。',
+  :messages="[
+    { role: 'user', text: '~setup typing' },
+    { role: 'bot', key: 'core.message.setup.typing.disable' },
   ]"
 />
 
@@ -32,9 +32,9 @@ order: 21
 切换命令拼写检查。此开关默认处于启用状态，设置保存在个人域。
 
 <ChatExample
-  :log="[
-    '用户：~setup check',
-    '机器人：已关闭命令语法检查提示。',
+  :messages="[
+    { role: 'user', text: '~setup check' },
+    { role: 'bot', key: 'core.message.setup.check.disable' },
   ]"
 />
 
@@ -42,12 +42,12 @@ order: 21
 
 <CommandUsage usage="setup markdown" permission="public" :aliases="['toggle markdown']" />
 
-切换 Markdown 渲染开关。该设置保存在个人域。若平台不支持 Markdown，机器人会返回提示信息，原有设置保持不变。
+切换 Markdown 渲染开关。该设置保存在个人域。若平台不支持 Markdown，机器人会返回提示信息并保留原有设置。
 
 <ChatExample
-  :log="[
-    '用户：~setup markdown',
-    '机器人：此平台不支持 Markdown 消息。',
+  :messages="[
+    { role: 'user', text: '~setup markdown' },
+    { role: 'bot', key: 'core.message.setup.markdown.unsupported' },
   ]"
 />
 
@@ -58,9 +58,9 @@ order: 21
 切换深色模式开关。该设置保存在个人域。
 
 <ChatExample
-  :log="[
-    '用户：~setup dark',
-    '机器人：已开启深色模式。',
+  :messages="[
+    { role: 'user', text: '~setup dark' },
+    { role: 'bot', key: 'core.message.setup.dark.enable' },
   ]"
 />
 
@@ -73,11 +73,31 @@ order: 21
 展示设置面板。若省略域参数，面板会同时列出场景域与个人域。场景域的修改入口仅向场景管理员显示，个人域向所有用户开放。
 
 <ChatExample
-  :log="[
-    '用户：~setup list',
-    '机器人：【群聊设置】',
-    '语言：简体中文 修改（`~setup locale zh_cn`）',
-    '禁止发言：已关闭 开启（`~mute`）',
+  scope="qq.group"
+  :messages="[
+    { role: 'user', text: '~setup list' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'core.message.setup.list.target' },
+        {
+          parts: [
+            { key: 'core.message.setup.list.row', params: { name: { key: 'core.message.setup.list.item.locale' }, value: '简体中文' } },
+            ' ',
+            { key: 'core.message.setup.list.action.modify' },
+            '（~setup locale zh_cn）',
+          ],
+        },
+        {
+          parts: [
+            { key: 'core.message.setup.list.row', params: { name: { key: 'core.message.setup.list.item.mute' }, value: { key: 'core.message.setup.list.value.off' } } },
+            ' ',
+            { key: 'core.message.setup.list.action.on' },
+            '（~mute）',
+          ],
+        },
+      ],
+    },
   ]"
 />
 
@@ -88,10 +108,15 @@ order: 21
 列出默认命令前缀与当前场景的自定义前缀。
 
 <ChatExample
-  :log="[
-    '用户：~setup prefix list',
-    '机器人：默认命令前缀：~, ～',
-    '自定义命令前缀为空。',
+  :messages="[
+    { role: 'user', text: '~setup prefix list' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'core.message.setup.prefix.list.default', params: { prefixes: '~, ～' } },
+        { key: 'core.message.setup.prefix.list.custom.none' },
+      ],
+    },
   ]"
 />
 
@@ -102,9 +127,9 @@ order: 21
 为当前场景添加命令前缀。若前缀已经存在，机器人会返回重复提示信息。
 
 <ChatExample
-  :log="[
-    '用户：~setup prefix add !',
-    '机器人：已添加自定义命令前缀：!',
+  :messages="[
+    { role: 'user', text: '~setup prefix add !' },
+    { role: 'bot', key: 'core.message.setup.prefix.add.success', params: { prefix: '!' } },
   ]"
 />
 
@@ -115,9 +140,9 @@ order: 21
 移除当前场景的命令前缀。若前缀不存在，机器人会返回未找到该前缀的提示。
 
 <ChatExample
-  :log="[
-    '用户：~setup prefix remove !',
-    '机器人：已移除自定义命令前缀：!',
+  :messages="[
+    { role: 'user', text: '~setup prefix remove !' },
+    { role: 'bot', key: 'core.message.setup.prefix.remove.success', params: { prefix: '!' } },
   ]"
 />
 
@@ -128,9 +153,9 @@ order: 21
 清空当前场景的自定义命令前缀列表。
 
 <ChatExample
-  :log="[
-    '用户：~setup prefix reset',
-    '机器人：已重置自定义命令前缀列表。',
+  :messages="[
+    { role: 'user', text: '~setup prefix reset' },
+    { role: 'bot', key: 'core.message.setup.prefix.reset' },
   ]"
 />
 
@@ -143,11 +168,16 @@ order: 21
 修改场景语言需要场景管理员权限。若语言代码未包含在可用列表中，机器人会返回提示信息并列出可选值。
 
 <ChatExample
-  :log="[
-    '用户：~setup locale',
-    '机器人：当前使用的语言：简体中文',
-    '使用“`~setup locale <语言代码>`”设置语言。',
-    '支持的语言列表：\n简体中文\n繁體中文\nEnglish\n日本語\n한국어',
+  :messages="[
+    { role: 'user', text: '~setup locale' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'core.message.setup.locale.prompt', params: { lang: '简体中文' } },
+        { key: 'core.message.setup.locale.set.prompt', params: { cmd: '~setup locale ' } },
+        { key: 'core.message.setup.locale.langlist', params: { langlist: '简体中文\n繁體中文\nEnglish\n日本語\n한국어' } },
+      ],
+    },
   ]"
 />
 
@@ -158,9 +188,9 @@ order: 21
 重新加载语言文件。加载失败时返回提示，并列出出错的文件。
 
 <ChatExample
-  :log="[
-    '用户：~setup locale reload',
-    '机器人：成功。',
+  :messages="[
+    { role: 'user', text: '~setup locale reload' },
+    { role: 'bot', key: 'message.success' },
   ]"
 />
 
@@ -171,10 +201,15 @@ order: 21
 列出场景自定义命令别名。结果默认渲染为图片表格，指定 `--legacy` 时以文本表格输出。
 
 <ChatExample
-  :log="[
-    '用户：~setup alias list --legacy',
-    '机器人：自定义命令别名列表：',
-    'wk -> ~wiki',
+  :messages="[
+    { role: 'user', text: '~setup alias list --legacy' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'core.message.alias.list' },
+        'wk -> ~wiki',
+      ],
+    },
   ]"
 />
 
@@ -187,9 +222,9 @@ order: 21
 别名与替换文本均必须包含占位符之外的正文字符。占位符写作 `${名称}`。若不满足该条件，机器人会返回提示信息。若别名已存在，机器人也会返回重复提示信息。
 
 <ChatExample
-  :log="[
-    '用户：~setup alias add wk ~wiki',
-    '机器人：已添加自定义命令别名：wk -> ~wiki',
+  :messages="[
+    { role: 'user', text: '~setup alias add wk ~wiki' },
+    { role: 'bot', key: 'core.message.alias.add.success', params: { alias: 'wk', command: '~wiki' } },
   ]"
 />
 
@@ -200,9 +235,9 @@ order: 21
 移除当前场景的自定义命令别名。
 
 <ChatExample
-  :log="[
-    '用户：~setup alias remove wk',
-    '机器人：已移除自定义命令别名：wk',
+  :messages="[
+    { role: 'user', text: '~setup alias remove wk' },
+    { role: 'bot', key: 'core.message.alias.remove.success', params: { alias: 'wk' } },
   ]"
 />
 
@@ -213,9 +248,9 @@ order: 21
 清空当前场景的自定义命令别名列表。
 
 <ChatExample
-  :log="[
-    '用户：~setup alias reset',
-    '机器人：已重置自定义命令别名列表。',
+  :messages="[
+    { role: 'user', text: '~setup alias reset' },
+    { role: 'bot', key: 'core.message.alias.reset.success' },
   ]"
 />
 
@@ -228,16 +263,18 @@ order: 21
 偏移值写入时统一规范化为 `+8`、`-5:30` 形式。传入 `reset` 时，此命令清除场景偏移并恢复默认值。
 
 <ChatExample
-  :log="[
-    '用户：~setup timeoffset 8',
-    '机器人：已将群聊时区设置为 UTC+8。',
+  scope="qq.group"
+  :messages="[
+    { role: 'user', text: '~setup timeoffset 8' },
+    { role: 'bot', key: 'core.message.setup.timeoffset.success', params: { offset: '+8' } },
   ]"
 />
 
 <ChatExample
-  :log="[
-    '用户：~setup timeoffset reset',
-    '机器人：已将群聊时区恢复为默认值。',
+  scope="qq.group"
+  :messages="[
+    { role: 'user', text: '~setup timeoffset reset' },
+    { role: 'bot', key: 'core.message.setup.timeoffset.reset' },
   ]"
 />
 
@@ -248,16 +285,17 @@ order: 21
 设置个人显示时区偏移。该设置会覆盖场景时区，格式与 `setup timeoffset` 一致。传入 `reset` 时，此命令清除个人偏移，恢复为跟随场景时区。
 
 <ChatExample
-  :log="[
-    '用户：~setup timezone +3',
-    '机器人：已将用户显示时区设置为 UTC+3。',
+  :messages="[
+    { role: 'user', text: '~setup timezone +3' },
+    { role: 'bot', key: 'core.message.setup.timezone.success', params: { offset: '+3' } },
   ]"
 />
 
 <ChatExample
-  :log="[
-    '用户：~setup timezone reset',
-    '机器人：已恢复跟随群聊时区。',
+  scope="qq.group"
+  :messages="[
+    { role: 'user', text: '~setup timezone reset' },
+    { role: 'bot', key: 'core.message.setup.timezone.reset' },
   ]"
 />
 
@@ -268,9 +306,9 @@ order: 21
 设置场景的命令冷却秒数。负数值均按 0 处理。
 
 <ChatExample
-  :log="[
-    '用户：~setup cooldown 5',
-    '机器人：已将命令冷却时间设置为 5 秒。',
+  :messages="[
+    { role: 'user', text: '~setup cooldown 5' },
+    { role: 'bot', key: 'core.message.setup.cooldown.success', params: { time: 5 } },
   ]"
 />
 
@@ -281,9 +319,9 @@ order: 21
 切换未知模块提示信息的开关。
 
 <ChatExample
-  :log="[
-    '用户：~setup invalid-module-prompt',
-    '机器人：已关闭“模块不存在”提示。',
+  :messages="[
+    { role: 'user', text: '~setup invalid-module-prompt' },
+    { role: 'bot', key: 'core.message.setup.invalid-module-prompt.disable' },
   ]"
 />
 
@@ -301,7 +339,7 @@ order: 21
 
 ## 数据键
 
-`setup` 与 `set` 写入的键存储在 union 的 JSON 列中：
+`setup` 与 `set` 写入的键存储在 Union 的 JSON 列中：
 
 | 域 | 键 | 用途 |
 | --- | --- | --- |

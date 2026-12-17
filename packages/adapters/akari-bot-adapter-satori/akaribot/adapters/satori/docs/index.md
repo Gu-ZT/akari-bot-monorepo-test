@@ -10,8 +10,6 @@ Satori 适配器通过 Satori 服务端接入多个平台，覆盖群聊与私�
 
 可用的平台取决于服务端登录的账号。同一服务端上的多个平台账号可同时在线。
 
-群聊目标前缀为 `Satori|Channel`，私聊目标前缀为 `Satori|Private`。两个前缀均属于 `Satori` 客户端身份。
-
 ## 安装
 
 在实例目录中执行以下命令：
@@ -20,19 +18,19 @@ Satori 适配器通过 Satori 服务端接入多个平台，覆盖群聊与私�
 akaribot module add akari-bot-adapter-satori
 ```
 
-安装完成后由守护进程按配置启动。当 `bot_satori.enable = true` 时启动服务。
+安装完成后，守护进程按配置加载该适配器，并在 `bot_satori.enable = true` 时启动服务。
 
 ## 配置
 
 <ModuleConfig table="bot_satori" secret instance="satori" />
 
-两个已启用的实例填写相同且非空的 `satori_token` 时，守护进程会中止启动。
+2 个已启用的实例填写相同且非空的 `satori_token` 时，守护进程会中止启动。
 
 完整配置字段与默认值参见[配置项](config.md)。
 
 ## 必填信息
 
-- `satori_token`：服务端启用鉴权时填写，取值与服务端配置一致。未启用鉴权时留空。
+- `satori_token`：服务端启用鉴权时填写，取值与服务端配置一致。未启用鉴权时可不填写。
 
 ## 连接方式
 
@@ -48,7 +46,7 @@ akaribot module add akari-bot-adapter-satori
 
 <AdapterCapabilities adapter="satori" />
 
-- 本地媒体文件先上传至服务端，再转换为图片、音频或视频消息元素。
+- 本机媒体文件先上传至服务端，再转换为图片、音频或视频消息元素。
 - 表情回应用于表示处理状态，入站回应事件不触发命令。
 - 权限组通过服务器角色实现，接受角色 ID 或角色名称。
 - 消息节点由框架渲染为图片后发送。
@@ -56,10 +54,10 @@ akaribot module add akari-bot-adapter-satori
 
 ## 私聊与群聊
 
-- 群聊的目标前缀为 `Satori|Channel`，私聊的目标前缀为 `Satori|Private`。场景 ID 中包含平台名称，例如 `Satori|Channel|qq|<服务器 ID>|<频道 ID>`。
+- 群聊的目标前缀为 `Satori|Channel`，私聊的目标前缀为 `Satori|Private`，2 个前缀均属于 `Satori` 客户端身份。场景 ID 中包含平台名称，例如 `Satori|Channel|qq|<服务器 ID>|<频道 ID>`。
 - 适配器首次发送私聊消息时请求服务端创建私聊频道，并缓存返回的频道 ID。
-- 群聊消息以 `@` 机器人开头时视为对机器人的命令。是否必须提及（`@`）机器人由 core 的 `mention_required` 控制。
-- 以 `@` 其他成员开头的群聊消息不进入处理流程。
+- 群聊消息以 `@` 机器人开头时视为对机器人的命令。是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
+- 适配器会忽略以 `@` 其他成员开头的群聊消息。
 - 群聊消息以 `@` 机器人开头且无其他内容时，按帮助命令 `~help` 处理。
 - 机器人默认不处理自身与其他机器人发送的消息。启用 `satori_enable_listening_self_message` 后，机器人也会处理自身消息。
 - 启用 core 的 `config.enable_tos` 后，机器人被移出服务器时会写入违规记录，相关场景会被封禁。
@@ -67,4 +65,4 @@ akaribot module add akari-bot-adapter-satori
 ## 外部依赖
 
 - 需要可用的 Satori 服务端及其已登录的平台账号。
-- 图片上传、消息撤回与禁言等操作仅在服务端与接入的平台支持对应接口时可用。
+- 图片上传、消息撤回与禁止发言等操作仅在服务端与接入的平台支持对应接口时可用。

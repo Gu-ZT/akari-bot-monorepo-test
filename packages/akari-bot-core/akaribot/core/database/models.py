@@ -26,7 +26,7 @@ default_locale = BaseConfig.default_locale
 UNION_SCOPE_SENDER = "sender"
 UNION_SCOPE_TARGET = "target"
 
-# 新建 union ID 的域前缀。升级与转换脚本会将历史数据的平台 ID 直接沿用为 union ID，
+# 新建 Union ID 的域前缀。升级与转换脚本会将历史数据的平台 ID 直接沿用为 Union ID，
 # 附加前缀后，新生成的 ID 不会与平台原生 ID 混淆，且可明确区分账号组与场景组。
 UNION_ID_PREFIXES = {
     UNION_SCOPE_SENDER: "USID",
@@ -68,13 +68,13 @@ def _get_module_and_alias_first_words(module_names: str | list[str] | tuple[str,
 
 
 def get_table_name(model: type[Model]) -> str:
-    """获取模型对应的数据表名称。"""
+    """获取模型对应的数据表名。"""
     meta = getattr(model, "Meta", None)
     return getattr(meta, "table", None) or model.__name__
 
 
 def get_union_module_name(model: type[Model]) -> str:
-    """获取模块表所属的模块名称，供面向用户的提示使用。无法识别时改用数据表名称。"""
+    """获取模块表所属的模块名称，供面向用户的提示使用。无法识别时改用数据表名。"""
     parts = model.__module__.split(".")
     if len(parts) > 2 and parts[:2] == ["akaribot", "modules"]:
         return parts[2]
@@ -162,12 +162,11 @@ async def delete_union_references(scope: str, union_id: str) -> None:
 
 
 async def collect_union_conflicts(from_union: str, to_union: str, scope: str | None = None) -> list[type[Model]]:
-    """
-    :param from_union: 来源 union ID。
-    :param to_union: 目标 union ID。
-    :param scope: 限定 union 作用域。
+    """列出 2 个 Union 在模块表上相互冲突（双方均存在数据）的模型。
 
-    列出两个 union 在模块表上相互冲突（双方均存在数据）的模型。
+    :param from_union: 来源 Union ID。
+    :param to_union: 目标 Union ID。
+    :param scope: 限定 Union 作用域。
     """
     conflicts = []
     for model in iter_union_models(scope):
@@ -193,7 +192,7 @@ async def move_union_rows(model: type[Model], from_union: str, to_union: str) ->
         moved.append(model(**data))
 
     # 删除与重建之间若中断，绑定数据将全部丢失，因此必须纳入同一个事务执行。
-    # 模块表可能关联在 local 连接上，事务必须与表所在的连接一致，不可直接使用 default 连接。
+    # 模块表可能关联在 local 连接上，事务必须与表所在的连接一致，禁止直接使用 default 连接。
     async with in_transaction(model._meta.default_connection):
         await model.filter(union_id=from_union).delete()
         await model.bulk_create(moved)
@@ -256,7 +255,7 @@ async def remove_sender_union_refs(union_id: str) -> None:
 
 
 async def backfill_union_binds() -> None:
-    """为缺少映射行的 union 补充创建 ID 映射。"""
+    """为缺少映射行的 Union 补充创建 ID 映射。"""
     for info_model in (SenderUnionInfo, TargetUnionInfo):
         bind_model = info_model.bind_model
         union_ids = set(await info_model.all().values_list("union_id", flat=True))
@@ -292,13 +291,13 @@ class UnionBind(DBModel):
 
     @classmethod
     async def list_ids(cls, union_id: str | list[str] | tuple[str, ...]) -> list[str]:
-        """列出绑定至给定 union ID 的平台账号。"""
+        """列出绑定至给定 Union ID 的平台账号。"""
         return list(await cls.filter(union_id__in=convert_list(union_id)).values_list(cls.id_field, flat=True))
 
 
 class SenderUnionBind(UnionBind):
     """
-    用户 ID 与 union 的映射关系。
+    用户 ID 与 Union 的映射关系。
 
     :param sender_id: 用户 ID（平台账号）。
     """
@@ -313,7 +312,7 @@ class SenderUnionBind(UnionBind):
 
 class TargetUnionBind(UnionBind):
     """
-    场景 ID 与 union 的映射关系。
+    场景 ID 与 Union 的映射关系。
 
     :param target_id: 场景 ID。
     :param channel_id: 所属消息通道编号，同组内消息通道编号相同的场景被视为同一现实场景。
@@ -331,9 +330,9 @@ class TargetUnionBind(UnionBind):
 
     @classmethod
     async def next_channel_id(cls, union_id: str) -> int:
-        """获取该 union 下一个可用的消息通道编号。
+        """获取该 Union 下一个可用的消息通道编号。
 
-        :param union_id: 场景 union ID。
+        :param union_id: 场景 Union ID。
         """
         channels = await cls.filter(union_id=union_id).values_list("channel_id", flat=True)
         return max(channels) + 1 if channels else 1
@@ -341,18 +340,18 @@ class TargetUnionBind(UnionBind):
     @classmethod
     async def list_channels(cls, union_id: str) -> dict[str, int]:
         """
-        获取该 union 下“平台场景 ID → 消息通道编号”的映射。
+        获取该 Union 下“平台场景 ID → 消息通道编号”的映射。
 
-        :param union_id: 场景 union ID。
+        :param union_id: 场景 Union ID。
         """
         binds = await cls.filter(union_id=union_id).values_list("target_id", "channel_id")
         return dict(binds)
 
     @classmethod
     async def list_push_order(cls, union_id: str) -> list[tuple[str, int, int]]:
-        """取该 union 下各场景按主动推送顺序排列的绑定行。
+        """获取该 Union 下各场景按主动推送顺序排列的绑定行。
 
-        :param union_id: 场景 union ID。
+        :param union_id: 场景 Union ID。
         :return: 由场景 ID、消息通道编号与推送优先级构成的列表，顺序即推送顺序。
         """
         rows = await (
@@ -368,7 +367,7 @@ class TargetUnionBind(UnionBind):
 
         :param target_id: 场景 ID。
         :param priority: 优先级，数值越大越优先。
-        :return: 是否命中了绑定行。
+        :return: 是否匹配并更新了绑定行。
         """
         return bool(await cls.filter(target_id=target_id).update(push_priority=priority))
 
@@ -378,18 +377,18 @@ def new_union_id(scope: str) -> str:
 
 
 class UnionInfo(DBModel):
-    # 所属 union 作用域（``sender`` / ``target``）。
+    # 所属 Union 作用域（sender 或 target）。
     union_scope: str
     # 配套的 ID 映射表。
     bind_model: type[UnionBind]
 
     # 由 resolve_union() 附加的映射行，并非数据库持久化字段。
-    # 若未通过解析直接执行查询（如 all() / filter()），获取的实例中该字段值为 None。
+    # 若未通过解析直接执行查询（例如 all() 或 filter()），获取的实例中该字段值为 None。
     bind: UnionBind | None = None
 
     union_id = fields.CharField(max_length=512, primary_key=True)
-    # 封禁状态仅记录于此处。union 下的全部平台 ID 共享此行，因而封禁设置直接对组内所有平台 ID 生效，
-    # 映射行无需重复保存标记，避免产生组状态与单个 ID 状态不一致的问题。
+    # 封禁状态仅记录于此处。Union 下的全部平台 ID 共享此行，封禁设置直接对组内所有平台 ID 生效。
+    # 映射行无需重复保存标记，避免组状态与单个 ID 状态不一致。
     blocked = fields.BooleanField(default=False)
 
     class Meta:
@@ -405,7 +404,7 @@ class UnionInfo(DBModel):
 
     @classmethod
     async def resolve_union(cls, platform_id: str, create: bool = True) -> Self | None:
-        """按平台账号查找 union 记录，不存在时按需创建。"""
+        """按平台账号查找 Union 记录，未找到时按需创建。"""
         bind_model = cls.bind_model
         bind = await bind_model.get_or_none(**{bind_model.id_field: platform_id})
         if bind:
@@ -435,7 +434,7 @@ class UnionInfo(DBModel):
             return union
 
     async def list_bound_ids(self) -> list[str]:
-        """列出该 union 记录绑定的平台账号。"""
+        """列出该 Union 记录绑定的平台账号。"""
         return await self.bind_model.list_ids(self.union_id)
 
     @overload
@@ -448,7 +447,7 @@ class UnionInfo(DBModel):
 
     @classmethod
     async def _resolve_session(cls, value: Any, create: bool = True) -> Self | None:
-        # 从平台 ID 字符串或会话对象解析 union 信息，供按会话获取记录的入口复用。
+        # 从平台 ID 字符串或会话对象解析 Union 信息，供按会话获取记录的入口复用。
         id_field = cls.bind_model.id_field
         platform_id = extract_session_id(value, id_field)
         if not platform_id:
@@ -459,7 +458,7 @@ class UnionInfo(DBModel):
         return await cls.resolve_union(platform_id, create)
 
     async def edit_attr(self, key: str, value: Any) -> bool:
-        """修改 union 记录中除主键外的指定字段值。"""
+        """修改 Union 记录中除主键外的指定字段值。"""
         if key not in self._meta.fields_map or key == self._meta.pk_attr:
             raise ValueError(f"Unsupported Union field: {key}")
         async with union_mutation():
@@ -470,7 +469,7 @@ class UnionInfo(DBModel):
             return True
 
     async def delete_union(self) -> bool:
-        """删除 union 记录及其关联的映射和会话数据。"""
+        """删除 Union 记录及其关联的映射和会话数据。"""
         async with union_mutation():
             async with in_transaction("default"):
                 current = await type(self).filter(union_id=self.union_id).select_for_update().first()
@@ -493,7 +492,7 @@ class UnionInfo(DBModel):
 class SenderUnionInfo(UnionInfo):
     """用户信息。
 
-    :param union_id: 用户 union ID。
+    :param union_id: 用户 Union ID。
     :param blocked: 是否为黑名单用户。
     :param trusted: 是否为白名单用户。
     :param superuser: 是否为超级用户。
@@ -525,7 +524,7 @@ class SenderUnionInfo(UnionInfo):
     @classmethod
     async def get_by_sender_id(cls, sender_id: Any, create: bool = True) -> "SenderUnionInfo | None":
         """
-        获取平台账号所属的 union 记录行，为 :meth:`UnionInfo.resolve_union` 的会话便捷封装。
+        获取平台账号所属的 Union 记录行，为 :meth:`UnionInfo.resolve_union` 的会话便捷封装。
         方法接受 MessageSession 或 FetchedMessageSession，并自动提取 ``sender_id``。
         """
         return await cls._resolve_session(sender_id, create)
@@ -583,11 +582,10 @@ class SenderUnionInfo(UnionInfo):
         return await self.edit_attr("petal", 0)
 
     async def edit_sender_data(self, key: str, value: Any | None = None) -> bool:
-        """
-        设置用户数据。
+        """设置用户数据。
 
-        :param key: 键名称。
-        :param value: 值，若留空则删除该键值对。
+        :param key: 键名。
+        :param value: 值，为 None 时删除该键值对。
         """
         async with union_mutation():
             async with in_transaction("default") as connection:
@@ -609,10 +607,10 @@ class SenderUnionInfo(UnionInfo):
 
     async def bind_id(self, sender_id: str) -> bool:
         """
-        将平台账号绑定至该 union。
+        将平台账号绑定至该 Union。
 
         :param sender_id: 平台账号 ID。
-        :return: 是否绑定成功，若该账号已绑定至其他 union 则返回 False。
+        :return: 是否绑定成功，若该账号已绑定至其他 Union 则返回 False。
         """
         async with union_mutation():
             async with in_transaction("default"):
@@ -626,14 +624,14 @@ class SenderUnionInfo(UnionInfo):
                 return bind.union_id == self.union_id
 
     async def unbind_id(self, sender_id: str) -> "SenderUnionInfo | None":
-        """将一个平台账号从该 union 中拆出，数据留在原 union，该账号重新初始化独立数据。
+        """将指定平台账号从该 Union 中拆分，数据保留于原 Union，该账号重置为独立数据。
 
         :param sender_id: 平台账号 ID。
-        :return: 拆出后该账号所属的新 union，若无法解绑则为 None。
+        :return: 拆分后该账号所属的新 Union，若无法解绑则为 ``None``。
         """
         async with union_mutation():
-            # 创建新组、重新关联映射和继承场景限制名单必须以原子操作完成。否则最后一步执行失败会导致残留
-            # 孤立的新 union，并使账号脱离原组后未能继承全部限制状态。
+            # 创建新组、重新关联映射与继承场景限制名单必须在同一事务中完成，
+            # 避免最后一步失败后残留孤立的新 Union，或使拆出的账号遗漏原组的限制状态。
             async with in_transaction("default"):
                 current = await SenderUnionInfo.filter(union_id=self.union_id).select_for_update().first()
                 if not current:
@@ -664,17 +662,17 @@ class SenderUnionInfo(UnionInfo):
     async def merge_union(
         self, other: "SenderUnionInfo", keep_other_tables: set[str] | None = None
     ) -> "SenderUnionInfo | None":
-        """将两个 union 合并为一个全新的 union，随后删除原有的两个。
+        """将 2 个 Union 合并为 1 个全新的 Union，随后删除原有的 2 个。
 
         :param other: 参与合并的另一方。
         :param keep_other_tables: 模块表冲突时以 ``other`` 为准的表名集合，其余情况保留自身。
-        :return: 合并后的新 union，两侧本就同组时为 None。
+        :return: 合并后的新 Union，双方已属于同一组时为 ``None``。
         """
         if other.union_id == self.union_id:
             return None
 
-        # 合并操作同时涉及核心表、平台映射、权限引用与若干模块表的改写。任何步骤失败均必须整体回滚，
-        # 避免出现新旧 union 并存或仅部分模块数据完成迁移的不可恢复状态。
+        # 合并操作同时涉及核心表、平台映射、权限引用与若干模块表的修改。任何步骤失败均必须整体回滚，
+        # 避免出现新旧 Union 并存或仅部分模块数据完成迁移的不可恢复状态。
         async with union_mutation():
             async with in_transaction("default") as connection:
                 union_ids = [self.union_id, other.union_id]
@@ -701,7 +699,7 @@ class SenderUnionInfo(UnionInfo):
                     using_db=connection,
                 )
 
-                # 首先依据冲突策略合并两侧模块数据，再整体关联至新组。
+                # 首先依据冲突策略合并双方模块数据，再整体关联至新组。
                 # 新组初始为空，第二阶段不再产生冲突。
                 await migrate_union_tables(
                     fresh_other.union_id,
@@ -726,13 +724,13 @@ class SenderUnionInfo(UnionInfo):
 class TargetUnionInfo(UnionInfo):
     """场景信息。
 
-    :param union_id: 场景 union ID。
+    :param union_id: 场景 Union ID。
     :param blocked: 是否为黑名单场景。
     :param muted: 是否禁用机器人。
     :param locale: 场景语言。
     :param modules: 场景内可用模块。
-    :param custom_admins: 场景内自定义管理员列表（存 union ID）。
-    :param banned_users: 场景内已限制用户（存 union ID）。
+    :param custom_admins: 场景内自定义管理员列表（存储 Union ID）。
+    :param banned_users: 场景内已限制用户列表（存储 Union ID）。
     :param target_data: 场景数据。
     """
 
@@ -760,7 +758,7 @@ class TargetUnionInfo(UnionInfo):
     @classmethod
     async def get_by_target_id(cls, target_id: Any, create: bool = True) -> "TargetUnionInfo | None":
         """
-        获取平台场景所属的 union 记录行，为 :meth:`UnionInfo.resolve_union` 的会话便捷封装。
+        获取平台场景所属的 Union 记录行，为 :meth:`UnionInfo.resolve_union` 的会话便捷封装。
         方法接受 MessageSession 或 FetchedMessageSession，并自动提取 ``target_id``。
         """
         return await cls._resolve_session(target_id, create)
@@ -821,7 +819,7 @@ class TargetUnionInfo(UnionInfo):
         return True
 
     async def forget_peer_bots(self, target_id: str) -> bool:
-        """将某个平台场景从机器人互认记录中完全移除，包含它自身的记录与其它场景对它的记录。
+        """将指定平台场景从机器人互认记录中完全移除，包含该场景自身的记录与其他场景对它的记录。
 
         :param target_id: 要移除的平台场景 ID。
         """
@@ -836,7 +834,7 @@ class TargetUnionInfo(UnionInfo):
 
     @classmethod
     async def reassign_channel(cls, target_id: str, channel_id: int | None = None) -> int | None:
-        """原子地把单个平台场景移到另一条消息通道。
+        """以原子操作将单个平台场景移动至另一条消息通道。
 
         :param target_id: 要移动的平台场景 ID。
         :param channel_id: 目标通道编号，为 ``None`` 时新建一条通道。
@@ -890,10 +888,10 @@ class TargetUnionInfo(UnionInfo):
 
     @classmethod
     async def unify_channels(cls, anchor_target_id: str, other_target_id: str) -> int | None:
-        """原子地把两个场景当前所在的完整消息通道合并为一条。
+        """以原子操作将 2 个场景所在的消息通道合并为 1 条。
 
         :param anchor_target_id: 保留其通道编号的平台场景 ID。
-        :param other_target_id: 将其完整通道并入锚点通道的平台场景 ID。
+        :param other_target_id: 将其完整通道并入基准通道的平台场景 ID。
         :return: 合并后的通道编号，任一绑定或所属 Union 已不存在、或两者不同组时为 ``None``。
         """
         target_ids = list(dict.fromkeys([anchor_target_id, other_target_id]))
@@ -925,14 +923,14 @@ class TargetUnionInfo(UnionInfo):
 
     async def bind_id(self, target_id: str) -> bool:
         """
-        将平台场景绑定至该 union。
+        将平台场景绑定至该 Union。
 
         :param target_id: 平台场景 ID。
-        :return: 是否绑定成功，若该场景已绑定至其他 union 则返回 False。
+        :return: 是否绑定成功，若该场景已绑定至其他 Union 则返回 False。
         """
         async with union_mutation():
             async with in_transaction("default") as connection:
-                # MySQL 环境下锁定 union 数据行，使不同 Server 进程无法同时依据相同最大通道编号分配新编号。
+                # MySQL 环境下锁定 Union 数据行，使不同 Server 进程无法同时依据相同最大通道编号分配新编号。
                 # SQLite 会忽略行锁语义，由外层 asyncio.Lock 保证单 Server 进程内的顺序。
                 current = await (
                     TargetUnionInfo.filter(union_id=self.union_id).using_db(connection).select_for_update().first()
@@ -958,11 +956,10 @@ class TargetUnionInfo(UnionInfo):
                 return bind.union_id == self.union_id
 
     async def unbind_id(self, target_id: str) -> "TargetUnionInfo | None":
-        """
-        将指定平台场景自该 union 中拆分，历史数据保留于原 union，该场景重置为空白状态。
+        """将指定平台场景从该 Union 中拆分，历史数据保留于原 Union，该场景重置为空白状态。
 
         :param target_id: 平台场景 ID。
-        :return: 拆分后该场景所属的新 union，若无法解绑则为 None。
+        :return: 拆分后该场景所属的新 Union，若无法解绑则为 ``None``。
         """
         async with union_mutation():
             # 新组创建、映射重关联与互认迁移属于同一解绑事务。
@@ -1005,18 +1002,18 @@ class TargetUnionInfo(UnionInfo):
                     union.union_id,
                 )
                 # 拆分出的场景与原组内的机器人不再对应同一现实场景，互认记录必须一并清除。
-                # 新组的 target_data 初始为空，仅需清理保留的一侧。调用内部方法避免重复获取全局锁。
+                # 新组的 target_data 初始为空，仅需清理保留的 Union。调用内部方法避免重复获取全局锁。
                 await self._forget_peer_bots_unlocked(target_id, current, connection)
                 return union
 
     async def merge_union(
         self, other: "TargetUnionInfo", keep_other_tables: set[str] | None = None
     ) -> "TargetUnionInfo | None":
-        """将两个 union 合并为一个全新的 union，随后删除原有的两个。
+        """将 2 个 Union 合并为 1 个全新的 Union，随后删除原有的 2 个。
 
         :param other: 参与合并的另一方。
         :param keep_other_tables: 模块表冲突时以 ``other`` 为准的表名集合，其余情况保留自身。
-        :return: 合并后的新 union，两侧本就同组时为 None。
+        :return: 合并后的新 Union，双方已属于同一组时为 ``None``。
         """
         if other.union_id == self.union_id:
             return None
@@ -1036,7 +1033,7 @@ class TargetUnionInfo(UnionInfo):
                 if not fresh_self or not fresh_other:
                     return None
 
-                # bots_id 为二级嵌套结构，若随 target_data 执行浅合并，将导致 other 一侧的互认记录被整体覆盖，
+                # bots_id 为 2 级嵌套结构，若随 target_data 执行浅合并，将导致 other 的互认记录被整体覆盖，
                 # 因此必须单独计算并集。
                 peer_bots = normalize_peer_bots(fresh_other.target_data.get("bots_id"))
                 for observer, entries in normalize_peer_bots(fresh_self.target_data.get("bots_id")).items():
@@ -1058,7 +1055,7 @@ class TargetUnionInfo(UnionInfo):
                     using_db=connection,
                 )
 
-                # 首先依据冲突策略合并两侧模块数据，再整体关联至新组。
+                # 首先依据冲突策略合并双方模块数据，再整体关联至新组。
                 # 新组初始为空，第二阶段不再产生冲突。
                 await migrate_union_tables(
                     fresh_other.union_id,
@@ -1070,7 +1067,7 @@ class TargetUnionInfo(UnionInfo):
                 for old_union in (fresh_self.union_id, fresh_other.union_id):
                     await migrate_union_references(UNION_SCOPE_TARGET, old_union, merged.union_id)
 
-                # 自身一侧通道编号保持不变，并入方执行整体平移，严禁逐条分配新编号。
+                # 自身的通道编号保持不变，并入方执行整体平移，严禁逐条分配新编号。
                 # 通道平移依据原通道编号建立映射，确保同通道场景平移后仍归属同一通道。
                 await (
                     TargetUnionBind.filter(union_id=fresh_self.union_id)
@@ -1136,11 +1133,10 @@ class TargetUnionInfo(UnionInfo):
                 return muted
 
     async def edit_target_data(self, key: str, value: Any | None = None) -> bool:
-        """
-        设置场景数据。
+        """设置场景数据。
 
-        :param key: 键名称。
-        :param value: 值，若留空则删除该键值对。
+        :param key: 键名。
+        :param value: 值，为 None 时删除该键值对。
         """
         async with union_mutation():
             async with in_transaction("default") as connection:
@@ -1164,7 +1160,7 @@ class TargetUnionInfo(UnionInfo):
         """
         设置场景内管理员。
 
-        :param sender_union_id: 指定的用户 union ID。
+        :param sender_union_id: 指定的用户 Union ID。
         :param enable: 是否授予场景管理员权限。若为 False 则撤销权限。
         """
         async with union_mutation():
@@ -1196,7 +1192,7 @@ class TargetUnionInfo(UnionInfo):
         """
         设置场景内被限制用户。
 
-        :param sender_union_id: 指定的用户 union ID。
+        :param sender_union_id: 指定的用户 Union ID。
         :param enable: 是否限制该用户在场景内使用机器人。若为 False 则解除限制。
         """
         async with union_mutation():
@@ -1232,8 +1228,8 @@ class TargetUnionInfo(UnionInfo):
         获取已启用该模块的全部场景列表。
 
         :param module_name: 指定的模块名称。
-        :param id_prefix: 指定的 ID 前缀，按 union 下绑定的平台场景 ID 匹配。
-        :return: 符合要求的场景 union 列表。
+        :param id_prefix: 指定的 ID 前缀，按 Union 下绑定的平台场景 ID 匹配。
+        :return: 符合要求的场景 Union 列表。
         """
         if id_prefix:
             union_ids = await TargetUnionBind.filter(target_id__startswith=id_prefix).values_list("union_id", flat=True)
@@ -1256,7 +1252,7 @@ class TargetUnionInfo(UnionInfo):
     async def get_target_id_list_by_module(
         cls, module_name: str | list[str] | tuple[str, ...] | None, id_prefix: str | None = None
     ) -> list[str]:
-        """获取开启此模块的所有平台场景 ID 列表。
+        """获取已启用该模块的全部平台场景 ID 列表。
 
         :param module_name: 指定的模块名称。
         :param id_prefix: 指定的 ID 前缀。
@@ -1272,10 +1268,9 @@ class TargetUnionInfo(UnionInfo):
 
 
 class StoredData(DBModel):
-    """
-    持久化数据存储。
+    """持久化数据存储。
 
-    :param stored_key: 存储键名称。
+    :param stored_key: 存储键名。
     :param value: 存储值。
     """
 
@@ -1294,8 +1289,8 @@ class AnalyticsData(DBModel):
     :param module_type: 模块类型。
     :param target_id: 场景 ID。
     :param sender_id: 用户 ID。
-    :param target_union_id: 场景所属 union ID。
-    :param sender_union_id: 用户所属 union ID。
+    :param target_union_id: 场景所属 Union ID。
+    :param sender_union_id: 用户所属 Union ID。
     :param command: 命令名称。
     :param timestamp: 时间戳。
     """
@@ -1349,9 +1344,9 @@ class AnalyticsData(DBModel):
     async def get_modules_count_by_times(cls, new, old) -> dict[str, int]:
         """按时间区间统计各模块的调用次数。
 
-        :param new: 区间起点（含）。
-        :param old: 区间终点（含）。
-        :return: 模块名到调用次数的映射。
+        :param new: 区间终点（包含边界）。
+        :param old: 区间起点（包含边界）。
+        :return: 模块名称到调用次数的映射。
         """
         rows = (
             await cls.filter(timestamp__gte=old, timestamp__lte=new)
@@ -1444,8 +1439,8 @@ class UnfriendlyActionRecords(DBModel):
 
     :param target_id: 场景 ID。
     :param sender_id: 用户 ID。
-    :param target_union_id: 场景所属 union ID。
-    :param sender_union_id: 用户所属 union ID。
+    :param target_union_id: 场景所属 Union ID。
+    :param sender_union_id: 用户所属 Union ID。
     :param action: 行为类型。
     :param detail: 行为详情。
     :param timestamp: 时间戳。
@@ -1465,12 +1460,13 @@ class UnfriendlyActionRecords(DBModel):
 
     @classmethod
     async def check_mute(cls, target_id) -> bool:
-        """检查场景的禁言行为记录。
+        """检查场景的禁止发言行为记录是否触发阈值。
 
-        :return: 如果：
-        - 场景在过去 5 天内有超过 5 条记录
-        - 场景内某一用户的记录（在过去 1 天内）超过 3 次
-        - 场景内的不同用户的记录（在过去 1 天内）有 3 个以上
+        满足以下任一条件时返回 ``True``，否则返回 ``False``：
+
+        - 场景在过去 5 天内有超过 5 条记录。
+        - 场景内单个用户在过去 1 天内有至少 3 条记录。
+        - 场景内不同用户在过去 1 天内合计有至少 3 名用户的记录。
         """
         target_union_info = await TargetUnionInfo.resolve_union(target_id, create=False)
         if target_union_info:
@@ -1504,7 +1500,7 @@ class JobQueuesTable(DBModel):
 
     :param task_id: 任务 ID。
     :param target_peer: 目标节点进程实例或服务。
-    :param expects_response: 调用方是否等待终态结果。
+    :param expects_response: 调用方是否等待已完成任务的结果。
     :param action: 操作类型。
     :param args: 参数。
     :param status: 任务状态。
@@ -1529,8 +1525,8 @@ class JobQueuesTable(DBModel):
 
     class Meta:
         table = "job_queues"
-        # 每个进程每 100 毫秒依据该两列轮询一次，缺少索引时开销将随表内行数线性增长。
-        # status / timestamp 索引用于低成本回收调用方异常退出后遗留的终态记录。
+        # 每个进程每 100 ms 依据这 2 列轮询一次，缺少索引时开销将随表内行数线性增长。
+        # status 与 timestamp 索引用于低成本回收调用方异常退出后遗留的已结束任务记录。
         indexes = (("target_peer", "status"), ("status", "timestamp"))
 
     @classmethod
@@ -1577,12 +1573,12 @@ class JobQueuesTable(DBModel):
             await cls.filter(timestamp__lt=timestamp).delete()
             return True
 
-        # 定时清理仅删除已进入终态且超过保留期的任务。pending 与 processing 状态最长可执行两小时，
-        # 若沿用无条件删除，对应任务将在等待方与执行方超时机制生效前提前被清理。
+        # 定时清理仅删除已执行完毕且超过保留期的任务。pending 与 processing 状态最长可执行 2 小时，
+        # 若无条件删除，对应任务将在等待方与执行方超时机制生效前被提前清理。
         await cls.filter(timestamp__lt=timestamp, status__in=["done", "failed", "timeout"]).delete()
 
-        # 超过全局执行上限的活跃任务已无法正常完成，无需响应的任务直接删除。
-        # 等待型任务先标记为 timeout 供轮询机制获取终态。终态删除必须在本步骤之前完成。
+        # 超过全局执行上限的活跃任务已无法正常完成，无响应需求的任务直接删除。
+        # 等待型任务先标记为 timeout 供轮询机制获取完成状态。已完成记录的清理必须在该步骤之前完成。
         active_timeout = now - timedelta(seconds=cls.ACTIVE_TIMEOUT_SECONDS)
         stale_active = cls.filter(timestamp__lt=active_timeout, status__in=["pending", "processing"])
         await stale_active.filter(expects_response=False).delete()
@@ -1602,7 +1598,7 @@ class JobQueuesTable(DBModel):
         if isinstance(target_peers, str):
             target_peers = [target_peers]
         # 此处不附加 ORDER BY 排序，复用既有 (target_peer, status) 索引可在匹配至 limit 阈值后提前终止扫描。
-        # JobQueue 本身不承诺严格 FIFO 语义，以此避免在获取候选批次时对全量积压记录生成临时排序表。
+        # JobQueue 本身不保证严格 FIFO 顺序，以此避免在获取候选批次时对全量积压记录生成临时排序表。
         query = cls.filter(target_peer__in=target_peers, status="pending")
         if limit is not None:
             query = query.limit(limit)
@@ -1657,17 +1653,17 @@ class MaliciousLoginRecords(DBModel):
 
 
 class SchemaMigration(DBModel):
-    """
-    已应用的数据库迁移记录。
+    """已应用的数据库迁移记录。
 
-    每个成员包的每条 revision 在此各记录一行，取代全局唯一的数据库版本号。MySQL 的 DDL 会自动
-    提交，无法将“执行 DDL”与“写入版本记录”纳入同一事务，因此判断某条 revision 是否已应用
-    仅查询本表，迁移必须自行保证可重复执行。
+    每个成员包的每条 revision 在此各记录一行，取代全局唯一的数据库版本号。
 
-    :param package: 包名称，``core`` 或其他包名称。
+    MySQL 的 DDL 会自动提交，无法将“执行 DDL”与“写入版本记录”纳入同一事务，因此判断某条
+    revision 是否已应用仅查询该表，迁移必须自行保证可重复执行。
+
+    :param package: 包名，``core`` 或其他包名。
     :param revision: revision 标识符。
     :param applied_at: 应用时间。
-    :param checksum: 迁移文件源码的 SHA-256 哈希值，用于发现已应用的迁移被改写。
+    :param checksum: 迁移文件源码的 SHA-256 哈希值，用于发现已应用的迁移被修改。
     """
 
     package = fields.CharField(max_length=255)

@@ -1,4 +1,4 @@
-"""Telegram 消息聚合负载构建。"""
+"""Telegram 聚合发送消息数据构建。"""
 
 import asyncio
 from html import escape
@@ -217,7 +217,7 @@ async def collect_telegram_content(
                 try:
                     split = await image_split(element)
                 except Exception:
-                    # 图片不可读（本地文件缺失或下载失败）时跳过该元素。
+                    # 图片不可读（本机文件缺失或下载失败）时跳过该元素。
                     Logger.exception(f"Unable to split image {element.path}, skipping this element: ")
                     split = []
             for image in split:

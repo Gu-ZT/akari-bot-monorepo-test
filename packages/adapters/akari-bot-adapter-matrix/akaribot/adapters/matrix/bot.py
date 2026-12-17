@@ -92,7 +92,7 @@ async def to_message_chain(event: nio.RoomMessageFormatted, reply_id: str | None
     msgtype = content.get("msgtype", "")
     if msgtype == "m.emote":
         msgtype = "m.text"
-    if msgtype == "m.text":  # compatible with py38
+    if msgtype == "m.text":
         text = str(content.get("body", ""))
         if reply_id:
             # redact the fallback line for rich reply

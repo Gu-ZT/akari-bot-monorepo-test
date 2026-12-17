@@ -59,7 +59,7 @@ class JobQueueServer(JobQueueBase):
             return
         from .peer import PeerSelector
 
-        # ServiceRoute 已在入队前从 Registry 选中了一个 ready 实例，无需重复查询。
+        # ServiceRoute 已在入队前从节点注册表选中了 ready 实例，直接复用该结果，避免重复查询。
         if route is not None and target != route.service:
             return
         if route is not None:
@@ -125,7 +125,7 @@ async def report_error(method: str, details: str) -> None:
 
 @ServerAPI.post_next_hop.bind(JobQueueServer)
 async def post_next_hop(next_hops: list[str], message: MessageChain | MessageNodes, module_name: str = "") -> bool:
-    """解析下一跳并传递给对应平台。每次转发后候选项减少一项。"""
+    """解析备用会话并传递给对应平台。每次转发后候选项减少一项。"""
     bot = exports["Bot"]
     remaining = list(next_hops)
     while remaining:
@@ -190,8 +190,8 @@ async def get_web_render_status() -> bool:
     return await check_web_render_status()
 
 
-# 渲染测试的单次响应上限，截图按张数、源码按字符数截断，避免一次请求将响应体
-# 超出 WebUI 可处理的量级。超限时仅执行截断，不视为失败。
+# 渲染测试的单次响应上限（截图按张数、源码按字符数截断），避免响应体超出 WebUI 处理能力。
+# 超限时仅截断返回内容，仍按正常响应处理。
 WEB_RENDER_TEST_MAX_IMAGES = 16
 WEB_RENDER_TEST_MAX_SOURCE_CHARS = 200_000
 # 渲染测试允许直接传递的字段。未列出的键一律忽略，避免任意参数进入依赖库的选项模型。
@@ -214,7 +214,7 @@ WEB_RENDER_TEST_SOURCE_KEYS = ("url", "locale", "stealth", "wait_until", "wait_a
 
 
 def _web_render_status_payload(status: dict | None) -> dict | None:
-    # ``contexts_open_sorted`` 以 BrowserContext 对象为键，无法序列化，采用按出现顺序编号的列表。
+    # `contexts_open_sorted` 以 BrowserContext 对象为键，无法序列化，采用按出现顺序编号的列表。
     if not isinstance(status, dict):
         return None
     contexts = []
@@ -249,8 +249,8 @@ async def _web_render_status_detail() -> dict | None:
     except Exception:
         Logger.exception("Failed to read WebRender status for WebUI.")
         return None
-    # 本地浏览器未就绪且未配置远端时，依赖库直接返回 None。此时仍返回未就绪状态，
-    # 以便前端区分“无法读取状态”与“浏览器未启动”。
+    # 本机浏览器未就绪且未配置远端时，依赖库会返回 None。此时仍返回未就绪状态，
+    # 便于前端区分无法读取状态与浏览器未启动。
     return _web_render_status_payload(status if status is not None else {"browser_initialized": False})
 
 
@@ -344,7 +344,7 @@ async def test_web_render(options: dict) -> dict:
 
     status = await _web_render_status_detail()
     if mode == "status":
-        # 仅检测可用性而不渲染任何页面，供前端的“测试连接”按钮使用。
+        # 仅检测可用性并跳过页面渲染，供前端的“测试连接”按钮使用。
         ok = bool(status and status.get("available"))
         return {
             "ok": ok,
@@ -423,7 +423,7 @@ async def reload_filter_words() -> bool:
     try:
         reload_badword_rules()
     except Exception:
-        # 词库文件可能正被手动编辑。失败时保留原有词库并直接返回，不中断服务端。
+        # 词库文件可能正被手动编辑。失败时保留原有词库并直接返回，确保服务端继续运行。
         Logger.exception("Failed to reload filter words: ")
         return False
     return True
@@ -515,7 +515,7 @@ async def post_package_install(dist: str) -> bool:
 
 @ServerAPI.post_package_remove.bind(JobQueueServer)
 async def post_package_remove(dist: str) -> bool:
-    """在 uv pip uninstall 之前将模块包从运行中的服务端执行热卸载。"""
+    """在执行 uv pip uninstall 之前，从运行中的服务端热卸载该模块包。"""
     entry = _module_package(dist)
     if entry is None:
         Logger.warning(f"Cannot hot remove {dist}: {_explain_missing_package(dist)}.")

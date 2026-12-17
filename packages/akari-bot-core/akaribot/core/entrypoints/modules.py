@@ -1,9 +1,12 @@
 """模块全局加载入口。
 
-供 CLI 与 TUI 以子进程调用。``list`` 读 ``module_status``。``load`` / ``unload`` 通过 JobQueue RPC
-交给运行中的 Server 执行 ``ModulesManager.load_module()`` / ``unload_module()``。这两个函数要在
-队列与调度器的维护窗口内改本进程的模块索引，独立进程里索引为空，直接调用仅会返回 False。
-stdout 仅输出结果，提示与日志输出至 stderr。退出码 0 表示成功，1 表示运行时失败，2 表示输入参数错误。
+供 CLI 与 TUI 以子进程调用。``list`` 读取 ``module_status`` 数据表，``load`` 与 ``unload`` 通过
+JobQueue RPC 交由运行中的 Server 执行 ``ModulesManager.load_module()`` 与 ``unload_module()``。
+
+上述 2 个函数需要在队列与调度器的维护窗口内修改当前进程的模块索引，在独立进程中索引为空，直接调用仅会返回
+``False``。
+
+标准输出仅输出结果，提示与日志输出至标准错误。退出码 0 表示成功，1 表示运行时失败，2 表示输入参数错误。
 """
 
 from __future__ import annotations
@@ -13,18 +16,18 @@ import asyncio
 import json
 import sys
 
-# 等 Server 确认的秒数上限。热加载要处理完队列任务并让出调度器窗口，因此高于普通查询。
+# 等待 Server 确认模块变更的最长时间（单位为秒）。热加载需要处理完队列任务并获取调度器窗口，因此高于常规查询。
 RPC_TIMEOUT_SECONDS = 60
 
-# 节点注册与就绪的秒数上限。超时说明实例的 JobQueue 不可达。
+# 节点注册与就绪的最长等待时间（单位为秒）。超时表明实例的 JobQueue 不可用。
 PEER_READY_TIMEOUT_SECONDS = 15
 
-# 实例未运行时的统一提示，与 CLI 侧文案保持一致，避免两处表述不统一。
+# 实例未运行时的统一提示，与 CLI 文案保持一致。
 INSTANCE_STOPPED_HINT = "实例未运行，无法热装载；下次启动会自动装载。"
 
 
 class InstanceUnreachable(RuntimeError):
-    """运行中的 Server 实例不可达。"""
+    """无法连接运行中的 Server 实例。"""
 
 
 async def _status() -> dict[str, bool]:
@@ -36,7 +39,7 @@ async def _status() -> dict[str, bool]:
     try:
         try:
             return dict(await ModuleStatus.all().values_list("module_name", "load"))
-        except Exception as exc:  # noqa: BLE001 - 状态表不可读时降级为“无记录”，原因如实输出。
+        except Exception as exc:  # noqa: BLE001 - 状态表不可读时回退为空记录，并如实输出原因。
             print(f"模块状态表不可读（{exc}），只列出发现层声明的模块。", file=sys.stderr)
             return {}
     finally:
@@ -44,8 +47,8 @@ async def _status() -> dict[str, bool]:
 
 
 def _declared() -> dict[str, str]:
-    # 清单里的 ``provides_modules`` 覆盖内置模块与已安装模块包。其声明为空的包仅在运行时方能
-    # 确定注册名称，此类包不生成条目，其模块名由状态表补充，包名留空。
+    # 清单中的 `provides_modules` 覆盖内置模块与已安装模块包。声明为空的包仅在运行时才能
+    # 确定注册名称，此处不生成条目，其模块名称由状态表补充，包名为空。
     from akaribot.core.registry import PackageRegistry
 
     PackageRegistry.discover()
@@ -60,14 +63,14 @@ def _declared() -> dict[str, str]:
 def collect() -> tuple[list[dict], str]:
     """汇总各注册模块的全局加载状态。
 
-    模块名称取发现层声明与状态表已有记录的并集，前者覆盖已安装模块包，后者覆盖内置
-    模块。``loaded`` 仅在状态表有记录时为布尔值，无记录时用 ``null`` 表示尚未初始化。
+    模块名称为发现层声明与状态表已有记录的并集，前者覆盖已安装模块包，后者覆盖内置
+    模块。``loaded`` 仅在状态表有记录时为布尔值，无记录时以 ``null`` 表示尚未初始化。
 
     :return: 由按名称排序的 ``{name, loaded, installed_dist}`` 列表与操作提示说明组成的二元组。
     """
     declared = _declared()
     status = asyncio.run(_status())
-    # 下划线开头的是框架内部注册（解析器策略、错误处理等），不是用户可加载的模块，列出仅会引入冗余噪声。
+    # 下划线开头的条目属于框架内部注册（如解析器策略与错误处理），仅供内部使用，直接过滤。
     names = sorted(name for name in set(declared) | set(status) if not name.startswith("_"))
     items = [{"name": name, "loaded": status.get(name), "installed_dist": declared.get(name, "")} for name in names]
     note = "" if status else "状态表暂无记录：实例尚未完成过一次启动，下次启动按默认装载。"
@@ -86,24 +89,24 @@ async def _connect_database_if_needed() -> bool:
 
 
 async def _notify_server(module: str, action: str) -> bool:
-    # 本进程注册为临时节点执行单次 RPC 调用，保持模块索引与状态表只读。
+    # 当前进程注册为临时节点执行单次 RPC 调用，保持模块索引与状态表只读。
     from akaribot.core.queue.backend import create_jobqueue_backend
     from akaribot.core.queue.base import JobQueueBase
     from akaribot.core.queue.contracts import ServerAPI
     from akaribot.core.queue.peer import PeerSelector
 
     class CliPeer(JobQueueBase):
-        """一次性 RPC 调用方。仅发送一次请求，不绑定任何远端处理器。"""
+        """仅发送单次请求的一次性 RPC 节点。"""
 
     poller = None
     database_connected = False
     try:
         try:
-            # 后端与节点的装配失败与“连接失败”在表现上一致，均意味着实例的 JobQueue 不可用。
+            # 后端与节点初始化失败在表现上与连接失败一致，均表明实例的 JobQueue 不可用。
             database_connected = await _connect_database_if_needed()
             CliPeer.configure_backend(create_jobqueue_backend())
             CliPeer.configure_peer(role="cli", service="CLI", capabilities=["rpc"])
-        except Exception as exc:  # noqa: BLE001 - 配置未生成或后端不可用，实例同样不可达。
+        except Exception as exc:  # noqa: BLE001 - 配置未生成或后端不可用，均视为实例不可用。
             raise InstanceUnreachable(f"JobQueue 后端不可用：{exc}") from exc
         poller = asyncio.create_task(CliPeer.check_job_queue())
         try:
@@ -129,7 +132,7 @@ async def _notify_server(module: str, action: str) -> bool:
 
 
 def _known_modules() -> tuple[set[str], bool]:
-    # 与 list 规则一致，下划线开头是框架内部注册，不接受用户加载。
+    # 与 list 规则一致，过滤下划线开头的框架内部注册条目。
     declared = {name for name in _declared() if not name.startswith("_")}
     try:
         status = asyncio.run(_status())
@@ -178,7 +181,7 @@ def _load_or_unload(module: str, action: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     """入口。
 
-    :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
+    :param argv: 命令行参数，默认使用 ``sys.argv[1:]``。
     :return: 进程退出码。
     """
     parser = argparse.ArgumentParser(

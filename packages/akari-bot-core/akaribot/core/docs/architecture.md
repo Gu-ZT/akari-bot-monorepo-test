@@ -4,7 +4,7 @@
 
 按角色选择阅读范围：
 
-- **模块开发者**：重点阅读“核心角色”与“消息收发链路”，了解模块与 Server 的交互方式即可。
+- **模块开发者**：重点阅读“核心角色”与“消息收发流程”，了解模块与 Server 的交互方式即可。
 - **适配器开发者与框架维护者**：建议通读全文，掌握进程启动顺序、退出码策略、计划任务与关闭流程。
 
 ## 核心角色
@@ -15,13 +15,13 @@ AkariBot 采用多进程与模块化多包架构。`core` 提供运行时与公�
 
 | 进程 | 启动方式 | 职责 |
 | --- | --- | --- |
-| BotDaemon | `python -m akaribot.core.entrypoints.run` | 获取实例级锁，运行 pre-init，启动并监控所有子进程 |
-| pre-init | 守护进程以 `spawn`（Windows、macOS）或 `forkserver` 启动 | 唯一可写入配置的进程，补充缺失配置项、创建数据表并执行迁移 |
+| BotDaemon | `python -m akaribot.core.entrypoints.run` | 获取实例级锁，运行初始化前阶段（`pre-init`），启动并监控所有子进程 |
+| `pre-init` | 守护进程以 `spawn`（Windows、macOS）或 `forkserver` 启动 | 唯一可写入配置的进程，补充缺失配置项、创建数据表并执行迁移 |
 | 平台进程 | 每个适配器实例对应一个进程，进程名称为 `client_name` | 对接聊天平台 SDK，保存消息上下文与按钮状态 |
 | Server | 进程名称为 `server` | 解析命令与正则，执行模块逻辑，运行计划任务 |
-| jobqueue-hub | 进程名称为 `jobqueue-hub`（内置 WebSocket 后端可选） | 维护节点连接，路由跨进程调用并转发控制信号 |
+| jobqueue-hub | 进程名称为 `jobqueue-hub`（仅在启用内置 WebSocket 后端时启动） | 维护节点连接，路由跨进程调用并转发控制信号 |
 
-守护进程在启动子进程前会设置环境变量 `AKARI_CONFIG_READONLY=1`，使平台进程与 Server 处于只读配置模式。仅 pre-init 进程在写入前清除该标记。
+守护进程在启动子进程前会设置环境变量 `AKARI_CONFIG_READONLY=1`，让平台进程与 Server 以只读方式访问配置。仅 `pre-init` 进程在写入前清除该标记。
 
 实例根目录下的 `.bot.lock` 用于防止同一实例重复启动。若锁文件已被占用，新进程将以退出码 `1` 退出。
 
@@ -36,24 +36,24 @@ packages/
   akari-bot-cli/        akaribot.cli
   akari-bot-html2text/  内嵌的 html2text 副本
   akari-bot-assets-*/   字体、表情与品牌资源，分别单独打包
-  modules/…             外部模块，导入名 akaribot.modules.<名称>
-  adapters/…            平台适配器，导入名 akaribot.adapters.<名称>
+  modules/…             外部模块，导入路径 akaribot.modules.<名称>
+  adapters/…            平台适配器，导入路径 akaribot.adapters.<名称>
 ```
 
 说明：
 
-- `akaribot`、`akaribot.modules`、`akaribot.adapters`、`akaribot.assets` 是 PEP 420 命名空间目录，不包含 `__init__.py`。
+- `akaribot`、`akaribot.modules`、`akaribot.adapters`、`akaribot.assets` 是无 `__init__.py` 的 PEP 420 命名空间目录。
 - 包发现以 `pyproject.toml` 声明的入口点为准，仅在入口点缺失时才扫描目录。
 - 执行 `akaribot <子命令>` 时，命令行工具（CLI）通过子进程调用 `python -m akaribot.core.entrypoints.{run,registry,config,db,peers,modules,rpc,data,docs}`。
 - 仓库根目录保留 `bot.py`、`tester.py` 等兼容入口，通过 `sys.modules` 映射至当前实现。
 
-## 消息收发链路
+## 消息收发流程
 
-消息分为入站和出站两条链路。平台进程负责对接聊天平台 SDK，Server 负责解析消息与执行模块逻辑，两者通过 JobQueue 通信。
+消息分为入站和出站 2 个方向。平台进程负责对接聊天平台 SDK，Server 负责解析消息与执行模块逻辑，两者通过 JobQueue 通信。
 
 ### 入站流程
 
-1. 平台进程构造包含平台、场景、发送者、消息链和 `ctx_slot` 的 `SessionInfo`，调用 `Bot.process_message()`。
+1. 平台进程构造包含平台、场景、发送者、消息链和 `ctx_slot`（上下文槽位标识）的 `SessionInfo`，调用 `Bot.process_message()`。
 2. `Bot.process_message()` 保存平台上下文并设置存活状态标记，通过 `ServerAPI.receive_message` 投递至 Server。处理结束后释放平台上下文。
 3. Server 的 `parser()` 刷新会话信息，并执行 `SESSION_READY`、`SESSION_BEFORE_WAIT` 等 Hook。若当前存在等待该消息的任务，则优先交由该等待任务处理。
 4. 命令路径先解析别名，按最长前缀匹配选定模块并获取执行锁，再由命令模板解析参数。正则路径在 `REGEX_ROUTE` Hook 执行后遍历候选模块。
@@ -64,7 +64,7 @@ packages/
 1. `MessageSession.send_message()` 整理消息链，执行敏感词检查、媒体压缩与合规过滤。
 2. 消息链经过 `OUTGOING_BEFORE_SEND` Hook 处理后，Server 通过 `PlatformAPI.send_message` 发起调用。
 3. Server 依据 `owner_peer_id` 将调用路由至接收原始消息的平台进程，由其 `ContextManager` 执行实际发送并返回消息 ID。
-4. 主动推送由 `Bot.post_message()` 发起，按场景组与消息通道筛选候选会话。每个通道优先由队首会话投递，失败时由平台进程返回备用会话列表，交由 Server 依次重试。
+4. 主动推送由 `Bot.post_message()` 发起，按场景组与消息通道筛选候选会话。每个通道优先由首个候选会话投递，失败时按平台进程返回的备用会话列表依次重试。
 
 ## 进程与生命周期
 
@@ -73,19 +73,14 @@ packages/
 ### 启动顺序
 
 1. 守护进程确定语言并生成初始 `config.toml`（首次运行仅包含 `default_locale` 与 `config_version`）。
-2. pre-init 子进程加载配置模板并补全缺失项，调用 `init_db(generate_schemas=True)` 创建数据表并执行启动迁移。
+2. `pre-init` 子进程加载配置模板并补充缺失项，调用 `init_db(generate_schemas=True)` 创建数据表并执行启动迁移。
 3. 守护进程检查同一平台的适配器实例是否存在重复登录信息或端口冲突，校验通过后逐个启动平台进程。
 4. 若 JobQueue 使用内置 `websocket` 后端（`embedded` 模式），守护进程先启动 Hub 并等待其就绪，最长等待 10 秒。
 5. 守护进程启动 Server 进程，此后每秒检查一次各子进程的运行状态。
 
 ### 退出码与重启
 
-| 退出码 | 含义 | 守护进程操作 |
-| --- | --- | --- |
-| `0` | 正常退出 | Server 退出时整体退出，平台进程退出时不重启 |
-| `33` | 请求重启 | 清理导入缓存，重启全部子进程 |
-| `78` | 配置错误，无法恢复 | 移除该进程，不再重启 |
-| 其他 | 异常退出 | 平台进程自动重启，同一实例在 60 秒内连续失败三次后停止重启 |
+<FactList source="core.exit_codes" />
 
 执行 `~restart` 时，系统先将发起重启的会话写入 `data/private/<client>/.cache_restart_author`，再调用 `core.server.terminate.restart()` 释放资源并以退出码 `33` 退出。
 
@@ -117,7 +112,7 @@ load_prompt(...)                       投递重启提示，失败不阻塞启�
 
 - `CronTrigger` 与 `DateTrigger` 按设定时间触发，`IntervalTrigger` 按 `schedule_interval_multiplier` 倍数调整触发间隔。
 - 每个任务同时仅允许运行单一实例（`max_instances=1`），错过触发时限后最多延迟 30 秒补充执行。
-- 卸载、重载或关闭前，调度器进入维护时段，停止接收新任务，等待启动中的任务就绪并终止运行中的任务。维护期间新提交的任务在启动前直接拒绝。
+- 卸载、重载或关闭前，调度器进入维护时段，停止接收新任务，等待启动中的任务就绪并终止运行中的任务。维护期间，调度器会在启动前直接拒绝新提交的任务。
 
 ### 关闭顺序
 

@@ -1,4 +1,4 @@
-"""HTTP Mock 工具，用于为网络请求提供 mock 支持。"""
+"""HTTP 模拟工具，用于拦截并回放网络请求响应。"""
 
 from __future__ import annotations
 
@@ -50,9 +50,9 @@ class MockHTTPResponse:
         return self._json
 
     def read(self) -> bytes:
-        """返回响应的二进制内容，与 `httpx.Response.read` 的语义一致。
+        """返回响应的二进制内容，与 ``httpx.Response.read`` 行为一致。
 
-        :return: 响应正文的二进制内容。未录制二进制内容时改用 text 的 UTF-8 编码。
+        :return: 响应正文的二进制内容，未录制二进制内容时改用 text 的 UTF-8 编码。
         """
         if self.content:
             return self.content
@@ -88,7 +88,7 @@ class _Registration:
 
 
 class HTTPMock:
-    """HTTP 请求 mock 管理器。"""
+    """HTTP 请求模拟管理器。"""
 
     _responses: list[_Registration] = []
 
@@ -100,12 +100,12 @@ class HTTPMock:
         method: str | None = None,
         body_digest: str | None = None,
     ):
-        """注册 URL 模式的 mock 响应。
+        """注册 URL 模式的模拟响应。
 
-        :param url_pattern: URL 正则表达式模式
-        :param response: 模拟的响应对象
-        :param method: 限定的 HTTP 方法，None 表示不限
-        :param body_digest: 限定的请求体摘要，None 表示不限
+        :param url_pattern: URL 正则表达式模式。
+        :param response: 模拟响应对象。
+        :param method: 限定的 HTTP 方法，None 表示不限。
+        :param body_digest: 限定的请求体摘要，None 表示不限。
         """
         cls._responses.append(_Registration(re.compile(url_pattern), response, method, body_digest))
 
@@ -117,23 +117,23 @@ class HTTPMock:
         method: str | None = None,
         body_digest: str | None = None,
     ):
-        """注册精确 URL 的 mock 响应。
+        """注册精确 URL 的模拟响应。
 
-        :param url: 精确的 URL
-        :param response: 模拟的响应对象
-        :param method: 限定的 HTTP 方法，None 表示不限
-        :param body_digest: 限定的请求体摘要，None 表示不限
+        :param url: 精确的 URL。
+        :param response: 模拟响应对象。
+        :param method: 限定的 HTTP 方法，None 表示不限。
+        :param body_digest: 限定的请求体摘要，None 表示不限。
         """
         cls.register(re.escape(url), response, method, body_digest)
 
     @classmethod
     def clear(cls):
-        """清除全部 mock。"""
+        """清除全部模拟响应。"""
         cls._responses.clear()
 
     @classmethod
     def enable(cls, strict: bool | None = None):
-        """启用 HTTP mock。
+        """启用 HTTP 模拟。
 
         :param strict: 是否禁止未命中的请求回退至真实网络。None 表示保持当前设置。
         """
@@ -143,23 +143,23 @@ class HTTPMock:
 
     @classmethod
     def disable(cls):
-        """禁用 HTTP mock。"""
+        """禁用 HTTP 模拟。"""
         Info.http_mock_enabled = False
         Info.http_mock_strict = False
 
     @classmethod
     def is_enabled(cls) -> bool:
-        """检查 mock 是否启用。"""
+        """检查 HTTP 模拟是否启用。"""
         return Info.http_mock_enabled
 
     @classmethod
     def get_response(cls, url: str, method: str | None = None, data: Any = None) -> MockHTTPResponse | None:
-        """获取 mock 响应。
+        """获取匹配的模拟响应。
 
-        :param url: 请求的 URL
-        :param method: 请求方法，用于区分同一 URL 上的不同方法
-        :param data: 请求体，用于区分同一 URL 上请求体不同的调用
-        :returns: 匹配的 mock 响应，无匹配返回 None
+        :param url: 请求的 URL。
+        :param method: 请求方法，用于区分同一 URL 上的不同方法。
+        :param data: 请求体，用于区分同一 URL 上请求体不同的调用。
+        :returns: 匹配的模拟响应，无匹配时返回 None。
         """
         body_digest = digest_request_body(data)
         best: _Registration | None = None
@@ -172,9 +172,9 @@ class HTTPMock:
 
     @classmethod
     def get_all_responses(cls) -> list[tuple[str, MockHTTPResponse]]:
-        """获取所有注册的 mock 响应。
+        """获取全部已注册的模拟响应。
 
-        :returns: (模式字符串， 响应) 列表
+        :returns: ``(模式字符串, 响应)`` 列表。
         """
         return [(r.pattern.pattern, r.response) for r in cls._responses]
 

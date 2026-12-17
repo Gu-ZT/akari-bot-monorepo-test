@@ -1,4 +1,4 @@
-"""``akaribot.cli.docs_engine.builder`` 的构建流程、指纹复用与强制重建测试。"""
+"""``akaribot.cli.docs_engine.builder`` 的构建流程、构建校验复用与强制重建测试。"""
 
 import json
 from dataclasses import replace
@@ -231,10 +231,44 @@ async def _test_fingerprint_tracks_site_assets_and_icons():
     )
 
 
+async def _test_fingerprint_tracks_locale_files():
+    with TemporaryDirectory(prefix="akari-docs-build-") as raw:
+        root = Path(raw)
+        pkg_dir = root / "pkg-demo"
+        doc = pkg_dir / "docs"
+        locales = pkg_dir / "locales"
+        terms = locales / "terms"
+        doc.mkdir(parents=True)
+        terms.mkdir(parents=True)
+        (doc / "index.md").write_text("# Demo\n", encoding="utf-8")
+        (locales / "zh_cn.json").write_text('{"demo.ok": "v1"}', encoding="utf-8")
+        (terms / "zh_cn.json").write_text('{"scene": {"default": "场景"}}', encoding="utf-8")
+        package = DocPackage(
+            key="demo",
+            group="module",
+            dist="akari-bot-module-demo",
+            name="demo",
+            version="1.0.0",
+            title="demo",
+            summary="",
+            doc_path=doc,
+            pages=(DocPage("index.md", "demo", 0),),
+        )
+        catalog = DocCatalog(packages=(package,))
+        config = DocsConfig(root=root)
+        first = builder.fingerprint_catalog(catalog, config)
+        (locales / "zh_cn.json").write_text('{"demo.ok": "v2"}', encoding="utf-8")
+        second = builder.fingerprint_catalog(catalog, config)
+        (terms / "zh_cn.json").write_text('{"scene": {"default": "会话"}}', encoding="utf-8")
+        third = builder.fingerprint_catalog(catalog, config)
+    return first != second and second != third
+
+
 @func_case
 async def test_docs_builder(tester: Tester):
     """cli.docs.builder 构建流程与缓存复用测试"""
     await tester.test(_test_build_reuses_fingerprint_and_force, "指纹复用、内容变更、force 与未知 key")
     await tester.test(_test_build_reports_missing_toolchain, "工具链不可用时报错")
     await tester.test(_test_fingerprint_tracks_site_assets_and_icons, "Logo 内容、文案、图标与包标志参与指纹")
+    await tester.test(_test_fingerprint_tracks_locale_files, "语言文件与术语表变更参与构建指纹")
     return tester

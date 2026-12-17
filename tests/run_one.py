@@ -22,10 +22,10 @@ from akaribot.testing.process import run_function_entry  # noqa: E402
 
 
 async def main(path: str, entry: str) -> int:
-    """运行单个测试入口并打印每条用例的结果。
+    """运行单个测试入口并输出每条用例的结果。
 
     :param path: 测试文件路径。
-    :param entry: 入口函数名。
+    :param entry: 入口函数名称。
     :return: 进程退出码，全部通过为 0。
     """
     await init_db()
@@ -76,7 +76,7 @@ if __name__ == "__main__":
     except Exception:
         traceback.print_exc()
         code = 1
-    # 框架加载的模块会残留未完成的后台任务，正常返回会导致进程阻塞，因此强制退出。
+    # 框架加载的模块会残留未完成的后台任务，为防止正常返回时进程阻塞，此处强制退出。
     cleanup_test_environment()
     sys.stdout.flush()
     sys.stderr.flush()

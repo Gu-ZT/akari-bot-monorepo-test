@@ -121,7 +121,7 @@ async def _test_sign_is_shared_across_scenes():
             first = await sign_get_petal(msg)
             other = await _other_target_session(msg, "TEST|Console|petal_target_b", "+14")
             second = await sign_get_petal(other)
-        # 同一用户在不同场景共用签到记录，不能因为场景时区不同而重复签到。
+        # 同一账号在不同场景共用签到记录，避免因场景时区不同而重复签到。
         return first == 5 and second == 0
     finally:
         await _delete_store("Union|signedpetal")

@@ -11,9 +11,8 @@ from akaribot.core.paths import INSTANCE_DIR_ENV, Paths
 from akaribot.testing import Tester, func_case
 
 
-# 仓库根目录从 core 包的位置向上推算，避免读取本用例待测的 Paths.tests。
 def _repository_root() -> Path:
-    # 沿 core 包父目录查找仓库标记文件，避免依赖目录层数或 Paths.tests。
+    # 沿 core 包父目录查找仓库标记文件，避免依赖目录层数或待测的 Paths.tests。
     for candidate in Path(akaribot.core.__file__).resolve().parents:
         if (candidate / "packages").is_dir() and (candidate / "pyproject.toml").is_file():
             return candidate
@@ -63,8 +62,8 @@ def _test_defaults_to_process_cwd():
 
 
 def _test_instance_dir_env_selects_instance():
-    # config 的检查仅在未设置 AKARI_CONFIG_PATH 时成立。测试框架会为该变量指向一份临时
-    # 配置，此处显式清空它，避免用例结论取决于外层环境。
+    # config 的检查仅在未设置 AKARI_CONFIG_PATH 时成立。测试框架会将该变量指向临时
+    # 配置路径，此处先移除该环境变量，避免用例结果受外层环境影响。
     with tempfile.TemporaryDirectory() as tmp:
         instance = Path(tmp) / "inst"
         values = _probe({INSTANCE_DIR_ENV: str(instance), "AKARI_CONFIG_PATH": ""})
@@ -158,7 +157,7 @@ def _test_private_data_is_lazy():
 
 
 def _test_private_data_lives_under_data():
-    # 末级目录名称取决于当前客户端（default 或 client_name 的小写形式）。
+    # 末级目录名取决于当前客户端（default 或 client_name 的小写形式）。
     path = PrivateData.path
     if not isinstance(path, Path) or Paths.data / "private" not in path.parents:
         raise AssertionError(f"PrivateData.path={path!r} type={type(path).__name__}")

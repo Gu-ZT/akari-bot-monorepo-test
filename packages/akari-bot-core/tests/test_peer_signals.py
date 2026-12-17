@@ -1,4 +1,4 @@
-"""Peer discovery, anycast and fan-out signal tests over real queue rows."""
+"""基于真实队列记录的节点发现、单播与广播信号单元测试。"""
 
 import asyncio
 import os

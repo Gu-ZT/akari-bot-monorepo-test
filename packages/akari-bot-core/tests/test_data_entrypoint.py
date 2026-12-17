@@ -1,8 +1,10 @@
-"""``data`` 入口的单元测试。
+"""`data` 入口的单元测试。
 
-入口仅按主键读写，表名与列名仅识别已注册模型声明过的标识，未知表、未知列、缺少必填字段与修改主键列均
-必须在入口层拒绝，输入参数错误一律以退出码 2 返回。另有一次在 sqlite 上的最小往返读写，覆盖新建、读取、
-修改、删除与重复删除，并核对读回的值可安全序列化为 JSON。
+入口仅按主键读写，表名与列名仅识别已注册模型声明过的标识。未知表、未知列、缺少必填字段与修改主键列均
+必须在入口层拒绝，输入参数错误一律以退出码 2 返回。
+
+此外在 SQLite 上执行一次最小往返读写，覆盖新建、读取、修改、删除与重复删除，并核对读回的值是否可安全
+序列化为 JSON。
 """
 
 import asyncio
@@ -22,14 +24,14 @@ from akaribot.core.entrypoints import data
 from akaribot.testing import Tester, func_case
 
 TABLE = "module_status"
-# 多列修改的测试用例需要包含两列以上常规数据列的数据表。
+# 多列修改的测试用例需要包含 2 列以上常规数据列的数据表。
 WIDE_TABLE = "module_wiki_bot_account_list"
 PROBE_KEY = "probe-entry"
 
 
 @contextmanager
 def _temp_instance():
-    # 数据库连接在 init_db() 时读取模块级变量，因此将两处连接均指向临时目录，
+    # 数据库连接在 init_db() 时读取模块级变量，因此将 2 处连接均指向临时目录，
     # 确保用例绝不访问仓库实例的数据库。
     with TemporaryDirectory(prefix="akari-data-") as raw:
         root = Path(raw)
@@ -121,7 +123,6 @@ async def _test_missing_key_is_rejected():
 
 
 async def _test_multi_column_set_is_one_update():
-    # 一行多列测试，单次 set 操作修改整行的若干列，重新读取后各列均已生效。
     with _temp_instance():
         await _create_schema()
         await _call(
@@ -148,7 +149,7 @@ async def _test_multi_column_set_is_one_update():
 
 
 async def _test_multi_column_set_rejects_before_writing():
-    # 多列中存在非法取值时整行保持不变，
+    # 多列中存在无效取值时整行保持不变，
     # 仅当类型转换全部通过后才提交 UPDATE，避免残留部分修改的记录。
     with _temp_instance():
         await _create_schema()
@@ -242,7 +243,7 @@ async def _test_filters_narrow_and_page():
 
 
 async def _test_no_count_skips_total():
-    # 大表上 COUNT 会触发全表扫描，因此翻页可以仅获取当前页，total 返回 null，通过调用方沿用上一次的条数。
+    # 在大型数据表上 COUNT 会触发全表扫描，因此翻页可以仅获取当前页，total 返回 null，由调用方沿用上一次的条数。
     with _temp_instance():
         await _create_schema()
         await _seed_rows([f"mod-{index:03d}" for index in range(30)])
@@ -279,7 +280,7 @@ async def _test_condition_operators():
         and negated["total"] == 0
         and empty["total"] == 0
         and not_empty["total"] == 20
-        # 构造测试数据时 load 等于“名称以 0 结尾”，因此 load=true 且名称包含 mod-01 的仅包含 mod-010。
+        # 构造测试数据时仅名称以 0 结尾的记录将 load 设为 true，因此同时满足 load=true 且名称包含 mod-01 的记录仅有 mod-010。
         and combined["total"] == 1
     )
 
@@ -292,7 +293,7 @@ async def _test_search_scans_text_columns():
         _, case_insensitive = await _call("rows", TABLE, "--search", "DICE")
         _, mixed = await _call("rows", TABLE, "--search", "wiki", "--filter", "load=false")
     names = sorted(row["module_name"] for row in found["rows"])
-    # 被搜索的三行 load 均为 false，因此与 load=false 取交集的条数保持不变。
+    # 被搜索的 3 行 load 均为 false，因此与 load=false 取交集的条数保持不变。
     return (
         found["total"] == 2 and names == ["wiki", "wikilog"] and case_insensitive["total"] == 1 and mixed["total"] == 2
     )

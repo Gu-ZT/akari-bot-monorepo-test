@@ -107,7 +107,7 @@ async def _test_bud_refund_on_expiry():
         await find_bud(bud["id"])
 
         refreshed = await SenderUnionInfo.get(union_id=sender.union_id)
-        # 发送者未领取的剩余额度（100 - amount）应当退回。
+        # 未被领取的剩余花瓣（100 - amount）应当退回给发送者。
         return refreshed.petal == 100 - amount
     except Exception:
         return False

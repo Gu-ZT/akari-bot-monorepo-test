@@ -19,7 +19,7 @@ DEPLOY_HISTORY_LIMIT = 50
 
 
 def state_path(instance: Any) -> Path:
-    """状态文件路径。"""
+    """返回状态文件路径。"""
     return Path(instance.root) / STATE_DIR / STATE_FILENAME
 
 
@@ -74,7 +74,7 @@ def record_deploy(
     """追加一条部署记录，超出上限时丢弃最旧的条目。
 
     :param instance: 实例。
-    :param target: 部署目标，如远端路径或分支名。
+    :param target: 部署目标，例如远端路径或分支名称。
     :param status: 结果标签。
     :param detail: 补充说明。
     :return: 状态文件路径。

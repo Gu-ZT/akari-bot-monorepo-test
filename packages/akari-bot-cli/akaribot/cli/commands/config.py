@@ -1,9 +1,9 @@
 """配置读写。
 
-数据与写入一律通过子进程调用 ``python -m akaribot.core.entrypoints.config``，CLI 进程不 import core。
-写入必须走 ``CFGManager.edit_write()`` 的原子路径，命令行与 TUI 都不直接改文件。
-表单模式与原始文本模式在 TUI 的 Config 页。命令行提供 list / schema / placeholders / get / set
-与外部编辑器。
+配置读取与写入一律通过子进程调用 ``python -m akaribot.core.entrypoints.config`` 完成。
+写入操作统一通过 ``CFGManager.edit_write()`` 以原子操作写入磁盘。
+表单模式与原始文本模式位于 TUI 的 Config 页面，命令行提供 ``list``、``schema``、``placeholders``、
+``get``、``set`` 子命令以及外部编辑器打开功能。
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def show_schema(
     instance_path: InstancePathOption = None,
     json_out: JsonOption = False,
 ) -> None:
-    """列出某表的全部配置项（类型、默认值、注释、是否占位）。"""
+    """列出指定配置表的全部配置项，包含类型、默认值、注释以及是否为占位符。"""
     instance = require_instance(instance_path)
     items = _entrypoint_json(instance, "schema", "--table", table)
     if json_out:
@@ -92,7 +92,7 @@ def show_placeholders(
     instance_path: InstancePathOption = None,
     json_out: JsonOption = False,
 ) -> None:
-    """统计各表的待填写占位符（core 的占位符判定）。"""
+    """统计各配置表中待填写的占位符，判定规则由 core 提供。"""
     instance = require_instance(instance_path)
     tables = sorted({path.stem for path in (instance.meta.root / "config").rglob("*.toml")})
     args = ["placeholders", "--tables", ",".join(tables)] if tables else ["placeholders"]
@@ -143,7 +143,7 @@ def set_value(
     table: TableOption,
     instance_path: InstancePathOption = None,
 ) -> None:
-    """写入单个配置项（通过 core 的原子写入路径）。"""
+    """通过 core 的原子写入机制写入单个配置项。"""
     instance = require_instance(instance_path)
     code = instance.run_core("config", "set", key, value, "--table", table)
     if code != 0:
@@ -156,7 +156,7 @@ def open_in_editor(
     table: TableOption = "config",
     instance_path: InstancePathOption = None,
 ) -> None:
-    """使用外部编辑器打开配置文件（第三种编辑模式）。"""
+    """使用外部编辑器打开配置文件。"""
     instance = require_instance(instance_path)
     target = _config_file(instance, table)
     if not target.is_file():
@@ -175,7 +175,7 @@ def edit_hint(
     table: TableOption = "config",
     instance_path: InstancePathOption = None,
 ) -> None:
-    """提示三种编辑方式（表单与文本模式在 TUI 里）。"""
+    """输出 3 种配置编辑方式的说明，表单模式与文本模式位于 TUI 中。"""
     instance = require_instance(instance_path)
     console.print(i18n.t("cli.config.edit.config_file", path=_config_file(instance, table)))
     console.print(i18n.t("cli.config.edit.tui"))

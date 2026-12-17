@@ -4,8 +4,8 @@
 user unit）常驻启动，每轮读取实例注册表，按记录中的 ``desired`` 与 ``restart_on_crash`` 恢复、重启
 或跳过各个实例。注册表仅存储策略，运行时观测状态保留在守护进程内存中。
 
-单元文件的渲染为纯函数，系统命令通过可注入的 runner 与 which 执行，在无对应系统工具的计算机上也能
-核对生成结果，测试不会真的调用 ``launchctl`` 或 ``systemctl``。
+单元文件的渲染为纯函数，系统命令通过可注入的命令执行器与工具查找函数执行。
+在无对应系统工具的计算机上也能核对生成结果，测试通过模拟对象即可完成验证。
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ LAUNCHD_UNIT_FILENAME = f"{LAUNCHD_LABEL}.plist"
 LAUNCHD_TOOL = "launchctl"
 SYSTEMD_UNIT_NAME = "akaribot.service"
 SYSTEMD_TOOL = "systemctl"
-# 单元文件中执行的子命令。render_unit 仅负责组装命令，不涉及命令语义。
+# 单元文件中执行的子命令，render_unit 仅负责拼接命令参数。
 SERVICE_COMMAND = ("service", "supervise")
 
 DEFAULT_INTERVAL = 5.0
@@ -81,12 +81,12 @@ def current_uid() -> int:
 
 
 def supported_backends() -> tuple[str, str]:
-    """返回本模块实现的两种后端名称，以供提示文案列举。"""
+    """返回该模块支持的后端名称，供提示文案列举。"""
     return (BACKEND_LAUNCHD, BACKEND_SYSTEMD)
 
 
 def unsupported_detail(platform_name: str | None = None) -> str:
-    """平台不受支持时的说明信息，包含可执行的后续操作。"""
+    """平台不受支持时的说明信息，包含后续操作指引。"""
     head = i18n.t(
         "cli.service.unsupported",
         platform=platform_name or sys.platform,
@@ -99,7 +99,7 @@ def unit_path(backend: str, *, home: Path | None = None) -> Path:
     """单元文件路径。
 
     :param backend: :func:`detect_backend` 的返回值之一。
-    :param home: 家目录，默认用当前用户的家目录。
+    :param home: 用户主目录，默认使用当前用户的主目录。
     :return: 单元文件的绝对路径。
     :raises ServiceError: 平台不受支持。
     """
@@ -120,7 +120,7 @@ def default_log_dir(backend: str, *, home: Path | None = None) -> Path:
 
 
 def default_cli_argv() -> tuple[str, ...]:
-    """调用当前 CLI 的 argv 前缀，不包含子命令。"""
+    """返回调用当前 CLI 的基础 argv 前缀（省略子命令）。"""
     return tuple(invocation.cli_argv())
 
 
@@ -166,7 +166,7 @@ def _render_launchd(
     payload: dict[str, Any] = {
         "Label": LAUNCHD_LABEL,
         "ProgramArguments": list(command),
-        # 仅在崩溃（非零退出）时重启，因为正常退出说明守护循环按信号退出，不应被立刻重启。
+        # 仅在崩溃（非零退出）时重启，避免守护循环按信号正常退出后被立刻重启。
         "KeepAlive": {"SuccessfulExit": False},
         "RunAtLoad": True,
         "ProcessType": "Background",
@@ -218,7 +218,7 @@ def _systemd_argv(command: Sequence[str]) -> str:
 
 
 def _systemd_quote(argument: str) -> str:
-    # systemd 会展开未转义的 ``$``，包含空格或特殊字符的参数必须添加引号并逐项转义。
+    # systemd 会展开未转义的 `$`，包含空格或特殊字符的参数必须添加引号并逐项转义。
     if argument and not any(char in argument for char in " \t\"'\\$"):
         return argument
     escaped = argument.replace("\\", "\\\\").replace('"', '\\"').replace("$", "$$")
@@ -226,12 +226,12 @@ def _systemd_quote(argument: str) -> str:
 
 
 def system_runner(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """默认的系统命令执行器，捕获输出且不因非零退出码抛出异常。
+    """默认的系统命令执行器，捕获输出并将非零退出码原样返回。
 
     :param argv: 命令行参数。
     :return: 已完成的子进程。
     """
-    return subprocess.run(list(argv), capture_output=True, text=True, check=False)  # noqa: S603 - 参数由本模块组装构建。
+    return subprocess.run(list(argv), capture_output=True, text=True, check=False)  # noqa: S603 - 参数由该模块组装。
 
 
 CommandRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
@@ -244,9 +244,9 @@ class ServiceStatus:
 
     :param backend: ``launchd`` / ``systemd`` / ``unsupported``。
     :param installed: 单元文件是否存在。
-    :param enabled: 系统是否已注册该服务，探测不到时为 ``None``。
+    :param enabled: 系统是否已注册该服务，无法探测时为 ``None``。
     :param path: 单元文件路径，平台不受支持时为 ``None``。
-    :param detail: 面向用户的一句话说明。
+    :param detail: 面向用户的简要说明。
     """
 
     backend: str
@@ -256,7 +256,7 @@ class ServiceStatus:
     detail: str = ""
 
     def as_dict(self) -> dict[str, Any]:
-        """Windows 启动服务时仅负责启动控制器进程，不等待就绪。"""
+        """返回服务状态的字典表示，供 JSON 输出使用。"""
         return {
             "backend": self.backend,
             "installed": self.installed,
@@ -271,13 +271,13 @@ class ServiceBackend:
     """一个系统服务管理器后端。
 
     :param kind: ``launchd`` / ``systemd`` / ``unsupported``。
-    :param home: 家目录，单元文件与默认日志目录都相对它定位。
+    :param home: 用户主目录，单元文件与默认日志目录均相对于该目录定位。
     :param workdir: 服务的工作目录，默认使用注册表目录，``None`` 表示不在单元文件中声明。
     :param env: 服务进程的环境变量，默认携带当前注册表位置。
-    :param runner: 系统命令执行器，测试注入模拟对象后不会实际调用系统工具。
+    :param runner: 系统命令执行器，测试注入模拟对象后可跳过实际系统工具调用。
     :param which: 系统工具查找器。
-    :param cli_argv: 调用本 CLI 的 argv 前缀。
-    :param uid: launchd 域里的用户号。
+    :param cli_argv: 调用当前 CLI 的 argv 前缀。
+    :param uid: launchd 域中的用户 ID。
     """
 
     kind: str = field(default_factory=detect_backend)
@@ -291,7 +291,7 @@ class ServiceBackend:
     uid: int = field(default_factory=current_uid)
 
     def tool(self) -> str:
-        """以非阻塞方式启动守护循环。Windows 平台不运行守护循环，返回 None。"""
+        """返回当前后端对应的系统服务管理工具名称。"""
         return LAUNCHD_TOOL if self.kind == BACKEND_LAUNCHD else SYSTEMD_TOOL
 
     def path(self) -> Path:
@@ -343,7 +343,7 @@ class ServiceBackend:
         """注销服务并删除单元文件。
 
         :param dry_run: 仅报告将要执行的操作，跳过注销与文件删除。
-        :return: 卸载后的状态，原本未安装时 ``installed`` 为 False 且不视为失败。
+        :return: 卸载后的状态，未安装时 ``installed`` 为 ``False`` 并按正常结果返回。
         :raises ServiceError: 平台不受支持。
         """
         self._require_supported()
@@ -455,7 +455,7 @@ class SuperviseEvent:
 
     :param kind: 事件类型，参见 ``KIND_*``。
     :param name: 实例注册名称，注册表读取失败时为空字符串。
-    :param message: 面向用户的一句话说明。
+    :param message: 面向用户的简要说明。
     """
 
     kind: str
@@ -467,12 +467,12 @@ class SuperviseEvent:
 class SuperviseRound:
     """一轮守护的结论。
 
-    :param events: 本轮发生的变化，状态没变时为空。
+    :param events: 本轮发生的变化，状态未变化时为空。
     :param checked: 本轮检查的实例数。
     :param running: 观察到正在运行的实例数。
-    :param started: 恢复拉起的实例数。
+    :param started: 恢复启动的实例数。
     :param restarted: 自动重启的实例数。
-    :param failed: 拉起失败的实例数。
+    :param failed: 启动失败的实例数。
     :param abandoned: 放弃守护的实例数（达到重启上限，或策略禁止重启）。
     :param skipped: 跳过的实例数（目录不存在，或期望停止却仍在运行）。
     """
@@ -509,11 +509,11 @@ class _Tally:
 
 
 def default_spawn(controller: Instance) -> int:
-    """拉起实例并等它取到锁。
+    """启动实例并等待其获取锁。
 
     :param controller: 目标实例。
     :return: 实例进程号。
-    :raises ServiceError: 进程未在就绪时限内取到锁。
+    :raises ServiceError: 进程未在就绪时限内获取锁。
     """
     log_path = console_log_path(controller.root)
     launched = controller.spawn_detached(log_path=log_path)
@@ -539,12 +539,12 @@ def _log_tail(path: Path, limit: int = LOG_TAIL_CHARS) -> str:
 
 
 class Supervisor:
-    """按注册表里的策略守护本机实例。
+    """按注册表中的策略守护本机实例。
 
     :param registry: 实例注册表。
     :param open_instance: 由实例根目录构造控制器，测试可注入模拟对象。
     :param spawn: 启动实例并返回进程号，测试可注入模拟对象。
-    :param clock: 单调时钟，退避判定与用例时间推进都用它。
+    :param clock: 单调时钟，用于退避判定与测试时间推进。
     :param max_restarts: 单个实例允许的自动重启次数上限。
     :param backoff: 指数退避的基数秒数。
     """
@@ -603,7 +603,7 @@ class Supervisor:
         running = bool(controller.is_running())
         if entry.desired != STATE_RUNNING:
             if running:
-                # 用户可能正在前台运行实例，守护循环不执行干预，仅陈述当前状态。
+                # 实例可能正在前台手动运行，守护循环保持现状，仅记录当前状态。
                 tally.skipped += 1
                 state = controller.run_state()
                 self._note(
@@ -633,8 +633,8 @@ class Supervisor:
     def _handle_down(
         self, entry: Any, watch: _Watch, controller: Any, now: float, events: list[SuperviseEvent], tally: _Tally
     ) -> None:
-        # 本次服务启动后尚未观察到其运行状态，属于异常退出后的恢复。
-        # 仅针对启用了开机自启且实际运行过的实例按崩溃流程恢复，“上次处于运行状态”不构成自启条件。
+        # 本次服务启动后尚未观察到实例运行，按异常退出后的恢复流程处理。
+        # 仅当实例启用自动启动时才恢复启动，仅“上次处于运行状态”不构成自动启动条件。
         if not watch.seen_running and not watch.recovery_done:
             watch.recovery_done = True
             if not entry.autostart:
@@ -699,7 +699,7 @@ class Supervisor:
             watch.restarts += 1
         try:
             pid = self.spawn(controller)
-        except Exception as error:  # noqa: BLE001 - 启动失败的原因如实上报，守护循环不因此中断。
+        except Exception as error:  # noqa: BLE001 - 启动失败的原因直接记录至事件列表，守护循环不因此中断。
             tally.failed += 1
             watch.next_restart_at = 0.0
             label = f"{KIND_FAILED}:{watch.restarts}" if not recovered else KIND_FAILED

@@ -1,4 +1,4 @@
-"""跟踪 Arcaea 版本更新并推送通知。"""
+"""追踪 Arcaea 版本更新并推送更新消息。"""
 
 import orjson
 
@@ -19,7 +19,6 @@ arcaea_rss = module(
     "arcaea-rss",
     desc="{I18N:arcaea_rss.help.desc}",
     alias=["arc-rss", "arcaea_rss", "arc_rss"],
-    doc=True,
     rss=True,
 )
 

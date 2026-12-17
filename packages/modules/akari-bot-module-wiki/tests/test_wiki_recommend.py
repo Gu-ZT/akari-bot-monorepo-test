@@ -67,7 +67,7 @@ async def _test_button_rows_are_split():
         wikis = [(f"Wiki {i}", f"https://example{i}.invalid/api.php") for i in range(count)]
         with patch("akaribot.modules.wiki.utils.recommend.RECOMMENDED_WIKIS", wikis):
             rows = get_recommend_button_data()
-        # 7 个按钮在上限 3 的约束下划分为三行，余数分配至首行。
+        # 7 个按钮在上限 3 的约束下划分为 3 行，余数分配至首行。
         return [len(row.buttons) for row in rows] == [3, 2, 2]
 
     except Exception:
@@ -76,8 +76,8 @@ async def _test_button_rows_are_split():
 
 async def _test_button_prefix_reachable_from_interaction():
     try:
-        # 与 bots/qqbot/bot.py 的 on_interaction_create 一致，不指定前缀，
-        # 因此会话获取到的是全局配置的前缀，而非普通消息入口所使用的斜杠前缀。
+        # 与 on_interaction_create 一致，此处不指定前缀，使会话采用全局配置的前缀，
+        # 以便验证按钮命令前缀在交互回调入口下同样可被识别。
         session_info = await SessionInfo.assign(
             target_id="QQBot|Group|recommend_interaction",
             target_from="QQBot|Group",

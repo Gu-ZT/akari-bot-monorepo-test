@@ -12,7 +12,7 @@ def should_dispatch_member_joined(
     sender_id: str,
     ignored_sender: list[str],
 ) -> bool:
-    """过滤首次全量同步、重复 join 状态、机器人自身及忽略用户。"""
+    """过滤首次全量同步、重复 join 状态、机器人自身及忽略列表中的发送者。"""
     return (
         initial_sync_complete
         and membership == "join"

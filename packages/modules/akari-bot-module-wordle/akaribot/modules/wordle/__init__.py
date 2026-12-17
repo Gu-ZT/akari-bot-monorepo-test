@@ -16,7 +16,6 @@ from .board import WordleBoard, WordleBoardImage
 wordle = module(
     "wordle",
     desc="{I18N:wordle.help.desc}",
-    doc=True,
 )
 
 

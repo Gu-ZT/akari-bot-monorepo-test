@@ -77,7 +77,6 @@ wiki = module(
         "wiki iw delete": "wiki iw remove",
     },
     recommend_modules="wiki-inline",
-    doc=True,
 )
 
 WIKI_RENDER_MODE_KEY = "wiki_render_mode"
@@ -346,7 +345,7 @@ async def _start_background_with_release(
             suppress_errors=(SessionContextUnavailable, SessionFinished, WaitCancelException),
         )
     except BaseException:
-        # 任务创建可能在接管协程前失败，需显式关闭两个协程并释放已持有的平台上下文。
+        # 任务创建可能在接管协程前失败，需要明确关闭 2 个协程并释放已持有的平台上下文。
         if runner is not None:
             runner.close()
         if awaitable is not None and hasattr(awaitable, "close"):
@@ -355,7 +354,7 @@ async def _start_background_with_release(
         raise
 
     try:
-        # 先让运行器进入 try/finally 再交给后台生命周期。未启动的协程被取消时会跳过 finally，
+        # 先使运行器进入 try/finally 再交由后台生命周期管理。未启动的协程被取消时会跳过 finally，
         # 从而泄漏内层协程与已持有的平台上下文。
         await asyncio.sleep(0)
     except BaseException:

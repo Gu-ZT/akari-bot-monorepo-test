@@ -6,7 +6,7 @@ from akaribot.core.api import Bot, MessageChain, I18NContext, Plain, Url, module
 API = "https://idlist.projectxero.top/search"
 SEARCH_LIMIT = 5
 
-i = module("idlist", doc=True, support_languages=["zh_cn"])
+i = module("idlist", support_languages=["zh_cn"])
 
 
 @i.command("<query> {{I18N:idlist.help}}")

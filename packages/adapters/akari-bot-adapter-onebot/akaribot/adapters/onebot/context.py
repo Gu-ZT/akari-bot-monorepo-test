@@ -113,10 +113,9 @@ async def convert_msg_nodes(
 
 
 async def get_available_group_list():
-    """
-    获取可用的群组列表。
+    """获取可用的群组列表。
 
-    :return: 群组列表
+    :return: 群组 ID 列表。
     """
     group_list = []
     try:
@@ -129,10 +128,9 @@ async def get_available_group_list():
 
 
 async def get_available_private_list():
-    """
-    获取可用的私聊列表。
+    """获取可用的私聊好友列表。
 
-    :return: 私聊列表
+    :return: 好友用户 ID 列表。
     """
     private_list = []
     try:
@@ -189,7 +187,7 @@ class OneBotContextManager(ContextManager):
         try:
             return await _check()
         except Exception:
-            # 被查询的成员可能已退群，平台无法查询到成员记录时会直接抛出异常，按无权限处理。
+            # 被查询的成员可能已退出群聊，平台无法查询到成员记录时会直接抛出异常，按无权限处理。
             if user_id is None:
                 raise
             Logger.exception(f"Failed to check native permission for {user_id} in {session_info.target_id}: ")
@@ -297,7 +295,7 @@ class OneBotContextManager(ContextManager):
                         parts = re.split(r"(\[CQ:[^\]]+\])", x.text)
                         parts = [part for part in parts if part]
                         previous_was_cq = False
-                        # CQ 码消息段相连会导致自动转义，因此使用零宽字符 `\u200B` 分隔。
+                        # 相连的 CQ 码消息段会触发自动转义，使用零宽字符 `\u200B` 分隔。
                         for i, part in enumerate(parts):
                             if re.match(r"\[CQ:[^\]]+\]", part):
                                 try:
@@ -416,13 +414,13 @@ class OneBotContextManager(ContextManager):
 
         try:
             # 未添加机器人为好友时私聊必然无法送达，先查询好友列表以避免无效请求。
-            # 查询本身同样属于平台调用，网络错误等异常必须遵守私信失败返回空 ID 的约定。
+            # 查询本身同样属于平台调用，网络错误等异常必须遵守私聊失败返回空列表的约定。
             private_list = await get_available_private_list()
             if private_list and int(uid) not in private_list:
                 Logger.warning(f"User {uid} not found in private list, skipping private message send.")
                 return []
 
-            # 明确指定基类，因为主动消息所用的子类会将发送放入冷却队列并返回 None，无法获取消息 ID。
+            # 明确指定基类，避免主动消息子类将私聊发送放入冷却队列。
             return await OneBotContextManager.send_message(
                 cls.derive_private_session(session_info, f"{target_private_prefix}|{uid}", target_private_prefix),
                 message,
@@ -689,7 +687,7 @@ class OneBotContextManager(ContextManager):
                 async with asyncio.timeout(TYPING_MAX_LIFETIME):
                     Logger.debug(f"Start typing in session: {session_info.session_id}")
 
-                    if session_info.target_from == target_group_prefix:  # onebot 11 以 target_from 前缀区分群聊会话。
+                    if session_info.target_from == target_group_prefix:  # OneBot 11 以 target_from 前缀区分群聊会话。
                         obi = Temp.data.get("onebot_impl")
                         if obi in ["llonebot", "napcat"]:
                             await aiocqhttp_bot.call_action(

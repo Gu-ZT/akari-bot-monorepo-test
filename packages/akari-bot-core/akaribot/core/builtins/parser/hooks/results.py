@@ -1,4 +1,4 @@
-"""Parser 入口 hook 的类型化结果。"""
+"""Parser 入口 Hook 的类型化结果。"""
 
 from __future__ import annotations
 
@@ -10,19 +10,19 @@ from akaribot.core.builtins.message.chain import MessageChain
 
 
 class HookResult:
-    """入口 hook 返回值的基类。"""
+    """入口 Hook 返回值的基类。"""
 
 
 @define
 class Continue(HookResult):
-    """继续后续 hook 与默认流程。"""
+    """继续后续 Hook 与默认流程。"""
 
     data: dict = field(factory=dict)
 
 
 @define
 class RewriteTrigger(HookResult):
-    """提交新的触发文本并继续当前入口的后续 hook。"""
+    """提交新的触发文本并继续当前入口的后续 Hook。"""
 
     trigger_msg: str
 
@@ -36,10 +36,10 @@ class StopScope(StrEnum):
 
 @define
 class Stop(HookResult):
-    """业务拒绝结果，用于停止当前候选组件或整条消息。
+    """请求拒绝结果，用于停止当前候选组件或整条消息的处理。
 
     :param message: 可选的用户可见提示，由 parser 统一发送。
-    :param scope: ``candidate`` 停止当前命令/正则候选，``message`` 停止整条消息处理。
+    :param scope: ``candidate`` 停止当前命令或正则候选，``message`` 停止整条消息处理。
     :param data: 供后续策略或观察入口使用的附加数据。
     """
 
@@ -55,9 +55,9 @@ class Stop(HookResult):
 class RecoveryProposal(HookResult):
     """恢复建议结果，由核心恢复协调器处理，模块不得直接调用 parser 私有函数。
 
-    :param trigger_msg: 建议重写后的触发文本（不含前缀时由核心补前缀）。
-    :param command_first_word: 建议的模块名。
-    :param display: 展示给用户的命令（不含前缀）。
+    :param trigger_msg: 建议重写后的触发文本，缺少前缀时由核心补充前缀。
+    :param command_first_word: 建议的模块名称。
+    :param display: 展示给用户的命令文本（不包含前缀）。
     :param data: 额外上下文。
     """
 
@@ -69,7 +69,7 @@ class RecoveryProposal(HookResult):
 
 @define
 class Handled(HookResult):
-    """错误/恢复入口专用结果，表示该 hook 已处理，不再使用默认错误提示。"""
+    """错误与恢复入口专用结果，表示该 Hook 已处理并跳过默认错误提示。"""
 
     data: dict = field(factory=dict)
 

@@ -1,4 +1,4 @@
-"""ToS 限流、临时封禁与滥用上报。"""
+"""ToS 频率限制、临时封禁与滥用上报。"""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def _enforce_tos(function):
     return enforced
 
 
-# 同版本 reload 保留限流与临时封禁状态。版本变化时重建。
+# 同版本热重载时保留频率限制与临时封禁状态，版本变化时重新构建。
 _buckets_same = tos.state(
     "buckets_same",
     default_factory=ExpiringTempDict,
@@ -77,7 +77,7 @@ _buckets_all = tos.state(
     preserve=True,
     version=1,
 )
-# 临时限制计数在同版本热重载时予以保留，版本发生变化时重新构建。
+# 临时限制计数在同版本热重载时保留，版本发生变化时重新构建。
 temp_ban_counter = tos.state(
     "temp_ban_counter",
     default_factory=lambda: ExpiringTempDict(exp=_temp_ban_time()),
@@ -127,7 +127,7 @@ async def abuse_warn_target(msg, reason: str):
 
     issue_url = CoreConfig.issue_url
     warning_counts = _warning_counts()
-    # 没有用户 union 的会话（如主动推送）不存在可警告的对象，直接跳过。
+    # 缺少发送者 Union 的会话（如主动推送）不存在可警告对象，直接跳过。
     sender_union_info = msg.session_info.sender_union_info
     sender_id = msg.session_info.sender_id
     if warning_counts >= 1 and not msg.check_super_user() and sender_union_info and sender_id:
@@ -194,7 +194,7 @@ async def _temp_ban_check(msg):
             message=MessageChain.assign(I18NContext("tos.message.tempbanned.warning", ban_time=remaining)),
             scope=StopScope.MESSAGE,
         )
-    # 升级限制时拒绝决定已经生成，通知失败不得将其误判定为“放行”。
+    # 升级限制时已生成拒绝结果，通知失败不得将其误判定为放行。
     await _apply_abuse_safely(msg, "{I18N:tos.message.reason.ignore}")
     return Stop(scope=StopScope.MESSAGE, data={"handled": True, "penalty": True})
 
@@ -224,8 +224,7 @@ async def _msg_counter(msg, command: str, *, candidate_scope: bool = False):
     if reason is None:
         return None
 
-    # 超限属于已确定的业务拒绝，需要先固定 Stop 再尽力完成通知流程，
-    # 上报与提示发送失败不得将已确认超限的命令予以放行。
+    # 超限后已确定拒绝当前请求，先固定返回 Stop 再尝试发送通知，上报或提示失败不得放行已超限的命令。
     await _apply_abuse_safely(msg, reason)
     return Stop(scope=scope, data={"reason": reason, "handled": True})
 
@@ -242,12 +241,12 @@ async def _send_generic_abuse_error(msg, reason: str):
 
 
 async def _apply_abuse_safely(msg, reason: str):
-    # 与“检查本身失败时降级”不同，此处业务拒绝已经形成，丢失通知不能连带丢失拒绝决定。
+    # 此处已确定拒绝当前请求，通知发送失败不得影响拒绝结果。
     try:
         await _apply_abuse(msg, reason)
     except (Exception, SendMessageFailed, SessionFinished, WaitCancelException):
-        # 发送失败等框架控制流继承 BaseException。拒绝决定已经生成，不可由 executor
-        # 将通知失败视作检查失败后予以放行。外部取消与进程退出仍然必须向外传播。
+        # 发送失败等框架控制流继承 BaseException。已生成的拒绝结果不可因通知失败而被 executor
+        # 误判定为检查失败后放行。外部取消与进程退出仍然必须向外传播。
         Logger.exception("Failed to deliver ToS penalty notification; rejection still applies.")
 
 
@@ -262,7 +261,7 @@ async def _apply_abuse(msg, reason: str):
     await _send_generic_abuse_error(msg, reason)
 
 
-# 强制检查不设置超时（``timeout=0``）。外部取消仍然向外传播，不可因 Hook 超时而降级放行。
+# 强制检查不设置超时（`timeout=0`），外部取消仍向外传播，避免因 Hook 超时而回退放行。
 @tos.hook(point=HookPoint.COMMAND_PREPARE, priority=10, name="temp_ban", server_scope=True, timeout=0)
 @_enforce_tos
 async def _(ctx: "Bot.ParserHookContext"):
@@ -332,7 +331,7 @@ async def _(ctx: "Bot.ModuleHookContext"):
 
 @tos.hook("report")
 async def _(ctx: "Bot.ModuleHookContext"):
-    # 客户端通过 ``ServerAPI.trigger_hook("tos.report", ...)`` 调用，
+    # 客户端通过 `ServerAPI.trigger_hook("tos.report", ...)` 调用，
     # 上报（SMTP 邮件或上报场景）与场景组展开在 Server 进程完成。
     await tos_report(
         ctx.args.get("sender"),

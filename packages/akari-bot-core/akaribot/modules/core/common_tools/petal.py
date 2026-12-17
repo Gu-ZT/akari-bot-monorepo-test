@@ -8,9 +8,7 @@ from akaribot.core.utils.petal import sign_get_petal, cost_petal
 from akaribot.modules.core.common_tools._bud import claim_bud, create_bud, find_bud, release_buds
 
 
-petal_ = module(
-    "petal", alias={"petals": "petal", "sign": "petal sign"}, base=True, doc=True, load=CoreConfig.enable_petal
-)
+petal_ = module("petal", alias={"petals": "petal", "sign": "petal sign"}, base=True, load=CoreConfig.enable_petal)
 
 
 @petal_.command("{{I18N:core.help.petal}}")

@@ -1,6 +1,6 @@
 schema = 1
 title = "wiki"
-summary = "查询 MediaWiki 页面、解析内联 Wiki 语法、管理 URL 审计与 Wiki 日志订阅。"
+summary = "查询 MediaWiki 页面、解析内联 Wiki 语法、管理 URL 审核与 Wiki 日志订阅。"
 order = 500
 category = "知识查询"
 category_order = 600

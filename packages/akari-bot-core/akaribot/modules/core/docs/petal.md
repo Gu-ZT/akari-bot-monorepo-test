@@ -12,12 +12,14 @@ order: 42
 
 <CommandUsage :usage="['petal', 'petal [<user>]']" :params="['user=带平台前缀的用户完整 ID']" permission="public" :aliases="['petals']" />
 
-此命令用于查询花瓣数量。不指定用户时，查询发送者自身的花瓣数量。指定用户时要求具备超级用户权限。目标用户尚无记录时，机器人先请求确认，确认后再创建记录。
+此命令用于查询花瓣数量。省略用户参数时，查询发送者自身的花瓣数量。指定用户时要求具备超级用户权限。
+
+若数据库中尚无该用户的 Union 记录，机器人会先请求确认，确认通过后再创建记录。
 
 <ChatExample
-  :log="[
-    '用户：~petal',
-    '机器人：当前花瓣数为 42。',
+  :messages="[
+    { role: 'user', text: '~petal' },
+    { role: 'bot', key: 'core.message.petal.self', params: { petal: 42 } },
   ]"
 />
 
@@ -28,10 +30,15 @@ order: 42
 此命令用于每日签到，签到后获取花瓣。场景管理员可以通过 `~setup sign` 停用签到功能。签到功能停用时返回停用提示，当日已签到则返回已签到提示。
 
 <ChatExample
-  :log="[
-    '用户：~petal sign',
-    '机器人：签到成功！',
-    '获得了 7 片花瓣。',
+  :messages="[
+    { role: 'user', text: '~petal sign' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'core.message.petal.sign.success' },
+        { key: 'petal.message.gained.success', params: { amount: 7 } },
+      ],
+    },
   ]"
 />
 
@@ -46,11 +53,11 @@ order: 42
 目标不可为发送者自身，花瓣数量小于或等于 0 时返回提示。
 
 <ChatExample
-  :log="[
-    '用户：~petal give 5 QQ|Group|987654321',
-    '机器人：此操作将会将 5 花瓣给予用户 QQ|Group|987654321 ，是否继续？',
-    '用户：是',
-    '机器人：已将 5 花瓣给予用户 QQ|Group|987654321 ，当前花瓣数为：42。',
+  :messages="[
+    { role: 'user', text: '~petal give 5 QQ|519402863' },
+    { role: 'bot', key: 'core.message.petal.give.confirm', params: { give_petal: 5, sender: 'QQ|519402863' } },
+    { role: 'user', text: '是' },
+    { role: 'bot', key: 'core.message.petal.give.success', params: { give_petal: 5, sender: 'QQ|519402863', petal: 42 } },
   ]"
 />
 
@@ -58,12 +65,14 @@ order: 42
 
 <CommandUsage usage="petal modify <petal> [<user>]" :params="['petal=增减的花瓣数量，负数表示扣除', 'user=带平台前缀的用户完整 ID']" permission="superuser" :aliases="['petals modify']" />
 
-此命令用于增减指定用户的花瓣数量，负数表示扣除。不指定用户时，修改发送者自身的花瓣数量。目标用户尚无记录时，机器人先请求确认，确认后再创建记录。
+此命令用于增减指定用户的花瓣数量，负数表示扣除。省略用户参数时，修改发送者自身的花瓣数量。
+
+若数据库中尚无该用户的 Union 记录，机器人会先请求确认，确认通过后再创建记录。
 
 <ChatExample
-  :log="[
-    '用户：~petal modify -10',
-    '机器人：已修改 -10 花瓣，当前花瓣数为：32。',
+  :messages="[
+    { role: 'user', text: '~petal modify -10' },
+    { role: 'bot', key: 'core.message.petal.modify.self', params: { add_petal: -10, petal: 32 } },
   ]"
 />
 
@@ -71,12 +80,12 @@ order: 42
 
 <CommandUsage usage="petal clear [<user>]" :params="['user=带平台前缀的用户完整 ID']" permission="superuser" :aliases="['petals clear']" />
 
-此命令用于将花瓣清零。不指定用户时，处理发送者自身。
+此命令用于将花瓣清零。省略用户参数时，清空发送者自身的花瓣。
 
 <ChatExample
-  :log="[
-    '用户：~petal clear',
-    '机器人：已清除所有花瓣。',
+  :messages="[
+    { role: 'user', text: '~petal clear' },
+    { role: 'bot', key: 'core.message.petal.clear.self' },
   ]"
 />
 
@@ -95,11 +104,11 @@ order: 42
 总额不可小于份数。口令重复时退回已扣除的花瓣。执行成功时返回红包 ID。
 
 <ChatExample
-  :log="[
-    '用户：~petal bud send 30 3 布丁',
-    '机器人：此操作将花费 30 片花瓣，发出可领取 3 次的花苞（口令：布丁）。是否继续？',
-    '用户：是',
-    '机器人：花苞已发送！共 30 片花瓣，可领取 3 次。',
+  :messages="[
+    { role: 'user', text: '~petal bud send 30 3 布丁' },
+    { role: 'bot', key: 'core.message.petal.bud.send.confirm', params: { total: 30, count: 3, code: '布丁' } },
+    { role: 'user', text: '是' },
+    { role: 'bot', key: 'core.message.petal.bud.send.success', params: { total: 30, count: 3, id: 'K7QX2M9F', cmd: '~petal bud 布丁' } },
   ]"
 />
 
@@ -110,10 +119,15 @@ order: 42
 此命令用于通过口令领取红包，返回领取结果与获取的花瓣数量。
 
 <ChatExample
-  :log="[
-    '用户：~petal bud 布丁',
-    '机器人：领取成功！',
-    '获得了 10 片花瓣。',
+  :messages="[
+    { role: 'user', text: '~petal bud 布丁' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'core.message.petal.bud.receive.success' },
+        { key: 'petal.message.gained.success', params: { amount: 10 } },
+      ],
+    },
   ]"
 />
 
@@ -124,11 +138,16 @@ order: 42
 此命令用于查看红包的发送者、口令、总额、份数与领取记录。
 
 <ChatExample
-  :log="[
-    '用户：~petal bud info K7QX2M9F',
-    '机器人：发送者：QQ|Group|123456789',
-    '口令：布丁',
-    '总量：30 片｜已领取：2/3 次',
+  :messages="[
+    { role: 'user', text: '~petal bud info K7QX2M9F' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'core.message.petal.bud.info', params: { sender: 'QQ|284719305', code: '布丁', total: 30, claimed: 2, count: 3 } },
+        { key: 'core.message.petal.bud.info.record', params: { sender: 'QQ|519402863', amount: 12 } },
+        { key: 'core.message.petal.bud.info.record', params: { sender: 'QQ|392817460', amount: 10 } },
+      ],
+    },
   ]"
 />
 
@@ -139,9 +158,9 @@ order: 42
 此命令用于强制释放所有过期的花瓣红包（花苞），返回释放数量。无可释放的过期红包时返回提示。
 
 <ChatExample
-  :log="[
-    '用户：~petal bud release',
-    '机器人：已释放 2 个过期花苞。',
+  :messages="[
+    { role: 'user', text: '~petal bud release' },
+    { role: 'bot', key: 'core.message.petal.bud.release', params: { count: 2 } },
   ]"
 />
 
@@ -149,7 +168,7 @@ order: 42
 
 <ModuleConfig table="config" />
 
-花瓣相关配置项按用途分为三组：
+花瓣相关配置项按用途分为 3 组：
 
 - **开关与限额**：`enable_get_petal` 控制是否允许获取花瓣，`petal_gained_limit` 与 `petal_lost_limit` 限制单次增减上限。
 - **签到奖励**：`petal_sign_min`、`petal_sign_max` 与 `petal_sign_rate` 控制每日签到的花瓣范围与倍率。

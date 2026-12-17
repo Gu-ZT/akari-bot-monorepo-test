@@ -12,13 +12,11 @@ title: 安装与开发
 akaribot module add akari-bot-module-maimai
 ```
 
-安装后，管理员需要在会话中按需执行 `module enable maimai`、`module enable chunithm` 或 `module enable maimai-regex` 启用对应模块。此包提供以下三个模块：
+安装后，管理员需要在会话中按需执行 `module enable maimai`、`module enable chunithm` 或 `module enable maimai-regex` 启用对应模块。此包提供以下模块：
 
-| 模块 | 命令首词 | 别名 | 说明 |
-| --- | --- | --- | --- |
-| `maimai` | `maimai` | `mai` | 舞萌 DX 查询 |
-| `chunithm` | `chunithm` | `chu` | CHUNITHM 查询 |
-| `maimai-regex` | 无 | `maimai_regex`、`mai_regex` | 以自然语言句式触发的正则表达式模块 |
+<PackageCatalog package="maimai" />
+
+其中 `maimai` 与 `chunithm` 分别提供舞萌 DX 与 CHUNITHM 查询（命令别名分别为 `mai` 与 `chu`），`maimai-regex` 是以自然语言句式触发的正则表达式模块（别名为 `maimai_regex` 与 `mai_regex`）。
 
 ## 配置项
 
@@ -36,23 +34,23 @@ akaribot module add akari-bot-module-maimai
 
 支持语言按模块声明，其中 `maimai` 与 `chunithm` 为 `zh_cn`，`maimai-regex` 为 `zh_cn` 与 `zh_tw`。
 
-B50、B30、名牌板与进度图由 Pillow 生成，平台需要支持图片消息。若目标平台不支持发送图片，部分命令以纯文本列表形式返回结果。
+B50、B30、名牌板与进度图片由 Pillow 生成，平台需要支持图片消息。若目标平台不支持发送图片，部分命令以纯文本列表形式返回结果。
 
 ## 数据表
 
-<ModuleData tables="module_maimai_diving_prober_bind_info,module_maimai_lxns_prober_bind_info" :list="false" />
+<ModuleData :list="false" />
 
 | 表 | 用途 |
 | --- | --- |
 | `module_maimai_diving_prober_bind_info` | 水鱼绑定信息（用户名、refresh token、水鱼用户 ID） |
 | `module_maimai_lxns_prober_bind_info` | 落雪绑定信息（refresh token） |
 
-两张数据表均以 Union ID 为主键。绑定数据按用户保存，不区分会话场景。执行卸载命令并指定 `--purge-data` 时，CLI 会依据 `manifest.toml` 中的 `owned_tables` 清理这两张数据表。
+上述数据表均以 Union ID 为主键，绑定数据按用户跨会话保存。执行卸载命令并指定 `--purge-data` 时，CLI 会依据 `manifest.toml` 中的 `owned_tables` 清理这些数据表。
 
 ## 依赖与外部服务
 
 <PackageDependencies package="akari-bot-module-maimai" />
 
-此模块从水鱼查分器（`https://www.diving-fish.com`）获取成绩、排行榜与曲绘资源，从落雪咖啡屋（`https://maimai.lxns.net`）完成成绩查询与 OAuth 授权，并从 `https://www.yuzuchan.moe` 获取曲目别名数据。
+此模块从水鱼查分器（`https://www.diving-fish.com`）获取成绩、排行榜与曲绘资源，通过落雪咖啡屋（`https://maimai.lxns.net`）完成成绩查询与 OAuth 授权，并从 `https://www.yuzuchan.moe` 获取曲目别名数据。
 
 包内 `assets/` 目录存放段位认定与宴会场资料，`migrations/` 目录存放绑定数据表的迁移脚本。定时任务在每日 0 点自动更新曲目别名。

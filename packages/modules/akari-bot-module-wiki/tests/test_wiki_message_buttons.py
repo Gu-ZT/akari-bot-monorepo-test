@@ -73,7 +73,7 @@ async def _run_query(
 
     async def _wait_next_message(self, message_chain=None, **kwargs):
         waits.append((message_chain, kwargs))
-        # 收到无法识别的回复文本时，等待流程按照取消操作处理，不再发起新查询。
+        # 收到无法识别的回复文本时，等待流程直接取消并终止后续查询。
         return SimpleNamespace(as_display=lambda text_only=False: "取消")
 
     async def _run_background(_session, awaitable_factory, **_kwargs):

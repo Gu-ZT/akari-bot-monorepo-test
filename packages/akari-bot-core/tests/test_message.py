@@ -251,7 +251,7 @@ def _test_formatted_time_kecode_roundtrip():
         restored = match_kecode(elem.kecode()).values[0]
         if restored.text != expected:
             return False
-        # 逗号后的内容不应丢失。
+        # KE 码以逗号分隔参数，确保时间文本中的逗号及后续内容保持完整。
         if "," in expected and restored.text == expected.split(",")[0]:
             return False
         return True

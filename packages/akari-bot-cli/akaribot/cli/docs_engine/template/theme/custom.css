@@ -74,7 +74,7 @@
   font-size: 11px;
 }
 
-/* 别名单独成行：名称多或很长时靠换行收缩，不把徽章顶出正文列 */
+/* 别名单独成行，名称较多或过长时自动换行以避免超出正文列宽。 */
 .module-alias {
   display: flex;
   flex-wrap: wrap;
@@ -336,7 +336,7 @@
   color: var(--vp-c-text-1);
 }
 
-/* 对话示例：内置主题的简化呈现，不含头像与主题色采样 */
+/* 对话示例在内置主题下采用简化呈现，省略头像与主题色采样。 */
 .chat-example {
   display: flex;
   flex-direction: column;
@@ -455,4 +455,50 @@
 .chat-example__image--natural img {
   max-block-size: none;
   margin-inline: 0;
+}
+
+.chat-example__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-example__caption {
+  margin: 0;
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+}
+
+.chat-example__reset,
+.chat-example__button {
+  padding: 4px 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chat-example__reset:disabled,
+.chat-example__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.chat-example__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chat-example__card-title {
+  display: block;
+}
+
+.chat-example__card-desc {
+  margin: 4px 0 0;
+  color: var(--vp-c-text-2);
+  font-size: 13px;
 }

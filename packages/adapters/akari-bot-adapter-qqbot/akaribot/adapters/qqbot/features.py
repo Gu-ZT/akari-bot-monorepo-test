@@ -59,12 +59,11 @@ guild_features = evolve(
 
 
 def resolve_features(session_info: "SessionInfo", base: Features = features) -> Features:
-    """
-    按用户的 markdown 偏好调整平台能力。
+    """按发送者的 Markdown 偏好调整平台能力。
 
-    :param session_info: 会话信息，其用户 union 承载该偏好。
+    :param session_info: 会话信息，从其 sender_union_info 中读取偏好设置。
     :param base: 覆盖所基于的能力集，便于与其他覆盖项叠加。
-    :return: 调整后的能力集。无需调整时原样返回 base。
+    :return: 调整后的能力集，未停用 Markdown 时原样返回 base。
     """
     if not qq_use_markdown or not session_info.sender_union_info:
         return base

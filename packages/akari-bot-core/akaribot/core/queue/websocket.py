@@ -400,8 +400,8 @@ def _fit_error_response(response: RpcResponse, max_bytes: int) -> RpcResponse:
     compact_response = RpcResponse(response.task_id, response.status, compact_envelope)
     diagnostic = error.get("traceback")
     if isinstance(diagnostic, str) and _response_frame_fits(compact_response, max_bytes):
-        # 保留帧能容纳的尽量多远端栈，用二分查找避免长消息反复超帧。
-        # 裁剪前先移除接收方已包含的请求上下文后缀，以便调用方重建本地上下文。
+        # 通过二分查找在单帧大小上限内保留尽可能完整的远端调用栈，避免长消息超出帧大小限制。
+        # 裁剪前先移除接收方附加的请求上下文后缀，以便调用方重建当前进程上下文。
         if _RPC_CONTEXT_MARKER in diagnostic:
             diagnostic = diagnostic.split(_RPC_CONTEXT_MARKER, 1)[0].rstrip()
         low, high = 0, len(diagnostic.encode("utf-8"))
@@ -500,7 +500,7 @@ class _HubConnection:
 
 
 class WebSocketHub:
-    """维护连接、节点拓扑以及非持久化投递状态的独立 Hub。"""
+    """维护连接、在线节点列表以及非持久化投递状态的独立 Hub。"""
 
     LEASE_SECONDS = 45
     MAINTENANCE_LEASE_SECONDS = 600

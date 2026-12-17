@@ -12,7 +12,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-bilibili
 ```
 
-安装后，管理员需要在会话中执行 `module enable bilibili` 以启用模块。
+安装后，管理员需要在会话中执行 `module enable bilibili` 启用模块。
 
 ## 配置项
 
@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-bilibili
 
 ## 权限与平台能力
 
-此模块通过 WebRender 以 stealth 模式请求 `api.bilibili.com`，因此实例需要启用 `webrender.enable`。在 Discord 频道会话中，此模块以 Embed 卡片形式输出，要求平台适配器支持 Embed 消息元素与图片消息。
+此模块通过 WebRender 以 `stealth` 模式请求 `api.bilibili.com`，因此实例需要启用 `webrender.enable`。在 Discord 频道会话中，此模块以 Embed 卡片形式输出，要求平台适配器支持 Embed 消息元素与图片消息。
 
 ## 数据表
 

@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-emojimix"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 authors = [
     { name = "DoroWolf" },
 ]
-description = "将两个 Emoji 合成为一张图片，留空则随机组合。"
+description = "将 2 个 Emoji 合成为一张图片，支持随机组合。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

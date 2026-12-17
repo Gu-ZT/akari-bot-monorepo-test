@@ -20,13 +20,13 @@ akaribot module add akari-bot-module-github
 
 <ModuleConfigFields table="module_github_secret" />
 
-字段留空时按照匿名请求处理，速率限制较低。
+字段为空时按匿名请求处理，速率限制较低。
 
 ## 权限与平台能力
 
 所有命令均对普通用户开放。此模块无平台限制，所有已接入平台均可以正常使用。
 
-查询结果会经过内容安全检查。若命中风险规则，模块将返回占位内容。`repo` 命令会发送 OpenGraph 预览图，因此对应平台需要支持图片消息。
+查询结果会经过内容安全检查。未通过检查时，模块将返回占位内容。`repo` 命令会发送 OpenGraph 预览图，因此对应平台需要支持图片消息。
 
 ## 数据表
 

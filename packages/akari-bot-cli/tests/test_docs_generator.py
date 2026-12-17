@@ -1353,6 +1353,128 @@ async def _test_inline_include_examples_are_escaped():
     )
 
 
+async def _test_chat_i18n_and_generated_datasets_in_generate():
+    with TemporaryDirectory(prefix="akari-docs-gen-") as raw:
+        root = Path(raw)
+        pkg_root = root / "pkg-demo"
+        doc_path = pkg_root / "docs"
+        locales_dir = pkg_root / "locales"
+        _write(
+            doc_path,
+            {
+                "index.md": (
+                    "# Demo\n\n"
+                    "<ModuleAlias />\n\n"
+                    "<ModuleData />\n\n"
+                    '<ChatExample scope="qq.group" :messages="['
+                    "{ role: 'user', text: '~hi' },"
+                    "{ role: 'bot', key: 'demo.reply', params: { user: '小可' } }"
+                    ']" />\n'
+                )
+            },
+        )
+        _write(locales_dir, {"zh_cn.json": json.dumps({"demo.reply": "你好 ${user}，欢迎来到{TERM:target}。"})})
+        core_root = root / "pkg-core"
+        core_docs = core_root / "docs"
+        _write(core_docs, {"index.md": "# Core\n"})
+        _write(
+            core_root / "locales",
+            {
+                "zh_cn.json": json.dumps({"core.hi": "核心"}),
+                "terms/zh_cn.json": json.dumps({"target": "场景", "target.qq.group": "群聊"}),
+            },
+        )
+        demo_facts = {
+            "manifest": {"owned_tables": ["module_demo_info"], "provides_modules": ["demo", "demo_ext"]},
+            "aliases": ["d"],
+        }
+        core_facts = {
+            "core_enums": {
+                "hook_points": {
+                    "columns": [{"key": "name", "label": "阶段", "code": True}],
+                    "rows": [{"name": "pre_parse"}, {"name": "post_parse"}],
+                    "labelKey": "name",
+                    "codeLabel": True,
+                }
+            }
+        }
+        core_pkg = DocPackage(
+            key="core",
+            group="core",
+            dist="akari-bot-core",
+            name="core",
+            version="1.0.0",
+            title="核心",
+            summary="核心运行时",
+            doc_path=core_docs,
+            pages=(DocPage("index.md", "概览", 0),),
+            facts=core_facts,
+            languages={"zh_cn": "简体中文", "en_us": "English"},
+        )
+        demo_pkg = DocPackage(
+            key="module-demo",
+            group="module",
+            dist="akari-bot-module-demo",
+            name="demo",
+            version="1.0.0",
+            title="Demo",
+            summary="示例模块",
+            doc_path=doc_path,
+            pages=(DocPage("index.md", "概览", 0),),
+            facts=demo_facts,
+        )
+        source = root / "cache" / "docs" / "src"
+        warnings: list[str] = []
+        theme_dir = root / "ext-theme"
+        _write(
+            theme_dir,
+            {
+                "index.ts": "export default { enhanceApp() {} };\n",
+                "composables/useAkariConfig.ts": "export {};\n",
+            },
+        )
+        external = ThemeSpec(
+            name="external",
+            version="1.0.0",
+            source="file:ext",
+            root=root,
+            theme_dir=theme_dir,
+            package_dir=root,
+            vitepress_version="2.0.0-alpha.21",
+            node_major=22,
+            config={"theme_config_key": "akari"},
+        )
+        generate(DocCatalog(packages=(core_pkg, demo_pkg)), source, _docs(root), theme=external, warnings=warnings)
+        rendered_md = (source / "module-demo" / "index.md").read_text(encoding="utf-8")
+        generated_cfg = _theme_config(source)["akari"]["generated"]
+        copied_components = all(
+            (source / ".vitepress" / "theme" / "generated" / name).is_file()
+            for name in ("DocMetric.vue", "PackageCatalog.vue", "CliCommandList.vue", "FactList.vue", "generated.ts")
+        )
+    metrics = generated_cfg["metrics"]
+    facts_map = generated_cfg["facts"]
+    catalog_map = generated_cfg["catalog"]
+    cli_groups = generated_cfg["cliGroups"]
+    return (
+        warnings == []
+        and copied_components
+        and '<ModuleAlias names="d" />' in rendered_md
+        and '<ModuleData tables="module_demo_info" />' in rendered_md
+        and "你好 小可，欢迎来到群聊。" in rendered_md
+        and metrics["packages"] == 2
+        and metrics["modules"] == 1
+        and metrics["languages"] == 2
+        and metrics["core.hook_points"] == 2
+        and metrics["tui.pages"] >= 12
+        and "core.hook_points" in facts_map
+        and "cli.env_vars" in facts_map
+        and catalog_map["packages"]["demo"]["provides"] == ["demo", "demo_ext"]
+        and catalog_map["packages"]["akari-bot-module-demo"]["key"] == "module-demo"
+        and "docs" in cli_groups
+        and "*" in cli_groups
+    )
+
+
 @func_case
 async def test_docs_generator(tester: Tester):
     """cli.docs.generator 站点生成与路径约束测试"""
@@ -1393,5 +1515,9 @@ async def test_docs_generator(tester: Tester):
     await tester.test(_test_pixel_preview_assets_and_decoupled_themes, "像素预览运行时发布与双主题解耦注册")
     await tester.test(
         _test_inline_include_examples_are_escaped, "将行内代码中的 @include 示例转换为 HTML 代码标签，保留真实片段引入"
+    )
+    await tester.test(
+        _test_chat_i18n_and_generated_datasets_in_generate,
+        "编译期展开 ChatExample、注入模块属性并输出统计与清单",
     )
     return tester

@@ -1,9 +1,10 @@
-"""删去非公开符号上的 docstring，并把其中的说明上提为行注释。
+"""删除非公开符号的 docstring，并将其中的说明上提为行注释。
 
 规范要求 docstring 仅出现在公开 API 上。非公开函数、非公开类与模块内部实现不需要 docstring，
-它们的“为什么”由行注释承担（参见 `docs/agents/conventions.md` 的“注释”一节）。
-本工具按该规范机械处理，并把 docstring 里**除首行概括与 `:param:` / `:return:` 之外**的散文
-上提为行注释，那些内容通常正是仅查看代码无法看出的约束，直接删除会丢失信息。
+它们的“为什么”由行注释记录（参见 `docs/agents/conventions.md` 的“注释”一节）。
+
+该工具按该规范机械处理，并将 docstring 中**除首行概括与 `:param:` / `:return:` 之外**的散文
+上提为行注释，那些内容通常正是仅查看代码无法获知的约束，直接删除会丢失信息。
 
 以下内容保持不变，包括模块级 docstring、`test_*` 入口的 docstring（测试框架将其作为 `DOC:` 输出）
 以及名称不以 `_` 开头的符号。
@@ -38,11 +39,10 @@ DUNDER_PATTERN = re.compile(r"^__\w+__$")
 def is_private(name: str) -> bool:
     """该名称是否属于非公开 API。
 
-    双下划线方法（``__init__``、``__str__``、``__getattr__``）实现的是语言协议，属于公开接口的一部分，
-    不算非公开 API。
+    双下划线方法（`__init__`、`__str__`、`__getattr__`）实现的是语言协议，属于公开接口的一部分。
 
-    :param name: 符号名。
-    :return: 非公开时为 ``True``。
+    :param name: 符号名称。
+    :return: 非公开时返回 `True`。
     """
     return name.startswith("_") and not DUNDER_PATTERN.match(name)
 
@@ -54,7 +54,7 @@ class FilePlan:
     :param path: 文件路径。
     :param removals: 删除的 docstring 数。
     :param hoisted: 上提为行注释的散文行数。
-    :param text: 改写后的全文。无需改写时为 ``None``。
+    :param text: 改写后的全文，无改动时为 ``None``。
     """
 
     path: Path
@@ -92,10 +92,10 @@ def docstring_node(node: ast.AST) -> ast.Expr | None:
 
 
 def prose_lines(text: str) -> list[str]:
-    """取 docstring 中值得保留的散文行。
+    """提取 docstring 中需要保留的散文行。
 
-    首行是概括，`:param:` / `:return:` 等是签名已经表达的信息，都不保留。其余非空行是
-    仅看代码无法直接获知的约束，上提为行注释。
+    首行是概括，`:param:` 与 `:return:` 等是签名已经表达的信息，均不保留。其余非空行是
+    仅查看代码无法直接获知的约束，上提为行注释。
 
     :param text: docstring 正文。
     :return: 散文行列表。

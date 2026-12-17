@@ -34,7 +34,7 @@ FAILED_OUTPUT = ("collected 2 items", "1 failed", "AssertionError: boom")
 LONG_OUTPUT = tuple(f"用例行 {index:03d}" for index in range(1, 201))
 FOLLOW_OUTPUT = tuple(f"line {index:03d}" for index in range(1, 41))
 FRAGMENT = Path(__file__).resolve().parents[1] / "fixtures" / "i18n_fragments" / "dev.json"
-# 使用独立命名空间，避免其他测试重新发布语言快照后覆盖本用例的固定文案。
+# 使用独立命名空间，避免其他测试重建语言快照后覆盖该用例的固定文案。
 LOCALE_NAMESPACE = "akaribot-cli-dev-actions"
 PAGE_CONTROLS = (
     "refresh",
@@ -47,7 +47,7 @@ PAGE_CONTROLS = (
     "action-output",
     "action-output-text",
 )
-# 新建包的输入项均位于快捷键 n 打开的对话框中。
+# 新建包的输入项均位于按 n 键打开的对话框中。
 DIALOG_CONTROLS = (
     "new-name",
     "new-kind",
@@ -67,7 +67,7 @@ def _merged_locale_dir() -> Path:
     _KEEP_ALIVE.append(holder)
     root = Path(holder.name)
     for path in Path(i18n.locales_dir()).glob("*.json"):
-        # 仅复制文件内容，避免把只读权限一并复制到临时目录。
+        # 仅复制文件内容，避免将只读权限一并复制到临时目录。
         shutil.copyfile(path, root / path.name)
     target = root / "zh_cn.json"
     document = json.loads(target.read_text(encoding="utf-8"))
@@ -154,7 +154,7 @@ async def _test_keys_and_controls_are_present():
 
 
 async def _test_refresh_keeps_row_highlighted():
-    # 关键回归测试，重建包清单后选中行必须保持高亮——ListView 仅在 index 变化时更新高亮。
+    # ListView 仅在 index 变化时更新高亮，重建包清单后选中行必须保持高亮。
     packages = (
         DevPackage(dist="akari-bot-core", name="core", kind="core", version="0.1.0"),
         DevPackage(dist="akari-bot-module-wiki", name="wiki", kind="module", version="0.2.0"),
@@ -422,7 +422,7 @@ async def _test_follow_pauses_on_scroll_back_and_resumes():
     started, pinned, pinned_tail, entered, detached, held_offset = values[:6]
     announced, following, resumed_title, finished_title = values[6:]
     counted = i18n.t("cli.tui.dev.output_title", count=len(FOLLOW_OUTPUT) + 2)
-    # 向上滚动后需要暂停自动滚动，按 End 后恢复。
+    # 向上滚动后需要暂停自动滚动，按 End 键后恢复。
     return (
         started
         and pinned
@@ -576,7 +576,7 @@ async def _test_new_form_submits_adapter():
         await pilot.pause()
         actions = source.actions
         form_open = page.new_form_open
-        # 对话框关闭后焦点回到页面内，不悬空。
+        # 对话框关闭后焦点回到页面内，避免焦点悬空。
         focused = app.focused
         hidden_focus = focused is None or page not in focused.ancestors_with_self
         await pilot.press("q")
@@ -654,7 +654,7 @@ def _test_production_source_builds_argv():
         == cli_process.cli_argv("test", TEST_TARGET, "--ci")
         and source._action_argv(ACTION_TEST, {"args": ()}) == cli_process.cli_argv("test")
         # 子进程与界面共用终端，需要使用 --non-interactive 防止交互提示占用输入与输出。
-        # 三个开关需要明确传值，未勾选时用 --no-* 覆盖 CLI 默认值。
+        # 3 个开关需要明确传入参数值，未勾选时用 --no-* 覆盖 CLI 默认值。
         and source._action_argv(ACTION_NEW, module_params)
         == cli_process.cli_argv(
             "new",
@@ -667,7 +667,7 @@ def _test_production_source_builds_argv():
             "--dir",
             "packages/modules",
         )
-        # new adapter 不支持 database 与 tests 选项，不能传递模块专用参数。
+        # new adapter 未提供 database 与 tests 选项，调用时必须省略模块专用参数。
         and source._action_argv(ACTION_NEW, adapter_params)
         == cli_process.cli_argv("new", "adapter", "demo", "--non-interactive", "--no-config")
         and source._action_cwd({"cwd": WORKSPACE}) == WORKSPACE

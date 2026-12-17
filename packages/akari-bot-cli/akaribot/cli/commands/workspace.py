@@ -133,7 +133,7 @@ def set_workspace(
     no_relink: NoRelinkOption = False,
     as_json: JsonOption = False,
 ) -> None:
-    """写入工作区根并同步 venv 中的可编辑安装指针。省略路径时从实例目录向上检测。"""
+    """写入工作区根目录并同步 venv 中的可编辑安装指针，省略路径时从实例目录向上检测。"""
     target = require_instance(instance)
     root, detected = _resolve_root(target, path)
     try:

@@ -1029,7 +1029,7 @@ onBeforeUnmount(() => {
       <div v-if="offline" class="pixel-preview__notice pixel-preview__notice--warn" role="alert">
         <div class="pixel-preview__notice-title">文件协议受限</div>
         <p class="pixel-preview__notice-body">
-          浏览器安全策略限制直接以 <code>file://</code> 协议启动 Web Worker。请运行 <code>akaribot docs serve</code> 或通过静态托管服务访问本页面。
+          浏览器安全策略限制直接以 <code>file://</code> 协议启动 Web Worker。请运行 <code>akaribot docs serve</code> 或通过静态托管服务访问该页面。
         </p>
       </div>
 

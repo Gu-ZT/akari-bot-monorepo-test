@@ -19,7 +19,7 @@ app = typer.Typer(help=i18n.t("cli.venv.help"))
 
 DryRunOption = Annotated[bool, typer.Option("--dry-run", help=i18n.t("cli.venv.option_dry_run"))]
 
-# 纯仓库地址根据对应的主机名与 .git 后缀判定为 git 直接引用。其余 http(s) 地址作为普通直接引用交由 uv 处理。
+# 纯仓库地址按主机名与 .git 后缀判定为 git 直接引用，其余 http(s) 地址作为常规直接引用交由 uv 处理。
 GIT_HOSTS = ("github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "gitee.com", "git.sr.ht")
 
 
@@ -106,12 +106,11 @@ def status(
 
 
 def _recorded_name(spec: str) -> str:
-    # 依赖记录均可解析出对应包名。无法解析时返回空字符串，调用方据此保留该记录。
+    # 从依赖记录中提取包名，无法解析时返回空字符串，调用方据此保留该记录。
     names = engine.requirement_names([spec])
     return next(iter(names), "")
 
 
-# 改写清单中记录的运行库，返回改写后的列表。
 def _record(instance, specs: Sequence[str], *, drop: bool = False) -> tuple[str, ...]:
     current = list(instance.meta.requirements)
     if drop:
@@ -124,7 +123,7 @@ def _record(instance, specs: Sequence[str], *, drop: bool = False) -> tuple[str,
     return instance.meta.requirements
 
 
-# 补全直接引用，为仓库地址添加 ``git+`` 前缀，其他地址与依赖声明原样沿用。
+# 为仓库地址补充 git+ 前缀，其余地址与依赖声明保持原样。
 def _resolve_spec(spec: str) -> str:
     text = spec.strip()
     if text.startswith(("git+", "ssh://", "git@")) or "://" not in text:
@@ -135,7 +134,7 @@ def _resolve_spec(spec: str) -> str:
     return text
 
 
-# 将无版本约束的依赖声明补全为 ``名称==已安装版本``，确保清单中的记录具备可复现性。
+# 将无版本约束的依赖声明补充为“包名==已安装版本”，确保清单记录可复现。
 def _pin_spec(python: Path, spec: str) -> str:
     try:
         requirement = Requirement(spec)
@@ -154,7 +153,7 @@ def _pin_spec(python: Path, spec: str) -> str:
     return f"{requirement.name}{extras}=={info.version}"
 
 
-# 将直接引用规范化为可与 ``direct_url`` 比对的形式，移除 git+ 前缀、片段与末尾斜杠。
+# 将直接引用规范化为可与 direct_url 比对的格式，移除 git+ 前缀、片段与末尾斜杠。
 def _direct_reference(spec: str) -> str:
     text = spec.strip()
     if not text.startswith("git+") and Path(text).expanduser().exists():
@@ -162,7 +161,7 @@ def _direct_reference(spec: str) -> str:
     return text.removeprefix("git+").split("#", 1)[0].rstrip("/")
 
 
-# 为直接引用补全包名，安装完成后按 ``direct_url`` 反向查找对应的包。
+# 安装完成后按 direct_url 反向查找对应的包，为直接引用补充包名。
 def _named_direct_spec(python: Path, spec: str) -> str:
     address = _direct_reference(spec)
     target = spec if spec.startswith("git+") else address
@@ -181,7 +180,6 @@ def _is_direct_reference(spec: str) -> bool:
     return spec.startswith("git+") or "://" in spec or Path(spec).expanduser().exists()
 
 
-# 将已安装的依赖声明规范化为清单中的记录，尽可能确定包名与版本号。
 def _recorded_spec(python: Path, spec: str) -> str:
     if _is_direct_reference(spec):
         return _named_direct_spec(python, spec)
@@ -197,7 +195,7 @@ def add(
     dry_run: DryRunOption = False,
     verbose: Annotated[bool, typer.Option("--verbose", "-v", help=i18n.t("cli.venv.option_verbose"))] = False,
 ) -> None:
-    """将运行库安装至实例环境。``--save`` 会同时写入实例清单，环境重建时根据清单补充安装。"""
+    """将运行库安装至实例环境，指定 ``--save`` 时同时写入实例清单，以便重建环境时补充安装。"""
     target = require_instance(instance)
     text = _resolve_spec(spec)
     if not text:
@@ -235,7 +233,7 @@ def remove(
     dry_run: DryRunOption = False,
     verbose: Annotated[bool, typer.Option("--verbose", "-v", help=i18n.t("cli.venv.option_verbose"))] = False,
 ) -> None:
-    """从实例环境卸载运行库。``--save`` 同时删除清单中的记录。"""
+    """从实例环境卸载运行库，指定 ``--save`` 时同时删除实例清单中的对应记录。"""
     target = require_instance(instance)
     name = engine.canonical(dist)
     recorded = engine.requirement_names(target.meta.requirements)
@@ -280,7 +278,7 @@ def adopt(
     python: Annotated[str | None, typer.Option("--python", help=i18n.t("cli.venv.adopt.option_python"))] = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v", help=i18n.t("cli.venv.option_verbose"))] = False,
 ) -> None:
-    """切换为 CLI 托管 venv，先执行安装与验证流程，验证通过后再卸载源环境中的包。"""
+    """切换为 CLI 托管 venv，先完成安装与验证，验证通过后再卸载源环境中的包。"""
     target = require_instance(instance)
     if not dry_run and not yes:
         typer.confirm(i18n.t("cli.venv.adopt.confirm", venv=target.venv_dir), abort=True)

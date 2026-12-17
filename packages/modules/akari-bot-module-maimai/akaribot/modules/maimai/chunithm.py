@@ -17,7 +17,6 @@ total_list = TotalList()
 
 chu = module(
     "chunithm",
-    doc=True,
     alias="chu",
     support_languages=["zh_cn"],
     desc="{I18N:chunithm.help.desc}",
@@ -333,7 +332,7 @@ async def _(msg: Bot.MessageSession, user: str | None = None):
         friend_code = user or ""
         source = "Lxns"
     else:
-        # 填写用户名即可查询对应玩家，无需绑定。
+        # 填写用户名即可直接通过公开端点查询对应玩家。
         token = None if user else await get_diving_prober_bind_info(msg)
         username = user or ""
         source = "Diving-Fish"

@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-mojang_status"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 authors = [
     { name = "Don_Trueno" },
 ]
-description = "检查 Mojang 和 Minecraft 后端各服务的实时在线情况"
+description = "检查 Mojang 与 Minecraft 后端各服务的实时在线情况。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

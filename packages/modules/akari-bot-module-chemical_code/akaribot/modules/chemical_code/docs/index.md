@@ -13,12 +13,11 @@
 指定正整数 PubChem 化合物编号（CID）时，机器人按该 CID 出题，答对后不发放花瓣。传入负数时，机器人会返回参数无效的提示。
 
 <ChatExample
-  :log="[
-    '用户：~chemical-code 962',
-    '机器人：请在 `2` 分钟内回答这个化合物的分子式。（除 C、H 外使用字母表顺序，如：CHBrClF）',
-    '![结构图](chemical-code-example.png)',
-    '用户：H2O',
-    '机器人：回答正确。',
+  :messages="[
+    { role: 'user', text: '~chemical-code 962' },
+    { role: 'bot', lines: [{ key: 'chemical_code.message', params: { times: 2 } }, '![结构图](chemical-code-example.png)'] },
+    { role: 'user', text: 'H2O' },
+    { role: 'bot', key: 'chemical_code.message.correct' },
   ]"
 />
 
@@ -29,11 +28,11 @@
 此命令用于以验证码模式出题。该模式仅接受一次作答，玩家答对后可获得 2 个花瓣。
 
 <ChatExample
-  :log="[
-    '用户：~chemical-code captcha',
-    '机器人：请回答这个化合物的分子式。（除 C、H 外使用字母表顺序，如：CHBrClF）',
-    '用户：H2O',
-    '机器人：回答正确。',
+  :messages="[
+    { role: 'user', text: '~chemical-code captcha' },
+    { role: 'bot', key: 'chemical_code.message.captcha' },
+    { role: 'user', text: 'H2O' },
+    { role: 'bot', key: 'chemical_code.message.correct' },
   ]"
 />
 
@@ -44,9 +43,9 @@
 此命令用于结束当前对局并公布答案。
 
 <ChatExample
-  :log="[
-    '用户：~chemical-code stop',
-    '机器人：已停止，正确答案是 H2O。',
+  :messages="[
+    { role: 'user', text: '~chemical-code stop' },
+    { role: 'bot', key: 'chemical_code.stop.message', params: { answer: 'H2O' } },
   ]"
 />
 
@@ -58,6 +57,6 @@
 - 缺少元素
 - 元素数量不符
 
-经典模式在题目发送后开始计时。时限按分子中的原子数折算，每 30 个原子折算 1 分钟，最少为 2 分钟。超时后自动公布答案。
+经典模式在题目发送后开始计时。时限按分子中的原子数换算，每 30 个原子计 1 分钟，最少为 2 分钟。超时后自动公布答案。
 
 若当前会话中已有运行中的对局，机器人会提示当前已有对局正在运行。对局按会话隔离，1 小时内无活动则自动过期。机器人服务重启后，当前对局会自动中断。

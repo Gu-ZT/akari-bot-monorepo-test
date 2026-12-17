@@ -1,4 +1,4 @@
-"""Real two-process RPC over a temporary SQLite database, without platform SDKs."""
+"""基于临时 SQLite 数据库的双进程真实 RPC 通信单元测试。"""
 
 import asyncio
 import os
@@ -27,7 +27,7 @@ async def _test_bidirectional_process_rpc():
                 env=environment,
             )
             processes.append(server)
-            # Readiness comes after schema creation, never from a guessed startup delay.
+            # 仅在数据表创建完成后判定服务就绪，避免依赖固定启动等待时间。
             async with asyncio.timeout(20):
                 while True:
                     line = await server.stdout.readline()

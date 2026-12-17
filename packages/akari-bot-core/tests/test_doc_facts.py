@@ -1,6 +1,6 @@
-"""``doc_facts`` 采集的单元测试。
+"""`doc_facts` 采集的单元测试。
 
-每个用例仅在 ``tmp_path`` 下构造最小包目录，以纯文件系统扫描方式运行，与仓库已安装包完全隔离。
+每个用例仅在 `tmp_path` 下构造最小包目录，以纯文件系统扫描方式运行，与仓库已安装包完全隔离。
 """
 
 import json
@@ -271,7 +271,7 @@ def test_collect_missing_files(tmp_path: Path):
 
 
 def test_build_package_includes_facts(tmp_path: Path):
-    """core.entrypoints.docs 包清单包含事实数据测试。"""
+    """core.entrypoints.docs 包清单包含结构化数据测试。"""
     package_dir = tmp_path / "akaribot" / "modules" / "demo"
     _write(package_dir, "docs/index.md", "# 演示\n")
     _write(
@@ -302,3 +302,152 @@ def test_build_package_includes_facts(tmp_path: Path):
     assert item["facts"]["config"][0]["table"] == "module_demo"
     assert item["facts"]["features"] == {}
     assert warnings == []
+
+
+def test_collect_manifest_and_aliases(tmp_path: Path):
+    """core.entrypoints.doc_facts 包清单与模块别名采集测试。"""
+    package_dir = tmp_path / "modules" / "demo"
+    _write(
+        package_dir,
+        "manifest.toml",
+        "schema = 1\n"
+        'requires_core_api = ">=1,<2"\n'
+        'config_table = "module_demo"\n'
+        'provides_modules = ["demo", "demo-extra"]\n'
+        'owned_tables = ["module_demo_records"]\n',
+    )
+    _write(
+        package_dir,
+        "__init__.py",
+        "from akaribot.core.api import module\n"
+        'm = module("demo", alias="dm")\n'
+        'm2 = module("demo-extra", alias=["dx", "dm"])\n',
+    )
+    _write(
+        package_dir,
+        "sub.py",
+        'from akaribot.core.api import module\nm3 = module("demo-sub", alias={"subcmd": "demo sub", "dx": "demo x"})\n',
+    )
+
+    warnings: list[str] = []
+    facts = collect_package_facts(package_dir, warnings)
+
+    assert warnings == []
+    assert facts["manifest"] == {
+        "owned_tables": ["module_demo_records"],
+        "provides_modules": ["demo", "demo-extra"],
+        "config_table": "module_demo",
+        "requires_core_api": ">=1,<2",
+    }
+    assert facts["aliases"] == ["dm", "dx", "subcmd"]
+
+
+def test_collect_manifest_invalid_toml_warns(tmp_path: Path):
+    """core.entrypoints.doc_facts 无效 manifest.toml 告警测试。"""
+    package_dir = tmp_path / "modules" / "broken"
+    _write(package_dir, "manifest.toml", "owned_tables = [\n")
+
+    warnings: list[str] = []
+    facts = collect_package_facts(package_dir, warnings)
+
+    assert "manifest" not in facts
+    assert len(warnings) == 1
+    assert "manifest.toml" in warnings[0]
+
+
+def test_collect_brand_and_color_catalogs_synthetic(tmp_path: Path):
+    """core.entrypoints.doc_facts 品牌与颜色目录静态采集测试。"""
+    brand_dir = tmp_path / "assets" / "brand"
+    _write(
+        brand_dir,
+        "pixel/characters/akari/expressions_extra.py",
+        'EXPRESSIONS_COMEDY = {"sneeze": object()}\nDURATIONS_COMEDY = {"sneeze": 900}\n',
+    )
+    _write(
+        brand_dir,
+        "pixel/characters/akari/features.py",
+        "from .expressions_extra import DURATIONS_COMEDY, EXPRESSIONS_COMEDY\n"
+        'EXPRESSIONS = {"smile": object(), **EXPRESSIONS_COMEDY}\n'
+        'FACE_DURATIONS = {"smile": 400, **DURATIONS_COMEDY}\n',
+    )
+    _write(
+        brand_dir,
+        "pixel/characters/akari/stories_entrances.py",
+        'ENTRANCE_STORIES = {"book_portal_in": object()}\n',
+    )
+    _write(
+        brand_dir,
+        "pixel/characters/akari/stories.py",
+        'from .stories_entrances import ENTRANCE_STORIES\nSTORIES = {"water": object(), **ENTRANCE_STORIES}\n',
+    )
+    _write(
+        brand_dir,
+        "docs/config/global/docs.global.toml",
+        'brand = true\nlogo = "logo.png"\ncredits = "credits.txt"\n',
+    )
+
+    warnings: list[str] = []
+    brand_facts = collect_package_facts(brand_dir, warnings)
+
+    assert warnings == []
+    catalog = brand_facts["brand_catalog"]
+    assert [row["name"] for row in catalog["expressions"]["rows"]] == ["smile", "sneeze"]
+    assert [row["name"] for row in catalog["scenes"]["rows"]] == ["water", "book_portal_in"]
+    assert [row["slot"] for row in catalog["slots"]["rows"]] == ["logo", "credits"]
+
+    color_dir = tmp_path / "modules" / "color"
+    _write(color_dir, "assets/material_colors.json", json.dumps({"red-500": "#f44336", "blue-500": "#2196f3"}))
+    _write(color_dir, "__init__.py", 'css_names_to_hex = {"rebeccapurple": "#663399"}\n')
+
+    color_facts = collect_package_facts(color_dir, warnings)
+
+    assert warnings == []
+    colors = color_facts["color_catalog"]
+    assert len(colors["material"]["rows"]) == 2
+    assert colors["css"]["rows"] == [{"name": "rebeccapurple", "hex": "#663399", "preview": "#663399"}]
+    assert any(col.get("swatch") is True for col in colors["css"]["columns"])
+
+
+def test_collect_real_core_brand_color_facts():
+    """core.entrypoints.doc_facts 真实核心、品牌与颜色包采集测试。"""
+    core_dir = Path(docs.__file__).resolve().parents[1]
+    warnings: list[str] = []
+    core_facts = collect_package_facts(core_dir, warnings)
+
+    assert warnings == []
+    assert "manifest" in core_facts
+    assert len(core_facts["manifest"]["owned_tables"]) >= 10
+    enums = core_facts["core_enums"]
+    assert set(enums) == {
+        "hook_points",
+        "exit_codes",
+        "message_elements",
+        "permission_levels",
+        "platform_permissions",
+        "ke_codes",
+        "parser_errors",
+    }
+    assert len(enums["hook_points"]["rows"]) == 19
+    assert len(enums["exit_codes"]["rows"]) == 4
+    assert len(enums["permission_levels"]["rows"]) == 4
+    assert len(enums["platform_permissions"]["rows"]) >= 13
+    assert len(enums["message_elements"]["rows"]) >= 14
+    assert len(enums["ke_codes"]["rows"]) >= 11
+    assert len(enums["parser_errors"]["rows"]) >= 5
+
+    repo_packages = core_dir.parents[2]
+    brand_dir = repo_packages / "akari-bot-assets-brand" / "akaribot" / "assets" / "brand"
+    if brand_dir.is_dir():
+        brand_facts = collect_package_facts(brand_dir, warnings)
+        assert warnings == []
+        assert len(brand_facts["brand_catalog"]["expressions"]["rows"]) == 47
+        assert len(brand_facts["brand_catalog"]["scenes"]["rows"]) == 29
+        assert len(brand_facts["brand_catalog"]["slots"]["rows"]) == 5
+
+    color_dir = repo_packages / "modules" / "akari-bot-module-color" / "akaribot" / "modules" / "color"
+    if color_dir.is_dir():
+        color_facts = collect_package_facts(color_dir, warnings)
+        assert warnings == []
+        assert len(color_facts["color_catalog"]["css"]["rows"]) == 148
+        assert len(color_facts["color_catalog"]["material"]["rows"]) == 256
+        assert color_facts["aliases"] == ["colour"]

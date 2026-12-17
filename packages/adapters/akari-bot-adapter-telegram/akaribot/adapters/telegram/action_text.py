@@ -19,7 +19,7 @@ def can_use_inline_action_text(target_from: str, supports_inline_queries: bool) 
 
 
 def build_action_text_inline_results(query: str) -> list[InlineQueryResultArticle]:
-    """为用户编辑后的命令构造唯一的“发送”结果。"""
+    """为编辑后的命令构造唯一的“发送”结果。"""
     if not query:
         return []
     result_id = hashlib.sha256(query.encode("utf-8")).hexdigest()[:32]

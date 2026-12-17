@@ -23,7 +23,6 @@ w = module(
     alias=["wolfram", "wa"],
     desc="{I18N:wolframalpha.help.desc}",
     support_languages=["en_us"],
-    doc=True,
 )
 
 

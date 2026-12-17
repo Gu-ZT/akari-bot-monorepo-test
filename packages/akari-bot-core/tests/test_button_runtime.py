@@ -67,8 +67,7 @@ def _test_forbidden_does_not_consume():
 def _test_public_button_accepts_other_sender():
     _clear_button_registry()
     rows = register_button_rows(build_button_rows([{"Help": "~help"}]), "Discord|Client|1")
-    # build_button_rows preserves the default owner policy; construct the public
-    # element explicitly to exercise the new API.
+    # build_button_rows 默认限制仅由原发送者触发，此处直接构造公开按钮元素以验证 permission="all"。
     rows = register_button_rows([ButtonRows.assign([Button("Help", "~help", permission="all")])], "Discord|Client|1")
     result = consume_button(rows[0][0].token, "Discord|Client|2")
     return result.status is ButtonConsumeStatus.SUCCESS

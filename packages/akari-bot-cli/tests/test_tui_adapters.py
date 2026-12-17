@@ -39,7 +39,7 @@ ALTERNATE = AdapterRecord(
     enabled=True,
     installed=True,
 )
-# 对于缺少适配器包的配置，启用的仍列出以暴露问题，未启用的与未安装平台一样不显示在列表中。
+# 对于缺少适配器包的配置，已启用的条目仍列出以提示异常，未启用的条目按未安装平台隐藏。
 MISSING_ENABLED = AdapterRecord(
     platform="kook", client_name="Kook", table="bot_kook", enable=True, enabled=True, installed=False
 )
@@ -152,7 +152,7 @@ async def _test_button_follows_state():
 
 
 async def _test_install_action_streams_output():
-    # 按 i 打开安装对话框，仅列出未安装的平台。按 Enter 键安装高亮项并显示进度。
+    # 按 i 键打开安装对话框，仅列出未安装的平台。按 Enter 键安装高亮项并显示进度。
     async def body(app, page, pilot, source):
         await pilot.press("i")
         await pilot.pause()
@@ -173,7 +173,7 @@ async def _test_install_action_streams_output():
 
 
 async def _test_toggle_on_uninstalled_installs():
-    # 缺少依赖包的已启用配置按 e 进入安装对话框并预先选中该平台，不改动启用状态。
+    # 选中缺少依赖包的已启用配置并按 e 键时，打开安装对话框并预先选中该平台，保持启用状态不变。
     async def body(app, page, pilot, source):
         await _select(page, "kook")
         await pilot.pause()
@@ -256,7 +256,7 @@ async def _test_modules_page_excludes_adapters():
 
 
 async def _test_refresh_keeps_row_highlighted():
-    # 关键回归测试，重建列表后选中行必须保持高亮——ListView 仅在 index 变化时更新高亮。
+    # ListView 仅在 index 变化时更新高亮，重建列表后选中行必须保持高亮。
     source = _source(snapshot=AdapterSnapshot(instances=(INSTALLED, ALTERNATE), instance_root="/tmp/inst"))
 
     async def body(app, page, pilot, chosen):
@@ -316,8 +316,8 @@ def _peer_source(payload) -> tuple[SubprocessAdapterSource, list[tuple[str, ...]
 
 
 def _test_peer_status_reads_core_snapshot():
-    # 数据结构与 ``python -m akaribot.core.entrypoints.peers --json`` 保持一致。
-    # 顶层包含 available/note。节点记录同时包含页面未使用的 role/online。
+    # 数据结构与 `python -m akaribot.core.entrypoints.peers --json` 保持一致。
+    # 顶层包含 available 与 note，节点记录同时包含页面未使用的 role 与 online。
     payload = {
         "peers": [
             {
@@ -438,8 +438,8 @@ async def _test_peer_unavailable_page_shows_note():
 
 
 async def _test_add_instance_dialog_creates_on_chosen_platform():
-    # 对话框列出已安装的平台（包含仅见于 installed_platforms、尚无实例的平台），预先选中当前行的平台，
-    # 确认后按所选平台与输入的实例 ID 新建。
+    # 对话框列出所有已安装平台（包括尚无实例的平台）并预先选中当前行的平台。
+    # 确认后按所选平台与输入的实例 ID 创建新实例。
     installed = normalize_snapshot({"installed_platforms": ["kook"]}).installed_platforms
     source = _source(snapshot=AdapterSnapshot(instances=(INSTALLED, ALTERNATE), installed_platforms=installed))
 
@@ -462,7 +462,7 @@ async def _test_add_instance_dialog_creates_on_chosen_platform():
 
 
 async def _test_add_instance_rejects_invalid_ids():
-    # 空、非法与重名的实例 ID 均在对话框内提示且不关闭。取消后不执行任何操作。
+    # 实例 ID 为空、无效或重名时，对话框内显示提示并保持打开。取消后不修改任何状态。
     source = _source(snapshot=AdapterSnapshot(instances=(INSTALLED, ALTERNATE)))
 
     async def body(app, page, pilot, chosen):
@@ -524,7 +524,8 @@ def _form_row(screen, key: str):
 
 
 async def _test_add_instance_form_writes_filled_fields():
-    # 待填写项排最前且为空，留空不写入。密钥写入 _secret 段，enable 排最后、最后写入。关闭后高亮新实例。
+    # 待填写项排在最前且默认为空，未填写项不写入，密钥写入 _secret 段。
+    # enable 排在末尾并最后写入，对话框关闭后自动高亮新实例。
     source = _form_source()
 
     async def body(app, page, pilot, chosen):
@@ -568,7 +569,8 @@ async def _test_add_instance_form_writes_filled_fields():
 
 
 async def _test_add_instance_form_stops_at_failure_and_resumes():
-    # 校验失败不写入。写入失败停在出错项且不启用，密钥项不显示命令输出。重试不重复已写入的项。
+    # 校验失败时跳过写入。写入失败时停留在出错项并保持实例未启用，密钥项隐藏命令输出。
+    # 重试时跳过已成功写入的配置项。
     source = _form_source(config_result={"token": SetResult(False, "写入失败", "boom tok-value")})
 
     async def body(app, page, pilot, chosen):
@@ -604,7 +606,7 @@ async def _test_add_instance_form_stops_at_failure_and_resumes():
 
 
 async def _test_add_instance_form_can_be_skipped():
-    # 存在未保存内容时，关闭前先确认，取消后内容保留。无法读取配置项时实例仍判定为创建成功，不弹出表单。
+    # 存在未保存内容时，关闭前先确认，取消后内容保留。无法读取配置项时实例仍判定为创建成功并跳过表单。
     class _Broken(StaticAdapterSource):
         def config_fields(self, table):
             raise AdapterSourceError("schema 不可用")
@@ -939,7 +941,7 @@ async def test_tui_adapters(tester: Tester):
     # 放大防抖窗口，避免执行速度影响重复请求的判断。
     with mock.patch.object(compat.PendingConfirm, "debounce", 60.0):
         await tester.test(_test_remove_repeat_within_debounce_opens_one_modal, "连发两次请求不叠模态框")
-    # 关闭防抖延迟，使交互用例无需等待。防抖行为由专项用例验证。
+    # 将防抖延迟设为 0，使交互用例无需等待。防抖行为由专项用例验证。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_list_hides_uninstalled_disabled, "未安装且未启用的平台不进列表")
         await tester.test(_test_uninstalled_row_marked, "未安装行标注状态与详情")

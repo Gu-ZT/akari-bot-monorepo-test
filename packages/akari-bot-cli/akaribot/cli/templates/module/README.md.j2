@@ -10,7 +10,7 @@
 akaribot module add akari-bot-module-[@module_name@]
 ```
 
-在源码目录内开发时用可编辑安装，改完代码重启即生效：
+在源码目录内开发时使用可编辑安装，修改代码后重启即可生效：
 
 ```bash
 akaribot module add -e .
@@ -21,15 +21,14 @@ akaribot module add -e .
 {% for command in commands | default([]) -%}
 - `~[@module_name@]{% if command.suffix %} {{ command.suffix }}{% endif %}`：{{ command.docs }}
 {% endfor %}
-帮助文本与回复文案都在 `akaribot/modules/[@module_name@]/locales/zh_cn.json`。本文件只写
-`zh_cn`，其余语言由 Weblate 在包发布后收集，不要手工添加其它语言的键。
+帮助文本与回复文案保存在 `akaribot/modules/[@module_name@]/locales/zh_cn.json` 中。该文件仅包含简体中文（`zh_cn`），其余语言由 Weblate 在包发布后同步，避免手动添加其他语言的键。
 
 ## 结构
 
 ```
 pyproject.toml                 # 分发元数据与 akaribot.modules entry point
 akaribot/modules/[@module_name@]/
-  __init__.py                  # module() 注册与命令、组件骨架
+  __init__.py                  # module() 注册与命令、组件模板
   config.py                    # 模块配置字段声明（可选）
   database/models.py           # 数据库模型（可选）
   migrations/0001_initial.py   # 迁移链起点（可选）
@@ -39,39 +38,34 @@ tests/test_[@module_name@].py  # 集成测试（可选）
 .github/workflows/publish.yml  # 发布工作流
 ```
 
-`manifest.toml` 位于导入包目录内，由 core 的发现层按包根读取，声明 locale、资源、迁移与
-配置表等包级能力。
+`manifest.toml` 位于导入包目录内，由 core 的发现层从包根目录读取，用于声明 locale、资源、迁移与配置表等包级配置。
 {% if has_config | default(false) %}
 
 ## 配置
 
-`config.py` 里以 `on_module_config` 声明的字段会成为实例配置文件中的
-`[module_[@module_name@]]` 表。字段名一律以模块名作前缀，字段注释取
-`locales/zh_cn.json` 的 `config.comments.module_[@module_name@].<字段名>`。登录信息字段另起
-一个类并把 `secret=True` 传给装饰器，该表不进入 `~config` 的明文输出。
+`config.py` 中以 `on_module_config` 声明的字段会生成实例配置文件中的 `[module_[@module_name@]]` 配置表。字段名称一律以模块名称作前缀，配置注释读取 `locales/zh_cn.json` 的 `config.comments.module_[@module_name@].<字段名称>`。
+
+登录信息字段需要新建一个配置类并向装饰器传入 `secret=True`，该表不进入 `~config` 的明文输出。
 {% endif %}
 {% if has_database | default(false) %}
 
 ## 数据库
 
-`database/models.py` 里的模型继承 `DBModel`，表名以 `module_[@module_name@]_` 作前缀。
-初始数据表由 core 的 `generate_schemas()` 创建，`migrations/0001_initial.py` 只是迁移链的
-起点。改动既有表结构时新增 `0002_*.py`，在 `upgrade(ctx)` 中书写幂等的 DDL。新增模型后把表名补进
-`manifest.toml` 的 `owned_tables`，`akaribot module remove --purge-data` 才会清理它。
+`database/models.py` 中的模型继承 `DBModel`，表名以 `module_[@module_name@]_` 作前缀。初始数据表由 core 的 `generate_schemas()` 创建，`migrations/0001_initial.py` 仅作为迁移链的起点。
+
+修改既有表结构时新增 `0002_*.py`，并在 `upgrade(ctx)` 中编写幂等的 DDL。新增模型后将表名补充至 `manifest.toml` 的 `owned_tables`，`akaribot module remove --purge-data` 才会清理对应数据表。
 {% endif %}
 {% if has_assets | default(false) %}
 
 ## 包内资源
 
-`assets/` 随 wheel 分发，只读。读取用 `__init__.py` 里的 `read_asset()`，它以
-`importlib.resources` 定位包内文件，二进制分发与 wheel 安装下都成立。
+`assets/` 随 wheel 分发且为只读目录。读取资源时请使用 `__init__.py` 中的 `read_asset()`，它通过 `importlib.resources` 定位包内文件，在打包产物与 wheel 安装环境下均可正常使用。
 {% endif %}
 {% if has_data_dir | default(false) %}
 
 ## 运行时数据
 
-需要跨重启保留、或运行期下载的文件写进 `__init__.py` 的 `data_dir()`，它指向实例的
-`data/module/[@module_name@]/`。包目录在 wheel 安装与只读挂载下都不可写，不要往包内写文件。
+需要跨重启保留或在运行时下载的文件请写入 `__init__.py` 的 `data_dir()`，它指向实例的 `data/module/[@module_name@]/` 目录。包目录在 wheel 安装与只读挂载下为只读状态，禁止向包内写入文件。
 {% endif %}
 {% if with_tests | default(false) %}
 
@@ -82,12 +76,9 @@ uv sync --extra test
 uv run pytest
 ```
 
-集成用例经 `tester.integrate()` 发送真实命令并检查回复，前提是测试环境已加载本模块且发送者
-具有超级用户身份。用例里的文案与 locale 中的一致，改文案时两处一起改。
+集成用例通过 `tester.integrate()` 发送真实命令并检查回复，前提是测试环境已加载该模块且发送者具有超级用户身份。用例中的文案与 locale 保持一致，修改文案时需要同步更新 2 处。
 {% endif %}
 
 ## 发布
 
-推送 `v*` 标签触发 `.github/workflows/publish.yml`，构建 wheel 与 sdist 后经 PyPI Trusted
-Publishing 发布。首次发布前需在 PyPI 注册本仓库与该工作流，并把 `pyproject.toml` 的
-`version` 递增。
+推送 `v*` 标签触发 `.github/workflows/publish.yml`，构建 wheel 与 sdist 后通过 PyPI Trusted Publishing 发布。首次发布前需要在 PyPI 中为当前仓库注册受信发布者与该工作流，并将 `pyproject.toml` 中的 `version` 递增。

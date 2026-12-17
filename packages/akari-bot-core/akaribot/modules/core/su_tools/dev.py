@@ -12,7 +12,7 @@ from akaribot.core.utils.image_table import image_table_render, ImageTable
 
 DBDATA_PER_PAGE = 10
 
-_eval = module("eval", required_superuser=True, base=True, doc=True, load=dev_mode)
+_eval = module("eval", required_superuser=True, base=True, load=dev_mode)
 
 
 @_eval.command("<expr> {{I18N:core.help.eval}}")
@@ -23,7 +23,7 @@ async def _(msg: Bot.MessageSession, expr: str):
         raise NoReportException(str(e))
 
 
-db = module("database", alias="db", required_superuser=True, base=True, doc=True, load=dev_mode)
+db = module("database", alias="db", required_superuser=True, base=True, load=dev_mode)
 
 
 @db.command("model {{I18N:core.help.database.model}}")

@@ -22,21 +22,23 @@ akaribot module add akari-bot-module-captcha
 
 ## 权限与平台能力
 
-`captcha` 是事件模块，仅在 `QQBot` 群聊中生效，并要求平台可以读取全部消息。机器人需要具备以下四项平台权限：
+`captcha` 是事件模块，仅在 `QQBot` 群聊中生效，并要求平台可以读取全部消息。机器人需要具备以下平台权限：
 
-- `can_send_messages` / `can_send_proactive_messages`：回复与主动发送验证消息。
-- `can_manage_members` / `can_restrict_members`：管理与禁言新入群成员。
+- `can_send_messages` 与 `can_send_proactive_messages`：回复与主动发送验证消息。
+- `can_manage_members` 与 `can_restrict_members`：管理并禁止新入群成员发言。
 
-禁言、发送消息等平台操作在 Union 变更锁之外执行。解除禁言失败时，验证记录保留 `failed` 状态，便于管理员清理。发送验证消息失败时，机器人会立即尝试解除禁言，并在成功后将该验证记录标记为 `error`。
+禁止发言、发送消息等平台操作在 Union 变更锁之外执行。解除禁止发言失败时，验证记录保留 `failed` 状态，便于管理员清理。
+
+发送验证消息失败时，机器人会立即尝试解除禁止发言，并在成功后将该验证记录标记为 `error`。
 
 ## 数据表
 
-<ModuleData tables="module_captcha_challenge,module_captcha_trust" :list="false" />
+<ModuleData :list="false" />
 
 | 表 | 内容 |
 | --- | --- |
 | `module_captcha_challenge` | 验证记录，包含令牌、答案、选项、状态（`preparing`、`pending`、`failed`、`verified`、`error`）、平台 ID 与 Union ID |
-| `module_captcha_trust` | 已通过验证的成员与场景组合，以两个 Union ID 的组合作为唯一约束 |
+| `module_captcha_trust` | 已通过验证的成员与场景组合，以 2 个 Union ID 的组合作为唯一约束 |
 
 `preparing`、`pending` 与 `failed` 视为未完成状态。存在未完成的验证记录时，机器人会拒绝解绑对应的场景或用户。
 
@@ -44,4 +46,4 @@ akaribot module add akari-bot-module-captcha
 
 <PackageDependencies package="akari-bot-module-captcha" />
 
-依赖表情包中的 `captcha_held` 素材，不使用外部网络服务。
+仅依赖表情包中的 `captcha_held` 素材，全程在本机运行。

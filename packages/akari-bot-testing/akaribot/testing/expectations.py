@@ -37,10 +37,9 @@ class Expectation:
 
 
 class All(Expectation):
-    """
-    满足全部期望匹配器。
+    """要求全部期望匹配器均满足。
 
-    :param expects: 期望匹配器
+    :param expects: 期望匹配器。
     """
 
     def __init__(self, *expects: Expectation):
@@ -57,10 +56,9 @@ class All(Expectation):
 
 
 class Any(Expectation):
-    """
-    满足任一期望匹配器。
+    """要求至少 1 个期望匹配器满足。
 
-    :param expects: 期望匹配器
+    :param expects: 期望匹配器。
     """
 
     def __init__(self, *expects: Expectation):
@@ -77,10 +75,9 @@ class Any(Expectation):
 
 
 class Not(Expectation):
-    """
-    不允许满足指定期望匹配器。
+    """取反指定期望匹配器的判定结果。
 
-    :param expect: 期望匹配器
+    :param expect: 期望匹配器。
     """
 
     def __init__(self, expect: Expectation):
@@ -95,7 +92,7 @@ class Not(Expectation):
 
 
 class Empty(Expectation):
-    """是否无输出。"""
+    """检查输出是否为空。"""
 
     async def match(self, result):
         return not bool(result.get("output"))
@@ -128,11 +125,10 @@ class Equal(Expectation):
 
 
 class Match(Expectation):
-    """
-    消息文本是否匹配。
+    """检查消息文本是否与期望值精确匹配。
 
-    :param msg_chain: 期望消息链
-    :param case_sensitive: 是否大小写敏感，默认 False
+    :param msg_chain: 期望消息链。
+    :param case_sensitive: 是否区分大小写，默认为 False。
     """
 
     def __init__(
@@ -158,11 +154,10 @@ class Match(Expectation):
 
 
 class Contains(Expectation):
-    """
-    消息文本中是否包含特定字符串。
+    """检查消息文本是否包含指定字符串。
 
-    :param text: 期望字符串
-    :param case_sensitive: 是否大小写敏感，默认 False
+    :param text: 期望字符串。
+    :param case_sensitive: 是否区分大小写，默认为 False。
     """
 
     def __init__(self, text: str, case_sensitive: bool = False):
@@ -183,11 +178,10 @@ class Contains(Expectation):
 
 
 class StartsWith(Expectation):
-    """
-    消息文本开头是否包含特定字符串。
+    """检查消息文本是否以指定字符串开头。
 
-    :param text: 期望字符串
-    :param case_sensitive: 是否大小写敏感，默认 False
+    :param text: 期望字符串。
+    :param case_sensitive: 是否区分大小写，默认为 False。
     """
 
     def __init__(self, text: str, case_sensitive: bool = False):
@@ -207,11 +201,10 @@ class StartsWith(Expectation):
 
 
 class EndsWith(Expectation):
-    """
-    消息文本结尾是否包含特定字符串。
+    """检查消息文本是否以指定字符串结尾。
 
-    :param text: 期望字符串
-    :param case_sensitive: 是否大小写敏感，默认 False
+    :param text: 期望字符串。
+    :param case_sensitive: 是否区分大小写，默认为 False。
     """
 
     def __init__(self, text: str, case_sensitive: bool = False):
@@ -231,11 +224,10 @@ class EndsWith(Expectation):
 
 
 class Regex(Expectation):
-    """
-    消息文本中是否满足正则表达式。
+    """检查消息文本是否匹配正则表达式。
 
-    :param pattern: 正则表达式
-    :param flags: 匹配方式
+    :param pattern: 正则表达式。
+    :param flags: 正则匹配标志。
     """
 
     def __init__(self, pattern: str | re.Pattern, flags: re.RegexFlag = re.NOFLAG):
@@ -249,12 +241,11 @@ class Regex(Expectation):
 
 
 class Length(Expectation):
-    """
-    消息链长度是否符合预期。
+    """检查消息链长度是否符合预期。
 
-    :param eq: 预期消息链精确长度
-    :param ge: 预期消息链最小长度
-    :param le: 预期消息链最大长度
+    :param eq: 期望消息链精确长度。
+    :param ge: 期望消息链最小长度。
+    :param le: 期望消息链最大长度。
     """
 
     def __init__(self, eq: int | None = None, ge: int | None = None, le: int | None = None):
@@ -285,11 +276,10 @@ class Length(Expectation):
 
 
 class Exist(Expectation):
-    """
-    消息链中是否含有对应消息元素类型。
+    """检查消息链是否包含指定类型的消息元素。
 
-    :param element: 消息元素类型
-    :param func: 自定义函数
+    :param element: 消息元素类型。
+    :param func: 自定义校验函数。
     """
 
     def __init__(self, element: type[MultimediaElement], func: Callable | None = None):
@@ -319,13 +309,12 @@ class Exist(Expectation):
 
 
 class Count(Expectation):
-    """
-    匹配消息链中消息元素的数量。
+    """检查消息链中指定类型消息元素的数量。
 
-    :param element: 消息元素类型
-    :param eq: 预期匹配精确数量
-    :param ge: 预期匹配最小数量
-    :param le: 预期匹配最大数量
+    :param element: 消息元素类型。
+    :param eq: 期望精确数量。
+    :param ge: 期望最小数量。
+    :param le: 期望最大数量。
     """
 
     def __init__(
@@ -436,12 +425,11 @@ class StructureEqual(Expectation):
 
 
 class Raise(Expectation):
-    """
-    检查抛出的异常。
+    """检查抛出的异常类型与异常消息。
 
-    :param exc: 异常类型
-    :param message_contain: 期望异常消息包含的字符串
-    :param case_sensitive: 是否大小写敏感，默认 False
+    :param exc: 期望异常类型。
+    :param message_contain: 期望异常消息包含的字符串。
+    :param case_sensitive: 是否区分大小写，默认为 False。
     """
 
     def __init__(self, exc: type[Exception], message_contain: str | None = None, case_sensitive: bool = False):
@@ -477,10 +465,9 @@ class Raise(Expectation):
 
 
 class Predicate(Expectation):
-    """
-    自定义期望匹配器。
+    """使用自定义函数校验测试结果。
 
-    :param func: 自定义函数
+    :param func: 自定义判定函数。
     """
 
     def __init__(self, func: Callable):
@@ -496,7 +483,7 @@ class Predicate(Expectation):
 
 
 class AnyOutput(Expectation):
-    """是否有任意输出（非空）。"""
+    """检查是否存在非空且无错误信息的输出。"""
 
     ERROR_KEYWORDS = ["执行命令时发生错误"]
 
@@ -505,7 +492,6 @@ class AnyOutput(Expectation):
         if not output:
             return False
 
-        # 检查是否包含错误信息。
         output_str = MessageChain.assign(output).to_str()
         for keyword in self.ERROR_KEYWORDS:
             if keyword in output_str:
@@ -547,11 +533,10 @@ class OutputCount(Expectation):
 
 
 class ContainsAll(Expectation):
-    """
-    输出中包含全部指定文本。
+    """检查输出是否包含全部指定文本。
 
-    :param texts: 需要全部包含的文本列表
-    :param case_sensitive: 是否大小写敏感，默认 False
+    :param texts: 需要全部包含的文本列表。
+    :param case_sensitive: 是否区分大小写，默认为 False。
     """
 
     def __init__(self, *texts: str, case_sensitive: bool = False):
@@ -571,11 +556,10 @@ class ContainsAll(Expectation):
 
 
 class ContainsAny(Expectation):
-    """
-    输出中包含任一指定文本。
+    """检查输出是否包含任一指定文本。
 
-    :param texts: 需要至少包含一个的文本列表
-    :param case_sensitive: 是否大小写敏感，默认 False
+    :param texts: 需要至少包含一项的文本列表。
+    :param case_sensitive: 是否区分大小写，默认为 False。
     """
 
     def __init__(self, *texts: str, case_sensitive: bool = False):
@@ -595,20 +579,17 @@ class ContainsAny(Expectation):
 
 
 class NoException(Expectation):
-    """执行过程中无异常。"""
+    """检查执行过程中是否未发生异常或错误。"""
 
     ERROR_KEYWORDS = ["执行命令时发生错误"]
 
     async def match(self, result):
-        # 检查是否引发异常。
         if "exception" in result:
             return False
 
-        # 检查是否包含回溯信息。
         if "traceback" in result:
             return False
 
-        # 检查输出是否包含错误信息。
         output = result.get("output")
         if output:
             output_str = MessageChain.assign(output).to_str()

@@ -1,13 +1,14 @@
 """脚手架。
 
-``akaribot new module <name>`` 按问卷生成模块包，包含分发元数据、包清单、包内代码、locale、可选的
-配置与数据库文件、可选的测试以及供第三方作者使用的发布工作流。问卷每一项均对应一个命令行选项，
-``--non-interactive`` 下仅读取选项值与默认值，全程不提问。
+``akaribot new module <name>`` 根据交互选项生成模块包，包含分发元数据、包清单、源码、locale，以及可选的配置、
+数据库、测试与发布工作流文件。
 
-``akaribot new adapter <name>`` 使用同一套问卷与渲染机制生成平台适配器包，包含 info / features / context /
-bot 四个基础文件及可选的配置模板，对照 ``packages/adapters/`` 下既有适配器的文件构成。
+交互问答中的每一项均对应一个命令行选项，指定 ``--non-interactive`` 时仅使用命令行选项与默认值，跳过全部交互提问。
 
-模板取自仓库内的 ``templates/module/`` 与 ``templates/adapter/``，渲染规则参见 ``templates/README.md``，
+``akaribot new adapter <name>`` 使用同一套交互问答与渲染机制生成平台适配器包，包含 info、features、
+context、bot 4 个基础文件及可选的配置模板，结构与 ``packages/adapters/`` 下既有适配器一致。
+
+模板来自仓库内的 ``templates/module/`` 与 ``templates/adapter/``，渲染规则参见 ``templates/README.md``，
 路径与正文中的 ``[@name@]`` 占位符在 Jinja2 渲染之后替换。
 """
 
@@ -31,7 +32,7 @@ from akaribot.cli import i18n, invocation
 
 app = typer.Typer(help="脚手架")
 
-# 模板目录依次按显式参数、环境变量、当前目录向上的 templates/module、CLI 源码目录定位。
+# 模板目录依次按命令行参数、环境变量、当前目录向上的 templates/module、CLI 源码目录定位。
 TEMPLATE_DIR_ENV = "AKARIBOT_TEMPLATE_DIR"
 TEMPLATE_RELATIVE = ("templates", "module")
 TEMPLATE_MARKER = "pyproject.toml.j2"
@@ -46,7 +47,7 @@ DEFAULT_COMMAND_DOC = "执行 {name} 的默认命令。"
 DEFAULT_MESSAGE = "Hello World!"
 MODULE_ADD_TIMEOUT = 120.0
 
-# 由问卷选项控制的模板文件，未启用时跳过渲染与独占目录创建。
+# 由交互选项控制的模板文件，未启用时跳过渲染及对应目录创建。
 OPTIONAL_TEMPLATES: dict[str, str] = {
     "akaribot/modules/[@module_name@]/config.py.j2": "has_config",
     "akaribot/modules/[@module_name@]/database/__init__.py.j2": "has_database",
@@ -57,16 +58,16 @@ OPTIONAL_TEMPLATES: dict[str, str] = {
     "tests/test_[@module_name@].py.j2": "with_tests",
 }
 
-# 公开接口导入的书写顺序，按实际使用的组件裁剪，避免生成未使用的 import。
+# 公开接口导入的书写顺序，按实际使用的组件裁剪，避免生成未使用的导入语句。
 API_IMPORT_ORDER = ("Bot", "EventInfo", "HookPoint", "I18NContext", "IntervalTrigger", "module")
 
 # 适配器模板的定位顺序与模块一致，但相对目录与 README 中的取值含义不同。
 ADAPTER_TEMPLATE_RELATIVE = ("templates", "adapter")
 ADAPTER_TEMPLATE_MARKER = "pyproject.toml.j2"
-# 模板维护说明与自检脚本留在仓库内，不随生成产物分发。
+# 模板维护说明与自检脚本仅保留在源码仓库内。
 ADAPTER_TEMPLATE_SKIP = frozenset({"TEMPLATE.md", "selfcheck.py"})
 
-# 由问卷选项控制的适配器模板文件，未启用时不渲染。
+# 由交互选项控制的适配器模板文件，未启用时跳过渲染。
 ADAPTER_OPTIONAL_TEMPLATES: dict[str, str] = {
     "akaribot/adapters/[@module_name@]/config.py.j2": "has_config",
 }
@@ -101,7 +102,7 @@ class CommandEntry:
 
     @property
     def token(self) -> str:
-        """命令在 locale 键与测试名称中使用的简称，取自模板的首个字面量词。"""
+        """命令在 locale 键与测试名称中使用的简称，来自模板的首个字面量词。"""
         for word in self.template.split():
             if word.startswith(("-", "<", "[")):
                 continue
@@ -115,7 +116,7 @@ class CommandEntry:
 class CommandParam:
     """命令模板元素对应的函数参数。
 
-    :param name: 参数名，连字符统一写作下划线。
+    :param name: 参数名，连字符统一转换为下划线。
     :param annotation: 类型标注。
     :param default: 默认值字面量。
     """
@@ -127,17 +128,17 @@ class CommandParam:
 
 @dataclass
 class ModulePlan:
-    """一次生成的问卷答案。
+    """一次模块生成的交互选项配置。
 
-    :param name: 模块名，同时用作包名、entry point 名、locale 键前缀与表名前缀。
-    :param desc: 模块的一句话说明。
+    :param name: 模块名称，同时用作包名、entry point 名称、locale 键前缀与表名前缀。
+    :param desc: 模块简短说明。
     :param author: 作者名称。
     :param license: 许可证标识。
     :param aliases: 命令别名。
-    :param available_for: 支持平台，空表示全部平台。
+    :param available_for: 支持平台，空列表表示全部平台。
     :param exclude_from: 排除平台。
-    :param components: 勾选的组件。
-    :param commands: 命令列表，仅在勾选 command 组件时非空。
+    :param components: 启用的组件列表。
+    :param commands: 命令列表，仅在启用 command 组件时非空。
     :param has_config: 是否生成配置文件。
     :param has_database: 是否生成数据库文件与迁移。
     :param has_assets: 是否生成包内只读资源目录。
@@ -165,7 +166,7 @@ class ModulePlan:
 class ConfigField:
     """一条平台配置字段声明。
 
-    :param name: 字段名称，同时用作配置表的键与 locale 配置注释键的后半段。
+    :param name: 字段名称，同时用作配置表的键与 locale 配置注释的键名后缀。
     :param annotation: 类型标注，取值来自 ``FIELD_TYPES``。
     :param default: 默认值字面量，直接写入 config.py。
     """
@@ -177,11 +178,11 @@ class ConfigField:
 
 @dataclass
 class AdapterPlan:
-    """一次适配器生成的问卷答案。
+    """一次适配器生成的交互选项配置。
 
     :param name: 适配器名称，同时用作目录名、entry point 名称、配置表后缀与 locale 键前缀。
     :param platform_name: 平台显示名称，写入 info.py 并通过 ``Info.resolve_client_name()`` 生成前缀。
-    :param desc: 适配器的一句话说明。
+    :param desc: 适配器简短说明。
     :param author: 作者名称。
     :param license: 许可证标识。
     :param features: 平台能力开关，按录入顺序排列。
@@ -202,25 +203,25 @@ class AdapterPlan:
 
 
 def snake_case(name: str) -> str:
-    """把模板元素名归一为合法参数名。
+    """将模板元素名称规范化为有效的参数名。
 
-    :param name: 模板中的元素名。
+    :param name: 模板中的元素名称。
     :return: 连字符替换为下划线后的名称。
     """
     return name.replace("-", "_")
 
 
 def camel_case(name: str) -> str:
-    """模块名转大驼峰，用于数据库模型类名。
+    """将模块名称转换为大驼峰格式，用作数据库模型类名。
 
-    :param name: 模块名，形如 ``twenty_four``。
-    :return: 大驼峰形式，形如 ``TwentyFour``。
+    :param name: 模块名称，形如 ``twenty_four``。
+    :return: 大驼峰格式，形如 ``TwentyFour``。
     """
     return "".join(part.capitalize() for part in name.split("_") if part)
 
 
 def python_literal(value: str) -> str:
-    """把字符串写成双引号 Python 字面量。
+    """将字符串格式化为双引号 Python 字面量。
 
     :param value: 原始文本。
     :return: 可直接嵌入源码的字面量。
@@ -232,9 +233,9 @@ def python_literal(value: str) -> str:
 def command_params(template: str) -> list[CommandParam]:
     """由命令模板推导函数参数。
 
-    四条规则与 parser 的解析约定一致，其中 ``<arg>`` 与 ``[<arg>]`` 是取值参数，``[flag]`` 与
-    ``[-f]`` 是布尔开关，``[--foo <bar>]`` 按其子参数名取值。带冒号等无法作为参数名的元素
-    不生成参数，需要时由作者自行用 ``Param`` 标注。
+    4 条规则与 parser 的解析约定一致，其中 ``<arg>`` 与 ``[<arg>]`` 是取值参数，``[flag]`` 与
+    ``[-f]`` 是布尔开关，``[--foo <bar>]`` 使用其子参数名。包含冒号等无法作为参数名的元素
+    会被跳过，需要时由作者自行使用 ``Param`` 标注。
 
     :param template: 命令模板。
     :return: 按模板出现顺序排列的参数。
@@ -252,7 +253,7 @@ def command_params(template: str) -> list[CommandParam]:
 
 
 def command_example(template: str) -> str:
-    """取命令模板的字面量部分，作为集成测试的输入。
+    """提取命令模板中的字面量部分，作为集成测试的输入。
 
     :param template: 命令模板。
     :return: 移除 ``<arg>`` 与 ``[opt]`` 元素并规整空白后的文本。
@@ -265,7 +266,7 @@ def command_example(template: str) -> str:
 
 
 def fill_placeholders(text: str, values: dict[str, str]) -> str:
-    """还原 HTML 实体并替换占位符，与 ``tools/render_templates.py`` 同一套规则。
+    """还原 HTML 实体并替换占位符，与 ``tools/render_templates.py`` 使用同一套规则。
 
     :param text: 模板路径或渲染后的文本。
     :param values: 占位符取值。
@@ -275,9 +276,9 @@ def fill_placeholders(text: str, values: dict[str, str]) -> str:
 
 
 def placeholder_values(plan: ModulePlan) -> dict[str, str]:
-    """占位符取值。名称与模板 README 的表格一致。
+    """生成占位符取值映射，键名与模板 README 的表格一致。
 
-    :param plan: 问卷答案。
+    :param plan: 模块生成参数。
     :return: 占位符到取值的映射。
     """
     return {
@@ -298,14 +299,14 @@ def template_root(
     """定位模板目录。
 
     查找顺序依次为命令行参数、``AKARIBOT_TEMPLATE_DIR``、当前目录逐级向上的相对目录以及 CLI 源码目录逐级
-    向上。前两条用于打包分发与本地调试，后两条用于源码克隆环境。
+    向上。前 2 项用于打包后运行与本机调试，后 2 项用于克隆的源码仓库环境。
 
     :param override: 命令行指定的模板目录，未指定时为 ``None``。
     :param relative: 相对仓库根目录的模板目录，模块与适配器各有一套。
     :param marker: 用于判定候选目录是否为目标模板目录的文件名。
-    :param missing_message: 全部候选位置都不存在时的错误文本。
+    :param missing_message: 全部候选位置均不存在时的错误文本。
     :return: 模板目录的绝对路径。
-    :raises typer.BadParameter: 全部候选位置都没有模板。
+    :raises typer.BadParameter: 全部候选位置均未找到模板目录。
     """
     candidates: list[Path] = []
     if override is not None:
@@ -325,9 +326,9 @@ def template_root(
 
 
 def split_entries(answer: str) -> list[str]:
-    """切分逗号分隔的作答，去空白、去重并保持输入顺序。
+    """切分逗号分隔的输入文本，去除首尾空白并去重，同时保持输入顺序。
 
-    :param answer: 原始作答，中英文逗号均可。
+    :param answer: 原始输入文本，支持中英文逗号分隔。
     :return: 条目列表。
     """
     entries: list[str] = []
@@ -339,12 +340,12 @@ def split_entries(answer: str) -> list[str]:
 
 
 def split_platforms(answer: str) -> tuple[list[str], list[str]]:
-    """将一份平台作答拆分为支持与排除两组。
+    """将平台输入文本拆分为支持与排除 2 组。
 
-    ``*`` 表示全部平台，等价于不限制。以 ``-`` 开头的条目进入排除组，如 ``-web``。
+    ``*`` 表示全部平台，等价于不限制。以 ``-`` 开头的条目进入排除组，例如 ``-web``。
 
-    :param answer: 原始作答。
-    :return: 二元组——available_for 与 exclude_from。
+    :param answer: 原始输入文本。
+    :return: 二元组，依次为 ``available_for`` 与 ``exclude_from``。
     """
     available: list[str] = []
     excluded: list[str] = []
@@ -359,9 +360,9 @@ def split_platforms(answer: str) -> tuple[list[str], list[str]]:
 
 
 def parse_command_option(value: str) -> CommandEntry:
-    """解析一个 ``--command`` 取值。
+    """解析单个 ``--command`` 取值。
 
-    形态为 ``模板`` 或 ``模板 :: 说明``。模板留空表示模块的默认命令。
+    格式为 ``模板`` 或 ``模板 :: 说明``，模板为空表示模块的默认命令。
 
     :param value: 命令行取值。
     :return: 命令条目。
@@ -371,9 +372,9 @@ def parse_command_option(value: str) -> CommandEntry:
 
 
 def validate_module_name(name: str) -> None:
-    """校验模块名可用作包名、entry point 名与 TOML 裸键。
+    """校验模块名称是否可用作包名、entry point 名称与 TOML 键名。
 
-    :param name: 模块名。
+    :param name: 模块名称。
     :raises typer.BadParameter: 名称不符合规范。
     """
     if not MODULE_NAME_PATTERN.match(name):
@@ -383,11 +384,11 @@ def validate_module_name(name: str) -> None:
 
 
 def validate_components(components: list[str]) -> list[str]:
-    """校验并去重组件勾选。
+    """校验并去重已选组件列表。
 
-    :param components: 原始勾选。
+    :param components: 原始组件列表。
     :return: 去重后的组件列表。
-    :raises typer.BadParameter: 出现未知组件名。
+    :raises typer.BadParameter: 出现未知组件名称。
     """
     unknown = [item for item in components if item not in COMPONENT_CHOICES]
     if unknown:
@@ -412,7 +413,7 @@ def prompt_text(value: str | None, question: str, default: str, non_interactive:
 
 
 def prompt_flag(value: bool | None, question: str, default: bool, non_interactive: bool) -> bool:
-    """取一个布尔答案，取值顺序同 :func:`prompt_text`。
+    """获取布尔选项值，取值优先级与 :func:`prompt_text` 相同。
 
     :param value: 命令行指定的取值。
     :param question: 交互提问文本。
@@ -428,7 +429,7 @@ def prompt_flag(value: bool | None, question: str, default: bool, non_interactiv
 
 
 def prompt_list(values: list[str], question: str, default: list[str], non_interactive: bool) -> list[str]:
-    """取一组可重复选项的答案，取值顺序同 :func:`prompt_text`。
+    """获取可多次指定选项的取值列表，取值优先级与 :func:`prompt_text` 相同。
 
     :param values: 命令行指定的取值。
     :param question: 交互提问文本。
@@ -444,9 +445,9 @@ def prompt_list(values: list[str], question: str, default: list[str], non_intera
 
 
 def ask_commands(module_name: str) -> list[CommandEntry]:
-    """逐条录入命令，直到作者表示不再添加。
+    """交互式逐条录入命令，直至结束添加。
 
-    :param module_name: 模块名，用于生成默认说明。
+    :param module_name: 模块名称，用于生成默认说明。
     :return: 命令条目列表，可能为空。
     """
     entries: list[CommandEntry] = []
@@ -459,9 +460,9 @@ def ask_commands(module_name: str) -> list[CommandEntry]:
 
 
 def command_doc(module_name: str, template: str) -> str:
-    """命令的默认说明文本。
+    """生成命令的默认说明文本。
 
-    :param module_name: 模块名。
+    :param module_name: 模块名称。
     :param template: 命令模板，空字符串表示默认命令。
     :return: 帮助文本。
     """
@@ -471,11 +472,11 @@ def command_doc(module_name: str, template: str) -> str:
 
 
 def build_commands(module_name: str, entries: list[CommandEntry]) -> list[CommandEntry]:
-    """补齐命令的说明与回复文案。
+    """补充命令的默认说明与回复文案。
 
-    :param module_name: 模块名。
+    :param module_name: 模块名称。
     :param entries: 录入的命令条目。
-    :return: 补齐后的命令条目。
+    :return: 补充后的命令条目。
     """
     built: list[CommandEntry] = []
     for entry in entries:
@@ -504,9 +505,9 @@ def collect_plan(
     with_tests: bool | None,
     non_interactive: bool,
 ) -> ModulePlan:
-    """按固定问卷顺序收集答案，交互模式逐项提问，非交互模式取选项与默认值。
+    """按固定顺序收集模块生成参数，交互模式逐项提问，非交互模式使用命令行选项与默认值。
 
-    :return: 问卷答案。
+    :return: 模块生成参数。
     """
     if name is None:
         if non_interactive:
@@ -577,7 +578,7 @@ def unique_token(token: str, module_name: str, used: set[str]) -> str:
     """为命令分配在 locale 键中不冲突的简称。
 
     :param token: 原始简称。
-    :param module_name: 模块名。
+    :param module_name: 模块名称。
     :param used: 已占用的 locale 键集合，函数就地更新。
     :return: 可用的简称。
     """
@@ -592,9 +593,9 @@ def unique_token(token: str, module_name: str, used: set[str]) -> str:
 
 
 def prepare_commands(plan: ModulePlan) -> list[dict[str, object]]:
-    """把命令条目装配成模板可直接拼进源码的结构。
+    """将命令条目构建为可供模板直接渲染为源码的数据结构。
 
-    :param plan: 问卷答案。
+    :param plan: 模块生成参数。
     :return: 每条命令的声明、函数签名、locale 键与测试取值。
     """
     prepared: list[dict[str, object]] = []
@@ -629,16 +630,16 @@ def prepare_commands(plan: ModulePlan) -> list[dict[str, object]]:
 
 
 def prepare_test_cases(plan: ModulePlan, commands: list[dict[str, object]]) -> list[dict[str, str]]:
-    """由命令生成集成用例的取值。
+    """根据命令定义生成集成测试用例的数据。
 
-    :param plan: 问卷答案。
+    :param plan: 模块生成参数。
     :param commands: :func:`prepare_commands` 的结果。
     :return: 每个用例的简称、输入、期望文案与说明。
     """
     cases: list[dict[str, str]] = []
     for command in commands:
         token = str(command["token"])
-        # 默认命令没有模板，直接以模块名调用。附加 ``default`` 会作为多余参数被忽略。
+        # 默认命令不包含模板后缀，直接以模块名称调用，附加 default 会作为多余参数被忽略。
         example = command_example(str(command["suffix"])) or ("" if token == "default" else token)
         message_text = str(command["message_text"])
         note = f"{plan.name} 的 {token} 命令应返回预期文案"
@@ -655,11 +656,11 @@ def prepare_test_cases(plan: ModulePlan, commands: list[dict[str, object]]) -> l
 
 
 def locale_entries(plan: ModulePlan, commands: list[dict[str, object]]) -> dict[str, str]:
-    """装配 ``locales/zh_cn.json`` 的全部键值，只含简体中文。
+    """生成 ``locales/zh_cn.json`` 的全部键值对，仅包含简体中文文案。
 
-    :param plan: 问卷答案。
+    :param plan: 模块生成参数。
     :param commands: :func:`prepare_commands` 的结果。
-    :return: 键到文案的映射，键按字面序排列后写入文件。
+    :return: 键到文案的映射，键按字典序排列后写入文件。
     """
     entries: dict[str, str] = {f"{plan.name}.help.desc": plan.desc}
     for entry, command in zip(plan.commands, commands):
@@ -675,9 +676,9 @@ def locale_entries(plan: ModulePlan, commands: list[dict[str, object]]) -> dict[
 
 
 def api_names(plan: ModulePlan, commands: list[dict[str, object]]) -> list[str]:
-    """按实际用到的组件裁剪 ``akaribot.core.api`` 的导入清单。
+    """按实际使用的组件裁剪 ``akaribot.core.api`` 的导入清单。
 
-    :param plan: 问卷答案。
+    :param plan: 模块生成参数。
     :param commands: :func:`prepare_commands` 的结果。
     :return: 需要导入的名称，按固定顺序排列。
     """
@@ -696,10 +697,10 @@ def api_names(plan: ModulePlan, commands: list[dict[str, object]]) -> list[str]:
 
 
 def template_context(plan: ModulePlan) -> dict[str, object]:
-    """渲染上下文。
+    """构造模块模板的渲染上下文。
 
-    :param plan: 问卷答案。
-    :return: 模板变量。
+    :param plan: 模块生成参数。
+    :return: 模板变量映射。
     """
     commands = prepare_commands(plan)
     context: dict[str, object] = dict(placeholder_values(plan))
@@ -727,10 +728,10 @@ def template_context(plan: ModulePlan) -> dict[str, object]:
 
 
 def template_enabled(relative: str, plan: ModulePlan) -> bool:
-    """判断一个模板文件是否属于本次生成范围。
+    """判断指定模板文件是否需要参与本次生成。
 
     :param relative: 模板相对路径。
-    :param plan: 问卷答案。
+    :param plan: 模块生成参数。
     :return: 需要生成时返回 ``True``。
     """
     attribute = OPTIONAL_TEMPLATES.get(relative)
@@ -748,18 +749,18 @@ def render_tree(
     force: bool = False,
     conflict_message: str = "",
 ) -> list[Path]:
-    """渲染模板树并写出包目录，模块与适配器共用同一套渲染机制。
+    """渲染模板树并写入包目录，模块与适配器共用同一套渲染机制。
 
-    :param root: 模板目录。
-    :param target: 包目录。
-    :param values: 占位符取值，用于路径与正文的明文替换。
+    :param root: 模板目录路径。
+    :param target: 目标包目录路径。
+    :param values: 占位符取值，用于路径与正文的替换。
     :param context: Jinja2 渲染上下文。
-    :param enabled: 相对路径到“是否生成”的判定，``None`` 表示全部生成。
-    :param skip: 仅保留在模板仓库内、不随生成物分发的相对路径。
+    :param enabled: 根据相对路径判定是否生成该文件的回调函数，``None`` 表示全部生成。
+    :param skip: 仅保留在模板仓库内、生成时跳过的相对路径集合。
     :param force: 目标目录非空时是否覆盖。
-    :param conflict_message: 目标目录非空且未加 ``--force`` 时的错误文本，空字符串表示使用默认文本。
-    :return: 写出的文件列表。
-    :raises typer.BadParameter: 目标目录非空且未加 ``--force``。
+    :param conflict_message: 目标目录非空且未指定 ``--force`` 时的错误提示，空字符串表示使用默认提示。
+    :return: 写入磁盘的文件路径列表。
+    :raises typer.BadParameter: 目标目录非空且未指定 ``--force``。
     """
     environment = Environment(
         loader=FileSystemLoader(str(root)),
@@ -788,13 +789,13 @@ def render_tree(
 
 
 def write_package(plan: ModulePlan, root: Path, target: Path, force: bool) -> list[Path]:
-    """按模块问卷答案渲染模板树并写出包目录。
+    """按模块生成参数渲染模板树并写入包目录。
 
-    :param plan: 问卷答案。
-    :param root: 模板目录。
-    :param target: 包目录。
+    :param plan: 模块生成参数。
+    :param root: 模板目录路径。
+    :param target: 目标包目录路径。
     :param force: 目标目录非空时是否覆盖。
-    :return: 写出的文件列表。
+    :return: 写入磁盘的文件路径列表。
     """
     return render_tree(
         root=root,
@@ -816,8 +817,8 @@ def run_module_add(target: Path, failure_message: str | None = None) -> bool:
     """尝试执行一次 ``akaribot module add -e .``。
 
     :param target: 包目录。
-    :param failure_message: 未成功时的完整提示，含手动命令。空表示沿用模块结构的既有文本。
-    :return: 成功返回 ``True``。该子命令尚未实现或执行失败时返回 ``False``。
+    :param failure_message: 执行失败时的完整提示，包含手动执行命令。为 ``None`` 时使用默认提示。
+    :return: 成功返回 ``True``，子命令不可用或执行失败时返回 ``False``。
     """
     command = [*cli_command(), "module", "add", "-e", "."]
     try:
@@ -846,16 +847,16 @@ def run_module_add(target: Path, failure_message: str | None = None) -> bool:
 
 
 def adapter_class_name(platform_name: str) -> str:
-    """获取类名前缀，已是大写开头的标识符原样保留，其余按 ``_`` 分段转大驼峰。"""
+    """生成类名前缀，大写开头的有效标识符保持原样，其余按 ``_`` 分段转换为大驼峰格式。"""
     if platform_name[:1].isupper() and platform_name.isidentifier():
         return platform_name
     return camel_case(platform_name)
 
 
 def adapter_placeholder_values(plan: AdapterPlan) -> dict[str, str]:
-    """适配器占位符取值，名称沿用 ``templates/module/`` 的五项。
+    """生成适配器模板的占位符映射，键名沿用 ``templates/module/`` 的 5 项约定。
 
-    :param plan: 问卷答案。
+    :param plan: 适配器生成参数。
     :return: 占位符到取值的映射。
     """
     return {
@@ -868,7 +869,7 @@ def adapter_placeholder_values(plan: AdapterPlan) -> dict[str, str]:
 
 
 def validate_adapter_name(name: str) -> None:
-    """校验适配器名称可用作包名、entry point 名称与 TOML 裸键。
+    """校验适配器名称是否可用作包名、entry point 名称与 TOML 键名。
 
     :param name: 适配器名称。
     :raises typer.BadParameter: 名称不符合规范。
@@ -888,11 +889,11 @@ def validate_platform_name(name: str) -> None:
 
 
 def parse_feature(value: str) -> tuple[str, bool]:
-    """解析一个 ``--feature`` 取值，形如 ``support_image`` 或 ``support_image=false``。
+    """解析单个 ``--feature`` 取值，形如 ``support_image`` 或 ``support_image=false``。
 
     :param value: 命令行取值。
-    :return: 能力名与开关。
-    :raises typer.BadParameter: 取值不合规。
+    :return: 能力名称与启用状态。
+    :raises typer.BadParameter: 取值格式无效。
     """
     match = FEATURE_PATTERN.match(value.strip())
     if match is None:
@@ -901,12 +902,12 @@ def parse_feature(value: str) -> tuple[str, bool]:
 
 
 def field_default(annotation: str, raw: str) -> str:
-    """把默认值原文转成该类型的 Python 字面量。
+    """将默认值文本转换为对应类型的 Python 字面量。
 
-    :param annotation: 类型名，取值来自 ``FIELD_TYPES``。
-    :param raw: 默认值原文，空字符串表示取该类型的零值。
+    :param annotation: 类型名称，取值来自 ``FIELD_TYPES``。
+    :param raw: 默认值文本，空字符串表示使用该类型的默认空值（如 ``0``、``0.0``、``False`` 或空集合）。
     :return: 可直接写入 config.py 的字面量。
-    :raises ValueError: 原文无法按该类型解析。
+    :raises ValueError: 文本无法按该类型解析。
     """
     text = raw.strip()
     if annotation == "bool":
@@ -921,11 +922,11 @@ def field_default(annotation: str, raw: str) -> str:
 
 
 def parse_field(value: str) -> ConfigField:
-    """解析一个 ``--field`` 取值，形如 ``字段名[:类型][=默认值]``。
+    """解析单个 ``--field`` 取值，形如 ``字段名称[:类型][=默认值]``。
 
     :param value: 命令行取值。
     :return: 配置字段声明。
-    :raises typer.BadParameter: 取值不合规。
+    :raises typer.BadParameter: 取值格式无效。
     """
     match = FIELD_PATTERN.match(value.strip())
     annotation = match.group(2) if match else None
@@ -953,10 +954,10 @@ def parse_credential_field(value: str) -> ConfigField:
 
 
 def resolve_adapter_features(values: list[str]) -> list[tuple[str, bool]]:
-    """解析能力勾选项，同名项取最后一条，结果为空时使用默认能力集。
+    """解析平台能力选项，同名项以最后一条为准，结果为空时使用默认能力集。
 
-    :param values: ``--feature`` 取值或问卷作答拆出的条目。
-    :return: 能力名与开关，按首次出现顺序排列。
+    :param values: ``--feature`` 取值或交互输入拆分的条目。
+    :return: 能力名称与启用状态列表，按首次出现顺序排列。
     """
     resolved: dict[str, bool] = {}
     for value in values:
@@ -968,7 +969,7 @@ def resolve_adapter_features(values: list[str]) -> list[tuple[str, bool]]:
 
 
 def ask_entries(confirm_question: str, question: str, default: str = "") -> list[str]:
-    """逐条录入取值，直到作者表示不再添加。
+    """交互式逐条录入取值，直至结束添加。
 
     :param confirm_question: 是否继续添加的提问文本。
     :param question: 单条取值的提问文本。
@@ -996,9 +997,9 @@ def collect_adapter_plan(
     credential_fields: list[str],
     non_interactive: bool,
 ) -> AdapterPlan:
-    """按问卷顺序收集适配器答案，交互模式逐项提问，非交互模式取选项与默认值。
+    """按固定顺序收集适配器生成参数，交互模式逐项提问，非交互模式使用命令行选项与默认值。
 
-    :return: 问卷答案。
+    :return: 适配器生成参数。
     """
     if name is None:
         if non_interactive:
@@ -1056,21 +1057,21 @@ def collect_adapter_plan(
 
 
 def config_field_entries(fields: list[ConfigField]) -> list[dict[str, str]]:
-    """把配置字段装配成模板可直接拼进源码的结构。
+    """将配置字段转换为可供模板直接渲染为源码的数据结构。
 
-    :param fields: 普通字段或登录信息字段。
+    :param fields: 常规配置字段或登录信息字段。
     :return: 每项的字段名称、类型标注与默认值字面量。
     """
     return [{"name": item.name, "annotation": item.annotation, "default": item.default} for item in fields]
 
 
 def adapter_locale_entries(plan: AdapterPlan) -> dict[str, str]:
-    """装配 ``locales/zh_cn.json`` 的全部键值，仅含简体中文。
+    """生成 ``locales/zh_cn.json`` 的全部键值对，仅包含简体中文文案。
 
-    普通字段的配置注释键位于基础配置表上，登录信息字段的表名由 ``CFGManager`` 追加 ``_secret`` 后缀生成。
+    常规字段的配置注释位于基础配置表中，登录信息字段的表名由 ``CFGManager`` 追加 ``_secret`` 后缀生成。
 
-    :param plan: 问卷答案。
-    :return: 键到文案的映射，键按字面序排列后写入文件。
+    :param plan: 适配器生成参数。
+    :return: 键到文案的映射，键按字典序排列后写入文件。
     """
     entries: dict[str, str] = {}
     for item in plan.config_fields:
@@ -1081,10 +1082,10 @@ def adapter_locale_entries(plan: AdapterPlan) -> dict[str, str]:
 
 
 def adapter_template_context(plan: AdapterPlan) -> dict[str, object]:
-    """适配器模板的渲染上下文。
+    """构造适配器模板的渲染上下文。
 
-    :param plan: 问卷答案。
-    :return: 模板变量。
+    :param plan: 适配器生成参数。
+    :return: 模板变量映射。
     """
     context: dict[str, object] = dict(adapter_placeholder_values(plan))
     context.update(
@@ -1102,10 +1103,10 @@ def adapter_template_context(plan: AdapterPlan) -> dict[str, object]:
 
 
 def adapter_template_enabled(relative: str, plan: AdapterPlan) -> bool:
-    """判断一个适配器模板文件是否属于本次生成范围。
+    """判断指定适配器模板文件是否需要参与本次生成。
 
     :param relative: 模板相对路径。
-    :param plan: 问卷答案。
+    :param plan: 适配器生成参数。
     :return: 需要生成时返回 ``True``。
     """
     attribute = ADAPTER_OPTIONAL_TEMPLATES.get(relative)
@@ -1113,13 +1114,13 @@ def adapter_template_enabled(relative: str, plan: AdapterPlan) -> bool:
 
 
 def write_adapter_package(plan: AdapterPlan, root: Path, target: Path, force: bool) -> list[Path]:
-    """按适配器问卷答案渲染模板树并写出包目录。
+    """按适配器生成参数渲染模板树并写入包目录。
 
-    :param plan: 问卷答案。
-    :param root: 模板目录。
-    :param target: 包目录。
+    :param plan: 适配器生成参数。
+    :param root: 模板目录路径。
+    :param target: 目标包目录路径。
     :param force: 目标目录非空时是否覆盖。
-    :return: 写出的文件列表。
+    :return: 写入磁盘的文件路径列表。
     """
     return render_tree(
         root=root,

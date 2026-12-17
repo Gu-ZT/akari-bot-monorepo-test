@@ -1,7 +1,4 @@
-# 依赖导入。
 from .DataType import Bit, String, VarInt, ShortInt, Money, Bits
-
-# 类型与常量定义。
 
 
 class gameProgress04:
@@ -10,19 +7,19 @@ class gameProgress04:
     file_head = b"\x04"
 
     isFirstRun: Bit
-    """是否首次运行"""
+    """是否为首次运行。"""
 
     legacyChapterFinished: Bit
-    """过去的章节是否完成"""
+    """历史章节是否已完成。"""
 
     alreadyShowCollectionTip: Bit
-    """是否展示收藏品 Tip"""
+    """是否展示收藏品 Tip。"""
 
     alreadyShowAutoUnlockINTip: Bit
-    """是否展示自动解锁 IN Tip"""
+    """是否展示自动解锁 IN Tip。"""
 
     completed: String
-    """剧情完成 (用于显示全部歌曲和课题模式入口)"""
+    """剧情完成状态（用于显示全部歌曲与课题模式入口）。"""
 
     songUpdateInfo: VarInt
 
@@ -42,11 +39,7 @@ class gameProgress04:
     """Rrhar'il 解锁"""
 
     flagOfSongRecordKey: Bits
-    """
-    部分歌曲 IN 达到 S 解锁 AT
-
-    (倒霉蛋, 船, Shadow, 心之所向, inferior, DESTRUCTION 3,2,1, Distorted Fate, Cuvism)
-    """
+    """部分歌曲 IN 达到 S 解锁 AT（倒霉蛋、船、Shadow、心之所向、inferior、DESTRUCTION 3,2,1、Distorted Fate、Cuvism）。"""
 
     randomVersionUnlocked: Bits[6]
     """Random 切片解锁"""
@@ -73,19 +66,19 @@ class gameProgress03:
     file_head = b"\x03"
 
     isFirstRun: Bit
-    """是否首次运行"""
+    """是否为首次运行。"""
 
     legacyChapterFinished: Bit
-    """过去的章节是否完成"""
+    """历史章节是否已完成。"""
 
     alreadyShowCollectionTip: Bit
-    """是否展示收藏品 Tip"""
+    """是否展示收藏品 Tip。"""
 
     alreadyShowAutoUnlockINTip: Bit
-    """是否展示自动解锁 IN Tip"""
+    """是否展示自动解锁 IN Tip。"""
 
     completed: String
-    """剧情完成 (用于显示全部歌曲和课题模式入口)"""
+    """剧情完成状态（用于显示全部歌曲与课题模式入口）。"""
 
     songUpdateInfo: VarInt
 
@@ -105,11 +98,7 @@ class gameProgress03:
     """Rrhar'il 解锁"""
 
     flagOfSongRecordKey: Bits
-    """
-    部分歌曲 IN 达到 S 解锁 AT
-
-    (倒霉蛋, 船, Shadow, 心之所向, inferior, DESTRUCTION 3,2,1, Distorted Fate, Cuvism)
-    """
+    """部分歌曲 IN 达到 S 解锁 AT（倒霉蛋、船、Shadow、心之所向、inferior、DESTRUCTION 3,2,1、Distorted Fate、Cuvism）。"""
 
     randomVersionUnlocked: Bits[6]
     """Random 切片解锁"""

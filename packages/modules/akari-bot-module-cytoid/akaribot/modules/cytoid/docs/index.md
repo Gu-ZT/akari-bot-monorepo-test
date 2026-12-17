@@ -8,7 +8,7 @@ hero:
 
 # cytoid
 
-此模块用于查询 Cytoid 玩家资料，生成 B30（最佳 30 首）与 R10（最近 10 首）成绩图，并支持绑定发送者的 Cytoid 账号。
+此模块用于查询 Cytoid 玩家资料，生成 B30（最佳 30 首）与 R10（最近 10 首）成绩图片，并支持绑定发送者的 Cytoid 账号。
 
 ## 命令
 
@@ -16,14 +16,14 @@ hero:
 
 <CommandUsage usage="cytoid profile [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd profile']" />
 
-此命令查询用户资料，返回头像图片，以及经验、等级、Rating 与评级分布。省略用户名时，机器人将查询发送者绑定的账号。
+此命令用于查询用户资料，返回头像图片，以及经验、等级、Rating 与评级分布。省略用户名时，机器人将查询发送者绑定的账号。
 
 若未绑定账号，此命令会提示先执行 `~cytoid bind`。目标用户不存在时返回未找到用户的提示。
 
 <ChatExample
-  :log="[
-    '用户：~cytoid profile',
-    '机器人：未绑定用户，请使用“`~cytoid bind`”绑定一个用户。',
+  :messages="[
+    { role: 'user', text: '~cytoid profile' },
+    { role: 'bot', key: 'cytoid.message.user_unbound', params: { cmd: '`~cytoid bind`' } },
   ]"
 />
 
@@ -31,7 +31,7 @@ hero:
 
 <CommandUsage usage="cytoid b30 [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd b30']" />
 
-此命令用于生成 B30 成绩图。省略用户名时，机器人查询发送者绑定的账号。若未绑定账号，此命令会提示先执行 `~cytoid bind`。
+此命令用于生成 B30 成绩图片。省略用户名时，机器人查询发送者绑定的账号。若未绑定账号，此命令会提示先执行 `~cytoid bind`。
 
 <ChatExample
   :log="[
@@ -44,7 +44,7 @@ hero:
 
 <CommandUsage usage="cytoid r10 [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd r10']" />
 
-此命令用于生成 R10 成绩图，参数与 `~cytoid b30` 相同。若未绑定账号，此命令同样会提示先执行 `~cytoid bind`。
+此命令用于生成 R10 成绩图片，参数与 `~cytoid b30` 相同。若未绑定账号，此命令同样会提示先执行 `~cytoid bind`。
 
 <ChatExample
   :log="[
@@ -57,12 +57,12 @@ hero:
 
 <CommandUsage usage="cytoid bind <username>" :params="['username=要绑定的 Cytoid 用户名']" permission="public" :aliases="['ctd bind']" />
 
-此命令绑定 Cytoid 用户名。绑定按照发送者保存，同一用户在任何会话中均可以使用该绑定。用户名不存在时返回绑定失败提示。
+此命令用于绑定 Cytoid 用户名。绑定按照发送者保存，同一用户在任何会话中均可以使用该绑定。用户名不存在时返回绑定失败提示。
 
 <ChatExample
-  :log="[
-    '用户：~cytoid bind cytoid',
-    '机器人：绑定成功：Cytoid Admin(cytoid)',
+  :messages="[
+    { role: 'user', text: '~cytoid bind cytoid' },
+    { role: 'bot', key: 'cytoid.message.bind.success', params: { user: 'Cytoid Admin(cytoid)' } },
   ]"
 />
 
@@ -70,11 +70,11 @@ hero:
 
 <CommandUsage usage="cytoid unbind" permission="public" :aliases="['ctd unbind']" />
 
-此命令用于解除发送者的账号绑定。解绑后，不带用户名执行查询命令前需要重新运行 `~cytoid bind`。
+此命令用于解除发送者的账号绑定。解绑后，未提供用户名执行查询前需要重新执行 `~cytoid bind`。
 
 <ChatExample
-  :log="[
-    '用户：~cytoid unbind',
-    '机器人：解绑成功。',
+  :messages="[
+    { role: 'user', text: '~cytoid unbind' },
+    { role: 'bot', key: 'cytoid.message.unbind.success' },
   ]"
 />

@@ -1,7 +1,7 @@
-"""旧项目迁移，将旧版 AkariBot 项目迁移至新实例目录。
+"""将旧版 AkariBot 项目迁移至新实例目录。
 
-CLI 进程不导入 core，旧配置使用 ``tomllib`` 读取，旧数据库使用 ``sqlite3`` 以只读方式直接读取，数据库
-版本号转换交由既有的 ``akaribot.core.entrypoints.db`` 子进程执行。旧项目目录全程只读。
+迁移过程对旧项目目录全程只读。旧配置使用 ``tomllib`` 读取，旧数据库使用 ``sqlite3`` 以只读方式读取，
+数据库版本号转换则交由 ``akaribot.core.entrypoints.db`` 子进程执行。
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ from akaribot.cli.ui import console, fail, ok, step, warn
 
 app = typer.Typer(help=i18n.t("cli.migrate.help"), no_args_is_help=True)
 
-# 旧项目的判定条件为四者同时存在。
+# 判定为旧版项目必须同时包含以下 3 项与下方的 OLD_CONFIG_FILE。
 REQUIRED_ENTRIES = ("bot.py", "core", "modules")
 OLD_CONFIG_FILE = "config/config.toml"
 OLD_CONFIG_DIR = "config"
@@ -50,7 +50,7 @@ OLD_MODULES_DIR = "modules"
 CORE_MODULE_DIR = "core"
 ADAPTER_DIST_PREFIX = "akari-bot-adapter-"
 
-# 旧 assets 布局到新实例 data 布局的对照，与 ``core/scripts/migrate_assets_to_data.py`` 的 MOVES 一致。
+# 旧 assets 布局到新实例 data 布局的对照，与 `core/scripts/migrate_assets_to_data.py` 的 MOVES 一致。
 ASSET_MOVES = (
     ("assets/i18n_cache", "data/i18n_cache"),
     ("assets/private", "data/private"),
@@ -68,12 +68,12 @@ class LegacyProject:
     """旧项目的只读视图。
 
     :param root: 旧项目根目录。
-    :param config_files: ``config/*.toml``。
+    :param config_files: 旧项目下的 ``config/*.toml`` 配置文件列表。
     :param database_files: SQLite 主数据库文件，快照同时包含已提交的 WAL 数据。
     :param database_file: 配置指定的主数据库文件。
     :param module_dirs: ``modules/`` 下的模块目录名。
     :param enabled_modules: 旧数据库 ``module_status`` 中 ``load = 1`` 的模块名称。
-    :param module_status_readable: 旧数据库是否至少有一个文件读取成功，为 ``False`` 时“未启用任何模块”的判断不可信。
+    :param module_status_readable: 旧数据库是否至少有一个文件读取成功，为 ``False`` 时无法据此确认未启用任何模块。
     :param adapters: 旧配置中 ``enable = true`` 的平台名称。
     :param locale: 旧配置的 ``default_locale``。
     :param db_path: 旧配置的 ``db_path``。
@@ -122,10 +122,10 @@ class MigrationPlan:
 class CopyTally:
     """一类内容的复制结果，供报告计数。
 
-    :param name: 类别名，如“配置文件”。
+    :param name: 类别名称，例如“配置文件”。
     :param copied: 本次复制或计划复制的相对路径。
-    :param unchanged: 目标已存在且内容一致、无需复制的相对路径。
-    :param kept: 目标已存在且内容不同、保留目标的相对路径。
+    :param unchanged: 目标已存在且内容一致、可跳过复制的相对路径。
+    :param kept: 目标已存在且内容不同、因此保留原有目标文件的相对路径。
     :param missing: 旧项目中未找到的条目。
     """
 
@@ -138,7 +138,7 @@ class CopyTally:
 
 @dataclass
 class MigrationLog:
-    """迁移过程记录，报告由它生成。"""
+    """迁移过程记录，用于生成迁移报告。"""
 
     tallies: list[CopyTally] = field(default_factory=list)
     installed: list[str] = field(default_factory=list)
@@ -148,7 +148,7 @@ class MigrationLog:
     credential_files: list[str] = field(default_factory=list)
     database_note: str = ""
     db_result: str = ""
-    # 数据库转换状态取 none / done / failed / skipped，报告的人工清单按状态判断，不依赖文案。
+    # 数据库转换状态可选 none、done、failed 或 skipped，报告的人工核对清单仅依据此状态判断。
     db_status: str = "none"
 
 
@@ -307,8 +307,8 @@ def _module_dirs(modules_root: Path) -> tuple[str, ...]:
 
 
 def _enabled_modules(database_files: tuple[Path, ...]) -> tuple[tuple[str, ...], bool]:
-    # 读取失败与“读取成功但无启用项”必须区分，前者不能推断“用户未启用过模块”，此时按空清单
-    # 安装会导致静默丢失用户的模块，仅可要求人工选择。
+    # 必须区分读取失败与“读取成功但无启用项”，前者不能推断旧项目未启用模块，避免按空清单
+    # 安装而遗漏原有模块，此时要求人工确认。
     names: list[str] = []
     readable = False
     for path in database_files:
@@ -377,8 +377,8 @@ def _legacy_index(catalog: engine.RegistryCatalog) -> dict[str, str]:
 
 
 def _plan_migration(legacy: LegacyProject, index: dict[str, str], catalog: engine.RegistryCatalog) -> MigrationPlan:
-    # 安装候选仅选取旧数据库 ``module_status.load = 1`` 的模块。``modules/`` 包含全部官方模块，按目录确定
-    # 安装列表会将从未启用的模块连同大型依赖一并安装至新实例，亦会将“未映射”与“未启用”混为同类诊断。
+    # 安装候选仅选取旧数据库 `module_status.load = 1` 的模块。若按 `modules/` 目录生成清单，
+    # 会将未启用的官方模块连同大型依赖一并安装至新实例，也会混淆“未映射”与“未启用”2 类提示。
     known_adapters = {engine.canonical(entry.dist) for entry in catalog.entries.values() if entry.kind == "adapter"}
     plan = MigrationPlan(status_readable=legacy.module_status_readable)
     for platform in legacy.adapters:
@@ -642,7 +642,7 @@ def _install_packages(
             continue
         try:
             if not force and instance.find_package(target.dist) is not None:
-                # install_skipped 会写入迁移报告，属报告取值，保持原文。
+                # install_skipped 条目会直接写入迁移报告，此处附带状态说明。
                 log.install_skipped.append(f"{target.dist}（已安装）")
                 ok(i18n.t("cli.migrate.already_installed", dist=target.dist))
                 continue
@@ -652,7 +652,7 @@ def _install_packages(
             install_package(instance, target, force=force, dry_run=dry_run, verbose=verbose)
             log.installed.append(target.dist)
         except typer.Exit as exc:
-            # 安装流水线失败时自行回滚并以退出码结束。迁移继续，失败项交由报告提示人工重试。
+            # 安装流程失败时自行回滚并以非零退出码终止，迁移流程继续执行，失败项记录至报告以便人工重试。
             log.install_failed.append((target.dist, f"安装流水线以退出码 {exc.exit_code} 结束"))
             warn(i18n.t("cli.migrate.install_failed", dist=target.dist))
 
@@ -765,7 +765,7 @@ def _render_report(
     ]
     manual: list[str] = []
     if not plan.status_readable:
-        # 数据库无法读取时“没启用任何模块”并不可信，不能替用户选择安装哪些模块，仅能将目录清单交由其核对。
+        # 数据库无法读取时无法确认已启用模块，此时将目录清单列入报告待人工核对。
         manual.append(i18n.t("cli.migrate.report.manual_status_unreadable"))
     if plan.unmapped:
         items = i18n.t("cli.common.list_separator").join(f"`{name}`" for name in plan.unmapped)
@@ -839,7 +839,8 @@ def legacy(
 ) -> None:
     """将旧版项目迁移为新实例，依次迁移配置与数据、安装映射后的适配器与模块并转换数据库版本。
 
-    旧目录全程只读。迁移支持重复执行，已完成的步骤不会重复执行。迁移报告输出至新实例根目录的 migration-report.md。
+    旧项目目录全程只读。迁移过程具备幂等性，已完成的步骤会自动跳过。迁移报告输出至新实例根目录的
+    ``migration-report.md``。
     """
     root = project.expanduser().resolve()
     step(1, 6, i18n.t("cli.migrate.step.inspect"))

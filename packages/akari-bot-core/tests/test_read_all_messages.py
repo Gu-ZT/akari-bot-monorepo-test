@@ -147,7 +147,7 @@ async def _test_enable_plain_module_still_works():
 
 
 async def _test_enable_event_module_is_rejected():
-    # 该用例刻意使用 QQ 官方群会话，术语随之显示为“群聊”。
+    # 该用例特意使用 QQ 官方群会话，术语随之展示为“群聊”。
     expected = "失败：此群聊无法读取全部消息，不能启用事件模块，请先授予机器人对应权限。"
     actual = await _enable_prompt("captcha", target_from="QQBot|Group", client_name="QQBot")
     if actual != expected:

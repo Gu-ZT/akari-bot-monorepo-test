@@ -1,10 +1,10 @@
-"""
-服务器主运行模块。
+"""服务器主运行模块。
 
-该模块作为服务器的主入口，包含以下功能：
-- 设置信号处理器（捕获 Ctrl+C）
-- 启动服务器主循环
-- 初始化队列处理
+该模块作为服务器的主入口，负责以下工作：
+
+- 设置信号处理器（捕获 Ctrl+C）。
+- 启动服务器主循环。
+- 初始化队列处理。
 """
 
 import asyncio
@@ -40,11 +40,11 @@ async def main(process_stop_event=None):
         await init_async(send_prompt=False)
         queue_task = asyncio.create_task(JobQueueServer.check_job_queue(), name="server-queue-poller")
         await JobQueueServer.wait_ready()
-        # 重启提示需要等待发起者所在客户端完成节点注册，并且投递自身依赖的队列结果泵，
-        # 因此置于当前 Server 注册就绪并开始轮询之后。
+        # 重启提示需要等待发起者所在客户端完成节点注册，且投递过程依赖队列的结果接收器。
+        # 因此置于当前 Server 注册就绪并开始轮询之后执行。
         await load_prompt(locale_loaded_err)
         while not stop_event.is_set() and not (process_stop_event and process_stop_event.is_set()):
-            # 队列轮询是 Server 收发消息的核心机制。轮询异常退出时必须及时向上抛出，以便守护进程感知并重启。
+            # 队列轮询是 Server 收发消息的核心机制。轮询异常退出时必须及时向上抛出，以便守护进程检测并重启。
             done, _ = await asyncio.wait({queue_task}, timeout=1)
             if queue_task in done:
                 if queue_task.cancelled():
@@ -73,11 +73,11 @@ def run_async(
 ):
     """运行服务器。
 
-    :param subprocess: 是否以子进程模式运行
-    :param binary_mode: 是否启用二进制模式
-    :param process_stop_event: 守护进程用于请求平滑停止的事件
-    :param daemon_pid: 守护进程 PID，用于统计非节点进程的内存占用
-    :param hub_pid: 内置 JobQueue Hub 子进程 PID，同上
+    :param subprocess: 是否以子进程模式运行。
+    :param binary_mode: 是否启用二进制模式。
+    :param process_stop_event: 守护进程用于请求平滑停止的事件。
+    :param daemon_pid: 守护进程 PID，用于统计非节点进程的内存占用。
+    :param hub_pid: 内置 JobQueue Hub 子进程 PID，用于统计非节点进程的内存占用。
     """
     Info.subprocess = subprocess
     Info.binary_mode = binary_mode

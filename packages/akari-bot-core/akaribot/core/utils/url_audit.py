@@ -276,7 +276,7 @@ class _GlobalURLRuleList:
 
     @classmethod
     def user_rules(cls) -> tuple[URLRule, ...]:
-        """返回本地用户规则。"""
+        """返回本机用户规则。"""
         return tuple(rule for rule, _ in cls._read_rules(cls.user_path, "user"))
 
     @classmethod
@@ -286,7 +286,7 @@ class _GlobalURLRuleList:
 
     @classmethod
     def replace_user_rules(cls, serialized_rules: Iterable[str]) -> list[str]:
-        """使用给定规则整体替换本地用户规则。"""
+        """使用给定规则整体替换本机用户规则。"""
         parsed: list[URLRule] = []
         seen: set[str] = set()
         for serialized in serialized_rules:
@@ -334,7 +334,7 @@ class _GlobalURLRuleList:
 
     @classmethod
     def add_user_rule(cls, value: str, is_regex: bool = False) -> bool:
-        """添加一条本地用户规则。"""
+        """添加一条本机用户规则。"""
         serialized = serialize_rule(value, is_regex=is_regex)
         with cls._write_lock:
             existing = {rule.serialized for rule in cls._load().rules}
@@ -368,7 +368,7 @@ class _GlobalURLRuleList:
 
     @classmethod
     def remove_user_rule(cls, value: str, is_regex: bool = False) -> bool:
-        """删除一条本地用户规则。"""
+        """删除一条本机用户规则。"""
         serialized = serialize_rule(value, is_regex=is_regex)
         with cls._write_lock:
             try:

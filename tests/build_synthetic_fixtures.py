@@ -40,19 +40,19 @@ MCV_ARTICLE_TEMPLATE = (
     "<body><h1>{title}</h1><p>Synthetic changelog body.</p></body></html>"
 )
 
-# minecraft_news 获取图片链接后通过 get_raw 拉取图片内容，语料按照 URL 匹配即可满足要求。
+# minecraft_news 获取图片链接后通过 get_raw 获取图片内容，语料按照 URL 匹配即可满足要求。
 NEWS_IMAGE_URLS = [
     "https://www.minecraft.net/content/test-alpha.png",
     "https://www.minecraft.net/content/test-beta.png",
 ]
 
 # 需要预置变更日志语料的版本号。线上版本推进后需要同步更新，
-# 缺失时 mcv_rss 无法获取文章标题，但不影响版本推送的检查。
+# 缺失时 mcv_rss 无法获取文章标题，版本推送检查仍可正常执行。
 MCV_VERSIONS = ("26.2", "26.3-snapshot-6")
 
 
 # 稳定失败的外部端点。录制工具仅保存成功响应，此类请求在测试中会改用真实网络，
-# 携带重试与超时耗费数十秒，且结果随对方服务状态波动。此处以其真实状态码固定下来，
+# 携带重试与超时耗时较长，且结果随对方服务状态波动。此处将其真实状态码固定记录，
 # 使模块进入与线上一致的错误分支，同时将耗时降为零。
 NEGATIVE_RESPONSES = [
     # 该推文不存在，接口稳定返回 404，模块据此提示“未找到推文”。

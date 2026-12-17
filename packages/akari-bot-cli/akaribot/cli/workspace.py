@@ -1,7 +1,7 @@
 """实例工作区位置与可编辑安装指针的读取、改写。
 
-实例迁移到新克隆后，``akaribot.toml`` 的 ``[dev] workspace_root`` 与 venv 中
-``_editable_impl_*.pth`` 仍保留旧检出路径。该模块比对两处路径，把指针改到新工作区中的同名包，
+实例迁移至新克隆的仓库后，``akaribot.toml`` 的 ``[dev] workspace_root`` 与 venv 中
+``_editable_impl_*.pth`` 仍保留原有克隆路径。该模块比对 2 处路径，将指针更新至新工作区中的同名包，
 并同步 ``direct_url.json`` 与 ``RECORD`` 中记录的位置。
 """
 
@@ -33,7 +33,7 @@ class LinkPlan:
     :param dist: 规范化分发名。
     :param pth: 指针文件路径。
     :param target: 指针当前写入的目录，文件为空时为 ``None``。
-    :param wanted: 新工作区中同名分发的目录，工作区缺少该分发时为 ``None``。
+    :param wanted: 新工作区中同名包的目录，工作区缺少该包时为 ``None``。
     """
 
     dist: str
@@ -55,7 +55,7 @@ class LinkScan:
 
     :param site_packages: venv 的 site-packages 路径，无法定位时为 ``None``。
     :param plans: 按分发名排序的指针。
-    :param reason: 无法扫描的原因，扫描成功时为空串。
+    :param reason: 无法扫描的原因，扫描成功时为空字符串。
     """
 
     site_packages: Path | None
@@ -75,11 +75,11 @@ class LinkScan:
 
 @dataclass(frozen=True)
 class WorkspaceStatus:
-    """实例的工作区设置现状。
+    """实例的工作区设置状态。
 
-    :param root: ``[dev] workspace_root`` 解析出的目录，未配置时为 ``None``。
+    :param root: ``[dev] workspace_root`` 解析所得的目录，未配置时为 ``None``。
     :param exists: ``root`` 是否为现存目录。
-    :param detected: 从实例目录向上找到的工作区根，未找到时为 ``None``。
+    :param detected: 从实例目录向上找到的工作区根目录，未找到时为 ``None``。
     :param scan: 当前工作区下的指针扫描结果。
     """
 
@@ -93,8 +93,8 @@ class WorkspaceStatus:
 class SyncResult:
     """一次工作区同步的结果。
 
-    :param previous: 同步前的工作区根。
-    :param root: 本次采用的工作区根。
+    :param previous: 同步前的工作区根目录。
+    :param root: 本次采用的工作区根目录。
     :param saved: 是否写入 ``akaribot.toml``。
     :param scan: 指针扫描结果。
     :param rewritten: 实际改写的指针，试运行时为空。
@@ -110,14 +110,14 @@ class SyncResult:
 
     @property
     def changed(self) -> bool:
-        """工作区根是否与同步前不同。"""
+        """工作区根目录是否与同步前不同。"""
         return self.previous != self.root
 
 
 def site_packages(instance: Instance) -> Path | None:
     """返回实例 venv 的 site-packages 目录。
 
-    POSIX 布局按解释器次版本分层，Windows 布局位于 ``Lib`` 下，两种布局都按目录是否存在判定。
+    POSIX 布局按解释器次版本分层，Windows 布局位于 ``Lib`` 下，2 种布局均按目录是否存在判定。
 
     :param instance: 目标实例。
     :return: 现存目录，未找到时为 ``None``。
@@ -132,16 +132,16 @@ def site_packages(instance: Instance) -> Path | None:
 
 
 def detect_workspace(instance: Instance) -> Path | None:
-    """从实例目录向上查找工作区根。
+    """从实例目录向上查找工作区根目录。
 
     :param instance: 目标实例。
-    :return: 工作区根，未找到时为 ``None``。
+    :return: 工作区根目录，未找到时为 ``None``。
     """
     return find_workspace_root(instance.root)
 
 
 def scan_links(instance: Instance, workspace_root: Path) -> LinkScan:
-    """比对 venv 中的可编辑安装指针与新工作区的同名分发。
+    """比对 venv 中的可编辑安装指针与新工作区的同名包。
 
     :param instance: 目标实例。
     :param workspace_root: 新工作区根目录。
@@ -154,7 +154,7 @@ def scan_links(instance: Instance, workspace_root: Path) -> LinkScan:
         return LinkScan(None, reason="no_site_packages")
     try:
         index = workspace_index(workspace_root)
-    except Exception:  # noqa: BLE001 - 工作区解析失败按缺少同名分发处理，不中断同步。
+    except Exception:  # noqa: BLE001 - 工作区解析失败按缺少同名包处理，继续同步其余指针。
         index = {}
     plans: list[LinkPlan] = []
     for pth in sorted(site.glob(f"{EDITABLE_PTH_PREFIX}*.pth")):
@@ -174,15 +174,15 @@ def scan_links(instance: Instance, workspace_root: Path) -> LinkScan:
 
 
 def workspace_status(instance: Instance) -> WorkspaceStatus:
-    """读取实例的工作区设置与指针现状。
+    """读取实例的工作区设置与指针状态。
 
     :param instance: 目标实例。
-    :return: 状态快照，不写入任何文件。
+    :return: 工作区状态快照。
     """
     root = instance.workspace_root
     exists = bool(root) and root.is_dir()
     detected = detect_workspace(instance)
-    # 配置的工作区已不存在时按检测结果扫描，便于看到哪些指针需要改到新检出。
+    # 配置的工作区不存在时按检测结果扫描，便于查看需要更新至新工作区的指针。
     target = root if exists else detected
     scan = scan_links(instance, target) if target is not None else LinkScan(None, reason="workspace_missing")
     return WorkspaceStatus(root=root, exists=exists, detected=detected, scan=scan)
@@ -200,7 +200,7 @@ def set_workspace(
     :param instance: 目标实例。
     :param workspace_root: 工作区根目录。
     :param relink: 是否改写 venv 中的可编辑安装指针。
-    :param dry_run: 为 ``True`` 时仅计算计划，不写入任何文件。
+    :param dry_run: 为 ``True`` 时仅计算计划，保持磁盘文件不变。
     :return: 同步结果。
     """
     root = Path(workspace_root).expanduser().resolve()
@@ -307,7 +307,7 @@ def _write_direct_url(path: Path, target: Path) -> None:
     except (OSError, ValueError):
         return
     url = data.get("url")
-    # 仅在记录本地目录安装时改写。远端来源与该指针无关。
+    # 仅在记录本机目录安装时改写，远端来源与该指针无关。
     if not isinstance(url, str) or not url.startswith("file:"):
         return
     data["url"] = target.as_uri()

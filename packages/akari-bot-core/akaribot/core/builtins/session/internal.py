@@ -66,7 +66,7 @@ def _is_confirm_token(token: str) -> Callable[[MessageSession], bool]:
 
 
 def confirm_prompt_key(session_info: SessionInfo) -> str:
-    """取确认提示的文案键，按会话实际具备的快速确认途径选择。
+    """获取确认提示的文案键，按会话实际具备的快速确认途径选择。
 
     :param session_info: 会话信息。
     :return: 提示文案的多语言键。
@@ -98,7 +98,7 @@ def _filter_message_chain_badwords(
 
 
 async def normalize_outgoing_chain(session_info: SessionInfo, chain: Any, disable_secret_check: bool):
-    """对 hook 改写后的最终出站消息链完整执行发送规范化。"""
+    """规范化 Hook 改写后的最终出站消息链。"""
     if not isinstance(chain, (MessageChain, MessageNodes)):
         chain = get_message_chain(session_info, chain=chain)
     chain = _filter_message_chain_badwords(chain, session_info)
@@ -117,21 +117,18 @@ async def normalize_outgoing_chain(session_info: SessionInfo, chain: Any, disabl
 
 @define
 class MessageSession:
-    """
-    消息会话类，处理与用户的交互。
+    """消息会话类，提供发送消息、接收回复与等待输入等交互接口。
 
-    该类提供了一套完整的消息交互接口，包括发送消息、接收回复、等待用户输入等功能。
-    每个消息会话对应一个用户在某个平台的一条消息。
+    每个消息会话对应某个平台中的一条消息。
 
     属性说明：
-        session_info: 会话信息对象，包含会话的所有基本信息
-        sent: 已发送消息链列表，用于跟踪消息历史
-        trigger_msg: 触发本会话的原始消息文本
-        matched_msg: 正则表达式或其他匹配的结果
-        parsed_msg: 已解析的消息内容（如命令参数）
+        - `session_info`：包含会话基本信息的会话信息对象。
+        - `sent`：已发送消息链列表，用于记录消息历史。
+        - `trigger_msg`：触发当前会话的原始消息文本。
+        - `matched_msg`：正则表达式或其他匹配的结果。
+        - `parsed_msg`：已解析的消息内容（如命令参数）。
     """
 
-    # 会话信息，存储会话的所有基本信息。
     session_info: SessionInfo
 
     sent: list[MessageChain] = field(factory=list)
@@ -142,12 +139,12 @@ class MessageSession:
 
     parsed_msg: dict = field(factory=dict)
 
-    # 别名改写前用户实际输入的命令首词。模块别名可能将白名单命令并入其他模块
-    # （如 merge 为 bind 的别名），退役策略解析后仍需要据此判断放行与否。
+    # 别名改写前实际输入的命令首词。模块别名可能将白名单命令并入其他模块（如 merge 指向 bind），
+    # 退役策略解析后仍需要据此判断是否放行。
     command_original_word: str = field(default="", repr=False, eq=False)
 
     # 仅存在于 Server 进程中的命令执行状态。wait_* 获取的回复会话共享同一对象，
-    # 嵌套等待据此释放或重新获取同一 lease，并由原始 parser 统一释放平台上下文。
+    # 嵌套等待据此释放或重新获取同一租约，并由原始解析器统一释放平台上下文。
     _execution_state: ExecutionState = field(factory=ExecutionState, repr=False, eq=False)
     _execution_state_owner: bool = field(default=True, repr=False, eq=False)
 
@@ -160,7 +157,7 @@ class MessageSession:
         ExecutionLockList.state(self).held_contexts.append(result)
 
     async def release_execution_resources(self) -> None:
-        """由原始 parser 在命令结束时释放全部等待结果 context。"""
+        """由原始解析器在命令结束时释放全部等待结果上下文。"""
         if not getattr(self, "_execution_state_owner", True):
             return
         state = ExecutionLockList.state(self)
@@ -170,8 +167,8 @@ class MessageSession:
             return
         pending = held_contexts
         failures: list[tuple[MessageSession, BaseException]] = []
-        # release_context 是跨进程操作。一次瞬时 Queue 或平台异常不应把已经
-        # hold 的 context 永久遗留。成功项仅释放一次，失败项稍后重试。
+        # release_context 是跨进程操作，一次瞬时队列或平台异常不应将已经持有的上下文永久遗留。
+        # 成功项仅释放一次，失败项稍后重试。
         for attempt in range(2):
             results = await asyncio.gather(*(result.release() for result in pending), return_exceptions=True)
             failures = [
@@ -190,9 +187,9 @@ class MessageSession:
     @property
     @deprecated(reason="Use `session_info` instead.")
     def target(self) -> SessionInfo:
-        """(已弃用) 获取会话信息。
+        """（已弃用）获取会话信息。
 
-        :return: 会话信息对象
+        :return: 会话信息对象。
         """
         return self.session_info
 
@@ -239,7 +236,7 @@ class MessageSession:
         :param disable_secret_check: 是否禁用消息安全检查（默认为 False）
         :param callback: 回调函数，在消息发送完成后执行（可选）
         :param callback_id: 按钮交互使用的虚拟回复 ID，通常由框架自动生成（可选）
-        :param callback_timeout: callback 有效秒数，默认为 1800 秒（30 分钟），None 表示不自动过期
+        :param callback_timeout: 回调有效秒数，默认为 1800 秒（30 分钟），None 表示不自动过期
         :param callback_once: 是否在首次触发后立即失效，默认为 False
         :return: FinishedSession 对象，包含消息 ID，可用于后续操作
 
@@ -262,7 +259,7 @@ class MessageSession:
         if not chain.is_safe and not disable_secret_check:
             chain = MessageChain.assign(I18NContext("error.message.chain.unsafe"))
 
-        # 在 callback 注册之前执行，避免任务取消时残留待处理的注册记录。
+        # 在回调注册之前执行，避免任务取消时残留待处理的注册记录。
         from akaribot.core.builtins.parser.hooks import (
             OutgoingPayload,
             Stop,
@@ -285,7 +282,7 @@ class MessageSession:
 
         callback_reply_ids = bind_callback_reply_ids(chain, callback_id) if callback else []
 
-        # 在平台发送前为每个 callback 建立独立注册记录。
+        # 在平台发送前为每个回调创建独立注册记录。
         callback_handle = None
         if callback:
             callback_handle = SessionTaskManager.add_callback(
@@ -329,8 +326,8 @@ class MessageSession:
 
                 if callback_targets:
                     if callback_handle is not None:
-                        # callback 可能已在发送响应前被主动撤销、过期或作为一次性
-                        # callback 被取走。此时 extend 返回 None，不能重新注册。
+                        # 回调在发送响应前可能已撤销、过期，或因一次性回调已触发而移除。
+                        # 此时 extend 返回 None，直接跳过重新注册。
                         callback_handle = SessionTaskManager.extend_callback(callback_handle, callback_targets)
                     else:
                         callback_targets.extend(
@@ -346,10 +343,10 @@ class MessageSession:
                             allow_all_reply_ids=public_button_reply_ids(chain),
                         )
                 else:
-                    # 空 ID 表示平台发送失败，不能仅凭 bot_id 为不存在的消息保留回调。
+                    # 空 ID 表示平台发送失败，必须移除回调以避免为无效消息保留注册。
                     SessionTaskManager.remove_callback(callback_handle)
 
-            # 观察快照携带真实消息 ID 与最终发送内容。耗时较长的观察者不会延长 callback 未绑定窗口。
+            # 观察快照携带真实消息 ID 与最终发送内容。耗时较长的观察者不会延长回调未绑定窗口。
             await dispatch_outgoing_result(self, outgoing_payload, ok=True, message_ids=return_val)
             return FinishedSession(self.session_info, return_val)
         SessionTaskManager.remove_callback(callback_handle)
@@ -366,16 +363,16 @@ class MessageSession:
         callback_timeout: float | None = SessionTaskManager.CALLBACK_TTL,
         callback_once: bool = False,
     ) -> NoReturn:
-        """用于向消息用户返回消息并终结会话（模块后续代码不再执行）。
+        """向会话返回消息并结束当前会话，模块后续代码跳过执行。
 
-        :param message_chain: 消息链，若传入 str 则自动创建一条带有 PlainElement 的消息链，可不填
-        :param quote: 是否引用原始消息（默认为 True）
-        :param disable_secret_check: 是否禁用消息安全检查（默认为 False）
-        :param callback: 回调函数，在消息发送完成后执行（可选）
-        :param callback_id: 按钮交互使用的虚拟回复 ID，通常由框架自动生成（可选）
-        :param callback_timeout: callback 有效秒数，默认为 1800 秒（30 分钟），None 表示不自动过期
-        :param callback_once: 是否在首次触发后立即失效，默认为 False
-        :raises SessionFinished: 总是抛出此异常来终止会话处理
+        :param message_chain: 消息链，传入 str 时自动创建包含 PlainElement 的消息链，可不填。
+        :param quote: 是否引用原始消息，默认为 True。
+        :param disable_secret_check: 是否禁用消息安全检查，默认为 False。
+        :param callback: 可选的回调函数，在消息发送完成后注册。
+        :param callback_id: 按钮交互使用的虚拟回复 ID，通常由框架自动生成。
+        :param callback_timeout: 回调有效秒数，默认为 1800 秒（30 分钟），None 表示不自动过期。
+        :param callback_once: 是否在首次触发后立即失效，默认为 False。
+        :raises SessionFinished: 始终抛出此异常以终止会话处理。
         """
         f = None
         if message_chain:
@@ -413,7 +410,6 @@ class MessageSession:
         if chain is None:
             return None
 
-        # 执行出站 before_send 处理。
         from akaribot.core.builtins.parser.hooks import (
             OutgoingPayload,
             Stop,
@@ -438,7 +434,7 @@ class MessageSession:
         except BaseException:
             await dispatch_outgoing_result(self, outgoing_payload, ok=False)
             raise
-        # submit 仅代表接受投递，不能据此发布 sent。
+        # submit 仅代表已接受投递，实际送达后才发布 sent 事件。
 
     async def send_private_message(
         self,
@@ -446,18 +442,18 @@ class MessageSession:
         user_id: str | None = None,
         disable_secret_check: bool = False,
     ) -> list[str]:
-        """用于向指定用户单独发送私聊消息。
+        """向指定用户单独发送私聊消息。
 
-        :param message_chain: 消息链，若传入 str 则自动创建一条带有 PlainElement 的消息链
-        :param user_id: 目标用户 ID（带平台前缀），留空则发送给触发本会话的用户
-        :param disable_secret_check: 是否禁用消息安全检查（默认为 False）
-        :return: 消息 ID 列表，为空表示发送失败（如平台不支持私信、对方未与机器人建立私聊等）
+        :param message_chain: 消息链，传入 str 时自动创建包含 PlainElement 的消息链。
+        :param user_id: 带平台前缀的目标用户 ID，未传入时默认发送给触发当前会话的发送者。
+        :param disable_secret_check: 是否禁用消息安全检查，默认为 False。
+        :return: 消息 ID 列表，为空表示发送失败（如平台不支持私聊、对方未与机器人建立私聊等）。
         """
         user_id = user_id or self.session_info.sender_id
         if not user_id:
             return []
 
-        # 平台不支持私信时无需经过队列，直接判定失败。
+        # 平台不支持私聊时无需经过队列，直接返回失败结果。
         if not self.session_info.support_private_msg:
             return []
 
@@ -490,7 +486,7 @@ class MessageSession:
         if chain is None:
             return []
         outgoing_payload.chain = chain
-        # 私信接口不包含引用参数，观察内容始终反映实际的无引用发送状态。
+        # 私聊接口不包含引用参数，观察内容始终反映实际的无引用发送状态。
         outgoing_payload.quote = False
 
         try:
@@ -504,19 +500,18 @@ class MessageSession:
         except BaseException:
             await dispatch_outgoing_result(self, outgoing_payload, ok=False)
             raise
-        # 观察入口仅获取快照，不得修改正式返回值。
+        # 观察入口仅获取快照，正式返回值保持不变。
         await dispatch_outgoing_result(self, outgoing_payload, ok=bool(return_val), message_ids=return_val or [])
         return return_val
 
     def as_display(
         self, text_only: bool = False, element_filter: tuple[MessageElement, ...] | None = None, connector: str = "\n"
     ) -> str:
-        """
-        用于将消息转换为一般文本格式。
+        """将消息转换为一般文本格式。
 
-        :param text_only: 是否仅保留纯文本。（默认为 False）
-        :param element_filter: 元素过滤器，用于过滤消息链中的元素。（默认为 None）
-        :param connector: 元素之间的连接符。（默认为换行）
+        :param text_only: 是否仅保留纯文本，默认为 False。
+        :param element_filter: 元素过滤器，用于过滤消息链中的元素，默认为 None。
+        :param connector: 元素之间的连接符，默认为换行符。
         :return: 转换后的字符串。
         """
         return self.session_info.messages.to_str(text_only, element_filter=element_filter, connector=connector)
@@ -536,20 +531,19 @@ class MessageSession:
         reason: str | None = None,
         wait: bool = False,
     ):
-        """用于禁言场景内成员，可能需要该场景的管理员权限。
+        """禁止场景内成员发言，可能需要该场景的管理员权限。
 
-        :param user_id: 用户 ID 或 ID 列表
-        :param duration: 禁言时长（秒），为 None 时表示永久禁言
-        :param reason: 禁言原因（可选）
+        :param user_id: 用户 ID 或 ID 列表。
+        :param duration: 禁止发言时长（单位为秒），为 None 时表示永久禁止发言。
+        :param reason: 可选的原因说明。
         """
         operation = PlatformAPI.restrict_member if wait else PlatformAPI.restrict_member.submit
         return await operation(self.session_info, user_id, duration, reason)
 
     async def unrestrict_member(self, user_id: str | list[str], wait: bool = False):
-        """
-        解除场景成员的禁言状态，可能需要该场景的管理员权限。
+        """解除场景成员的禁止发言状态，可能需要该场景的管理员权限。
 
-        :param user_id: 用户 ID 或 ID 列表
+        :param user_id: 用户 ID 或 ID 列表。
         """
         operation = PlatformAPI.unrestrict_member if wait else PlatformAPI.unrestrict_member.submit
         return await operation(self.session_info, user_id)
@@ -613,27 +607,26 @@ class MessageSession:
         )
 
     async def add_reaction(self, emoji: str) -> Any:
-        """用于给这条消息添加反应。
+        """为当前消息添加反应。
 
-        :param emoji: 反应内容（如表情符号、Unicode 字符等）
-        :return: 平台返回的反应结果
+        :param emoji: 反应内容（如表情符号、Unicode 字符等）。
+        :return: 平台返回的反应结果。
         """
         return await PlatformAPI.add_reaction(self.session_info, self.session_info.message_id, emoji)
 
     async def remove_reaction(self, emoji: str) -> Any:
-        """
-        删除该消息上的指定反应。
+        """删除当前消息上的指定反应。
 
-        :param emoji: 反应内容（如表情符号、Unicode 字符等）
-        :return: 平台返回的删除结果
+        :param emoji: 反应内容（如表情符号、Unicode 字符等）。
+        :return: 平台返回的删除结果。
         """
         return await PlatformAPI.remove_reaction(self.session_info, self.session_info.message_id, emoji)
 
     async def check_native_permission(self, user_id: str | None = None) -> bool:
-        """用于检查消息用户在聊天平台中是否具有管理员权限。
+        """检查消息用户在聊天平台中是否具有管理员权限。
 
-        :param user_id: 指定成员的平台 ID，留空则检查发话者本人
-        :return: 用户是平台管理员时返回 True，否则返回 False
+        :param user_id: 指定成员的平台 ID，未传入时检查消息发送者本人。
+        :return: 具有平台管理员权限时返回 True，否则返回 False。
         """
         return await PlatformAPI.check_native_permission(self.session_info, user_id=user_id)
 
@@ -688,7 +681,7 @@ class MessageSession:
                     Logger.exception("Failed to restore the typing prompt after waiting.")
 
     async def _add_confirm_reaction(self, message_id: str | list[str]):
-        # 添加确认反应的内部方法，自动为各平台选取适用的确认反应（勾选与叉号）。
+        # QQ 与 QQBot 使用平台内置表情 ID 表示勾选与叉号，其余平台使用 Unicode 符号。
         if self.session_info.support_reaction:
             if platform_name_of(self.session_info) in ["QQ", "QQBot"]:
                 await PlatformAPI.add_reaction(self.session_info, message_id, "11093")
@@ -718,10 +711,10 @@ class MessageSession:
         :param append_instruction: 是否在发送的消息中附加提示（默认为 True）
         :param no_confirm_action: 在 `no_confirm` 配置项启用后的默认行为（默认为 True）
         :param release_execution_lock: 等待期间是否释放执行锁。Union 合并在双方建立
-                                       barrier 后必须保持锁，避免冲突选择期间重新并发。
-        :param consume_any_message: 是否将下一条任意消息作为否定结果取走，而不是仅取走确认词。
-        :param confirm_token: 要求完整回复的口令，不为 None 时启用严格确认模式。
-        :return: 若对象发送确认指令返回 True，反之返回 False
+                                       预留范围后必须保持锁，避免冲突选择期间重新并发。
+        :param consume_any_message: 是否将下一条任意消息作为否定结果取走。为 False 时仅取走确认词。
+        :param confirm_token: 要求原样回复的口令，传入非 None 值时启用严格确认模式。
+        :return: 若对象发送确认词返回 True，反之返回 False
 
         :raises WaitCancelException: 如果超时或用户未确认
         """
@@ -765,8 +758,8 @@ class MessageSession:
                 matcher=matcher,
             )
             try:
-                # 等待任务必须在跨进程发送提示前准备就绪。平台端可能已展示消息并接收到用户操作，
-                # 而发送键位动作的结果尚未返回至 Server 端。
+                # 等待任务必须在跨进程发送提示前准备就绪，平台端可能已展示消息并收到确认回复，
+                # 而发送操作的结果尚未返回至 Server 端。
                 send = await self.send_message(chain, quote)
                 if quick_confirm and not strict_mode and not self.session_info.support_button:
                     await self._add_confirm_reaction(send.message_id)
@@ -1055,8 +1048,8 @@ class MessageSession:
 
         示例：
         ```
-            > session.format_num(1000000, precision=1)  # 中文： '100.0 万'
-            > session.format_num(1000000, precision=1)  # 英文： '1.0M'
+            > session.format_num(1000000, precision=1)  # 中文：'100.0 万'
+            > session.format_num(1000000, precision=1)  # 英文：'1.0M'
         ```
         """
 
@@ -1106,16 +1099,11 @@ class MessageSession:
         return hash(self.session_info.session_id)
 
     def __eq__(self, other):
-        """
-        比较两个消息会话对象。
+        """比较 2 个消息会话对象，仅当会话 ID 相同时判定为相等。
 
-                两个会话仅当会话 ID 相同才判定为相等。
-
-                :param other: 另一个对象
-                :return: 如果相等返回 True，否则返回 False
+        :param other: 另一个对象。
+        :return: 相等时返回 True，否则返回 False。
         """
-        # 比较两个消息会话对象。
-        # 两个会话仅当会话 ID 相同才判定为相等。
         if isinstance(other, MessageSession):
             return self.session_info.session_id == other.session_info.session_id
         return False
@@ -1158,11 +1146,10 @@ class FetchedMessageSession(MessageSession):
 
     @classmethod
     async def from_session_info(cls, session: FetchedSessionInfo | SessionInfo):
-        """
-        从会话信息创建主动获取的消息会话实例。
+        """从会话信息创建主动获取的消息会话实例。
 
-        :param session: 会话信息对象（可以是普通 SessionInfo 或 FetchedSessionInfo）
-        :return: FetchedMessageSession 实例
+        :param session: 常规 SessionInfo 或 FetchedSessionInfo 对象。
+        :return: FetchedMessageSession 实例。
         """
         return cls(session_info=session)
 

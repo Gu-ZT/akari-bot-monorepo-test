@@ -97,7 +97,7 @@ async def _test_result_count_limit_is_applied_after_filtering() -> bool:
 
 @func_case
 async def test_search_images(tester: Tester):
-    """search_images 仅返回可直接使用的图片结果。"""
+    """search_images 仅返回可直接使用的图片结果测试。"""
     await tester.test(_test_non_image_results_are_dropped, "非图片响应体的结果被过滤")
     await tester.test(_test_all_results_unavailable_returns_empty_hint, "全部结果不可用时返回无结果提示")
     await tester.test(_test_result_count_limit_is_applied_after_filtering, "图片数量上限在过滤后生效")

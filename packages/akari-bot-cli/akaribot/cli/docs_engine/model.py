@@ -24,7 +24,7 @@ def _existing(doc_path: Path, paths: Iterable[Path]) -> tuple[Path, ...]:
 
 
 def doc_meta_paths(doc_path: Path) -> tuple[Path, ...]:
-    """返回参与合并的文档元数据文件，按全局配置、用户覆盖、文档根目录兼容文件的顺序。"""
+    """返回参与合并的文档元数据文件列表，按全局默认层、用户覆盖层、文档根目录兼容文件的顺序排列。"""
     global_files = _existing(doc_path, DOC_META_GLOBAL_FILES)
     user_files = _existing(doc_path, DOC_META_USER_FILES)
     if global_files or user_files:
@@ -33,7 +33,7 @@ def doc_meta_paths(doc_path: Path) -> tuple[Path, ...]:
 
 
 def doc_meta_path(doc_path: Path) -> Path:
-    """返回用于文件指纹与提示的元数据文件。文件不存在时返回全局默认路径。"""
+    """返回用于文件校验与提示的元数据文件，文件不存在时返回全局默认路径。"""
     paths = doc_meta_paths(doc_path)
     if paths:
         return paths[-1]
@@ -61,7 +61,7 @@ def _merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str, An
 
 
 def read_doc_meta(doc_path: Path) -> Mapping[str, Any]:
-    """读取并合并全局默认与用户覆盖。解析失败时跳过对应文件。"""
+    """读取并合并全局默认层与用户覆盖层配置，解析失败时跳过对应文件。"""
     merged: dict[str, Any] = {}
     for path in doc_meta_paths(doc_path):
         try:
@@ -75,7 +75,7 @@ def read_doc_meta(doc_path: Path) -> Mapping[str, Any]:
 class DocsError(Exception):
     """面向用户的文档引擎失败。
 
-    :param key: 本地化键，由命令层渲染成文案。
+    :param key: 本地化键，由命令层渲染为文案。
     :param params: 文案插值参数。
     """
 
@@ -95,7 +95,7 @@ class DocPage:
     :param path: 相对包文档目录的路径，以 ``.md`` 结尾。
     :param title: 在侧边栏与索引中显示的标题。
     :param order: 排序权重，从小到大。
-    :param description: 一句话说明，可为空。
+    :param description: 简短说明，可为空字符串。
     :param submenu: 侧边栏子菜单名称，空字符串表示直接列在包下。
     """
 
@@ -108,16 +108,16 @@ class DocPage:
 
 @dataclass(frozen=True)
 class DocPackage:
-    """一个提供文档的已装包。
+    """一个提供文档的已安装包。
 
     :param key: URL 与目录名使用的唯一简称。
-    :param group: 分组，决定导航与分组页面。
+    :param group: 分组名称，控制导航归属与分组页面。
     :param dist: 分发名。
     :param name: 包简称。
     :param version: 已安装版本。
     :param dependencies: 运行时依赖约束，来自包元数据。
     :param title: 展示标题。
-    :param summary: 一句话简介。
+    :param summary: 包简介。
     :param doc_path: 包内文档目录。
     :param facts: 该包在构建阶段采集的结构化数据，供文档组件按需渲染。
     :param logo: 该包声明供文档站点使用的日间标志文件，未声明时为空字符串。
@@ -127,7 +127,7 @@ class DocPackage:
     :param credits: 该包声明的制作人员名单文件，未声明时为空字符串。
     :param pixel_runtime: 该包声明的像素动画浏览器运行时压缩包，未声明时为空字符串。
     :param pixel_worker: 该包声明的像素动画浏览器 Worker 脚本，未声明时为空字符串。
-    :param brand: 是否为品牌资源提供者。构建时仅取第一个提供者。
+    :param brand: 是否为品牌资源提供方，构建时仅使用第一个提供方。
     :param pages: 页面清单。
     :param order: 排序权重，从小到大。
     :param editable: 是否为可编辑安装。
@@ -169,7 +169,7 @@ class DocCatalog:
     """一次文档构建可用的全部包。
 
     :param packages: 已排序的包清单。
-    :param warnings: 目录构建期间的降级说明，供命令层原样展示。
+    :param warnings: 目录构建期间的回退说明，供命令层原样展示。
     """
 
     packages: tuple[DocPackage, ...]
@@ -184,7 +184,7 @@ class DocCatalog:
 
         :param keys: 需要的 key。``None`` 或空序列表示全选。
         :return: 过滤后的目录，警告原样保留。
-        :raises DocsError: ``keys`` 含目录里没有的 key。
+        :raises DocsError: ``keys`` 包含目录中不存在的 key。
         """
         if not keys:
             return self
@@ -225,9 +225,9 @@ class BuildResult:
 
     :param out_dir: 站点输出目录。
     :param packages: 参与构建的包 key。
-    :param fingerprint: 输入指纹，相同指纹可直接复用输出。
-    :param reused: 是否复用了上一次输出。
-    :param duration_ms: 本次耗时，毫秒。
+    :param fingerprint: 构建校验信息，校验信息相同时直接复用既有构建产物。
+    :param reused: 是否复用了上一次构建产物。
+    :param duration_ms: 本次构建耗时（单位为毫秒）。
     :param log: 构建器输出尾部，复用时为空字符串。
     """
 
@@ -240,9 +240,9 @@ class BuildResult:
 
 
 def page_url(key: str, path: str) -> str:
-    """把包内页面路径折算成站点 URL。
+    """将包内页面路径转换为站点 URL。
 
-    站点开启 ``cleanUrls``，页面文件 ``a.md`` 对应 ``/a``。``index.md`` 对应包的目录首页。
+    站点启用 ``cleanUrls``，页面文件 ``a.md`` 对应 ``/a``，``index.md`` 对应包的目录首页。
     """
     normalized = path.replace("\\", "/").strip("/")
     if normalized == "index.md":

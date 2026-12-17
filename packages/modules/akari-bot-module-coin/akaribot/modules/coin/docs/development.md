@@ -12,7 +12,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-coin
 ```
 
-安装后，管理员需要在会话中执行 `module enable coin` 以启用模块。
+安装后，管理员需要在会话中执行 `module enable coin` 启用模块。
 
 ## 配置项
 
@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-coin
 
 <ModuleConfigFields table="module_coin" />
 
-`coin_limit` 必须大于 0，三项结果权重均不能小于 0。配置值超出范围时，命令会返回配置错误提示。
+`coin_limit` 必须大于 0，3 项结果权重均不能小于 0。配置值超出范围时，命令会返回配置错误提示。
 
 ## 权限与平台能力
 

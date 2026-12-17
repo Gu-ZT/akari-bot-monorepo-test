@@ -136,7 +136,7 @@ async def _test_concurrent_marks_do_not_persist_stale_snapshot():
     async def get_or_create(**_kwargs):
         nonlocal created
         created += 1
-        # 未串行化时，第一笔保存会在第二笔之后完成，并以仅包含首个场景的原有快照覆盖数据库。
+        # 未串行化时，第一次保存会在第二次之后完成，并以仅包含首个场景的原有快照覆盖数据库。
         return FakeStored(0.02 if created == 1 else 0), created == 1
 
     retired_module._notified = {}
@@ -200,7 +200,7 @@ async def _test_enqueue_concurrent_same_target_once():
             retired_module.enqueue_notice(session_info),
             retired_module.enqueue_notice(session_info),
         )
-        # enqueue_notice 仅负责创建后台任务，显式出让一次事件循环调度以使模拟对象完成。
+        # enqueue_notice 仅负责创建后台任务，主动让出一次事件循环调度以使模拟对象完成。
         await asyncio.sleep(0)
         return results.count(True) == 1 and delivered == [(target_id, 0)]
     finally:

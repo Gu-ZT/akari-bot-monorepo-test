@@ -17,18 +17,17 @@ def Config(
     _generate: bool = False,
     standalone_comment_keys: tuple[str, ...] = (),
 ) -> Any:
-    """
-    获取配置文件中的配置项。仅用于键名在运行时动态确定的场景。
+    """获取配置文件中的配置项。仅用于键名在运行时动态确定的场景。
 
     :param q: 配置项键名。
     :param default: 默认值。
     :param cfg_type: 配置项类型。
-    :param secret: 是否为密钥配置项。（默认为 False）
+    :param secret: 是否为密钥配置项，默认为 False。
     :param table_name: 配置项表名。
-    :param get_url: 是否为 URL 配置项。（默认为 False）
-    :param _global: 内部变量，是否在所有表中查找配置项。（默认为 False）
-    :param _generate: 内部变量，生成配置文件时使用。（默认为 False）
-    :param standalone_comment_keys: 生成字段前独立注释块所使用的 i18n 键
+    :param get_url: 是否为 URL 配置项，默认为 False。
+    :param _global: 内部变量，是否在所有配置表中查找配置项，默认为 False。
+    :param _generate: 内部变量，生成配置文件时使用，默认为 False。
+    :param standalone_comment_keys: 生成字段前独立注释块所使用的 i18n 键。
     :return: 配置文件中对应配置项的值。
     """
     value = get_source().get(

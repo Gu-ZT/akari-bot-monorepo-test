@@ -26,7 +26,7 @@ class DiscordReactionContext:
 
 
 def resolve_discord_reference(ctx, quote: bool):
-    """获取 Discord 普通消息或交互所引用的平台消息。"""
+    """获取 Discord 常规消息或交互所引用的平台消息。"""
     if not quote or ctx is None:
         return None
     if isinstance(ctx, Message):
@@ -58,7 +58,7 @@ class DiscordContextManager(ContextManager):
 
         Logger.debug(f"Checking permissions for session: {session_info.session_id}")
 
-        # 私聊场景中不存在服务器成员与频道权限对象，不可预先访问 channel.guild 或 permissions_for。
+        # 私聊场景中缺少服务器成员与频道权限对象，此处提前返回，避免访问 channel.guild 或 permissions_for。
         if user_id is None and session_info.target_from == target_dm_channel_prefix:
             return True
 
@@ -220,9 +220,9 @@ class DiscordContextManager(ContextManager):
 
         try:
             user = await discord_bot.fetch_user(int(uid))
-            # 私信频道必须先创建才会生成 ID，对方关闭私信时 create_dm 会抛出 Forbidden。
+            # 私聊频道必须先创建才会生成 ID，对方拒收私聊时 create_dm 会抛出 Forbidden。
             dm_channel = user.dm_channel or await user.create_dm()
-            # 明确指定基类，因为 Slash 子类仅能回应交互，无法向任意频道发送消息。
+            # Slash 子类仅能回应交互、无法向任意频道发送消息，此处明确调用基类发送。
             return await DiscordContextManager.send_message(
                 cls.derive_private_session(
                     session_info, f"{target_dm_channel_prefix}|{dm_channel.id}", target_dm_channel_prefix

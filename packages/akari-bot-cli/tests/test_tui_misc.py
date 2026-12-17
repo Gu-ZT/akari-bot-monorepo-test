@@ -30,7 +30,7 @@ PROJECT = "/tmp/old-project"
 
 
 async def _wait_until(predicate, timeout: float = 1.0) -> bool:
-    # 模态关闭与后台任务完成时间独立，需要等待检查条件成立。
+    # 模态框关闭与后台任务完成时间相互独立，需要等待检查条件成立。
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
@@ -72,7 +72,7 @@ async def _choose(app, pilot, index: int) -> None:
 
 
 async def _test_page_offers_migrate_and_dry_run():
-    # 试运行沿用最近一次预览或迁移的源目录，没有可用源目录时禁用。页面本身不放输入框。
+    # 试运行复用最近一次预览或迁移的源目录，无可用源目录时禁用。页面本身不包含输入框。
     async def body(app, page, pilot, source):
         buttons = [child.id for child in page.query(compat.Button)]
         inputs = len(page.query(compat.Input))

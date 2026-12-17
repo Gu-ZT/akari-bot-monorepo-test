@@ -47,7 +47,7 @@ SNAPSHOT = DashboardSnapshot(
     update_hint="",
 )
 
-# 页底按钮按 ButtonFlow 的排列顺序列出。
+# 页面底部按钮按 ButtonFlow 的排列顺序列出。
 BUTTON_IDS = ("switch", "add-menu", "remove-instance", "service-menu", "refresh")
 
 FRAGMENT = Path(__file__).resolve().parents[1] / "fixtures" / "i18n_fragments" / "dashboard.json"
@@ -93,7 +93,7 @@ def _merged_locale_dir() -> Path:
     _KEEP_ALIVE.append(holder)
     root = Path(holder.name)
     for path in Path(i18n.locales_dir()).glob("*.json"):
-        # 仅复制文件内容，避免把只读权限一并复制到临时目录。
+        # 仅复制文件内容，避免将只读权限一并复制到临时目录。
         shutil.copyfile(path, root / path.name)
     target = root / "zh_cn.json"
     document = json.loads(target.read_text(encoding="utf-8"))
@@ -238,7 +238,7 @@ async def _test_fields_show_instance_facts():
 
 
 async def _test_state_follows_probe():
-    # 运行状态由锁文件探测确定，行文本带状态标记。
+    # 运行状态由锁文件探测确定，行文本包含状态标记。
     async def body(app, page, pilot, source, listed, control):
         running = _fields(page)[i18n.t("cli.tui.dashboard.field_state")]
         source.set_running(False)
@@ -266,7 +266,7 @@ async def _test_refresh_rereads_snapshot():
 
 
 async def _test_refresh_keeps_instance_highlighted():
-    # 关键回归测试，重建实例清单后选中行必须保持高亮——ListView 仅在 index 变化时刷新高亮。
+    # ListView 仅在 index 变化时刷新高亮，重建实例清单后选中行必须保持高亮。
     with TemporaryDirectory(prefix="akari-dashboard-highlight-") as raw:
         roots = _temp_instances(raw, "alpha", "beta")
         rows = (
@@ -300,8 +300,6 @@ async def _test_refresh_keeps_instance_highlighted():
 
 async def _test_load_failure_degrades_to_status():
     class Failing:
-        """快照读取必定失败的数据源，用于检查降级行为。"""
-
         calls = {"snapshot": 0, "probe": 0}
 
         def snapshot(self):
@@ -504,7 +502,7 @@ async def _test_switch_skips_default_for_unregistered():
 
 
 async def _test_switch_default_result_is_notified():
-    # 执行结果通过应用级通知显示，不依赖页面的挂载状态。
+    # 执行结果通过应用级通知显示，与页面的挂载状态相互独立。
     runner = _RecordingRunner()
     label = i18n.t("cli.tui.dashboard.use_label", name="beta")
     with TemporaryDirectory(prefix="akari-notify-") as raw:
@@ -599,7 +597,7 @@ async def _test_switch_refused_for_missing_directory():
 
 
 async def _test_policy_toggle_sends_cli_flags():
-    # 策略开关通过 `instance policy` 传递，方向由取值翻转确定。
+    # 策略开关通过 `instance policy` 传递，方向由取值切换确定。
     runner = _RecordingRunner()
 
     async def body(app, page, pilot, source, listed, control):
@@ -786,7 +784,7 @@ async def _test_unregister_opens_confirm_modal():
 
 
 async def _test_remove_modal_cancel_keeps_registry():
-    # 取消后关闭确认框并更新状态，不启动子进程。
+    # 取消后关闭确认框并更新状态，跳过子进程启动。
     runner = _RecordingRunner()
 
     async def body(app, page, pilot, source, listed, control):
@@ -1208,7 +1206,7 @@ async def _test_new_instance_failure_is_reported():
 
 
 async def _test_subprocess_init_runner_builds_argv():
-    # --non-interactive 使用默认选项。--no-venv 指定安装至当前环境。
+    # 指定 --non-interactive 时使用默认选项，指定 --no-venv 时安装至当前环境。
     calls: list[tuple[list[str], dict]] = []
 
     def runner(argv, **kwargs):
@@ -1368,7 +1366,7 @@ async def _test_button_add_instance_registers_directory():
 
 
 async def _test_button_remove_instance_opens_confirm_modal():
-    # 移除按钮与 ctrl+d 均在确认后调用 instance remove。
+    # 点击移除按钮或按 ctrl+d 键均在确认后调用 instance remove。
     runner = _RecordingRunner()
 
     async def body(app, page, pilot, source, listed, control):
@@ -1453,7 +1451,7 @@ async def _test_button_service_opens_confirm_modal():
 
 
 async def _test_button_refresh_rereads_snapshot():
-    # 刷新按钮与 r 均忽略缓存重新读取快照。
+    # 点击刷新按钮或按 r 键均忽略缓存重新读取快照。
     async def body(app, page, pilot, source, listed, control):
         before = source.calls["snapshot"]
         _button(page, "refresh").press()
@@ -1547,7 +1545,7 @@ async def _test_action_buttons_disable_while_busy():
 
 
 async def _test_action_buttons_share_one_row_when_wide():
-    # 宽终端采用单行按钮布局，减少高度占用。
+    # 宽屏幕终端采用单行按钮布局，减少高度占用。
     async def body(app, page, pilot, source, listed, control):
         # 标签在首次读取后更新，需要等待重新排布再测量宽度。
         await pilot.pause()
@@ -1569,7 +1567,7 @@ async def _test_action_buttons_share_one_row_when_wide():
 
 
 async def _test_action_buttons_fit_eighty_columns():
-    # 80 列宽度下五个按钮均位于页面内，文字附带各自的快捷键。
+    # 80 列宽度下 5 个按钮均位于页面内，文字附带各自的快捷键。
     async def body(app, page, pilot, source, listed, control):
         page.query_one("#instance-list", compat.ListView).index = 0
         await pilot.pause()
@@ -1609,7 +1607,7 @@ async def _test_instances_caption_points_to_buttons():
 
 
 async def _test_instances_caption_drops_key_list():
-    # 操作提示指向页底按钮，完整快捷键通过 ? 查看。
+    # 操作提示指向页面底部按钮，完整快捷键按 ? 键查看。
     counted = i18n.t("cli.tui.dashboard.instances_keys_caption_with_count", count=2)
     single = i18n.t("cli.tui.dashboard.instances_keys_caption")
     return "ctrl+d" not in counted and "ctrl+d" not in single and "2" in counted and "${count}" not in counted
@@ -1658,7 +1656,7 @@ def _setup_expected(state_label: str) -> dict[str, str]:
 
 
 async def _test_setup_summary_renders_four_items():
-    # 四项摘要以两行显示，标签与取值一一对应。
+    # 4 项摘要以 2 行显示，标签与取值一一对应。
     brief = StaticSetupSummarySource(SETUP)
 
     async def body(app, page, pilot, source, listed, control):
@@ -1807,7 +1805,7 @@ async def _test_setup_loads_lazily_on_first_display():
 
 
 async def _test_setup_buttons_jump_pages():
-    # 三个按钮通过 show_page 切换到配置、运行与诊断页面。
+    # 3 个按钮通过 show_page 切换到配置、运行与诊断页面。
     async def body(app, page, pilot, source, listed, control):
         visited: list[str] = []
         for page_key, button_id in zip(("config", "run", "doctor"), SETUP_IDS, strict=True):
@@ -1873,7 +1871,7 @@ async def _test_setup_buttons_disabled_rules():
 
 
 async def _test_setup_buttons_enabled_when_stopped():
-    # 实例已记录且停止运行时，三个按钮均可用并显示操作名称。
+    # 实例已记录且停止运行时，3 个按钮均可用并显示操作名称。
     async def body(app, page, pilot, source, listed, control):
         state = _setup_button_state(page)
         await pilot.press("q")
@@ -2162,7 +2160,7 @@ async def test_tui_dashboard(tester: Tester):
     await tester.test(_test_service_repeat_press_keeps_single_modal, "连发第二次不叠模态框")
     await tester.test(_test_service_confirm_resets_on_status_reread, "服务状态重读后闸门作废")
     await tester.test(_test_remove_repeat_press_keeps_single_modal, "移出列表连发第二次不叠模态框")
-    # 关闭防抖延迟，使交互用例无需等待。防抖行为由专项用例验证。
+    # 将防抖延迟设为 0，使交互用例无需等待。防抖行为由专项用例验证。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_fields_show_instance_facts, "展示实例根、名称与版本")
         await tester.test(_test_state_follows_probe, "运行状态跟着探测结果")

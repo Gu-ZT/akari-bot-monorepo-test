@@ -1,4 +1,4 @@
-"""Framework-managed module runtime lifecycle tests."""
+"""由框架管理的模块运行时生命周期单元测试。"""
 
 import asyncio
 from pathlib import Path
@@ -281,7 +281,7 @@ async def _test_removed_module_runtime_is_pruned_after_reload():
 
 @func_case
 async def test_module_runtime(tester: Tester):
-    """模块 runtime 状态、资源、任务与 generation 切换。"""
+    """模块运行时状态、资源、任务与版本切换。"""
     try:
         await tester.test(_test_state_preserve_reset_and_migrate, "状态重置、保留与版本迁移")
         await tester.test(

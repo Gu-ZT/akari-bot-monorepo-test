@@ -1,8 +1,8 @@
 """``migrate legacy`` 的安装候选与跳过诊断测试。
 
-旧版单仓库的 ``modules/`` 包含全部官方模块，若按目录确定安装范围会将未启用的模块及其重依赖
-一并安装至新实例，还会混淆“未映射”与“未启用”两类诊断。因此候选仅取旧数据库
-``module_status.load = 1`` 的记录，目录仅用于诊断，无法读取数据库时不得退化为安装全部目录。
+旧版单仓库的 ``modules/`` 包含全部官方模块，按目录安装会引入未启用模块及其冗余依赖，并混淆“未映射”与“未启用”2 类诊断。
+
+因此安装候选仅读取旧数据库中 ``module_status.load = 1`` 的记录，目录仅用于诊断，无法读取数据库时不得回退为安装全部目录。
 """
 
 import sqlite3
@@ -13,7 +13,7 @@ from akaribot.cli.commands.migrate import LegacyProject, _enabled_modules, _plan
 from akaribot.cli.venv import RegistryCatalog, RegistryEntry
 from akaribot.testing import Tester, func_case
 
-# 旧版 modules/ 目录中包含 42 个官方模块目录，此处仅加载过 dice 与 wiki 家族。
+# 模拟旧版 modules/ 目录下的官方模块集合，测试用例仅启用 dice 与 wiki 系列模块。
 ALL_DIRS = (
     "dice",
     "wiki",
@@ -61,8 +61,8 @@ ALL_DIRS = (
 
 
 def _catalog() -> RegistryCatalog:
-    # 未加载的模块也需要在 registry 中建立映射，否则“不安装”可能仅是因为无法查询到依赖包，用例便无法区分
-    # “按启用状态筛选”与“因缺少映射而未匹配”。
+    # 未加载的模块也需要在 registry 中建立映射，避免因查无映射而被跳过。
+    # 这样用例才能区分“按启用状态筛选”与“因缺少映射而未匹配”。
     entries = {}
     for name in ("dice", "wiki", "maimai", "phigros"):
         provides = ("wiki", "wikilog") if name == "wiki" else (name,)

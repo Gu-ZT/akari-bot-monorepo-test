@@ -10,10 +10,9 @@ from .client import phigros_cloud
 
 
 def cache_files(union_id: str) -> tuple[Path, Path]:
-    """取指定用户的存档缓存路径与元数据路径。
+    """获取指定用户的存档缓存路径与元数据路径。
 
-    与其余运行时资源同置于模块 data 目录。不放 cache 目录是因为后者每次启动会被
-    整体删除，置于其下的回退副本仅在单次运行内有效。
+    与其余运行时资源同存于模块 data 目录，避免放在每次启动都会清空的 cache 目录中。
 
     :param union_id: 用户联合 ID。
     """
@@ -24,10 +23,10 @@ def cache_files(union_id: str) -> tuple[Path, Path]:
 
 
 def parse_part(save_data: bytes, part: str) -> dict:
-    """只解析存档中的指定文件。
+    """仅解析存档中的指定文件。
 
     :param save_data: 存档压缩包数据。
-    :param part: 存档内的文件名，如 gameRecord、gameProgress、settings、gameKey、user。
+    :param part: 存档内的文件名，例如 gameRecord、gameProgress、settings、gameKey、user。
     """
     return decryptSave(unzipFile(save_data, part))[part]
 
@@ -36,7 +35,7 @@ def get_records(save_data: bytes, song_info: dict | None = None) -> dict:
     """解析成绩并附上定数与等效 rks。
 
     :param save_data: 存档压缩包数据。
-    :param song_info: 曲目信息结构，留空则从磁盘读取。
+    :param song_info: 曲目信息结构，未传入时从磁盘读取。
     """
     if song_info is None:
         song_info = load_song_info()
@@ -44,7 +43,7 @@ def get_records(save_data: bytes, song_info: dict | None = None) -> dict:
 
 
 async def get_save(msg: Bot.MessageSession, bind_info) -> tuple[bytes, dict]:
-    """取存档原始数据与 summary，云端不可用时改用缓存。
+    """获取存档原始数据与 summary，云端不可用时回退至缓存。
 
     :param msg: 消息会话，用于在使用缓存时告知用户。
     :param bind_info: 绑定信息记录。

@@ -1,7 +1,7 @@
 """本机实例注册表与 ``akaribot instance`` 子命令测试。
 
-注册表仅记录路径与策略（开机自启、崩溃重启、最后已知的期望状态），删除记录不影响实例目录。实例解析在任何
-实例目录之外时改用注册表中的默认实例。
+注册表仅记录路径与策略（自动启动、崩溃重启、最后已知的期望状态），删除记录不影响实例目录。
+在所有实例目录之外执行时，实例解析回退至注册表中的默认实例。
 """
 
 import json
@@ -119,7 +119,7 @@ async def _test_add_parent_lists_child_instances():
 
 
 async def _test_register_existing_is_idempotent():
-    # 界面在实例目录中启动时自动记录，重复调用或指向非实例目录时均原样返回 None，不重复写入。
+    # 界面在实例目录中启动时自动记录，重复调用或指向非实例目录时直接返回 None 并跳过写入。
     with TemporaryDirectory(prefix="akari-reg-") as raw:
         base = Path(raw)
         home = base / "home"
@@ -223,7 +223,7 @@ async def _test_policy_requires_a_flag():
 
 
 async def _test_probe_running_reports_unknown_when_unreadable():
-    # 探测失败时返回 None 而非抛出异常，清单中单个条目未知不应影响整页展示。
+    # 探测失败时静默返回 None，确保清单中单个条目未知时整页仍正常展示。
     with TemporaryDirectory(prefix="akari-reg-") as raw:
         root = Path(raw) / "broken"
         root.mkdir()

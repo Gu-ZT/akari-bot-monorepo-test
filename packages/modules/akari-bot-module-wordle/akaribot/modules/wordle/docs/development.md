@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-wordle
 
 ## 权限与平台能力
 
-此模块的命令对普通用户开放，不要求管理员或超级用户权限。模块未声明平台限制，所有已接入的平台均可以使用。
+此模块的命令对所有用户开放，适用于全部已接入平台。
 
 图片模式依赖 `akari-bot-assets-fonts` 提供的字体。目标平台不支持发送图片时，每次提交与对局结束均以文本棋盘形式回复。花瓣奖励仅在实例启用花瓣系统时生效。
 
@@ -34,4 +34,4 @@ akaribot module add akari-bot-module-wordle
 
 <PackageDependencies package="akari-bot-module-wordle" />
 
-此模块不调用外部数据接口。答案与可提交词表随模块安装包分发，位于 `assets/answers.txt` 与 `assets/words.txt`。结果中的词典链接指向剑桥词典网站。
+答案与可提交词表随模块安装包分发，位于 `assets/answers.txt` 与 `assets/words.txt`，对局计算均在本机完成。结果中的词典链接直接拼接生成，指向剑桥词典网站。

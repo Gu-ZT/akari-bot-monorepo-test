@@ -2,7 +2,7 @@
     "twenty_four.help": "开始新游戏。",
     "twenty_four.help.desc": "24 点小游戏。",
     "twenty_four.help.solve": "24 点求解器（花费 4 花瓣）。",
-    "twenty_four.message": "给出的数字组合：${numbers}\n请输入表达式使其结果为 24。（若无解，请输入“无解”）",
+    "twenty_four.message": "给出的数字组合：${numbers}\n请输入表达式使其结果为 24（若无解，请输入“无解”）。",
     "twenty_four.message.correct": "回答正确。",
     "twenty_four.message.solve.running": "当前游戏正在运行中，请先结束游戏。",
     "twenty_four.message.solve.invalid": "数字取值范围必须为 1 到 13，请检查输入。",

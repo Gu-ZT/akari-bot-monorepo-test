@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-mcserver"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 authors = [
     { name = "_LittleC_" },
     { name = "OasisAkari" },
     { name = "DoroWolf" },
 ]
-description = "获取 Minecraft 服务器 MOTD"
+description = "查询 Minecraft：Java 版与基岩版服务器的 MOTD 与在线状态。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

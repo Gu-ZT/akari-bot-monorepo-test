@@ -10,7 +10,7 @@ KOOK 适配器以机器人身份连接 KOOK 开放平台，接入服务器频道
 
 ## 安装
 
-在实例目录内执行：
+在实例目录中执行以下命令：
 
 ```sh
 akaribot module add akari-bot-adapter-kook
@@ -43,17 +43,16 @@ akaribot config set kook_token <令牌> --table bot_kook_secret
 <AdapterCapabilities adapter="kook" />
 
 - 出站支持发送图片、音频与视频，入站仅处理文本与图片。
-- 消息按 KOOK Markdown（KMD）渲染，链接按 Markdown 格式发送。
+- 消息按 KMD 格式渲染，链接按 Markdown 格式发送。
 - 频道与私聊的表情回应事件均可触发命令处理。
 - 发送前的内容审核由 core 配置 `config.enable_dirty_check` 控制。
 
-## 私信与群聊
+## 私聊与群聊
 
 - 服务器频道的目标前缀是 `KOOK|Group`。
 - 私聊的目标前缀是 `KOOK|Person`。
 - 服务器事件的目标前缀是 `KOOK|Guild`。
 - 私聊不需要 `@` 机器人。频道消息是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
-- 适配器对频道消息仅处理文本和图片。
 
 ## 外部依赖
 

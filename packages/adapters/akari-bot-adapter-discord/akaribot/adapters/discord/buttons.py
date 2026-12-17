@@ -19,7 +19,7 @@ DISCORD_SELECT_LABEL_MAX_LENGTH = 100
 
 
 class DiscordButton(discord.ui.Button):
-    """用于将点击事件交由适配器入口处理的按钮。"""
+    """点击后将事件交由适配器入口处理的按钮。"""
 
     async def callback(self, interaction: discord.Interaction):
         if _click_handler:
@@ -164,7 +164,7 @@ def build_discord_button_view(
     input_label: str = "Command",
     select_placeholder: str = "Select a command",
 ) -> DiscordButtonView | None:
-    """将普通按钮与 ActionText 整合转换为单一 Discord View。"""
+    """将常规按钮与 ActionText 整合转换为单一 Discord View。"""
     buttons = [button for row in button_rows for button in row.buttons]
     truncated = len(buttons) > 25
     if len(button_rows) > 5 or any(len(row.buttons) > 5 for row in button_rows):

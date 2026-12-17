@@ -31,7 +31,7 @@ class Tester:
         self._progress_event.set()
 
     def mock_config(self, config_cls: type, /, **values: Any) -> AbstractContextManager[None]:
-        """返回临时覆盖配置项的上下文管理器，用法与 :class:`core.tester.mock_config` 相同。"""
+        """返回在进程内临时覆盖配置项的上下文管理器。"""
         return mock_config(config_cls, **values)
 
     async def test(
@@ -39,14 +39,13 @@ class Tester:
         func: Callable,
         note: str | None = None,
     ):
-        """
-        运行纯函数测试，不需要命令占位符。
+        """运行纯函数测试，直接调用传入的可调用对象并记录判定结果。
 
         :param func: 测试函数或 Predicate，返回 True 表示通过，False 表示失败。
         :param note: 额外说明。
         :returns: 测试结果字典。
         """
-        # Predicate 等可调用对象缺少 __name__ 属性，回退至其类名称。
+        # Predicate 等可调用对象缺少 __name__ 属性，回退至其类名。
         Logger.trace(f"[{self.name}] test: {note or getattr(func, '__name__', type(func).__name__)}")
 
         frame = inspect.stack()[1]
@@ -107,13 +106,12 @@ class Tester:
         note: str | None = None,
         timeout: float | None = None,
     ):
-        """
-        注册一个交互测试案例。
+        """注册并运行一条交互式集成测试。
 
-        :param input_: 预期输入。
-        :param expected: 预期输出，传入期望匹配器。为 None 时需手动复核。
+        :param input_: 测试输入消息或消息序列。
+        :param expected: 期望匹配器，为 None 时需要人工复核。
         :param note: 额外说明。
-        :param timeout: 超时时间（秒），若为 None 则无超时限制。
+        :param timeout: 超时时间（秒），为 None 时不限制超时。
         """
         Logger.trace(f"[{self.name}] expect: {input_} - {note or ''}")
 

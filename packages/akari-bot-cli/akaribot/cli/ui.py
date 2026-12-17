@@ -14,7 +14,7 @@ from typer.core import TyperGroup
 from akaribot.cli import i18n
 from akaribot.cli.instance import Instance, InstanceNotFound, resolve_instance
 
-# 被覆写方法的 ctx 参数类型，优先使用内置 typer._click.Context，缺失时回退至 click.Context。
+# 重写方法的 ctx 参数类型，优先使用内置 typer._click.Context，缺失时回退至 click.Context。
 try:
     from typer._click import Context as ClickContext
 except ImportError:
@@ -26,7 +26,7 @@ def _stream_is_tty(stream: Any) -> bool:
     return bool(callable(isatty) and isatty())
 
 
-# 管道模式下禁用 Rich 默认的 80 列硬折行，交由界面或下游按实际宽度自然换行。
+# 管道模式下禁用 Rich 默认的 80 列强制折行，交由界面或下游按实际宽度换行。
 console = Console(soft_wrap=not _stream_is_tty(sys.stdout))
 err_console = Console(stderr=True, soft_wrap=not _stream_is_tty(sys.stderr))
 
@@ -51,7 +51,7 @@ class FlatCommandGroup(TyperGroup):
         return super(TyperGroup, self).collect_usage_pieces(ctx)
 
     def parse_args(self, ctx: ClickContext, args: list[str]) -> list[str]:
-        """将剩余 token 传递给唯一命令，不支持原样传递时按多余参数抛出异常。"""
+        """将剩余命令行参数传递给唯一命令，未启用原样传递时按多余参数抛出异常。"""
         rest = super().parse_args(ctx, args)
         pending = list(getattr(ctx, "_protected_args", None) or ())
         if pending:
@@ -90,12 +90,12 @@ def ok(message: str) -> None:
 
 
 def step(index: int, total: int, title: str) -> None:
-    """打印流水线的步骤标题。"""
+    """输出流程的步骤标题。"""
     console.print(f"[bold cyan][{index}/{total}][/bold cyan] {title}")
 
 
 def emit_json(payload: Any, *, stream: Any | None = None, flush: bool = False) -> None:
-    """将 JSON 负载以单行纯文本输出至目标流，供界面与脚本解析。
+    """将 JSON 数据以单行纯文本输出至目标流，供界面与脚本解析。
 
     :param payload: 可序列化的 JSON 数据对象。
     :param stream: 目标输出流，省略时写入 ``sys.stdout``。

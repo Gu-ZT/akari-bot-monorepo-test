@@ -1,8 +1,7 @@
 """服务化管理测试，覆盖单元文件渲染、安装卸载、状态探测与实例守护。
 
-系统命令一律通过注入的 runner 记录，文件写入临时 home 目录，因此用例不调用 ``launchctl`` 或
-``systemctl``，也不启动任何实例进程。守护循环使用模拟控制器与可推进的模拟时钟驱动，验证恢复、崩溃
-重启、退避与上限、跳过四类分支。
+系统命令通过注入的模拟执行器记录，文件写入临时目录，用例全程离线运行。
+守护循环由模拟控制器与可推进的模拟时钟驱动，验证恢复、崩溃重启、退避上限与跳过 4 类分支。
 """
 
 from __future__ import annotations
@@ -50,7 +49,7 @@ CLI_BIN = ("/usr/bin/python3", "-m", "akaribot.cli.main")
 
 
 class _FakeRunner:
-    # 记录被调用的命令，并按前缀回放预设退出码。没有预设前缀的命令按成功处理。
+    # 记录被调用的命令，并按前缀回放预设退出码。未设置预设前缀的命令按成功处理。
     def __init__(self, results=None):
         self.calls: list[list[str]] = []
         self.results: dict[tuple[str, ...], int] = dict(results or {})
@@ -96,7 +95,7 @@ class _Rig:
         desired: str = STATE_RUNNING,
         autostart: bool = True,
     ) -> Path:
-        # 恢复用例默认开启自动启动，已关闭自动启动的实例不应由服务启动。
+        # 恢复用例默认启用自动启动，已停用自动启动的实例不应由服务启动。
         root = self.config / name
         root.mkdir(parents=True, exist_ok=True)
         InstanceMeta.create(root, venv="").save()
@@ -204,7 +203,7 @@ async def _test_systemd_render_and_path():
 
 
 async def _test_service_env_follows_registry_home():
-    # 服务进程不继承 shell 环境，安装时必须把注册表位置写入单元，否则守护进程会读取另一份注册表。
+    # 服务进程不继承 shell 环境，安装时必须将注册表位置写入服务单元文件，否则守护进程会读取另一份注册表。
     with TemporaryDirectory() as raw:
         home = Path(raw)
         registry = home / "akaribot home"
@@ -435,7 +434,7 @@ async def _test_supervise_keeps_crashed_instance_without_policy():
 
 
 async def _test_supervise_does_not_restore_without_autostart():
-    # 自动启动为逐实例配置项，上次在运行不等于本次要启动，关闭自动启动后不应由服务恢复。
+    # 自动启动为逐实例配置项，上次处于运行状态不代表本次要启动，停用自动启动后不应由服务恢复。
     with TemporaryDirectory() as raw:
         rig = _Rig(Path(raw))
         rig.add("alpha", autostart=False)

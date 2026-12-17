@@ -68,10 +68,11 @@ async def fetch_ip_info():
 async def init_background_task():
     """初始化后台任务。
 
-    启动以下服务：
-    1. IP 信息获取
-    2. WebRender 初始化
-    3. 检查并记录 WebRender 状态
+    并行执行以下初始化操作：
+
+    1. 获取公网 IP 与地理信息。
+    2. 初始化 WebRender 并检查其状态。
+    3. 检查并执行花瓣周期重置。
     """
 
     async def _init_web_render():

@@ -1,5 +1,5 @@
 # 站点标题、输出位置、构建开关、界面文案与侧边栏导航的内置默认值。
-# 实例的 docs.toml 可以逐键覆盖此处的取值，未覆盖的键沿用该文件。
+# 实例的 docs.toml 可以逐键覆盖此处的取值，未覆盖的键使用该文件中的默认值。
 
 [site]
 title = "小可（AkariBot） · 文档"
@@ -45,9 +45,21 @@ gen_argument_required = "必填"
 gen_argument_optional = "可选"
 gen_argument_separator = "、"
 gen_missing_command = "未找到命令 {command} 的生成数据。"
+gen_missing_catalog = "未找到对应的包清单数据。"
+gen_missing_cli_list = "未找到对应的命令清单数据。"
+gen_missing_fact = "未找到 {source} 的生成数据。"
 gen_aria_config_fields = "配置字段"
 gen_aria_capabilities = "适配器能力"
 gen_aria_command_options = "命令选项"
+gen_aria_package_catalog = "包清单"
+gen_aria_cli_commands = "命令清单"
+gen_aria_fact_list = "自动生成清单"
+gen_col_command = "命令"
+gen_col_group = "分类"
+gen_col_summary = "用途"
+gen_col_name = "名称"
+gen_col_module = "模块"
+gen_and_separator = " 与 "
 gen_config_none = "模块没有配置项。"
 gen_config_public = "配置表为 `{table}`。只读默认值位于 `{global_file}`，用户覆盖项保存在 `{file}` 中。"
 gen_config_public_no_global = "配置表为 `{table}`，配置文件位于 `{file}`。"
@@ -67,7 +79,7 @@ gen_feature_markdown = "Markdown"
 gen_feature_markdown_extension = "Markdown 扩展"
 gen_feature_markdown_toggle = "Markdown 切换"
 gen_feature_button = "按钮交互"
-gen_feature_action_text = "动作文本"
+gen_feature_action_text = "操作文本"
 gen_feature_embed = "嵌入卡片"
 gen_feature_card = "卡片消息"
 gen_feature_handle_message_nodes = "消息节点"
@@ -78,7 +90,7 @@ gen_feature_wait = "会话等待"
 gen_feature_delete = "消息撤回"
 gen_feature_manage = "群组管理"
 gen_feature_permission_group = "权限组"
-gen_feature_private_msg = "私信"
+gen_feature_private_msg = "私聊"
 gen_feature_rss = "RSS 推送"
 gen_feature_use_url_md_format = "Markdown 链接格式"
 gen_feature_use_url_manager = "链接管理"
@@ -127,7 +139,7 @@ Minecraft = "view_in_ar"
 "群组管理" = "groups"
 "开发与 AI" = "smart_toy"
 
-# 站点素材的文件名相对随包的 assets/ 目录，缺失时按无素材处理。
+# 站点素材文件名相对于内置的 assets/ 目录，缺失时按无素材处理。
 # 实例 docs.toml 的 [site] favicon 与 logo 优先于此处的默认值。
 # favicon.ico 与仓库根目录的 assets/favicon.ico 保持一致。
 [assets]

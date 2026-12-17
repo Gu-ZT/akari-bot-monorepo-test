@@ -1,4 +1,4 @@
-"""介质无关的 JobQueue 节点身份、筛选条件及注册表协议。"""
+"""与传输方式无关的 JobQueue 节点身份、筛选条件及注册表协议。"""
 
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ class PeerSelector:
 
 @dataclass(frozen=True)
 class ServiceRoute:
-    """以 Rendezvous Hash 将业务键稳定路由至一个 ready 实例。"""
+    """通过 Rendezvous Hash 将同一业务键固定路由至一个 ready 实例。"""
 
     service: str
     routing_key: str
@@ -183,7 +183,7 @@ class PeerRegistry(Protocol):
 
 
 class PeerRegistryBase:
-    """供不同介质复用稳定路由算法的注册表基类。"""
+    """供不同传输后端复用固定路由算法的节点注册表基类。"""
 
     async def resolve(self, selector: PeerSelector | None = None) -> list[PeerRecord]:
         raise NotImplementedError

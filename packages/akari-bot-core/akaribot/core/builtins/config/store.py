@@ -1,8 +1,9 @@
 """TOML/JSON 配置文件的存储层。
 
-用户配置文件位于配置目录根部，文件名为 ``<表名>.toml``。全局默认值镜像存放在
-``global/`` 子目录，文件名可为 ``<表名>.global.toml`` 或 ``<表名>.global.json``。
-读取时按表递归合并，用户配置覆盖全局默认值。写回仅写用户文件，不修改全局默认值。
+用户配置文件位于配置目录根目录，文件名为 ``<表名>.toml``。
+全局默认值镜像存放在 ``global/`` 子目录，文件名为 ``<表名>.global.toml`` 或 ``<表名>.global.json``。
+
+读取时按表递归合并，用户配置覆盖全局默认值。写回时仅更新用户配置文件，保持全局默认值不变。
 """
 
 import json
@@ -26,18 +27,18 @@ _GLOBAL_JSON_SUFFIX = ".global.json"
 class TomlStore:
     """一个配置目录下全部配置文件的合并副本。"""
 
-    # 两次检查配置文件改动之间的最小间隔（秒）。
+    # 2 次检查配置文件改动之间的最小间隔，单位为秒。
     WATCH_INTERVAL = 1.0
-    # 等待进入临界区的上限（秒）。
+    # 等待进入临界区的最长时长，单位为秒。
     LOCK_TIMEOUT = 10.0
-    # 锁文件被判定为陈旧的时长（秒）。该值必须显著大于一次正常读写的耗时，
-    # 否则会回收仍处于临界区内的进程所持有的锁，导致两个进程同时改写而使配置项互相覆盖。
+    # 锁文件判定为陈旧的时长阈值，单位为秒。
+    # 该值必须显著大于单次正常读写耗时，避免误回收活跃进程的锁而导致配置项互相覆盖。
     LOCK_STALE = 60.0
 
     def __init__(self, path: Path):
         self.path = path
         self.global_path = path / "global"
-        # values 是合并后的只读视图，user_values 才是可写回磁盘的用户配置。
+        # values 为合并后的只读视图，user_values 为可写回磁盘的用户配置。
         self.values: dict[str, TOMLDocument] = {}
         self.user_values: dict[str, TOMLDocument] = {}
         self._mtimes: dict[str, float] = {}
@@ -153,8 +154,7 @@ class TomlStore:
                 for cfg_name, cfg in self.user_values.items():
                     file_path = self.path / (cfg_name if cfg_name.endswith(".toml") else f"{cfg_name}.toml")
                     content = toml_dumps(cfg, sort_keys=True)
-                    # 仅写入内容确有变化的文件。一次改写通常仅涉及一个配置项，
-                    # 若重写全部二十余个文件，既会延长临界区，也会触发其他进程的无谓重新加载。
+                    # 仅写入内容确有变化的文件，避免重写全部配置文件而延长临界区或触发其他进程不必要的重新加载。
                     if file_path.exists() and file_path.read_text(encoding="utf-8") == content:
                         continue
                     self._atomic_write(file_path, content)
@@ -176,8 +176,8 @@ class TomlStore:
     def watch(self) -> None:
         if self._watch_lock:
             return
-        # 若每次读取配置都对全部文件执行 stat，单次属性访问将产生数十次系统调用，
-        # 代价与读取已在内存中的值完全不成比例。配置改动晚至多 WATCH_INTERVAL 秒生效即可。
+        # 限制检查频率，避免每次属性读取都对全部文件执行 stat 系统调用。
+        # 配置文件改动在至多 WATCH_INTERVAL 秒内生效。
         now = time.monotonic()
         if now - self._last_watch < self.WATCH_INTERVAL:
             return
@@ -221,7 +221,7 @@ class TomlStore:
         self.user_values = {}
         self._mtimes = {}
         self._watch_lock = False
-        # 切换目录后必须立刻重新检查，不能让上一份目录的节流状态拦截首次检查。
+        # 切换目录后必须立刻重新检查，避免原目录的节流状态拦截首次检查。
         self._last_watch = 0.0
         self.load()
 
@@ -239,7 +239,6 @@ def _global_table_name(path: Path) -> str:
 
 # 递归合并全局默认值与用户配置，后者优先。
 def _merge_documents(base: TOMLDocument | None, override: TOMLDocument | None) -> TOMLDocument:
-    ""
     if base is None and override is None:
         return document()
     if base is None:

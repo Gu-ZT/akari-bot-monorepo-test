@@ -16,20 +16,15 @@ from akaribot.core.logger import Logger
 
 
 class ContextManager(ABC):
-    """
-    上下文管理器抽象基类。
-
-    定义了会话上下文的管理接口、消息发送接口、权限管理接口等，
-    用于与各种通讯平台的集成。
+    """上下文管理器抽象基类，定义会话上下文、消息发送与权限管理等跨平台接口。
 
     属性说明：
-        context: 存储会话上下文的字典，键为 session_id，值为上下文对象
-        features: 会话支持的功能特性对象
-        typing_flags: 输入状态标志的事件对象字典
-        context_marks_hold: 记录上下文被保持的次数（支持嵌套保持）
+        - `context`：存储会话上下文的字典，键为 `session_id`，值为平台上下文对象。
+        - `features`：会话支持的功能特性对象。
+        - `typing_flags`：输入状态标志的事件对象字典。
+        - `context_marks_hold`：记录上下文被保持的次数，支持嵌套保持。
     """
 
-    # 会话上下文存储，键为 session_id，值为上下文对象（如对应平台框架下的消息实例）。
     context: dict[str, Any] = {}
 
     features: Features = Features()
@@ -123,10 +118,9 @@ class ContextManager(ABC):
         if cls.context_marks_hold[session_id]:
             return
         # 平台关闭流程可能已预先清空上下文字典。release 仍需要移除 hold 计数，
-        # 不能因重复清理抛出 KeyError 而导致后台任务以未捕获异常终止。
+        # 同时避免因重复清理抛出 KeyError 而导致后台任务异常终止。
         del cls.context_marks_hold[session_id]
-        # 平台方可能已撤销本次消息的上下文。此时不能把同 session_id 重建的
-        # 入站上下文一并删除。
+        # 平台方可能已撤销本次消息的上下文，仅在非活跃状态时弹出，避免误删同 session_id 新建的入站上下文。
         if session_id not in cls.context_marks_active:
             cls.context.pop(session_id, None)
         Logger.trace(f"Context for session {session_id} is released.")
@@ -134,12 +128,11 @@ class ContextManager(ABC):
     @classmethod
     @abstractmethod
     async def check_native_permission(cls, session_info: SessionInfo, user_id: str | None = None) -> bool:
-        """
-        检查权限。
+        """检查权限。
 
-        :param session_info: 会话信息
-        :param user_id: 指定成员的平台 ID，留空则检查发送者本人
-        :return: 是否具备权限，指定成员时，不包含场景成员的上下文一律返回 False
+        :param session_info: 会话信息。
+        :param user_id: 指定成员的平台 ID，未传入时检查发送者本人。
+        :return: 是否具备权限。指定成员时，未包含场景成员的上下文均返回 False。
         """
         if session_info.session_id not in cls.context:
             raise ValueError("Session not found in context")
@@ -214,12 +207,11 @@ class ContextManager(ABC):
     async def delete_message(
         cls, session_info: SessionInfo, message_id: str | list[str], reason: str | None = None
     ) -> None:
-        """
-        删除指定场景中的消息，可能需要该场景的管理员权限。
+        """删除指定场景中的消息，可能需要该场景的管理员权限。
 
-        :param session_info: 会话信息
-        :param message_id: 消息 ID 列表（为最大兼容，请将元素转换为 str，若实现需要传入其他类型再在下方另行实现）
-        :param reason: 原因（可选）
+        :param session_info: 会话信息。
+        :param message_id: 消息 ID 或其列表。为保证兼容性，调用方应传入 str，需要其他类型时由子类自行转换。
+        :param reason: 可选的删除原因。
         """
         if isinstance(message_id, str):
             message_id = [message_id]
@@ -236,13 +228,12 @@ class ContextManager(ABC):
     async def restrict_member(
         cls, session_info: SessionInfo, user_id: str | list[str], duration: int | None = None, reason: str | None = None
     ) -> None:
-        """
-        禁言指定场景中的成员，可能需要该场景的管理员权限。
+        """禁止指定场景中的成员发言，可能需要该场景的管理员权限。
 
-        :param session_info: 会话信息
-        :param user_id: 用户 ID
-        :param duration: 禁言时长
-        :param reason: 原因（可选）
+        :param session_info: 会话信息。
+        :param user_id: 用户 ID。
+        :param duration: 禁止发言时长。
+        :param reason: 可选的原因说明。
         """
         if isinstance(user_id, str):
             user_id = [user_id]
@@ -257,11 +248,10 @@ class ContextManager(ABC):
     @classmethod
     @abstractmethod
     async def unrestrict_member(cls, session_info: SessionInfo, user_id: str | list[str]) -> None:
-        """
-        解除禁言指定场景中的成员，可能需要该场景的管理员权限。
+        """解除指定场景中成员的禁止发言状态，可能需要该场景的管理员权限。
 
-        :param session_info: 会话信息
-        :param user_id: 用户 ID
+        :param session_info: 会话信息。
+        :param user_id: 用户 ID。
         """
         if isinstance(user_id, str):
             user_id = [user_id]
@@ -378,12 +368,11 @@ class ContextManager(ABC):
     @classmethod
     @abstractmethod
     async def remove_reaction(cls, session_info: SessionInfo, message_id: str | list[str], emoji: str) -> None:
-        """
-        为指定消息删除反应。
+        """删除指定消息上的反应。
 
-        :param session_info: 会话信息
-        :param message_id: 消息 ID
-        :param emoji: 反应内容（如表情符号）
+        :param session_info: 会话信息。
+        :param message_id: 消息 ID 或其列表。
+        :param emoji: 反应内容（如表情符号）。
         """
         if isinstance(message_id, str):
             message_id = [message_id]

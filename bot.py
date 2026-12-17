@@ -1,22 +1,22 @@
-"""根目录兼容入口，用于将 ``bot`` 转发至 :mod:`akaribot.core.entrypoints.run`。
+"""根目录兼容入口，用于将 `bot` 转发至 `akaribot.core.entrypoints.run`。
 
-机器人入口位于 core 包内，本文件仅保留两个兼容用法。
+机器人入口位于 core 包内，该文件仅保留 2 个兼容用法。
 
-- ``import bot``：将 ``sys.modules["bot"]`` 替换为 run 模块本身，使旧模块的全部名称（含私有名称）
-  原样可见。此处不执行逐个重新导出，因为 ``packages/akari-bot-core/tests/test_jobqueue_daemon.py`` 与
-  ``tests/unit/test_multi_instance.py`` 会向 ``daemon.server_stop_event`` 等模块级变量赋值后再调用
-  ``daemon.cleanup_processes()``，仅当两者为同一模块对象时，这类赋值才能被函数读取。
-- ``python bot.py``：转发至 run 模块的 ``main()``，由其执行实例级锁与守护循环。
+- `import bot`：将 `sys.modules["bot"]` 替换为 run 模块本身，使原有模块的全部名称（包含私有名称）
+  原样可见。此处不逐个重新导出，因为 `packages/akari-bot-core/tests/test_jobqueue_daemon.py` 与
+  `tests/unit/test_multi_instance.py` 会向 `daemon.server_stop_event` 等模块级变量赋值后再调用
+  `daemon.cleanup_processes()`。仅当两者为同一模块对象时，这类赋值才能被函数读取。
+- `python bot.py`：转发至 run 模块的 `main()`，由其获取实例级锁并启动守护循环。
 
-新代码请改用 ``python -m akaribot.core.entrypoints.run``。
+新代码应使用 `python -m akaribot.core.entrypoints.run`。
 """
 
 import sys
 
 from akaribot.core.entrypoints import run as _run
 
-# 既有用例通过 ``import bot as daemon`` 使用的兼容接口在此集中核对，缺失时在导入阶段即抛出异常，
-# 避免后续在用例执行中产生 AttributeError。
+# 集中核对既有用例通过 import bot as daemon 访问的兼容接口，缺失时在导入阶段抛出异常，
+# 避免用例执行到后续步骤才触发 AttributeError。
 _COMPAT_NAMES = (
     "CONFIG_READONLY_ENV",
     "Logger",

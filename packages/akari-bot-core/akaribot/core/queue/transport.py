@@ -1,4 +1,4 @@
-"""介质无关的 JobQueue 数据面协议。"""
+"""与传输方式无关的 JobQueue 消息传输协议。"""
 
 from dataclasses import dataclass, field
 from typing import Protocol

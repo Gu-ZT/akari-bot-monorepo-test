@@ -4,7 +4,7 @@ from akaribot.core.builtins.message.internal import I18NContext
 from akaribot.core.component import module
 from akaribot.core.database.models import SenderUnionInfo, TargetUnionInfo
 
-ae = module("abuse", alias="ae", required_superuser=True, base=True, doc=True)
+ae = module("abuse", alias="ae", required_superuser=True, base=True)
 
 
 @ae.command("check <user> {{I18N:core.help.abuse.check}}")

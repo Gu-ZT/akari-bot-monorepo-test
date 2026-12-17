@@ -977,7 +977,7 @@ def _clockwork_in(grid, pose, paint):
     if init_glint > 0.06:
         backdrop.spark(50.0, 52.0, 7.5 * init_glint)
 
-    # 两枚副齿轮与主齿轮咬合，并在角色凝实后依然环绕肩裙四周。
+    # 2 枚副齿轮与主齿轮咬合，并在角色凝实后依然环绕肩裙四周。
     if sub1_show > 0.08:
         _hollow_gear(backdrop, 20.5, 25.0, 11.8, -spin * 1.5 + 0.25, sub1_show, teeth=8, gold=False)
     if sub2_show > 0.08:
@@ -1414,7 +1414,7 @@ def _parasol_rain(grid, pose, paint):
 
     base_tilt = _blend(0.16 + 0.04 * sway_ground, 0.12, smooth((time - 3360) / 440.0))
     parasol_tilt = base_tilt - body_angle * pi / 180.0
-    # 远景滑翔时适度拉长伞杆，使小洋伞清晰悬于发顶上方而不与粉色头发粘连。
+    # 远景滑翔时适度拉长伞杆，使小洋伞清晰悬于发顶上方，避免与粉色头发粘连。
     air_shaft_boost = 11.5 * air_w * (1.0 - smooth((scale - 0.28) / 0.50))
     shaft_len = (29.8 + air_shaft_boost) * scale * (0.45 + 0.55 * open_w) if open_w > 0.05 else 0.0
     min_shaft = (2.6 / backdrop.scale) if grid.size < 40 and open_w > 0.4 else 0.0

@@ -61,7 +61,7 @@ def _test_token_command_registered_under_captcha():
     from akaribot.core.loader import ModulesManager
 
     captcha_module = ModulesManager.modules.get("captcha")
-    # token 命令由 captcha 模块注册，需声明免启用才能在私聊直接使用。
+    # token 命令由 captcha 模块注册，需要声明免启用才能在私聊中直接使用。
     if captcha_module is None or "token" in ModulesManager.modules:
         return False
     matches = [meta for meta in captcha_module.command_list.set if meta.available_without_enable]
@@ -1163,7 +1163,7 @@ async def _test_target_unbind_during_token_moves_trust_to_current_union():
 
 @func_case
 async def test_captcha(tester: Tester):
-    """captcha 的验证码生成、场景前缀、事件幂等及私聊解禁测试。"""
+    """captcha 的验证码生成、场景前缀、事件幂等及私聊解除禁止发言测试。"""
     await tester.test(_test_captcha_indexes_fit_mysql_limit, "验证码数据库索引兼容 MySQL 长度限制")
     await tester.test(_test_token_command_registered_under_captcha, "token 命令并入 captcha 且免启用")
     await tester.test(_test_emote_choices_are_valid, "表情验证码选项与资源映射")

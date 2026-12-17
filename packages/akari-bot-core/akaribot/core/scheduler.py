@@ -110,7 +110,7 @@ class SchedulerLifecycle:
 
     @classmethod
     def module_job_id(cls, module_name: str, index: int) -> str:
-        """返回模块内第 ``index`` 个计划任务的稳定 APScheduler ID。"""
+        """返回模块内第 ``index`` 个计划任务的固定 APScheduler ID。"""
         return f"{cls.MODULE_JOB_PREFIX}{module_name}:{index}"
 
     @classmethod
@@ -121,8 +121,8 @@ class SchedulerLifecycle:
             if current is None:
                 return None
 
-            # maintenance 先关闭入口，再获取本锁作为提交屏障。已提交但尚未
-            # 开始执行业务函数的协程会在此检测关闭状态并退出。
+            # maintenance 先关闭任务入口，再获取该锁等待已调度协程进入检查点。
+            # 已提交但尚未开始执行的协程在此检测到关闭状态后直接退出。
             async with cls._launch_lock:
                 if not cls._accepting_jobs:
                     return None
@@ -206,7 +206,7 @@ class SchedulerLifecycle:
 
     @classmethod
     def reconcile_modules(cls, module_names: Iterable[str], modules: Mapping[str, "Module"]) -> None:
-        """让指定模块的 APScheduler Job 与当前 Module 注册表完全一致。"""
+        """使指定模块的 APScheduler Job 与当前 Module 注册表保持一致。"""
         names = set(module_names)
         old_jobs = cls.snapshot_modules(names)
         try:
@@ -317,7 +317,7 @@ class SchedulerLifecycle:
             try:
                 if old_state == STATE_RUNNING:
                     Scheduler.pause()
-                # 与所有已经进入或正在等待 wrapper 启动临界区的任务建立屏障。
+                # 获取启动锁以等待所有已进入或正在等待启动临界区的任务退出。
                 async with cls._launch_lock:
                     pass
                 await cls._cancel_active_tasks(selected_modules)
@@ -357,7 +357,7 @@ class SchedulerLifecycle:
                 finally:
                     Scheduler.remove_listener(on_shutdown)
             else:
-                # 初始化中途失败时 Scheduler 尚未 start，但可能已有 pending jobs。
+                # 初始化中途失败时 Scheduler 尚未启动，但可能已存在待执行的任务。
                 Scheduler.remove_all_jobs()
 
             cls._active_tasks.clear()

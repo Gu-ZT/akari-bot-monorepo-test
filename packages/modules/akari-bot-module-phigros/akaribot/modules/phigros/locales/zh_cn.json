@@ -42,7 +42,7 @@
     "phigros.message.score.record": "${difficulty} ${constant}｜${score} ${acc}% ${rank}（rks ${rks}）",
     "phigros.message.settings.bright": "背景亮度：${value}",
     "phigros.message.settings.chord_support": "多押辅助：${value}",
-    "phigros.message.settings.device": "设备名：${name}",
+    "phigros.message.settings.device": "设备名称：${name}",
     "phigros.message.settings.effect_volume": "界面音效音量：${value}",
     "phigros.message.settings.fcap_indicator": "FC/AP 指示器：${value}",
     "phigros.message.settings.hit_sound": "打击音效：${value}",

@@ -1,6 +1,6 @@
-"""``akaribot adapter`` 实例移除与平台列表测试，验证实例移除仅删除配置文件，且 ``list --json`` 返回完整已安装平台。
+"""``akaribot adapter`` 实例移除与平台列表测试，验证实例移除仅删除配置文件，且 ``list --json`` 返回完整的已安装平台列表。
 
-当前实现仅删除配置文件，场景与用户数据保留在数据库中，因此不提供 ``--purge-data`` 选项，避免调用方误以为数据已被清除。
+当前实现仅删除配置文件，场景与用户数据保留在数据库中，因此不提供 ``--purge-data`` 选项，避免调用方误认为数据已被清除。
 """
 
 import io
@@ -35,7 +35,7 @@ def _make_instance(root: Path):
 
 
 def _run_remove(instance, **kwargs) -> str:
-    # 涉及 core 的数据读取（registry / schema）全部由模拟对象接管，本命令仅读写配置文件。
+    # 涉及 core 的数据读取（registry / schema）均由模拟对象接管，此命令仅读写配置文件。
     buffer = io.StringIO()
     console = Console(file=buffer, width=400, force_terminal=False)
     with (
@@ -89,7 +89,7 @@ def _test_purge_data_is_not_an_option():
 
 
 def _test_list_json_reports_installed_platforms():
-    # 界面新增实例时仅能从 JSON 得知尚无实例配置的已安装平台。
+    # 界面新增实例时，仅能通过 JSON 获取尚未配置实例的已安装平台。
     registry = adapter_command.AdapterRegistry(
         adapters={name: adapter_command.InstalledAdapter(name=name) for name in ("telegram", "kook")},
         available=True,

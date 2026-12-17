@@ -17,8 +17,9 @@ order: 54
 此开关的值写入场景数据的 `in_post_whitelist`。适配器在主动推送时根据此设置将场景排入高优先级队列。
 
 <ChatExample
-  :log="[
-    '用户：~post-whitelist QQ|Group|123456789',
-    '机器人：成功为群聊设置了以下参数：in_post_whitelist -> True',
+  scope="qq.group"
+  :messages="[
+    { role: 'user', text: '~post-whitelist QQ|Group|736194825' },
+    { role: 'bot', key: 'core.message.set.option.edit.success', params: { k: 'in_post_whitelist', v: 'True' } },
   ]"
 />

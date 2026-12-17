@@ -60,7 +60,6 @@ default_locale = BaseConfig.default_locale
 class MessageChain:
     """消息链是发送前统一使用的容器，负责格式转换与内容检查。"""
 
-    # 消息元素列表。
     values: list[MessageElement]
 
     @classmethod
@@ -120,7 +119,7 @@ class MessageChain:
         """
         检查消息链是否包含密钥、私密数据等敏感信息，供发送前调用。
 
-        :return: 不包含敏感信息时返回 True，否则返回 False
+        :return: 未检出敏感信息时返回 True，否则返回 False
         """
 
         def unsafeprompt(name, secret, text):
@@ -138,7 +137,7 @@ class MessageChain:
             if isinstance(value, (MessageChain, MessageNodes)):
                 return value.is_safe
             if isinstance(value, BaseElement):
-                # 复用元素所在链的检查逻辑，避免为每种嵌套元素重复实现分支。
+                # 复用消息链的敏感信息检查逻辑，避免为每种嵌套元素重复实现分支。
                 return MessageChain.assign(value).is_safe
             return check_text(name, value)
 
@@ -175,7 +174,7 @@ class MessageChain:
                     return False
                 if not check_text("Card.pic_url", v.pic_url):
                     return False
-            # 参数会在客户端发送阶段才代入文案，服务端的链检查必须提前覆盖。
+            # 参数在客户端发送阶段代入文案，服务端的消息链检查必须提前覆盖。
             elif isinstance(v, I18NContextElement):
                 for key, value in v.kwargs.items():
                     if not check_value(f"I18NContext.{key}", value):
@@ -207,18 +206,18 @@ class MessageChain:
     ) -> MessageChain:
         """将消息链转换为可发送的格式。
 
-        :param session_info: 会话信息，用于本地化和平台特定的处理
-        :param parse_message: 是否解析消息中的特殊格式（如 KE 码、多语言标记等）
-        :param enable_markdown: 是否启用 markdown 格式转换
-        :return: 可发送的消息元素列表
+        :param session_info: 会话信息，用于本地化和平台特定的处理。
+        :param parse_message: 是否解析消息中的特殊格式（如 KE 码、多语言标记等）。
+        :param enable_markdown: 是否启用 Markdown 格式转换。
+        :return: 可发送的消息链。
         """
         value = []
         support_embed = True
         support_card = True
 
         if session_info:
-            # 传入 MessageSession 时取出其 session_info。SessionInfo 自身没有该属性，原样返回。
-            # 不通过 exports 判断类型，以免受注册时机影响。
+            # 传入 MessageSession 时提取其 session_info，SessionInfo 自身无该属性则原样返回。
+            # 直接按属性检测，避免通过 exports 判断类型而受注册时机影响。
             session_info = getattr(session_info, "session_info", session_info)
 
             support_embed = session_info.support_embed
@@ -234,7 +233,7 @@ class MessageChain:
                 )
                 is_action_text = isinstance(elem, ActionTextElement)
                 for el in elem_:
-                    # elem 与 elem_ 均可能包含纯文本，若不加以判定会将元素误改写为字符串。
+                    # elem 与 elem_ 均可能包含纯文本，若不先判定会将元素误改写为字符串。
                     if isinstance(el, PlainElement) and isinstance(elem, PlainElement) and session_info:
                         elem.text = session_info.locale.t_str(el.text)
                 for el in elem_:
@@ -320,8 +319,8 @@ class MessageChain:
                         if parse_message and x.allow_parse:
                             x.text = session_info.locale.t_str(x.text)
                             element_chain = match_kecode(x.text, x.disable_joke)
-                            # 指令操作是行内元素，其生成内容与紧随的纯文本均必须并入上一行，否则出自同一个字符串的一句话
-                            # 会被平台的换行拼接拆分为多行。其余元素各自追加，以保留 KE 码往返的元素数约定。
+                            # 操作文本属于行内元素，其生成内容与紧随的纯文本均必须合并至前一个文本元素，避免平台按换行拆分。
+                            # 其余元素各自独立追加，以保持 KE 码往返转换的元素数量一致。
                             append_parsed_elements(element_chain)
                             continue
                     else:
@@ -349,11 +348,10 @@ class MessageChain:
                     if isinstance(v, str):
                         x.kwargs[k] = locale.t_str(v)
                     if isinstance(v, MessageChain):
-                        # Template.safe_substitute 会将参数强制转换为字符串，因此先将消息链
-                        # 结构化并编码成可嵌入模板的内部标记，翻译后再还原。
+                        # Template.safe_substitute 会将参数强制转换为字符串，因此先将消息链序列化为内部标记，翻译后再还原。
                         x.kwargs[k] = _serialize_i18n_message(v)
                     if isinstance(v, ActionTextElement):
-                        # 指令操作同样需要保留元素类型。先解析内层多语言元素再序列化。
+                        # 操作文本同样需要保留元素类型。先解析内层多语言元素再序列化。
                         x.kwargs[k] = _serialize_i18n_message(v.resolve(session_info))
 
                 t_value = locale.t(x.key, x.fallback, x.locale_failed_prompt, **x.kwargs)
@@ -369,7 +367,7 @@ class MessageChain:
                 globally_trusted = bool(
                     session_info and session_info.use_url_manager and x.trusted is None and url_policy.allowed
                 )
-                # 链接需要按未认证处理有两种来源，一是模块明确标记为不可信，二是未表态而会话启用了 URLManager。
+                # 模块明确标记为不可信，或未指定可信状态且会话启用了 URLManager 时，链接按未认证处理。
                 needs_guard = bool(
                     session_info
                     and not globally_trusted
@@ -438,13 +436,11 @@ class MessageChain:
     ) -> str:
         """将消息链转换为字符串。
 
-        :param text_only: 是否仅转换文本元素为字符串，默认为 True
-                         True: 仅包含 PlainElement 的文本内容
-                         False: 包含所有元素的字符串表示
-        :param element_filter: 可选的元素过滤器，指定哪些元素类型需要被转换为字符串
-                              如 (PlainElement, ImageElement) 仅转换这两种类型
-        :param connector: 元素之间的连接符，默认为换行符 "\n"
-        :return: 转换后的字符串
+        :param text_only: 是否仅转换文本元素，为 True 时仅包含 PlainElement 的文本内容，
+                          为 False 时包含所有元素的字符串表示，默认为 True。
+        :param element_filter: 可选的元素类型过滤器，指定需要转换为字符串的元素类型。
+        :param connector: 元素之间的连接符，默认为换行符 "\n"。
+        :return: 转换后的字符串。
         """
         result = []
         for x in self.values:
@@ -487,7 +483,6 @@ class MessageChain:
 
     @staticmethod
     def _normalize(element):
-        # 将单个输入参数规范化为消息元素。
         if element is None:
             return None
         if isinstance(element, str):
@@ -531,11 +526,11 @@ class MessageChain:
         return MessageChain.assign(self.values.copy())
 
     def contains(self, types: type[MessageElement] | tuple[MessageElement]) -> bool:
-        """判断消息链是否包含元素。"""
+        """判断消息链是否包含指定类型的元素。"""
         return any(isinstance(x, types) for x in self.values)
 
     def only(self, types: type[MessageElement] | tuple[MessageElement]) -> bool:
-        """仅保留指定类型的元素。"""
+        """判断消息链是否仅包含指定类型的元素。"""
         return all(isinstance(x, types) for x in self.values)
 
     def extend(self, other: MessageChain):
@@ -543,35 +538,24 @@ class MessageChain:
         return self.__iadd__(other)
 
     def __str__(self):
-        """
-        返回消息链的字符串表示（用于调试）
-        """
+        """返回消息链的调试用字符串表示。"""
         return f"[{', '.join([x.__repr__() for x in self.values])}]"
 
     def __iter__(self):
-        """
-        使消息链可迭代
-        """
+        """返回消息元素的迭代器。"""
         return iter(self.values)
 
     def __len__(self):
-        """
-        返回消息链中元素的数量
-        """
+        """返回消息链中元素的数量。"""
         return len(self.values)
 
     def __add__(self, other):
-        """
-        消息链的加法操作。
+        """将当前消息链与另一个消息链、元素列表或单个元素拼接。
 
-                支持与另一个消息链或列表相加。
-
-                :param other: 另一个消息链或元素列表
-                :return: 新的消息链
-                :raises TypeError: 若操作数类型不支持
+        :param other: 另一个消息链、元素列表或消息元素。
+        :return: 新的消息链。
+        :raises TypeError: 若操作数类型不支持。
         """
-        # 消息链的加法操作。
-        # 支持与另一个消息链或列表相加。
         if isinstance(other, MessageChain):
             return MessageChain.assign(self.values + other.values)
         if isinstance(other, list):
@@ -581,14 +565,12 @@ class MessageChain:
         raise TypeError(f'Unsupported operand type(s) for +: "MessageChain" and "{type(other).__name__}"')
 
     def __radd__(self, other):
-        """
-        消息链的右加法操作（当左操作数不支持加法时调用）。
+        """当左操作数不支持加法时执行右拼接操作。
 
-                :param other: 另一个消息链或元素列表
-                :return: 新的消息链
-                :raises TypeError: 若操作数类型不支持
+        :param other: 另一个消息链、元素列表或消息元素。
+        :return: 新的消息链。
+        :raises TypeError: 若操作数类型不支持。
         """
-        # 消息链的右加法操作（当左操作数不支持加法时调用）。
         if isinstance(other, MessageChain):
             return MessageChain.assign(other.values + self.values)
         if isinstance(other, list):
@@ -598,17 +580,12 @@ class MessageChain:
         raise TypeError(f'Unsupported operand type(s) for +: "{type(other).__name__}" and "MessageChain"')
 
     def __iadd__(self, other):
-        """
-        消息链的原地加法操作（+=）。
+        """在当前消息链末尾原地追加新元素。
 
-                直接修改当前消息链，添加新元素。
-
-                :param other: 另一个消息链或元素列表
-                :return: 修改后的消息链自身
-                :raises TypeError: 若操作数类型不支持
+        :param other: 另一个消息链、元素列表或消息元素。
+        :return: 修改后的消息链自身。
+        :raises TypeError: 若操作数类型不支持。
         """
-        # 消息链的原地加法操作（+=）。
-        # 直接修改当前消息链，添加新元素。
         if isinstance(other, MessageChain):
             self.values += other.values
         elif isinstance(other, list):
@@ -637,11 +614,10 @@ class I18NMessageChain:
     def assign(cls, values: dict[str, MessageChain]) -> I18NMessageChain:
         """创建多语言消息链的工厂方法。
 
-        :param values: 多语言消息链元素，键为语言代码，值为消息链
-                      必须包含 `default` 键用于回滚处理
-        :return: I18NMessageChain 实例
-        :raises TypeError: 如果 values 不是字典
-        :raises ValueError: 如果缺少 "default" 键
+        :param values: 多语言消息链字典，键为语言代码，值为消息链，必须包含 `default` 键作为默认回退项。
+        :return: I18NMessageChain 实例。
+        :raises TypeError: 如果 values 不是字典。
+        :raises ValueError: 如果缺少 "default" 键。
         """
         if not isinstance(values, dict):
             raise TypeError("I18NMessageChain values must be a dictionary.")
@@ -652,23 +628,14 @@ class I18NMessageChain:
 
 @define
 class PlatformMessageChain:
-    """
-    平台消息链，用于处理不同平台的消息。
+    """平台消息链，用于为不同平台定义对应的消息内容。
 
-    该类允许为不同的平台（如 QQ、Discord、Telegram 等）定义不同的
-    消息链，系统会根据消息发送的平台自动选择合适的消息。
-
-    优先级说明：
-    PlatformMessageChain > I18NMessageChain > MessageChain
+    系统会根据目标会话所在平台选择对应的消息链，解析优先级为
+    PlatformMessageChain > I18NMessageChain > MessageChain。
 
     使用时需要保证嵌套关系正确：
-    - PlatformMessageChain 可以包含 I18NMessageChain 或 MessageChain
-    - 值可以是普通的 MessageChain 或 I18NMessageChain
-
-    属性：
-        values: 平台消息链字典，键为平台名称（如 "QQ", "Discord"），
-               值为对应平台的消息链或多语言消息链。
-               必须包含 "default" 键作为回退选项。
+    - PlatformMessageChain 可包含 I18NMessageChain 或 MessageChain。
+    - 字典的值可以是常规 MessageChain 或 I18NMessageChain，并通过 "default" 键提供默认回退项。
 
     示例：
     ```
@@ -686,10 +653,9 @@ class PlatformMessageChain:
     def assign(cls, values: dict[str, MessageChain | I18NMessageChain]) -> PlatformMessageChain:
         """创建平台消息链的工厂方法。
 
-        :param values: 平台消息链元素，键为平台名称，值为消息链
-                      必须包含 `default` 键用于回滚处理
-        :return: PlatformMessageChain 实例
-        :raises TypeError: 如果 values 不是字典
+        :param values: 平台消息链字典，键为平台名称，值为消息链，通过 `default` 键提供默认回退项。
+        :return: PlatformMessageChain 实例。
+        :raises TypeError: 如果 values 不是字典。
 
         示例：
         ```
@@ -730,7 +696,6 @@ class MessageNodes:
         ```
         """
         if not name:
-            # 生成格式为 Message + 5 个随机小写字母的随机名称。
             name = "Message " + "".join(random.sample("abcdefghijklmnopqrstuvwxyz", 5))
 
         return cls(values=values, name=name)
@@ -744,8 +709,7 @@ class MessageNodes:
         return all(chain.is_safe for chain in self.values)
 
 
-# 可作为消息发送的输入参数类型。取联合类型而非 TypeVar，因为
-# 后者会拒绝 MessageChain | MessageNodes 这类联合。
+# 可作为消息发送的输入参数类型。使用联合类型而非 TypeVar，避免拒绝 MessageChain | MessageNodes 这类联合类型。
 Chainable = (
     MessageChain
     | I18NMessageChain
@@ -761,10 +725,10 @@ Chainable = (
 def get_message_chain(session: SessionInfo, chain: Chainable) -> MessageChain | MessageNodes:
     """根据会话信息获取合适的消息链。
 
-    :param session: 会话信息，包含平台、语言等配置
-    :param chain: 可链接的消息对象（支持多种类型）
-    :return: 处理后的 MessageChain 实例，传入合并转发消息时原样返回 MessageNodes
-    :raises TypeError: 如果传入不支持的链类型
+    :param session: 会话信息，包含平台、语言等配置。
+    :param chain: 可转换为消息链的对象。
+    :return: 处理后的 MessageChain 实例，传入合并转发消息时原样返回 MessageNodes。
+    :raises TypeError: 如果传入不支持的消息链类型。
 
     示例：
     ```
@@ -829,7 +793,7 @@ def _extract_kecode_blocks(text):
 
 
 def _append_inline(value: list, element: PlainElement) -> None:
-    # 平台适配器多以换行拼接消息链中的各个元素，不合并会将同一行内的元素拆分至下一行。
+    # 平台适配器多以换行拼接消息链中的各个元素，此处合并相邻纯文本以免行内元素被拆至下一行。
     # 需要换行时，在前一个纯文本元素末尾明确写入换行符即可。
     if value and isinstance(value[-1], PlainElement):
         value[-1].text += element.text
@@ -922,8 +886,8 @@ def match_kecode(text: str, disable_joke: bool = False) -> MessageChain:
                     parsed_params[key] = value
 
             if element_type == "plain":
-                # 写入方已 urlencode，此处解码还原。手写的 KE 码不包含百分号转义时，
-                # 解码为恒等变换，因此不影响既有的手写用法。
+                # 写入方已执行 URL 编码，此处解码还原。手写的 KE 码不包含百分号转义时，
+                # 解码为恒等变换，完全兼容既有的手写用法。
                 text_value = unquote(parsed_params.get("text", ""))
 
                 local_disable_joke = convert_bool(parsed_params.get("disable_joke"), disable_joke)
@@ -1027,7 +991,7 @@ def match_kecode(text: str, disable_joke: bool = False) -> MessageChain:
                 if userid:
                     elements.append(MentionElement.assign(userid))
             elif element_type == "url":
-                # 不复用形参 text，避免覆写污染其后各块的解析。
+                # 使用独立局部变量保存 URL 文本，避免覆盖形参 text 污染后续块的解析。
                 url_value = parsed_params.get("text")
 
                 if url_value:

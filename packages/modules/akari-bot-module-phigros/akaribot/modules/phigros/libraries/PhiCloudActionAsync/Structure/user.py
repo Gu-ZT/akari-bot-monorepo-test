@@ -1,14 +1,11 @@
-# 依赖导入。
 from .DataType import Byte, String
-
-# 类型与常量定义。
 
 
 class user01:
     file_head = b"\x01"
 
     showPlayerId: Byte
-    """右上角展示用户 id"""
+    """右上角展示用户 ID。"""
 
     selfIntro: String
     """自我介绍"""

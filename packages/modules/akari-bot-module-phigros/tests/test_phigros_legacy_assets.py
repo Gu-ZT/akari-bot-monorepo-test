@@ -95,7 +95,7 @@ async def _test_require_song_info_accepts_current():
 
 @func_case
 async def test_phigros_legacy_assets(tester: Tester):
-    """phigros，负责历史版本曲目信息的容错与识别。"""
+    """phigros 历史版本曲目信息的容错与识别测试。"""
     await tester.test(_test_to_difficulty_table_tolerates_legacy_values, "旧版字符串定数容错")
     await tester.test(_test_is_legacy_song_info, "旧版结构识别")
     await tester.test(_test_parse_difficulty_tsv_skips_non_numeric, "TSV 占位符跳过")

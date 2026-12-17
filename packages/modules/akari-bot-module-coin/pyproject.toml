@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-coin"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 authors = [
     { name = "Light-Beacon" },
 ]
-description = "抛硬币。"
+description = "按权重抛掷任意枚硬币。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

@@ -31,15 +31,15 @@ akaribot module add akari-bot-adapter-web
 - 默认监听 `127.0.0.1:6485`，WebUI 地址为 `http://127.0.0.1:6485/webui`。
 - 端口被占用时，服务从 `web_port` 开始向后逐个尝试，最多尝试 100 个端口。无可用端口时进程退出。
 - `web_port = 0` 时直接禁用服务。
-- `enable_https = true` 仅改变日志与 `/api/init` 返回的访问协议。TLS 由反向代理终止。
+- `enable_https = true` 仅改变日志与 `/api/init` 返回的访问协议。HTTPS/TLS 加密由反向代理处理。
 
 ## 认证
 
-- 未设置密码时，登录接口直接返回令牌。初次访问后应当立即设置密码。
+- 未设置密码时，登录接口直接返回令牌。初次访问后应立即设置密码。
 - 认证支持 Argon2 密码哈希、基于时间的一次性密码（TOTP）两步验证与恢复代码。
 - 令牌有效期为 24 小时。修改密码后旧令牌失效。
 - `login_max_attempt` 控制 10 分钟内的登录失败次数上限。超过上限后，服务封禁来源 IP 1 小时。
-- `jwt_secret` 留空时，适配器在首次启动期间会自动生成密钥并写回配置文件。
+- `jwt_secret` 为空时，适配器在首次启动期间会自动生成密钥并写回配置文件。
 - `allow_origins` 控制跨源资源共享（CORS）来源。`forwarded_allow_ips` 指定可信反向代理地址。
 
 ## 包与适配器管理
@@ -56,7 +56,7 @@ akaribot module add akari-bot-adapter-web
 <AdapterCapabilities adapter="web" />
 
 - 出站支持发送图片、音频与视频，入站支持文本与图片。
-- 用户可在控制台界面中切换是否渲染 Markdown。
+- 你可以在控制台界面中切换是否渲染 Markdown。
 - 控制台始终可用，无需按会话启用模块。
 
 ## 私聊与群聊
@@ -68,4 +68,4 @@ akaribot module add akari-bot-adapter-web
 ## 外部依赖
 
 - `akari-bot-webui` 提供 WebUI 静态资源。实例中存在 `data/webui/dist` 时优先使用该目录。
-- uvicorn 提供 HTTP 服务。公网部署时由反向代理终止 TLS。
+- uvicorn 提供 HTTP 服务。公网部署时由反向代理处理 HTTPS/TLS 加密。

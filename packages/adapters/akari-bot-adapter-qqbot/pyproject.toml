@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-adapter-qqbot"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
 description = "QQ 平台适配器"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    # s3 extra 依据 plan:498 / tasks:1382。core/utils/s3.py 采用按需导入，该 extra 因此可用（T4.2 §6）。
+    # Markdown 图片回退上传至 S3 时由 core/utils/s3.py 按需导入，依赖 core 的 s3 可选依赖组。
     "akari-bot-core[s3]>=0.1.0,<1.0",
     "attrs>=26.1.0",
     "qq-botpy-sdk==2.3.0",

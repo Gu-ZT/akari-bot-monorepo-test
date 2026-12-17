@@ -17,7 +17,7 @@ def get_recommend_button_data() -> list[ButtonRows]:
 
 
 async def finish_with_start_wiki_not_set(msg: Bot.MessageSession) -> NoReturn:
-    """提示当前场景尚未设置默认 Wiki 并终结会话。
+    """提示当前场景尚未设置默认 Wiki 并结束会话。
 
     :param msg: 消息会话对象。
     """

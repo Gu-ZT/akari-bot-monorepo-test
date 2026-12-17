@@ -12,7 +12,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-cytoid
 ```
 
-安装完成后，管理员需要在会话中执行 `module enable cytoid` 启用模块。
+安装后，管理员需要在会话中执行 `module enable cytoid` 启用模块。
 
 ## 配置项
 
@@ -20,13 +20,13 @@ akaribot module add akari-bot-module-cytoid
 
 ## 权限与平台能力
 
-绑定信息按照发送者的 Union ID 保存，不随平台或群聊变动。
+绑定信息按照发送者的 Union ID 保存，在各平台与群聊间共享。
 
-成绩图使用包内字体与难度图标渲染，其中的简体中文采用资源包中的 Noto Sans CJK DemiLight 字体。曲绘按需下载至实例缓存目录，重复查询时直接复用已缓存的文件。
+成绩图片使用包内字体与难度图标渲染，其中的简体中文采用资源包中的 Noto Sans CJK DemiLight 字体。曲绘按需下载至实例缓存目录，重复查询时直接复用已缓存的文件。
 
 ## 数据表
 
-<ModuleData tables="module_cytoid_bind_info" :list="false" />
+<ModuleData :list="false" />
 
 | 表 | 内容 |
 | --- | --- |

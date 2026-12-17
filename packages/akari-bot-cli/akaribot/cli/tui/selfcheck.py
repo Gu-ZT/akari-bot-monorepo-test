@@ -97,7 +97,7 @@ def run_headless(*, mouse: bool = False) -> int:
     """在无终端环境中检查默认首屏与模块页。
 
     :param mouse: 与交互入口保持一致的鼠标追踪选项，在无终端环境中忽略。
-    :return: 两项检查均通过时为 0，否则为 1。
+    :return: 2 项检查均通过时为 0，否则为 1。
     """
     from akaribot.cli.tui.app import TuiApp, stylesheet_summary
     from akaribot.cli.tui.modules import SubprocessModuleSource
@@ -224,7 +224,7 @@ def _source_calls(app_instance: object) -> int:
 
 
 def run_self_check() -> int:
-    """执行界面诊断并返回进程退出码。
+    """运行界面诊断并返回进程退出码。
 
     :return: 0 表示全部检查通过或仅有警告。1 表示存在 ``fail`` 项或 ``skip`` 项。
     """
@@ -404,7 +404,7 @@ def _check_page_navigation(sources: dict[str, Any] | None = None) -> CheckResult
 
 
 async def _page_failure(page: Any, pilot: Any) -> str:
-    # 已完成的 worker 会从 app.workers 移除，需要提前保留句柄以读取错误状态。
+    # 已完成的 worker 会从 app.workers 移除，需要提前保留任务对象以读取错误状态。
     workers = list(page.app.workers)
     failure = ""
     try:
@@ -424,7 +424,7 @@ async def _page_failure(page: Any, pilot: Any) -> str:
 
 
 async def _settle(pilot: Any, done: Any, timeout: float = 5.0) -> bool:
-    # 单次 pause 仅推进一帧，在低速平台上 worker 尚未回写，此时按读数检查会误判定为失败。
+    # 单次 pause 仅推进一帧，低速平台上 worker 可能尚未写入结果，立即按读数检查会误判定为失败。
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         await pilot.pause()

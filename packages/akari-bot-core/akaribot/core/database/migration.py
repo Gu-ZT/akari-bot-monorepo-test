@@ -11,7 +11,7 @@ core 的表重命名与数据回填必须先完成，模块包的列重命名随
 每条迁移都必须满足幂等性：
 
 - MySQL 的 DDL 会自动提交，无法将 DDL 与写入 ``schema_migrations`` 纳入同一事务。
-  中途失败后重新运行时，非幂等迁移会重复施加变更，因此每一步均需先探测再执行。
+  中途失败后重新运行时，非幂等迁移会重复施加变更，因此每一步均需要先检查再执行。
 - SQLite 支持事务性 DDL，Runner 会将单条 revision 连同版本记录包裹在同一事务中。
 """
 
@@ -34,10 +34,10 @@ from akaribot.core.logger import Logger
 
 CORE_PACKAGE = "core"
 
-# 包内迁移目录的约定名。包若在 manifest 中声明了 migrations，则以声明为准。
+# 包内迁移目录的约定名称。包若在 manifest 中声明了 migrations，则以声明为准。
 MIGRATIONS_DIRNAME = "migrations"
 
-# 支持事务性 DDL 的方言。其余方言仅按先探测再执行的方式保证可重复执行。
+# 支持事务性 DDL 的方言。其余方言仅按先检查再执行的方式保证可重复执行。
 TRANSACTIONAL_DIALECTS = ("sqlite",)
 
 _LOADED: dict[tuple[str, str], "MigrationModule"] = {}
@@ -48,21 +48,19 @@ class MigrationError(RuntimeError):
 
 
 def _dialect(conn) -> str:
-    # 获取连接的方言名。
-    # 以连接自身的能力为准而不是模块级配置，因为测试与转换脚本会在同一进程内使用与配置不同的
-    # 连接，按配置判断会生成错误的 DDL。
+    # 以连接自身能力中的方言名称为准，因为测试与转换脚本会在同一进程内使用与模块级配置不同的连接，
+    # 按配置判断会生成错误的 DDL。
     dialect = getattr(getattr(conn, "capabilities", None), "dialect", None)
     return dialect if isinstance(dialect, str) else configured_db_type
 
 
 class MigrationContext:
-    """
-    单条 revision 的执行上下文。
+    """单条 revision 的执行上下文。
 
-    探测与 DDL 均按当前方言生成，revision 仅描述预期目标，不必自行分支 SQLite 与 MySQL。
+    检查与 DDL 均按当前方言生成，revision 仅描述预期目标，无需按方言编写分支逻辑。
 
     :param conn: 数据库连接。
-    :param db_type: 方言名，省略时由连接推断。
+    :param db_type: 方言名称，省略时由连接推断。
     """
 
     def __init__(self, conn, db_type: str | None = None) -> None:
@@ -98,7 +96,7 @@ class MigrationContext:
         if self.db_type != "sqlite":
             await self.conn.execute_script(script)
             return
-        # SQLite executescript 会产生隐式提交。改为逐条执行完整语句，以保持 revision 的事务边界。
+        # 逐条执行完整语句，避免 SQLite executescript 产生隐式提交而破坏 revision 的事务边界。
         statement = ""
         for fragment in script.split(";"):
             statement += fragment + ";"
@@ -110,7 +108,7 @@ class MigrationContext:
 
     async def fetch_all(self, sql: str, params: list | None = None) -> list[dict]:
         """
-        执行查询并取回全部行。
+        执行查询并获取全部行。
 
         :param sql: SQL 查询。
         :param params: 位置参数。
@@ -180,11 +178,10 @@ class MigrationContext:
         return not rows or rows[0]["IS_NULLABLE"] == "YES"
 
     async def has_index(self, table: str, column: str) -> bool:
-        """
-        判断指定列上是否已有索引，该列为任一索引的首列即视为存在。
+        """判断指定列上是否已有索引，该列为任一索引的首列即视为存在。
 
-        按列而非按索引名判断，因为新建的数据库由 ``generate_schemas`` 依模型声明创建索引，索引名由 ORM
-        生成，与迁移中明确指定的名称不同。按名称判断会为已有索引的数据库重复创建一份。
+        按列判断索引是否存在。新建数据库由 ``generate_schemas`` 按模型声明创建索引，ORM 生成的
+        索引名称与迁移中明确指定的名称不同，按名称判断会导致重复创建索引。
 
         :param table: 表名。
         :param column: 列名。
@@ -212,7 +209,7 @@ class MigrationContext:
 
         :param table: 表名。
         :param column: 列名。
-        :param ddl_type: 列类型，如 ``VARCHAR(1024)``。
+        :param ddl_type: 列类型，例如 ``VARCHAR(1024)``。
         :param null: 是否允许为空。
         :param default: 默认值表达式，省略时不生成 ``DEFAULT``。
         """
@@ -232,15 +229,14 @@ class MigrationContext:
         await self.execute(f"ALTER TABLE {self.quote(table)} DROP COLUMN {self.quote(column)};")
 
     async def rename_column(self, table: str, old: str, new: str, ddl_type: str) -> None:
-        """
-        修改列名。
+        """修改列名。
 
-        MySQL 的 ``CHANGE COLUMN`` 必须重复列类型，且向下兼容到 8.0 以下版本，因此统一使用它。
+        MySQL 的 ``CHANGE COLUMN`` 必须重复列类型，且向下兼容至 MySQL 8.0 以下版本，因此统一使用该语法。
 
         :param table: 表名。
         :param old: 旧列名。
         :param new: 新列名。
-        :param ddl_type: 新列在 MySQL 上的完整类型，如 ``VARCHAR(512) NOT NULL``。
+        :param ddl_type: 新列在 MySQL 上的完整类型，例如 ``VARCHAR(512) NOT NULL``。
         """
         if self.db_type == "sqlite":
             await self.execute(f"ALTER TABLE {self.quote(table)} RENAME COLUMN {self.quote(old)} TO {self.quote(new)};")
@@ -253,20 +249,19 @@ class MigrationContext:
         """
         修改表名。
 
-        :param old: 原表名称。
-        :param new: 目标表名称。
+        :param old: 原表名。
+        :param new: 目标表名。
         """
         await self.execute(f"ALTER TABLE {self.quote(old)} RENAME TO {self.quote(new)};")
 
     async def create_index(self, table: str, columns: list[str], name: str) -> None:
-        """
-        创建索引。
+        """创建索引。
 
-        调用方必须先以 :meth:`has_index` 探测，因为 MySQL 不支持 ``CREATE INDEX IF NOT EXISTS``。
+        调用方必须先通过 :meth:`has_index` 检查，因为 MySQL 不支持 ``CREATE INDEX IF NOT EXISTS``。
 
         :param table: 表名。
         :param columns: 参与索引的列。
-        :param name: 索引名。
+        :param name: 索引名称。
         """
         column_sql = ", ".join(self.quote(column) for column in columns)
         await self.execute(f"CREATE INDEX {self.quote(name)} ON {self.quote(table)} ({column_sql});")
@@ -309,10 +304,9 @@ def core_migrations_dir() -> Path:
 
 
 def load_migration(package: str, path: Path) -> MigrationModule:
-    """
-    加载一个迁移文件。
+    """加载一个迁移文件。
 
-    按文件路径加载而非按包名导入，确保加载不依赖具体目录布局。
+    按文件路径直接加载，确保加载过程不依赖具体目录布局。
 
     :param package: 所属包名。
     :param path: 迁移文件路径。
@@ -425,7 +419,6 @@ class MigrationRunner:
 
     @classmethod
     async def _applied(cls) -> dict[tuple[str, str], str | None]:
-        # 获取已记录的 revision。
         rows = await SchemaMigration.all()
         return {(row.package, row.revision): row.checksum for row in rows}
 
@@ -447,9 +440,8 @@ class MigrationRunner:
 
     @classmethod
     def _warn_checksum_drift(cls, discovered: dict[str, list[MigrationModule]], applied: dict) -> None:
-        # 提示已应用的迁移文件被改写。
-        # 开发阶段改动迁移文件属于常态，此处仅告警不阻断，
-        # 生产环境发生静默改动时同样会保留这条告警记录。
+        # 开发阶段修改迁移文件属于常态，此处仅告警不阻断，
+        # 生产环境发生静默修改时同样会保留该告警记录。
         for package, modules in discovered.items():
             for module in modules:
                 recorded = applied.get((package, module.revision))
@@ -461,9 +453,8 @@ class MigrationRunner:
 
     @classmethod
     def _order(cls, discovered: dict[str, list[MigrationModule]], package: str | None) -> list[str]:
-        # 获取包的执行顺序。
         # core 的全部 revision 优先执行完毕，再按包名依次执行各模块包。模块包的绑定回填以 core 的
-        # 重命名与数据回填完成为前置条件，且各包的 revision 无法相互声明依赖。
+        # 重命名与数据回填完成为前置条件，且各成员包的 revision 无法相互声明依赖。
         if package is not None:
             if package not in discovered:
                 Logger.warning(f"No migrations discovered for package {package!r}.")
@@ -525,10 +516,9 @@ class MigrationRunner:
 
     @classmethod
     async def stamp(cls, package: str, revisions: list[str]) -> None:
-        """
-        标记 revision 为已应用而不执行。
+        """仅将 revision 标记为已应用并跳过执行。
 
-        供旧数据库版本号转换与显式跳过使用。包不存在时其 revision 不会被发现，此处仍正常写入记录，
+        供旧数据库版本号转换与手动跳过使用。包不存在时其 revision 不会被发现，此处仍正常写入记录，
         以便后续安装该包时不再重复执行历史步骤。
 
         :param package: 包名。
@@ -552,13 +542,11 @@ class MigrationRunner:
 
     @classmethod
     async def _apply(cls, migration: MigrationModule) -> None:
-        # 执行并记录一条迁移。
         Logger.info(f"Applying migration {migration.package}/{migration.revision}.")
         await cls._run(migration, migration.upgrade)
 
     @classmethod
     async def _run(cls, migration: MigrationModule, entry: Callable, *, reverting: bool = False) -> None:
-        # 在方言允许时以事务执行迁移入口。
         conn = Tortoise.get_connection("default")
         if _dialect(conn) not in TRANSACTIONAL_DIALECTS:
             await entry(MigrationContext(conn))
@@ -582,7 +570,7 @@ class MigrationRunner:
 
 
 async def run_startup_migrations() -> None:
-    """启动阶段迁移入口，先转换旧版本号，再执行各包的待应用 revision。"""
+    """启动阶段迁移入口，先转换旧版本号，再执行各成员包的待应用 revision。"""
     from akaribot.core.database.legacy import convert_legacy_version
 
     await convert_legacy_version()

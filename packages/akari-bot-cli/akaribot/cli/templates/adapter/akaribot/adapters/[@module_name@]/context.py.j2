@@ -9,7 +9,7 @@ from .features import features as platform_features
 class [@module_class@]ContextManager(ContextManager):
     """[@module_class@] 平台的上下文管理器。
 
-    17 个抽象方法一个都不能少。不支持的能力在 features.py 里保持 False，方法体留空即可。
+    必须实现全部 17 个抽象方法。未实现的能力在 features.py 中保持 False，方法体保持空实现即可。
     """
 
     context: dict[str, Any] = {}
@@ -42,7 +42,7 @@ class [@module_class@]ContextManager(ContextManager):
         user_id: str,
         message: MessageChain | MessageNodes,
     ) -> list[str]:
-        """向指定用户私聊发送消息。失败时吞掉平台异常并返回空列表。"""
+        """向指定用户私聊发送消息。失败时忽略平台异常并返回空列表。"""
         ...
 
     @classmethod
@@ -63,7 +63,7 @@ class [@module_class@]ContextManager(ContextManager):
         duration: int | None = None,
         reason: str | None = None,
     ) -> None:
-        """禁言指定成员。"""
+        """禁止指定成员发言。"""
         ...
 
     @classmethod
@@ -72,7 +72,7 @@ class [@module_class@]ContextManager(ContextManager):
         session_info: SessionInfo,
         user_id: str | list[str],
     ) -> None:
-        """解除指定成员的禁言。"""
+        """解除指定成员的禁止发言状态。"""
         ...
 
     @classmethod

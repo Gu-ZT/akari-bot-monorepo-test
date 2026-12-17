@@ -17,7 +17,6 @@ weekly_rss = module(
     "weekly-rss",
     desc="{I18N:weekly_rss.help.desc}",
     alias=["weekly_rss", "weeklyrss"],
-    doc=True,
     rss=True,
 )
 
@@ -25,7 +24,6 @@ teahouse_weekly_rss = module(
     "teahouse-weekly-rss",
     desc="{I18N:weekly_rss.help.teahouse-weekly-rss.desc}",
     alias=["teahouse_weekly_rss", "teahouseweeklyrss", "teahouserss"],
-    doc=True,
     rss=True,
 )
 

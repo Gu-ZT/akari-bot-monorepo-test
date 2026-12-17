@@ -155,7 +155,7 @@ class PageInfo:
     is_forum: bool = False
     is_forum_topic: bool = False
     forum_data: dict = field(factory=dict)
-    # MediaWiki parse API 的预先检查结果，决定 WebRender 按钮是否可用。
+    # MediaWiki parse API 的预先检查结果，用于确定 WebRender 按钮是否可用。
     renderable: bool = False
     diff_data: dict | None = None
     revision_id: int | None = None
@@ -395,8 +395,8 @@ class WikiLib:
                 message += "\n" + str(I18NContext("wiki.message.utils.wikilib.get_failed.moegirl"))
             return WikiStatus(available=False, value=False, message=message)
         get_cache_info.site_info = get_json
-        # 必须携带时区，因为未包含时区的时间会被 Tortoise 视为 UTC 写入，缓存时间因此提前一个时区差，
-        # 上面的 43200 秒过期判断会多保留一个时区差的缓存。
+        # 未包含时区的时间会被 Tortoise 视为 UTC 写入，使缓存时间提前一个时区差并延长 43200 秒的过期窗口，
+        # 因此写入时必须携带时区。
         get_cache_info.timestamp = datetime.now(UTC)
         await get_cache_info.save()
         return WikiStatus(
@@ -425,7 +425,7 @@ class WikiLib:
         return WikiStatus(available=False, value=False, message="")
 
     async def fixup_wiki_info(self):
-        """autofill missing required information for wiki_info"""
+        """补全 wiki_info 中缺失的必要字段。"""
         if not self.wiki_info.api:
             wiki_info = await self.check_wiki_available()
             if wiki_info.available:
@@ -493,7 +493,7 @@ class WikiLib:
             return None
 
     async def return_api(self, _no_login=False, _no_format=False, **kwargs) -> str:
-        """return formatted api links with kwargs"""
+        """按传入参数拼接并返回格式化后的 API 链接。"""
         await self.fixup_wiki_info()
         api = self.wiki_info.api
         if api in redirect_list:
@@ -507,11 +507,11 @@ class WikiLib:
 
     @staticmethod
     def parse_text(text):
-        """parse text to get a short description"""
+        """截取正文文本生成简短摘要。"""
         return truncate_summary(text)
 
     async def get_html_to_text(self, page_name, section=None):
-        """get html and convert to text"""
+        """获取页面渲染后的 HTML 并转换为纯文本。"""
         await self.fixup_wiki_info()
         get_parse = await self.get_json(action="parse", page=page_name, prop="text")
         h = html2text.HTML2Text(url_formatter=lambda u: str(Url(u)))
@@ -525,9 +525,9 @@ class WikiLib:
             return str(I18NContext("wiki.message.utils.wikilib.error.text_too_long"))
         if section:
             for i in range(1, 7):  # 标题层级 H1 至 H6。
-                s = re.split(r"(.*" + "#" * i + r"[^#].*\[.*?])", t, re.M | re.S)  # 形如「### 章节 [锚点]」的一行。
+                s = re.split(r"(.*" + "#" * i + r"[^#].*\[.*?])", t, re.M | re.S)  # 形如“### 章节 [锚点]”的一行。
                 ls = len(s)
-                if ls > 1:  # 命中标题行时截取该章节。
+                if ls > 1:  # 匹配标题行时截取该章节。
                     ii = 0
                     for x in s:
                         ii += 1
@@ -550,9 +550,8 @@ class WikiLib:
 
     @staticmethod
     def _get_revision_content(page_raw: dict) -> str:
-        # 从查询结果中取出页面的 Wikitext。
-        # MediaWiki 1.32 起内容置于 slots 结构下，更低版本直接置于 revision 上，
-        # 两种结构都要兼容。
+        # 提取页面的 Wikitext。MediaWiki 1.32 起内容位于 slots 结构下，
+        # 更低版本直接位于 revision 上，2 种结构均需要兼容。
         revisions = page_raw.get("revisions")
         if not revisions:
             return ""
@@ -645,7 +644,7 @@ class WikiLib:
         return parse_head_html.body.get("class", []) if parse_head_html.body else []
 
     async def check_page_renderable(self, page_name: str, *, content_mode: bool = False) -> bool:
-        """Check the rendered page HTML before exposing a WebRender button."""
+        """在展示 WebRender 按钮前检查页面渲染结果是否包含目标元素。"""
         try:
             parse_data = await self._get_parsed_page(page_name, ["text", "headhtml"])
             html = "\n".join(
@@ -812,16 +811,17 @@ class WikiLib:
         session: MessageSession | None = None,
         check_render: bool = False,
     ) -> PageInfo:
-        """
-        :param title: 页面标题，若为 None，则使用 pageid。
+        """解析并返回指定 Wiki 页面的信息。
+
+        :param title: 页面标题，为 None 时使用 pageid。
         :param pageid: 页面 ID。
         :param inline: 是否为 inline 模式。
         :param lang: 请求的对应语言版本。
         :param _doc: 是否为文档模式，仅用于内部递归调用判断。
-        :param _tried: 尝试 iw 跳转的次数，仅用于内部递归调用判断。
-        :param _explicit: 其中由标题显式请求的 iw 跳转次数，仅用于内部递归调用判断。
-        :param _prefix: iw 前缀，仅用于内部递归调用判断。
-        :param _iw: 是否为 iw 模式，仅用于内部递归调用判断。
+        :param _tried: 尝试 InterWiki 跳转的次数，仅用于内部递归调用判断。
+        :param _explicit: 其中由标题明确指定的 InterWiki 跳转次数，仅用于内部递归调用判断。
+        :param _prefix: InterWiki 前缀，仅用于内部递归调用判断。
+        :param _iw: 是否为 InterWiki 模式，仅用于内部递归调用判断。
         :param _search: 是否为搜索模式，仅用于内部递归调用判断。
         :param session: 消息会话，用于检查结果。
         :param check_render: 是否使用 MediaWiki parse API 检查 WebRender 目标。
@@ -880,7 +880,7 @@ class WikiLib:
         if self.wiki_info.api.find("moegirl.org.cn") != -1:
             query_props.remove("imageinfo")
 
-        if title:  # 按标题解析章节与查询参数。
+        if title:
             if inline and not revision_query:
                 split_name = re.split(r"(#)", title)
             else:
@@ -916,19 +916,17 @@ class WikiLib:
             if len(section_list) > 1:
                 selected_section = "".join(section_list)[1:].replace(" ", "_")
 
-            # 生成基础 PageInfo。
             page_info = PageInfo(
                 info=self.wiki_info,
                 title=title,
                 args="".join(arg_list),
                 interwiki_prefix=_prefix,
             )
-            # 标题含 # 但未解析出章节时标记为无效章节。
+            # 标题包含 # 但未解析出章节时标记为无效章节。
             page_info.selected_section = selected_section
             if not selected_section and has_section:
                 page_info.invalid_section = True
 
-            # 生成最终查询参数。
             query_string = {
                 "action": "query",
                 "prop": "|".join(query_props),
@@ -941,10 +939,8 @@ class WikiLib:
                 "titles": title,
             }
 
-        elif pageid:  # 按页面 ID 查询。
-            # 生成基础 PageInfo。
+        elif pageid:
             page_info = PageInfo(info=self.wiki_info, title=title, args="", interwiki_prefix=_prefix)
-            # 生成最终查询参数。
             query_string = {
                 "action": "query",
                 "prop": "|".join(query_props),
@@ -965,7 +961,7 @@ class WikiLib:
                 templates=[],
             )
 
-        # 扩展提供 TextExtracts 且未定位章节时改用 extracts 取摘要。
+        # 扩展提供 TextExtracts 且未定位章节时使用 extracts 获取摘要。
         use_textextracts = "TextExtracts" in self.wiki_info.extensions
 
         is_template_doc = _doc or (title and title.endswith("/doc"))
@@ -982,9 +978,9 @@ class WikiLib:
                 }
             )
         else:
-            # 摘要必须通过本地解析 Wikitext 生成。此处随主查询一并取回，不需要额外发起请求。
+            # 摘要必须通过本机解析 Wikitext 生成，随主查询获取内容可以避免额外发起一次请求。
             # rvslots 自 MediaWiki 1.32 起提供，更低版本会忽略该参数并返回旧版结构，
-            # 因此读取时需要兼容两种结构。
+            # 因此读取时需要兼容 2 种结构。
             query_props += ["revisions", "pageprops"]
             query_string.update(
                 {
@@ -995,17 +991,14 @@ class WikiLib:
                 }
             )
 
-        # 请求页面信息。
         query_string["tltemplates"] = "|".join(sorted(DISAMBIGUATION_TEMPLATES | {"Template:Documentation"}))
         query_string["tllimit"] = "max"
         if lang:
             query_string["lllang"] = lang
         get_page = await self.get_json(**query_string)
 
-        # 解析返回结果。
         query = get_page.get("query")
 
-        # 返回中缺少 query 时提供错误提示。
         if not query:
             return PageInfo(
                 title=title,
@@ -1017,7 +1010,6 @@ class WikiLib:
                 revision_info.interwiki_prefix = _prefix
                 return revision_info
 
-        # 处理重定向、标题规范化与繁简转换。
         explicit_section = bool(selected_section) or page_info.invalid_section
         followed_redirect = False
         for mapping in ("normalized", "converted", "redirects"):
@@ -1038,11 +1030,9 @@ class WikiLib:
                         # 引言 extracts 不能作为重定向目标章节的摘要。
                         use_extracts = False
 
-        # 读取页面数据。
         pages: dict[str, dict] = query.get("pages")
         if pages:
             for page_id in pages:
-                # 先填写默认值。
                 page_info.status = False
                 page_info.id = int(page_id)
                 page_raw = pages[page_id]
@@ -1064,10 +1054,9 @@ class WikiLib:
                         rs = str(I18NContext("wiki.message.utils.wikilib.invalid.empty_title"))
                     page_info.desc = rs
                 elif "missing" in page_raw:
-                    # 页面缺失时转为搜索。
                     if "title" in page_raw:
                         if "known" in page_raw:
-                            # 已确认缺失时仅拼接链接，不取摘要。
+                            # 已确认页面缺失时跳过摘要提取，仅拼接链接。
                             full_url = (
                                 re.sub(
                                     r"\$1",
@@ -1083,7 +1072,6 @@ class WikiLib:
                             page_info.file = file
                             page_info.status = True
                         else:
-                            # 尝试改写标题重新解析。
                             split_title = title.split(":")
                             reparse = False
                             if (
@@ -1100,14 +1088,14 @@ class WikiLib:
                                 and split_title[0].lower() in self.wiki_info.namespacealiases
                                 and not _search
                             ):
-                                # 命名空间别名换成规范名称后重新解析，如 MCW 换成 Minecraft Wiki。
+                                # 将命名空间别名替换为规范名称后重新解析，例如将 MCW 替换为 Minecraft Wiki。
                                 rstitle = (
                                     f"{self.wiki_info.namespacealiases[split_title[0].lower()]}:"
                                     + ":".join(split_title[1:])
                                     + page_info.args
                                 )
                                 reparse = await self.parse_page_info(rstitle, _search=True)
-                            if reparse:  # 改写解析成功时采用该结果。
+                            if reparse:
                                 page_info.before_title = page_info.title
                                 page_info.info = reparse.info
                                 page_info.id = reparse.id
@@ -1123,12 +1111,9 @@ class WikiLib:
                                 page_info.invalid_namespace = reparse.invalid_namespace
                                 page_info.possible_research_title = reparse.possible_research_title
                             else:
-                                # 改写未成功时改为搜索页面。
                                 namespace = "*"
                                 if len(split_title) > 1 and split_title[0] in self.wiki_info.namespaces:
-                                    # 搜索限定在标题所属命名空间。
                                     namespace = self.wiki_info.namespaces[split_title[0]]
-                                # 依次按正文、标题与近似匹配搜索。
                                 srwhats = ["text", "title", "nearmatch"]
                                 preferred = None
                                 invalid_namespace = False
@@ -1157,24 +1142,19 @@ class WikiLib:
                                 searched_result = []
                                 for srwhat in srwhats:
                                     searches.append(search_something(srwhat))
-                                # 三种搜索并发请求。
                                 gather_search = await asyncio.gather(*searches)
                                 searched_result = _merge_research_suggestions(gather_search)
 
                                 if not preferred and searched_result:
                                     preferred = searched_result[0]
 
-                                # 记录搜索结果作为候选标题。
-
                                 page_info.before_title = page_info.title
                                 page_info.title = preferred
                                 page_info.invalid_namespace = invalid_namespace
                                 page_info.possible_research_title = searched_result
                 else:
-                    # 其余情况按页面存在处理。
                     page_info.status = True
 
-                    # 判定讨论页与论坛页。
                     try:
                         page_info.body_class = await self.get_page_body_class(
                             page_info.title, include_text=check_render
@@ -1201,12 +1181,10 @@ class WikiLib:
                     except Exception:
                         Logger.exception()
 
-                    # 收集模板并判定消歧义页。
-
                     templates = page_info.templates = [t["title"] for t in page_raw.get("templates", [])]
                     page_info.is_disambiguation = is_disambiguation_page(page_raw.get("pageprops"), templates)
 
-                    # 校验讨论页与请求的章节。
+                    # 常规查询不返回章节列表，指定章节或讨论页需要额外调用 parse 接口校验章节与手动锚点。
                     if selected_section or page_info.invalid_section or page_info.is_talk_page:
                         parse_section = {"parse": await self._get_parsed_page(page_info.title, ["sections"])}
                         section_list = []
@@ -1232,7 +1210,7 @@ class WikiLib:
                                 except Exception:
                                     Logger.exception("Failed to check Wiki manual section anchor: ")
 
-                    # 特殊页面直接用标题拼接链接。
+                    # 特殊页面没有正文与跨语言链接，直接按标题拼接链接。
                     if "special" in page_raw:
                         full_url = (
                             re.sub(
@@ -1247,9 +1225,8 @@ class WikiLib:
                         page_info.invalid_section = False
                         page_info.selected_section = None
                     else:
-                        # 普通页面按语言版本与摘要处理。
                         query_langlinks = False
-                        if lang:  # 指定语言时先查该语言的对应页面。
+                        if lang:
                             langlinks_ = {}
                             for x in page_raw.get("langlinks", []):
                                 langlinks_[x["lang"]] = x["url"]
@@ -1331,12 +1308,12 @@ class WikiLib:
                                 if query_langlinks_.status:
                                     query_langlinks = query_langlinks_
 
-                        if not query_langlinks:  # 未取到其它语言版本时按当前站处理。
+                        if not query_langlinks:
                             title = page_raw["title"]
                             page_desc = ""
                             split_title = title.split(":")
                             get_desc = True
-                            # 模板页面优先取文档子页的摘要。
+                            # 模板页面优先获取文档子页的摘要。
                             if (
                                 not _doc
                                 and len(split_title) > 1
@@ -1362,14 +1339,13 @@ class WikiLib:
                                     if page_desc:
                                         page_info.has_template_doc = True
                                     page_info.before_page_property = page_info.page_property = "template"
-                            # 生成页面摘要。
                             if get_desc and not page_info.is_manual_anchor:
                                 if use_extracts:
                                     raw_desc = page_raw.get("extract")
                                     if raw_desc:
                                         page_desc = self.parse_text(raw_desc)
                                 else:
-                                    # 解析正文失败时不改用渲染 HTML，避免将信息框或导航栏等原始文本混入摘要，
+                                    # 解析正文失败时不回退至渲染 HTML，避免将信息框或导航栏等原始文本混入摘要，
                                     # 此时仅保留页面链接。
                                     page_desc = self.parse_text(
                                         extract_summary(self._get_revision_content(page_raw), selected_section)
@@ -1413,7 +1389,6 @@ class WikiLib:
                                     )
                                 )
                         else:
-                            # 沿用其它语言版本的解析结果，不再重复处理。
                             page_info.info = query_langlinks.info
                             page_info.id = query_langlinks.id
                             page_info.title = query_langlinks.title
@@ -1430,14 +1405,13 @@ class WikiLib:
                             page_info.renderable = query_langlinks.renderable
         interwiki_: list[dict[str, str]] = query.get("interwiki")
         if interwiki_:
-            # 处理跨站链接。
             for i in interwiki_:
                 if i["title"] == page_info.title:
                     iw_title = re.match(r"^" + i["iw"] + ":(.*)", i["title"])
                     iw_title = iw_title.group(1)
                     _iw = True
 
-                    # MediaWiki 的 iwurl 会返回已经解析过全域、本地与转发规则的完整 URL。
+                    # MediaWiki 的 iwurl 会返回已经解析过全域、本站点与转发规则的完整 URL。
                     # siteinfo.interwikimap 不一定包含扩展提供的全域前缀，因此仅将缓存映射作为兼容备用方案。
                     if not (get_iw := i.get("url") or self.wiki_info.interwiki.get(i["iw"])):
                         raise InvalidWikiError(
@@ -1472,27 +1446,22 @@ class WikiLib:
                     if not iw_query.title:
                         page_info.title = ""
                     else:
-                        # 改用目标站点的解析结果。
                         page_info.before_title = before_page_info.title
                         t = page_info.title
                         if t:
-                            if (
-                                before_page_info.args or page_info.id == -1 or not page_info.id
-                            ):  # 有查询参数时并入标题与链接。
+                            if before_page_info.args or page_info.id == -1 or not page_info.id:
                                 page_info.before_title += urllib.parse.unquote(before_page_info.args)
                                 t += urllib.parse.unquote(before_page_info.args)
-                                # 参数已由目标 Wiki 解析并拼接至链接，此处不再重复拼接。
+                                # 参数已由目标 Wiki 解析并拼接至链接，此处不重复拼接。
                                 if page_info.link and not page_info.args:
                                     page_info.link += before_page_info.args
                             else:
-                                # 其余情况按页面 ID 重建链接。
                                 page_info.link = page_info.info.script + f"?curid={page_info.id}"
                             if _tried == 0:  # 仅首层跨站重定向需要修正最终标题。
                                 if lang and page_info.status:  # 指定语言且页面存在时直接沿用标题。
                                     page_info.before_title = page_info.title
                                 else:
                                     page_info.title = page_info.interwiki_prefix + t
-                                    # 候选标题补上前缀。
                                     if page_info.possible_research_title:
                                         page_info.possible_research_title = [
                                             page_info.interwiki_prefix + possible_title
@@ -1513,7 +1482,7 @@ class WikiLib:
             for x in chk:
                 if not x["status"]:
                     ban = True
-        if ban:  # 内容检查未通过时清空页面信息。
+        if ban:
             page_info.title = page_info.before_title = ""
             page_info.id = -1
             page_info.desc = ""

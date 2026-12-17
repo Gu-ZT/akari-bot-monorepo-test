@@ -54,12 +54,12 @@ async def _queued_message(client: str, message) -> dict:
 
 
 async def _test_bare_element_is_wrapped():
-    # send_direct_message 必须对原始输入参数规范化后再入队。若直接传入独立元素（如
-    # ``I18NContext(...)``），序列化后会缺少 values 字段，导致客户端反序列化为 MessageChain 或 MessageNodes 时抛出 KeyError。
+    # send_direct_message 必须对原始输入参数规范化后再入队。若直接传入独立元素，
+    # 例如 `I18NContext(...)`，序列化后会缺少 values 字段，导致客户端反序列化为 MessageChain 或 MessageNodes 时抛出 KeyError。
     alive = Alive.values.copy()
     try:
         raw = await _queued_message("DIRECTA", I18NContext("message.success"))
-        # 反序列化不抛出异常，即可验证入队内容为完整 MessageChain 而不是孤立元素。
+        # 反序列化成功即验证入队内容已规范化为完整的 MessageChain。
         back = converter.structure(raw, MessageChain | MessageNodes)
         return raw.get("_type") == "MessageChain" and isinstance(back, MessageChain)
 

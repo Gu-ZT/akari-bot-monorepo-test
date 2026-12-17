@@ -10,7 +10,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-# config.toml 同时承载 config 与 secret 两段，其余表对应同名文件。
+# config.toml 同时保存 config 与 secret 2 段，其余配置表对应同名文件。
 FILE_BY_TABLE: dict[str, str] = {"config": "config.toml", "secret": "config.toml"}
 CONFIG_SUBDIRS: tuple[str, ...] = ("", "modules", "adapters", "core")
 PLACEHOLDER_PATTERN = re.compile(r"<Replace me[^>]*>")
@@ -19,7 +19,7 @@ PLACEHOLDER_PATTERN = re.compile(r"<Replace me[^>]*>")
 def base_table_name(table: str) -> str:
     """将配置表引用规范化为所属文件的基础配置表名。
 
-    :param table: 配置表名，可为 ``secret`` 或带 ``_secret`` 后缀的密钥表名。
+    :param table: 配置表名，可为 ``secret`` 或包含 ``_secret`` 后缀的密钥表名。
     :return: 基础配置表名。
     """
     if table == "secret":
@@ -34,7 +34,7 @@ def config_file(instance_root: Path | str, table: str) -> Path:
 
     :param instance_root: 实例根目录。
     :param table: 配置表名或密钥表名。
-    :return: 配置文件路径，文件尚未创建时返回扁平路径下的目标位置。
+    :return: 配置文件路径，文件尚未创建时返回配置根目录下的目标位置。
     """
     base = Path(instance_root) / "config"
     stem = base_table_name(table)

@@ -4,9 +4,9 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-idlist"
-version = "0.1.0"
+version = "0.1.1"
 readme = "README.md"
-description = "查询 Minecraft：基岩版的 ID 表。"
+description = "查询 Minecraft：基岩版的 ID 映射表。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

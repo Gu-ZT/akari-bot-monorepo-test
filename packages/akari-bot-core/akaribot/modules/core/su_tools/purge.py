@@ -10,7 +10,7 @@ from akaribot.core.scheduler import CronTrigger
 
 auto_purge_crontab = CoreConfig.auto_purge_crontab
 
-purge = module("purge", required_superuser=True, base=True, doc=True)
+purge = module("purge", required_superuser=True, base=True)
 
 
 @purge.command("{{I18N:core.help.purge}}")

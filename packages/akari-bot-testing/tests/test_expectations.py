@@ -69,7 +69,7 @@ async def _test_predicate_matcher():
 async def _test_combinators():
     result = _output("Pong!")
     matches = {True: Match("Pong!"), False: Match("Ping!")}
-    # 两种拼写均覆盖真值表，防止恒真、恒假或仅检查第一个条件。
+    # 2 种写法均覆盖全部布尔组合，防止恒真、恒假或仅检查第一个条件。
     for left, right, conjunction, disjunction in (
         (True, True, True, True),
         (True, False, False, True),

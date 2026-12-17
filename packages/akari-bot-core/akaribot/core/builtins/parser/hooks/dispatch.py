@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 _executor: ParserHookExecutor | None = None
 
-# 出站递归防护，在 before_send 内再 send 时跳过嵌套 before_send 改写。
+# 出站递归防护，在 before_send 回调内再次发送消息时跳过嵌套的 before_send 改写。
 _outgoing_dispatching: ContextVar[bool] = ContextVar("outgoing_dispatching", default=False)
 # 结果观察递归防护。
 _outgoing_observing: ContextVar[bool] = ContextVar("outgoing_observing", default=False)

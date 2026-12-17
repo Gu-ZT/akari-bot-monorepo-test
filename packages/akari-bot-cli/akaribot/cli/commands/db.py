@@ -1,8 +1,8 @@
 """数据库浏览与按主键写入。
 
-数据与写入一律通过子进程调用 ``python -m akaribot.core.entrypoints.data``，CLI 进程不 import core，
-表名与列名仅由 core 侧已注册的模型判定。删除在终端里问一次（``--yes`` 跳过），界面自行确认后用
-``--yes`` 调用同一条路径。
+数据读取与写入一律通过子进程调用 ``python -m akaribot.core.entrypoints.data`` 完成，表名与列名仅由 core
+中已注册的模型判定。终端删除前会提示确认，传入 ``--yes`` 可跳过确认。TUI 完成弹窗确认后同样传入
+``--yes`` 调用此命令。
 """
 
 from __future__ import annotations
@@ -23,12 +23,12 @@ JsonOption = Annotated[bool, typer.Option("--json", help=i18n.t("cli.common.json
 YesOption = Annotated[bool, typer.Option("--yes", "-y", help=i18n.t("cli.common.yes_option"))]
 TableArgument = Annotated[str, typer.Argument(metavar="TABLE", help=i18n.t("cli.db.table_argument"))]
 
-# 与 core 入口的默认值保持一致。上限由 core 端限制，此处仅负责展示。
+# 单次查询默认返回条数，与 core 入口的默认值保持一致，上限由 core 控制。
 DEFAULT_LIMIT = 20
 
 
 def _call(instance: Instance, *args: str) -> Any:
-    # core 将失败原因亦写入 stdout 的 JSON，因此先解析再按退出码判定。无法解析时把原始输出作为错误信息。
+    # core 也会将失败原因写入 stdout 的 JSON，因此先解析输出再按退出码判定，无法解析时将原始输出作为错误信息。
     completed = instance.run_core_capture("data", *args, "--json")
     payload = _parse(completed.stdout)
     if completed.returncode == 0:
@@ -60,7 +60,7 @@ def _tail(text: str | None, limit: int = 400) -> str:
 
 
 def _guard(action) -> Any:
-    # 用户错误在 core 中是退出码 2，CLI 保持相同的退出码，脚本才能区分“用法错误”与“运行失败”。
+    # 参数错误在 core 中的退出码为 2，CLI 保持相同的退出码，以便调用脚本区分用法错误与运行失败。
     try:
         return action()
     except CliError as exc:
@@ -84,7 +84,7 @@ def list_tables(
     instance_path: InstancePathOption = None,
     as_json: JsonOption = False,
 ) -> None:
-    """列出实例数据库里已注册模型对应的表。"""
+    """列出实例数据库中已注册模型对应的数据表。"""
     instance = require_instance(instance_path)
     payload = _guard(lambda: _call(instance, "tables"))
     if as_json:
@@ -121,7 +121,7 @@ def list_rows(
     as_json: JsonOption = False,
     instance_path: InstancePathOption = None,
 ) -> None:
-    """按条件与排序分页读取一张表的数据项。"""
+    """按筛选条件与排序规则分页读取指定数据表的数据项。"""
     instance = require_instance(instance_path)
     args = ["rows", table_name, "--limit", str(limit), "--offset", str(offset)]
     for condition in filter_ or []:
@@ -138,7 +138,7 @@ def list_rows(
         return
     rows = payload.get("rows") or []
     columns = list(rows[0]) if rows else []
-    # 总条数是筛选后的条数，页码据此计算。offset 可能超出末页，仍按它计算当前页。
+    # 总条数为筛选后的记录总数，页码据此计算，即使偏移量超出末页仍按该偏移量计算当前页。
     counted = payload.get("total")
     total = int(counted or 0)
     offset_now = int(payload.get("offset") or 0)
@@ -182,7 +182,7 @@ def set_values(
     as_json: JsonOption = False,
     instance_path: InstancePathOption = None,
 ) -> None:
-    """按主键改写一行的若干列。各列在同一次 UPDATE 中提交，主键列不可修改。"""
+    """按主键修改单条记录的指定列，各列在同一次 UPDATE 中提交，主键列不可修改。"""
     instance = require_instance(instance_path)
     args = ["set", table_name, "--key", key]
     for assignment in assignments:

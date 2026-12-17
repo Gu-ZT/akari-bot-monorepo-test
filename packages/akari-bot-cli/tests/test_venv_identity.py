@@ -1,7 +1,7 @@
 """虚拟环境（venv）归属判定测试，区分同一虚拟环境与同一基础解释器。
 
-uv 创建的 venv 均将 ``bin/python`` 指向同一基础解释器，若按 ``resolve()`` 后的文件比较会将两个
-不同的 venv 判定为同一环境，导致 ``venv adopt`` 与 ``venv release`` 被误拒。因此判断依据取环境根目录。
+uv 创建的 venv 均将 ``bin/python`` 指向同一基础解释器。若按 ``resolve()`` 后的文件比较，会将 2 个不同的 venv 误判定为同一环境，
+使 ``venv adopt`` 与 ``venv release`` 被误拒绝。此处按环境根目录判定归属。
 """
 
 from pathlib import Path
@@ -12,7 +12,7 @@ from akaribot.testing import Tester, func_case
 
 
 def _make_venv(root: Path, name: str = ".venv", *, python: str = "python") -> Path:
-    # 创建一个带 pyvenv.cfg 的模拟 venv，返回其中的解释器路径。
+    # 创建一个包含 pyvenv.cfg 的模拟 venv，返回其中的解释器路径。
     bin_dir = root / name / ("Scripts" if python.endswith(".exe") else "bin")
     bin_dir.mkdir(parents=True)
     (root / name / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
@@ -26,7 +26,7 @@ async def _test_two_venvs_are_distinct():
         base = Path(raw)
         first = _make_venv(base / "one")
         second = _make_venv(base / "two")
-        # 使用 resolve() 处理，因为 macOS 临时目录本身为符号链接，环境根目录按真实路径返回。
+        # macOS 临时目录本身为符号链接，环境根目录按真实路径返回，因此此处调用 resolve() 对齐路径。
         one = (base / "one" / ".venv").resolve()
         two = (base / "two" / ".venv").resolve()
         return (
@@ -44,7 +44,7 @@ async def _test_same_venv_is_identical():
 
 
 async def _test_bare_interpreter_is_not_a_venv():
-    # 不存在 pyvenv.cfg 时不属于虚拟环境，按解释器自身位置归类，以免将系统 Python 误识别为虚拟环境。
+    # 缺少 pyvenv.cfg 时视为独立解释器并按自身位置归类，以免将系统 Python 误识别为虚拟环境。
     with TemporaryDirectory() as raw:
         base = Path(raw)
         bare = base / "bin" / "python3"

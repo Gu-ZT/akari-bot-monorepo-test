@@ -1,4 +1,3 @@
-# 依赖导入。
 from typing import Any, Dict
 from .DataType import *
 
@@ -8,22 +7,15 @@ from .settings import *
 from .user import *
 from .summary import *
 
-# 类型与常量定义。
-
 
 def headGetStructure(file_head: Dict[str, bytes]) -> Dict[str, Any]:
-    """
-    根据文件头获取对应结构类。
+    """根据文件头获取对应的结构类。
 
-    参数：
-        file_head (dict[str, bytes]): 每个文件的文件头
-
-    返回：
-        (dict[str, Any]): 每个文件对应的结构类
+    :param file_head: 各存档文件的文件头映射。
+    :return: 各存档文件对应的结构类映射。
     """
     structure_list = {}
 
-    # gameKey
     if file_head.get("gameKey") == b"\x03":
         from .gameKey import gameKey03
 
@@ -37,7 +29,6 @@ def headGetStructure(file_head: Dict[str, bytes]) -> Dict[str, Any]:
     elif isinstance(file_head.get("gameKey"), bytes):
         raise ValueError(f"gameKey 文件头不正确，数据结构可能已更新，当前值：{file_head.get('gameKey')}")
 
-    # gameProgress
     if file_head.get("gameProgress") == b"\x04":
         from .gameProgress import gameProgress04
 
@@ -51,14 +42,12 @@ def headGetStructure(file_head: Dict[str, bytes]) -> Dict[str, Any]:
     elif isinstance(file_head.get("gameProgress"), bytes):
         raise ValueError(f"gameProgress 文件头不正确，数据结构可能已更新，当前值：{file_head.get('gameProgress')}")
 
-    # gameRecord
     if file_head.get("gameRecord") == b"\x01":
         structure_list["gameRecord"] = GameRecord
 
     elif isinstance(file_head.get("gameRecord"), bytes):
         raise ValueError(f"gameRecord 文件头不正确，数据结构可能已更新，当前值：{file_head.get('gameRecord')}")
 
-    # settings
     if file_head.get("settings") == b"\x01":
         from .settings import settings01
 
@@ -67,7 +56,6 @@ def headGetStructure(file_head: Dict[str, bytes]) -> Dict[str, Any]:
     elif isinstance(file_head.get("settings"), bytes):
         raise ValueError(f"settings 文件头不正确，数据结构可能已更新，当前值：{file_head.get('settings')}")
 
-    # user
     if file_head.get("user") == b"\x01":
         from .user import user01
 
@@ -80,14 +68,10 @@ def headGetStructure(file_head: Dict[str, bytes]) -> Dict[str, Any]:
 
 
 def getFileHead(save_dict: Dict[str, dict]) -> Dict[str, bytes]:
-    """
-    根据存档反序列化数据获取最高支持的文件头。
+    """根据存档反序列化数据获取最高支持的文件头。
 
-    参数：
-        save_dict (dict[str, dict]): 存档反序列化数据
-
-    返回：
-        (dict[str, bytes]): 每个存档文件最高支持的文件头
+    :param save_dict: 存档反序列化数据映射。
+    :return: 各存档文件最高支持的文件头映射。
     """
     file_head = {}
     for key, file_dict in save_dict.items():

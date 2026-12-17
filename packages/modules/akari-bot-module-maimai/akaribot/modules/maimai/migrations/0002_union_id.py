@@ -1,7 +1,7 @@
-"""maimai 绑定表改为关联 union。
+"""将 maimai 绑定数据表的主键列迁移为 union_id。
 
-水鱼与落雪两侧的绑定以平台 ID 为主键，平台换号后失去绑定。union ID 沿用原平台 ID，
-因此仅需改列名。
+水鱼与落雪的绑定数据表使用 Union ID 作为主键，以便跨平台关联同一用户。
+由于 Union ID 沿用平台 ID 的取值，迁移时仅需重命名主键列。
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ BIND_TABLES = ("module_maimai_diving_prober_bind_info", "module_maimai_lxns_prob
 
 async def upgrade(ctx: MigrationContext) -> None:
     """
-    将两张查分绑定表的主键列重命名为 union_id。
+    将 2 张查分绑定数据表的主键列重命名为 union_id。
 
     :param ctx: 迁移上下文。
     """

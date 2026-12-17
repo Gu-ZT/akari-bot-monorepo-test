@@ -53,7 +53,7 @@ async def _test_private_binds_both_unions():
         except SessionFinished:
             pass
 
-        # 私聊中的用户身份与私聊场景应当同时合并，否则部分数据仍然会残留在原有分组中。
+        # 私聊中的发送者身份与私聊场景应当同时合并，否则部分数据仍会残留在原有分组中。
         senders = [(await SenderUnionInfo.resolve_union(f"{p}|1")).union_id for p in ("BINDA", "BINDB")]
         targets = [(await TargetUnionInfo.resolve_union(f"{p}|X|1")).union_id for p in ("BINDA", "BINDB")]
         send.assert_awaited_once()
@@ -85,7 +85,7 @@ async def _test_cancel_leaves_nothing_bound():
         except SessionFinished:
             pass
 
-        # 两次合并共用一次确认，取消后不应处于仅完成部分绑定的中间状态。
+        # 2 次合并共用 1 次确认，取消后不应处于仅完成部分绑定的中间状态。
         after = (
             (await SenderUnionInfo.resolve_union("BINDC|1")).union_id,
             (await TargetUnionInfo.resolve_union("BINDC|X|1")).union_id,

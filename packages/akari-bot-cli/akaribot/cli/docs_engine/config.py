@@ -1,6 +1,6 @@
-"""``docs.toml`` 的读取与默认值。
+"""``docs.toml`` 的读取与默认值解析。
 
-配置仅读取不写入，站点标题、语言、部署基路径与输出目录均由实例维护者提供，文档引擎不代为修改。
+配置以只读方式加载，站点标题、语言、部署基础路径与输出目录均由实例维护者在配置文件中指定。
 """
 
 from __future__ import annotations
@@ -48,11 +48,11 @@ class DocsFooterConfig:
     """页脚关于区块。
 
     :param enabled: 是否显示该区块。
-    :param title: 标题。留空时取 ``defaults.toml`` 的 ``[footer] title``。
-    :param text: 正文段落。``None`` 取默认段落，空元组不显示正文。
-    :param image: 配图。相对路径相对实例根目录解析，也可填写 URL 或站点路径。留空时使用角色立绘。
-    :param links: 按钮。``None`` 取默认按钮，空元组不显示按钮。
-    :param copyright: 版权行。留空时取 ``defaults.toml`` 的 ``[footer] copyright``。
+    :param title: 标题，为空时使用 ``defaults.toml`` 的 ``[footer] title``。
+    :param text: 正文段落，为 ``None`` 时使用默认段落，为空元组时不显示正文。
+    :param image: 配图，相对路径相对实例根目录解析，也可填写 URL 或站点路径，为空时使用角色立绘。
+    :param links: 按钮，为 ``None`` 时使用默认按钮，为空元组时不显示按钮。
+    :param copyright: 版权行，为空时使用 ``defaults.toml`` 的 ``[footer] copyright``。
     """
 
     enabled: bool = True
@@ -65,15 +65,15 @@ class DocsFooterConfig:
 
 @dataclass(frozen=True)
 class DocsDefaults:
-    """随包分发的默认文案与图标。
+    """内置的默认文案与图标。
 
     :param labels: 界面文案，键为 ``home``、``overview``、``usage``、``development``。
     :param group_titles: 侧边栏分组标题，键为包分组名称。
-    :param icons: 分组与 ``home`` 的图标名。
-    :param category_icons: 分类图标名，键为 ``docs.toml`` 的 ``category``。
-    :param assets: 随包站点素材，键为用途，值为 ``assets/`` 下的文件名。
-    :param site: 站点展示默认值，目前只有 ``title``。
-    :param build: 构建开关的默认值，目前有 ``webp`` 与 ``webp_keep_original``。
+    :param icons: 分组与 ``home`` 的图标名称。
+    :param category_icons: 分类图标名称，键为 ``docs.toml`` 的 ``category``。
+    :param assets: 内置站点素材，键为用途，值为 ``assets/`` 下的文件名。
+    :param site: 站点展示默认值，键对应 ``[site]`` 配置段。
+    :param build: 构建开关默认值，包含 ``webp`` 与 ``webp_keep_original``。
     :param locales: 默认语言清单，键为语言标签，值为显示名称。
     """
 
@@ -90,10 +90,10 @@ class DocsDefaults:
 
 @lru_cache(maxsize=1)
 def load_defaults() -> DocsDefaults:
-    """读取随包分发的 ``defaults.toml``。
+    """读取内置的 ``defaults.toml``。
 
     :return: 默认文案与图标。
-    :raises DocsError: 文件无法解析，或某段的取值不是非空字符串。
+    :raises DocsError: 文件无法解析，或配置段中的取值不符合类型要求。
     """
     path = _DEFAULTS_PATH
     try:
@@ -123,8 +123,8 @@ class DocsLocaleConfig:
     """一种语言的站点设置。
 
     :param tag: 语言标签，同时作为非默认语言的目录名与 URL 前缀。
-    :param label: 语言选择器里的显示名称。
-    :param title: 该语言的站点标题。留空时取默认语言的标题。
+    :param label: 语言选择器中的显示名称。
+    :param title: 该语言的站点标题，为空时使用默认语言的标题。
     :param labels: 该语言的界面文案，逐键覆盖默认值。
     :param group_titles: 该语言的侧边栏分组标题，逐键覆盖默认值。
     """
@@ -140,7 +140,7 @@ class DocsLocaleConfig:
 class DocsThemeConfig:
     """站点主题设置。
 
-    :param source: 主题来源：``auto``、``bundled``、``file:<路径>`` 或实例内的相对路径。
+    :param source: 主题来源，可选 ``auto``、``bundled``、``file:<路径>`` 或实例内的相对路径。
     :param color: M3E 主题基准色，格式为 ``#rrggbb``。空字符串表示使用主题默认值。
     """
 
@@ -152,17 +152,17 @@ class DocsThemeConfig:
 class DocsSiteConfig:
     """站点展示设置。
 
-    :param title: 站点标题。留空时取 ``defaults.toml`` 的 ``[site] title``。
-    :param lang: 页面语言标签。留空时取 ``defaults.toml`` 的 ``[site] lang``。
-    :param base: 部署基路径。留空时取 ``defaults.toml`` 的 ``[site] base``。
-    :param logo: 日间标志。相对路径相对实例根目录解析，也可填写 URL 或站点路径。
-    :param logo_dark: 夜间标志。留空时使用品牌包或内置资源。
-    :param avatar: 对话示例的机器人头像。相对路径相对实例根目录解析，也可填写 URL 或站点路径。
-    :param character: 角色立绘。留空时使用品牌包或内置资源。
-    :param credits: 制作人员名单文件。留空时使用品牌包资源。
-    :param favicon: 站点图标。相对路径相对实例根目录解析，也可填写 URL 或站点路径。
-    :param command_prefix: 命令用法行使用的前缀。留空时取实例核心配置的首个前缀。
-    :param pyodide_url: 像素动画预览使用的 Pyodide 镜像基础地址。留空时使用内置公共镜像列表。
+    :param title: 站点标题，为空时使用 ``defaults.toml`` 的 ``[site] title``。
+    :param lang: 页面语言标签，为空时使用 ``defaults.toml`` 的 ``[site] lang``。
+    :param base: 部署基础路径，为空时使用 ``defaults.toml`` 的 ``[site] base``。
+    :param logo: 日间标志，相对路径相对实例根目录解析，也可填写 URL 或站点路径。
+    :param logo_dark: 夜间标志，为空时使用品牌包或内置资源。
+    :param avatar: 对话示例的机器人头像，相对路径相对实例根目录解析，也可填写 URL 或站点路径。
+    :param character: 角色立绘，为空时使用品牌包或内置资源。
+    :param credits: 制作人员名单文件，为空时使用品牌包资源。
+    :param favicon: 站点图标，相对路径相对实例根目录解析，也可填写 URL 或站点路径。
+    :param command_prefix: 命令用法行使用的前缀，为空时使用实例核心配置的首个前缀。
+    :param pyodide_url: 像素动画预览使用的 Pyodide 镜像基础地址，为空时使用内置公共镜像列表。
     """
 
     title: str = ""
@@ -182,9 +182,9 @@ class DocsSiteConfig:
 class DocsBuildConfig:
     """构建输出设置。
 
-    :param out_dir: 输出目录，可为相对实例根目录的路径或绝对路径。留空时取 ``defaults.toml`` 的 ``[site] out_dir``。
-    :param webp: 构建时把页面引用的位图转成 WebP。``None`` 时取 ``defaults.toml`` 的 ``[build] webp``。
-    :param webp_keep_original: 转换后保留原图。``None`` 时取 ``defaults.toml`` 的 ``[build] webp_keep_original``。
+    :param out_dir: 输出目录，可为相对实例根目录的路径或绝对路径，为空时使用 ``defaults.toml`` 的 ``[site] out_dir``。
+    :param webp: 构建时将页面引用的位图转换为 WebP，为 ``None`` 时使用 ``defaults.toml`` 的 ``[build] webp``。
+    :param webp_keep_original: 转换后保留原图，为 ``None`` 时使用 ``defaults.toml`` 的 ``[build] webp_keep_original``。
     """
 
     out_dir: str = ""
@@ -204,8 +204,8 @@ class DocsConfig:
     :param group_titles: 侧边栏分组标题，``defaults.toml`` 提供默认值。
     :param icons: 侧边栏一级项的图标名称，键为分组或 ``home``。
     :param category_icons: 侧边栏分类的图标名称，键为 ``docs.toml`` 的 ``category``。
-    :param assets: 随包站点素材，``defaults.toml`` 提供默认值。
-    :param locales: 站点语言，首项为默认语言。留空时由 ``site.lang`` 推导。
+    :param assets: 内置站点素材，``defaults.toml`` 提供默认值。
+    :param locales: 站点语言，首项为默认语言。为空时由 ``site.lang`` 推导。
     :param footer: 页脚关于区块，``defaults.toml`` 提供默认文案与按钮。
     :param deploy: 部署设置，由命令层解释，引擎仅原样传递。
     """
@@ -323,7 +323,7 @@ class DocsConfig:
 
 
 def normalize_base(value: str) -> str:
-    """将基础路径规范为以 ``/`` 开头并结尾的形式。"""
+    """将基础路径规范化为以 ``/`` 开头并结尾的形式。"""
     text = (value or "").strip()
     if not text or text == "/":
         return "/"
@@ -337,9 +337,9 @@ def normalize_base(value: str) -> str:
 def load_config(instance: Any) -> DocsConfig:
     """读取实例的 ``docs.toml``，缺失时使用默认值。
 
-    :param instance: 带 ``root`` 属性的实例。
+    :param instance: 包含 ``root`` 属性的实例。
     :return: 解析后的配置。
-    :raises DocsError: 文件不是合法 TOML，或站点与构建段不是表。
+    :raises DocsError: 文件不是有效的 TOML，或站点与构建配置段不是表结构。
     """
     root = Path(instance.root)
     path = root / CONFIG_FILENAME
@@ -411,9 +411,9 @@ def _merge_config(base: dict[str, Any], override: Mapping[str, Any]) -> dict[str
 
 
 def read_command_prefix(root: Path) -> str:
-    """读取实例核心配置里的首个命令前缀。
+    """读取实例核心配置中的首个命令前缀。
 
-    核心配置缺失、无法解析或无可用前缀时返回空字符串，文档站点正常构建，用法行不带前缀。
+    核心配置缺失、无法解析或无可用前缀时返回空字符串，文档站点正常构建，用法行不附加前缀。
     先读取 ``config/global`` 中的默认层，再由 ``config/config.toml`` 覆盖。
 
     :param root: 实例根目录。
@@ -633,13 +633,13 @@ def _build_flag(data: Mapping[str, Any], name: str, path: Path) -> bool | None:
 
 
 def site_asset_path(root: Path, value: str) -> Path | None:
-    """把 ``site.logo`` / ``site.favicon`` 解析成本地文件。
+    """将 ``site.logo`` 或 ``site.favicon`` 解析为本机文件路径。
 
     URL 与站点绝对路径（以 ``/`` 开头）返回 ``None``。相对路径必须位于实例根目录内且文件存在。
 
     :param root: 实例根目录。
     :param value: 配置值。
-    :return: 本地文件路径，或 ``None``。
+    :return: 本机文件路径，或 ``None``。
     :raises DocsError: 相对路径超出实例根目录范围或文件不存在。
     """
     text = (value or "").strip()

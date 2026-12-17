@@ -71,7 +71,6 @@ mcv_rss = module(
     "mcv-rss",
     desc="{I18N:mcv_rss.help.mcv-rss.desc}",
     alias=["mcv_rss", "mcvrss"],
-    doc=True,
     rss=True,
 )
 
@@ -79,7 +78,6 @@ mcbv_rss = module(
     "mcbv-rss",
     desc="{I18N:mcv_rss.help.mcbv-rss.desc}",
     alias=["mcbv_rss", "mcbvrss"],
-    doc=True,
     rss=True,
 )
 

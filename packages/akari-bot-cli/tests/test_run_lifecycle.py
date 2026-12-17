@@ -1,8 +1,7 @@
 """实例生命周期测试，覆盖后台启动、状态读取与跨进程停止。
 
-验证三条路径，包括 ``run --detach`` 启动的进程脱离当前会话并写入进程记录、``run --status`` 从锁文件与
-记录推导状态，以及 ``run --stop`` 按记录终止进程（包括非当前控制器启动的实例）。
-运行页的启动、停止、重启与仅启动指定适配器操作均先弹出模态确认框，确认后才调用数据源。
+验证 ``run --detach`` 后台启动并写入进程记录、``run --status`` 按锁文件推导状态，以及 ``run --stop`` 跨进程终止实例。
+运行页的启动、停止、重启与启动指定适配器操作均先弹出模态确认框，确认后才调用数据源。
 """
 
 import asyncio
@@ -23,7 +22,7 @@ from akaribot.cli.instance import Instance, InstanceMeta
 from akaribot.cli.main import app
 from akaribot.testing import Tester, func_case
 
-# 运行页新增的文案键尚未并入包内语言文件时，用例从此处合并一份，以便检查时能比对到真实文案。
+# 将运行页语言片段合并至临时语言目录，以便检查时比对真实的文案渲染结果。
 FRAGMENT = Path(__file__).resolve().parents[1] / "fixtures" / "i18n_fragments" / "config_run.json"
 
 # 模拟实例进程会获取锁、写入进程记录、按参数确定是否响应 SIGTERM，然后一直等待。
@@ -53,7 +52,7 @@ def _use_cli_locale() -> None:
 
 
 def _make_instance(root: Path, bot: Path) -> Instance:
-    # 非托管实例的解释器由 AKARIBOT_PYTHON 指定，测试据此把模拟实例进程作为解释器启动。
+    # 非托管实例的解释器由 AKARIBOT_PYTHON 指定，测试据此将模拟实例进程作为解释器启动。
     root.mkdir(parents=True, exist_ok=True)
     Instance.create_dirs(root)
     InstanceMeta.create(root, venv="").save()
@@ -105,7 +104,7 @@ async def _test_status_reports_stopped_without_lock():
 
 
 async def _test_detach_records_pid_and_survives_parent():
-    # 后台启动后控制器立即返回，进程记录保存在锁文件中，界面/终端退出不影响它。
+    # 后台启动后控制器立即返回，进程记录保存在锁文件中，界面或终端退出不影响后台实例运行。
     with TemporaryDirectory(prefix="akari-life-") as raw:
         root = Path(raw) / "instance"
         bot = _fake_bot(Path(raw))
@@ -212,7 +211,7 @@ def _test_json_stop_failure_prevents_restart():
 
 
 def _test_json_restart_emits_single_json_object():
-    # ``run --restart --json`` 停止并重启成功时仅输出单个 JSON 对象，便于 TUI 与脚本直接解析。
+    # `run --restart --json` 停止并重启成功时仅输出单个 JSON 对象，便于 TUI 与脚本直接解析。
     from types import SimpleNamespace
 
     from akaribot.cli.commands import run as run_cmd
@@ -244,7 +243,7 @@ def _test_json_restart_emits_single_json_object():
 
 
 async def _test_stop_refuses_without_record():
-    # 锁被持有但文件里没有进程记录时不猜测进程号，直接提示“无法停止”。
+    # 锁被持有但文件中无进程记录时不猜测进程号，直接提示“无法停止”。
     with TemporaryDirectory(prefix="akari-life-") as raw:
         root = Path(raw) / "instance"
         bot = _fake_bot(Path(raw))
@@ -296,7 +295,7 @@ async def _test_stop_process_primitive_skips_own_group():
 
 
 async def _test_tui_source_takes_over_foreign_process():
-    # 界面使用同一条链路，状态与停止均通过 CLI 执行，因此新打开的界面能接管其他控制器启动的实例。
+    # 界面使用同一执行路径，状态查询与停止均通过 CLI 完成，因此新打开的界面能接管其他控制器启动的实例。
     from akaribot.cli.tui.run import SubprocessRunSource
 
     with TemporaryDirectory(prefix="akari-life-") as raw:
@@ -359,7 +358,7 @@ def _choice_labels(app) -> list[str]:
 
 
 async def _wait_choice(app, timeout: float = 5.0) -> bool:
-    # 输入框提交后确认框由回调弹出，等待其渲染完成后再行校验。
+    # 输入框提交后确认框由回调弹出，等待其渲染完成后再校验。
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if app.screen.query("#choice-0"):
@@ -369,7 +368,7 @@ async def _wait_choice(app, timeout: float = 5.0) -> bool:
 
 
 async def _choose(app, pilot, index: int) -> None:
-    # 按控件 API 触发，因为按钮宽度随文案变化，按坐标点击在长文案下会落在控件范围之外。
+    # 按钮宽度随文案变化，按坐标点击在长文案下会落在控件范围之外，因此直接通过控件 API 触发。
     from akaribot.cli.tui import _compat as compat
 
     app.screen.query_one(f"#choice-{index}", compat.Button).press()
@@ -392,8 +391,8 @@ async def _with_run_page(body, source=None, size=(110, 32)):
 
 
 def _test_pending_confirm_gate():
-    # 验证防抖检查逻辑本身。同一操作在窗口内仅放行一次，
-    # 窗口外或切换操作时立即放行，重置后立即可用。
+    # 验证防抖检查逻辑本身，同一操作在窗口内仅放行一次。
+    # 超出防抖窗口、切换操作或重置状态后均立即放行。
     from akaribot.cli.tui import _compat as compat
 
     gate = compat.PendingConfirm()
@@ -440,7 +439,7 @@ async def _test_run_page_renders_cli_state():
 
 
 async def _test_four_paths_confirm_through_modal():
-    # 四条路径均遵循“先弹出模态框，选择执行后才真正操作”。
+    # 4 条路径均遵循“先弹出模态框，确认后才触发操作”。
     # 仅在模态框确认执行后调用数据源，展示与取消阶段均跳过。
     from akaribot.cli.tui import _compat as compat
 
@@ -484,7 +483,7 @@ async def _test_four_paths_confirm_through_modal():
             "restart_hint": restart_hint,
             "stop_hint": stop_hint,
             "labels": labels,
-            # 文案里不得残留未替换的占位符。二次确认由模态框承担，不用“再按一次”式提示。
+            # 文案中禁止残留未替换的占位符。二次确认统一通过模态框完成，替代“再按一次”式提示。
             "texts": (start_hint, cancelled, *adapter, restart_hint, stop_hint, *labels),
             "calls": dict(source.calls),
             "adapters": list(source.adapters),
@@ -513,7 +512,7 @@ async def _test_four_paths_confirm_through_modal():
 
 
 async def _test_repeat_trigger_keeps_one_modal():
-    # 同一操作连续触发仅弹出一层模态框。切换操作会重新弹出，两个操作均不执行。
+    # 同一操作连续触发仅弹出 1 层模态框。切换操作会重新弹出，2 个操作均不执行。
     source = _running_source()
 
     async def body(app, page, pilot, source):
@@ -536,7 +535,7 @@ async def _test_repeat_trigger_keeps_one_modal():
 
 
 async def _test_show_page_resets_confirmation():
-    # 切换页面后待确认作废，回到运行页后同一个操作重新弹出一层模态框。
+    # 切换页面后重置待确认状态，回到运行页后同一操作会重新弹出模态框。
     source = _running_source()
 
     async def body(app, page, pilot, source):
@@ -561,7 +560,7 @@ async def _test_show_page_resets_confirmation():
 
 
 async def _test_refresh_invalidates_confirmation():
-    # 手动刷新后状态可能已变，待确认作废，同一个操作重新弹出一层模态框。
+    # 手动刷新后状态可能变化，待确认状态随之重置，同一操作会重新弹出模态框。
     source = _running_source()
 
     async def body(app, page, pilot, source):
@@ -585,7 +584,7 @@ async def _test_refresh_invalidates_confirmation():
 
 
 async def _test_poll_keeps_confirmation():
-    # 轮询不作废待确认，周期刷新后同一个操作仍在防抖窗口内，不叠加第二层模态框，确认正常执行。
+    # 周期轮询保持待确认状态，同一操作在防抖窗口内仅保留单层模态框并正常完成确认。
     source = _running_source()
 
     async def body(app, page, pilot, source):
@@ -608,8 +607,8 @@ async def _test_poll_keeps_confirmation():
 
 
 async def _test_adapter_start_collects_platform():
-    # “更多”菜单的启动指定适配器先弹出输入框接收平台名，
-    # 提交后再弹出确认框，选择“执行”才将平台交给数据源。
+    # “更多”菜单中的启动指定适配器先弹出输入框以接收平台名称。
+    # 提交后弹出确认框，确认“执行”后才将平台名称传递给数据源。
     from akaribot.cli.tui import _compat as compat
     from akaribot.cli.tui.run import StaticRunSource
 
@@ -635,7 +634,7 @@ async def _test_adapter_start_collects_platform():
 
 
 async def _test_foreground_only_prints_command():
-    # `--foreground` 会占用终端，界面仅显示命令与说明，不代为执行。
+    # 指定 `--foreground` 时进程会占用终端，界面仅显示命令与说明供手动运行。
     from akaribot.cli.tui import _compat as compat
     from akaribot.cli.tui.run import StaticRunSource
 
@@ -686,7 +685,7 @@ async def _test_subprocess_start_passes_adapter():
 
 
 async def _test_subprocess_restart_uses_single_cli_call():
-    # ``SubprocessRunSource.restart`` 通过单次 ``run --restart --json`` 完成重启，并遵循明确指定的 root 优先级。
+    # `SubprocessRunSource.restart` 通过单次 `run --restart --json` 完成重启，并遵循明确指定的 root 优先级。
     from akaribot.cli.tui import context
     from akaribot.cli.tui.run import SubprocessRunSource
 
@@ -719,7 +718,7 @@ async def _test_subprocess_restart_uses_single_cli_call():
 
 
 async def _test_low_frequency_bindings_stay_out_of_footer():
-    # 操作行上已有按钮的功能不显示在页脚，80 列下才能容纳全局键位。
+    # 操作行已有按钮的功能隐藏于页脚，确保 80 列宽度下可容纳全局快捷键。
     from akaribot.cli.tui import _compat as compat
     from akaribot.cli.tui.run import RunPage
 
@@ -744,7 +743,7 @@ async def test_run_lifecycle(tester: Tester):
 
     _use_cli_locale()
     if os.name == "nt":
-        # 模拟实例进程依赖 fcntl 获取锁，Windows 上跳过。生产代码的 Windows 分支另行实机验证。
+        # 模拟实例进程依赖 fcntl 获取锁，Windows 环境下跳过该用例。
         return tester
     await tester.test(_test_status_reports_stopped_without_lock, "未运行时状态为空")
     await tester.test(_test_detach_records_pid_and_survives_parent, "后台启动写下进程记录并可被读到")
@@ -760,13 +759,13 @@ async def test_run_lifecycle(tester: Tester):
     await tester.test(_test_subprocess_start_passes_adapter, "只启动指定适配器时 argv 带 --adapter")
     await tester.test(_test_subprocess_restart_uses_single_cli_call, "重启仅调用单次 run --restart 且显式目录优先")
     await tester.test(_test_pending_confirm_gate, "确认闸门的防抖与复位")
-    # 放大防抖窗口，使“连续触发同一操作”与“刷新后重新确认”不依赖两次调用之间的真实耗时。
+    # 放大防抖窗口，使“连续触发同一操作”与“刷新后重新确认”不依赖 2 次调用之间的真实耗时。
     with mock.patch.object(compat.PendingConfirm, "debounce", 60.0):
         await tester.test(_test_repeat_trigger_keeps_one_modal, "连发同一动作不叠模态，换动作重新弹")
         await tester.test(_test_show_page_resets_confirmation, "切页作废待确认")
         await tester.test(_test_refresh_invalidates_confirmation, "手动刷新作废待确认")
         await tester.test(_test_poll_keeps_confirmation, "轮询不作废待确认")
-    # 用例里的两次按键几乎同时发生，压缩防抖窗口，以免每条确认都等待 0.4 秒。
+    # 用例中的 2 次按键几乎同时发生，缩短防抖窗口以避免每条确认均等待 0.4 秒。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_run_page_renders_cli_state, "运行页展示 CLI 记录并经模态确认才停止")
         await tester.test(_test_four_paths_confirm_through_modal, "四条启停路径都先弹模态确认")

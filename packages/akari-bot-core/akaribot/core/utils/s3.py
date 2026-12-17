@@ -17,7 +17,7 @@ from akaribot.core.logger import Logger
 from akaribot.core.config.s3 import S3Config, S3SecretConfig
 
 if TYPE_CHECKING:
-    # botocore 属于可选依赖（extra ``s3``），仅在类型标注中引用。
+    # botocore 属于可选依赖（extra `s3`），仅在类型标注中引用。
     from botocore.exceptions import ClientError
 
 
@@ -27,7 +27,7 @@ endpoint_url = S3Config.s3_endpoint_url
 bucket = S3Config.s3_bucket
 region = S3Config.s3_region
 
-# 可选依赖缺失时的修复指引。boto3 与 botocore 同属 extra ``s3``，未安装时仅在构建实例时抛出异常。
+# 可选依赖缺失时的修复指引。boto3 与 botocore 同属 extra `s3`，未安装时仅在构建实例时抛出异常。
 _S3_DEPENDENCY_HINT = (
     "S3 存储需要可选依赖 boto3，当前环境未安装。请安装 akari-bot-core 的 s3 extra："
     'pip install "akari-bot-core[s3]"（或单独安装 boto3）后重试。'
@@ -35,7 +35,7 @@ _S3_DEPENDENCY_HINT = (
 
 
 def _load_sdk() -> tuple[Any, Any, type[Exception]]:
-    # 默认不需要安装 boto3（extra ``s3``），因此导入阶段不引入。仅在实际创建客户端时才需要导入。
+    # 默认不需要安装 boto3（extra `s3`），因此导入阶段不引入。仅在实际创建客户端时才需要导入。
     try:
         import boto3
         from botocore.config import Config as botocore_config
@@ -114,13 +114,13 @@ class S3StorageAPI:
             raise
 
     async def upload_persist(self, file_path: str | Path, object_key: str | None = None, expires: int = 3600) -> dict:
-        """上传文件到 persist 文件夹，并自动将文件 hash 嵌入文件名。
+        """上传文件至 persist 目录，并自动将文件 hash 嵌入文件名。
 
         若已存在同 hash 文件，则跳过上传并直接返回链接。
 
-        :param file_path: 本地文件路径。
-        :param object_key: 远端对象名（不含前缀），默认使用文件名。
-        :param expires: 预签名链接有效期（秒）。
+        :param file_path: 本机文件路径。
+        :param object_key: 远端对象名称（不包含前缀），默认使用文件名。
+        :param expires: 预签名链接有效期（单位为秒）。
         :return: 包含 key、internal_url、public_url 的字典。
         """
         file_hash = await self._run_sync(self._compute_hash, file_path)
@@ -144,13 +144,13 @@ class S3StorageAPI:
         return await self._build_result(key, expires)
 
     async def upload_temp(self, file_path: str | Path, object_key: str | None = None, expires: int = 3600) -> dict:
-        """上传文件到 temp 文件夹，上传前会清理超出配额的文件。
+        """上传文件至 temp 目录，上传前会清理超出配额的文件。
 
         自动将文件 hash 嵌入文件名。若已存在同 hash 文件，则跳过上传并直接返回链接。
 
-        :param file_path: 本地文件路径。
-        :param object_key: 远端对象名（不含前缀），默认使用文件名。
-        :param expires: 预签名链接有效期（秒）。
+        :param file_path: 本机文件路径。
+        :param object_key: 远端对象名称（不包含前缀），默认使用文件名。
+        :param expires: 预签名链接有效期（单位为秒）。
         :return: 包含 key、internal_url、public_url 的字典。
         """
         file_hash = await self._run_sync(self._compute_hash, file_path)
@@ -181,15 +181,13 @@ class S3StorageAPI:
         return await self._build_result(key, expires)
 
     async def list_files(self, prefix: str = "") -> list[dict]:
-        """列出指定文件夹下的所有文件（从 manifest 读取，不调用 list_objects API）。
+        """列出指定目录下的所有文件（仅从 manifest 读取，跳过 list_objects API 调用）。
 
-        :param prefix: 文件夹前缀，如 "persist" 或 "temp"。
-        :return: 文件信息列表，每项含 key、size、last_modified。
+        :param prefix: 目录前缀，例如 "persist" 或 "temp"。
+        :return: 文件信息列表，每项包含 key、size、last_modified。
         """
         p = prefix.rstrip("/") if prefix else self.TEMP_PREFIX
         return await self._read_manifest(p)
-
-    # --- manifest helpers ---
 
     @staticmethod
     def _manifest_key(prefix: str) -> str:
@@ -244,9 +242,9 @@ class S3StorageAPI:
         return self._replace_endpoint(url, target)
 
     async def delete_persist(self, filename: str) -> bool:
-        """删除 persist 文件夹下的指定文件。
+        """删除 persist 目录下的指定文件。
 
-        :param filename: 文件名（不含 persist/ 前缀）。
+        :param filename: 文件名（不包含 persist/ 前缀）。
         """
         key = f"{self.PERSIST_PREFIX}/{filename.lstrip('/')}"
         success = await self.delete_file(key)
@@ -258,9 +256,9 @@ class S3StorageAPI:
         return success
 
     async def delete_temp(self, filename: str) -> bool:
-        """删除 temp 文件夹下的指定文件。
+        """删除 temp 目录下的指定文件。
 
-        :param filename: 文件名（不含 temp/ 前缀）。
+        :param filename: 文件名（不包含 temp/ 前缀）。
         """
         key = f"{self.TEMP_PREFIX}/{filename.lstrip('/')}"
         success = await self.delete_file(key)
@@ -286,14 +284,12 @@ class S3StorageAPI:
             return False
 
     async def generate_temp_presigned_url(self, filename: str, expires: int = 3600) -> str:
-        """为 temp 文件夹下的指定文件生成公网预签名链接。
+        """为 temp 目录下的指定文件生成公网预签名链接。
 
-        :param filename: 文件名（不含 temp/ 前缀）。
-        :param expires: 链接有效期（秒）。
+        :param filename: 文件名（不包含 temp/ 前缀）。
+        :param expires: 链接有效期（单位为秒）。
         """
         return await self.get_presigned_url(f"{self.TEMP_PREFIX}/{filename}", expires, internal=False)
-
-    # --- internal helpers ---
 
     @staticmethod
     def _log_background_failure(task: asyncio.Task):
@@ -349,7 +345,6 @@ class S3StorageAPI:
 
     @staticmethod
     def _build_key(prefix: str, file_path: str | Path, object_key: str | None, file_hash: str) -> str:
-        # 示例：("persist", "/tmp/data.txt", None, "a1b2c3") → "persist/data_a1b2c3.txt"
         name = (object_key or Path(file_path).name).lstrip("/")
         stem, sep, ext = name.rpartition(".")
         if sep and stem:

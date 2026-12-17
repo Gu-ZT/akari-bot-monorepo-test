@@ -16,16 +16,16 @@ if TYPE_CHECKING:
 class SessionTaskManager:
     """管理等待任务与消息回调。
 
-    任务以稳定的物理 ID 索引，命中时按当前 Union 拓扑展开。回调使用独立注册 token，并在发送完成后绑定物理消息 ID。
+    任务以稳定的物理 ID 索引，匹配时按当前 Union 绑定关系展开。回调使用独立注册 token，并在发送完成后绑定物理消息 ID。
     """
 
-    # 索引仅使用记录时不可变的物理场景或账号 ID，因为 union ID 与 channel_id 会在等待期间因合并、
-    # 解绑或重新分配通道而变化，拿快照作永久索引会让原物理用户失去 waiter，甚至被旧组成员接管。
+    # 索引仅使用记录时不可变的物理场景或账号 ID，因为 Union ID 与 channel_id 可能在等待期间变化。
+    # 若以快照作永久索引，会导致原物理发送者失去等待对象，甚至被原场景组成员接管。
     _task_list = {}
     _task_sequence = 0
 
-    # 存储待执行回调的字典。key 用独立注册 token，不用消息 ID 别名，因为
-    # message_id 仅在单会话内唯一，channel_key 又会合并多个平台入口。
+    # 待执行回调字典，键使用独立注册 token 而非消息 ID 别名，因为 message_id 仅在单会话内唯一，
+    # 而 channel_key 会合并多个平台入口。
     _callback_list = {}
     CALLBACK_TTL = 1800
 
@@ -48,17 +48,16 @@ class SessionTaskManager:
     ):
         """添加一个等待任务到管理器。
 
-        :param msg: 消息会话对象
-        :param flag: 用于同步的 asyncio.Event 对象，任务完成时将被触发
-        :param all_: 为 True 时任务对该会话内任意发送者生效，否则仅对触发者生效
-        :param reply: 期望的回复消息 ID（可以是整数、字符串或列表）
-                     为 None 时等待任何回复，否则仅等待特定 ID 的回复
-        :param timeout: 任务超时时间（秒），默认 120 秒
-        :param task_type: 覆盖自动推断的任务类型（如 ``wait_next``）
-        :param matcher: 可选的消息匹配器。不匹配时任务继续等待
-        :param allow_fallthrough: 命中后是否允许当前消息继续进入普通 parser
+        :param msg: 消息会话对象。
+        :param flag: 用于同步的 asyncio.Event 对象，任务完成时触发。
+        :param all_: 为 True 时任务对该会话内任意发送者生效，否则仅对触发者生效。
+        :param reply: 期望的回复消息 ID（整数、字符串或列表），为 None 时等待任意回复。
+        :param timeout: 任务超时时间（单位为秒），默认为 120 秒。
+        :param task_type: 覆盖自动推断的任务类型，例如 ``wait_next``。
+        :param matcher: 可选的消息匹配器，未匹配时任务继续等待。
+        :param allow_fallthrough: 匹配后是否允许当前消息继续进入常规 parser 流程。
         """
-        # 使用物理 ID 建立稳定索引。Union / channel 都允许在等待期间变化。
+        # 使用物理 ID 建立稳定索引，Union 与消息通道均允许在等待期间变化。
         target = msg.session_info.target_id
         sender = msg.session_info.sender_id
         task_type = task_type or ("reply" if reply or reply_pending else "wait")
@@ -70,13 +69,12 @@ class SessionTaskManager:
         if sender not in cls._task_list[target]:
             cls._task_list[target][sender] = {}
 
-        # 使用字符串元组保存回复 ID。平台 ID 自身可能包含逗号，不得依赖分隔符拼接。
+        # 使用字符串元组保存回复 ID，平台 ID 自身可能包含逗号，避免依赖分隔符拼接。
         if isinstance(reply, list):
             reply = tuple(str(mid) for mid in reply)
         elif reply is not None:
             reply = (str(reply),)
 
-        # 存储任务信息。
         cls._task_sequence += 1
         cls._task_list[target][sender][msg] = {
             "flag": flag,
@@ -87,8 +85,8 @@ class SessionTaskManager:
             "ts": time.time(),
             "timeout": timeout,
             "order": cls._task_sequence,  # 跨用户专属 / all 索引的稳定记录顺序。
-            # reply 的物理 message_id 仅在发送它的客户端或平台场景中有意义。
-            # 即使两个入口属于同一现实通道，也不能跨平台使用偶然相同的 ID 命中。
+            # reply 的物理 message_id 仅在发送它的客户端或平台场景中有意义，
+            # 即使 2 个入口属于同一现实通道，也不能跨平台误匹配偶然相同的 ID。
             "reply_scope": cls._callback_scope(msg) if task_type == "reply" else None,
             "matcher": matcher,
             "allow_fallthrough": allow_fallthrough,
@@ -132,17 +130,16 @@ class SessionTaskManager:
     ) -> tuple[tuple[str | None, str], str]:
         """为已发送的消息添加一个回调函数。
 
-        :param message_id: 消息 ID（可以是整数、字符串或列表）
-        :param callback: 回调协程函数，当回复到达时执行
-        :param fallback_ids: 无法取得精确消息 ID 时使用的后备 ID
-        :param timeout: callback 有效秒数，默认为 30 分钟，None 表示不自动过期
-        :param once: 是否在首次命中后立即失效
-        :param allow_all_reply_ids: 允许非原发送者触发的按钮 reply ID
+        :param message_id: 消息 ID，支持整数、字符串或列表。
+        :param callback: 回复到达时执行的回调协程函数。
+        :param fallback_ids: 无法获取精确消息 ID 时使用的备用 ID。
+        :param timeout: 回调有效秒数，默认为 30 分钟，None 表示不自动过期。
+        :param once: 是否在首次触发后立即失效。
+        :param allow_all_reply_ids: 允许非原发送者触发的按钮 reply ID。
         """
         if timeout is not None and timeout <= 0:
             raise ValueError("Callback timeout must be positive or None.")
-        # 将同一次发送的全部消息 ID、虚拟按钮 ID 与 fallback ID 合并为一组。元组
-        # 不会像逗号拼接字符串那样在平台 ID 自身包含逗号时产生歧义。
+        # 将同一次发送的全部消息 ID、虚拟按钮 ID 与备用 ID 合并为元组，避免平台 ID 含逗号时产生歧义。
         if isinstance(message_id, list):
             primary_ids = tuple(str(mid) for mid in message_id)
         else:
@@ -153,7 +150,6 @@ class SessionTaskManager:
             fallback = (str(fallback_ids),)
         else:
             fallback = ()
-        # 存储回调信息。
         callback_key = (cls._callback_scope(msg), uuid.uuid4().hex)
         cls._callback_list[callback_key] = {
             "callback": callback,
@@ -161,8 +157,8 @@ class SessionTaskManager:
             "timeout": timeout,
             "once": once,
             "allow_all_reply_ids": frozenset(str(reply_id) for reply_id in (allow_all_reply_ids or set())),
-            # 可重复 callback 必须串行执行，避免同一消息的快速连续操作并发
-            # 修改模块状态。一次性 callback 仍然会在 await 用户代码前原子删除。
+            # 可重复回调必须串行执行，避免同一消息的连续操作并发修改模块状态。
+            # 一次性回调在调用回调函数前执行原子删除。
             "lock": asyncio.Lock(),
             "owner_sender_id": msg.session_info.sender_id,
             "primary_ids": tuple(dict.fromkeys(primary_ids)),
@@ -176,7 +172,7 @@ class SessionTaskManager:
         callback_key: tuple[tuple[str | None, str], str],
         message_ids: list[int] | list[str] | int | str,
     ) -> tuple[tuple[str | None, str], str] | None:
-        """为尚未触发的 callback 补充发送后才获取的物理消息 ID。"""
+        """为尚未触发的回调补充发送后才获取的物理消息 ID。"""
         callback_info = cls._callback_list.get(callback_key)
         if callback_info is None:
             return None
@@ -189,7 +185,7 @@ class SessionTaskManager:
 
     @classmethod
     def remove_callback(cls, callback_key: tuple[tuple[str | None, str], str] | None) -> None:
-        """撤销一组仍在有效期内的 callback 别名。"""
+        """撤销一组仍在有效期内的回调别名。"""
         if callback_key is not None:
             cls._callback_list.pop(callback_key, None)
 
@@ -292,8 +288,8 @@ class SessionTaskManager:
 
         target_ids = {session.session_info.target_id}
         sender_ids = {session.session_info.sender_id} if session.session_info.sender_id else set()
-        # 绑定与通道变更是低频管理操作。读取候选 bucket 时与对应操作共用 mutation
-        # 域，避免先读取旧 Union、再读取新 channel 而组合出数据库中从未存在过的范围。
+        # 绑定与通道变更是低频管理操作，读取候选集合时与对应操作共用变更作用域。
+        # 这样可避免先读取旧 Union、再读取新消息通道而组合出数据库中不存在的范围。
         async with union_mutation():
             target_bind, sender_bind = await asyncio.gather(
                 TargetUnionBind.get_or_none(target_id=session.session_info.target_id),
@@ -347,7 +343,7 @@ class SessionTaskManager:
             Logger.exception("Failed to hold the context of a wait-task result.")
             return False
 
-        # hold_context 跨进程让出执行权期间，等待命令可能已失效，需丢弃结果并释放已持有的 context hold 计数。
+        # hold_context 跨进程让出执行权期间，等待命令可能已失效，需要丢弃结果并释放上下文持有计数。
         if not task_info["active"]:
             try:
                 await session.release()
@@ -365,7 +361,7 @@ class SessionTaskManager:
     def cancel_wait(cls, session: "MessageSession") -> int:
         """取消该会话记录的全部等待任务，使 ``wait_*`` 立即以取消结束。
 
-        与超时清理不同，这里直接移除任务条目。等待中的协程恢复后无法获取结果，
+        与超时清理不同，此处直接移除任务条目。等待中的协程恢复后无法获取结果，
         会抛出 ``WaitCancelException``，由调用方正常收尾。
         """
         cancelled = 0
@@ -394,10 +390,10 @@ class SessionTaskManager:
     ) -> bool:
         """检查新消息是否匹配任何等待中的任务或回调。
 
-        :param session: 新收到的消息会话
-        :param allow_wait_fallthrough: 命中并行等待后是否仍继续普通路由
-        :param is_command_message: 消息形如命令。此类消息留给 parser 正常执行，
-            不完成允许并行路由的等待任务
+        :param session: 新收到的消息会话。
+        :param allow_wait_fallthrough: 匹配并行等待后是否仍继续常规匹配流程。
+        :param is_command_message: 消息是否形如命令。命令消息交由 parser 正常执行，
+            并跳过允许并行分发的等待任务。
         """
         handled = False
 
@@ -444,7 +440,7 @@ class SessionTaskManager:
 
             wait_matches = [item for item in active_tasks if item[1]["type"] != "reply"]
             if is_command_message:
-                # 命令留给 parser 路由，避免被当作等待回答取走。并行等待保持挂起。
+                # 命令交由 parser 匹配，避免被当作等待回答取走，并行等待保持等待状态。
                 wait_matches = [item for item in wait_matches if not item[1].get("allow_fallthrough", False)]
             wait_matches = [
                 item for item in wait_matches if item[1].get("matcher") is None or item[1]["matcher"](session)
@@ -456,22 +452,21 @@ class SessionTaskManager:
                     handled = False
             break
 
-        # 已完成的独占等待任务优先取走消息。允许 fallthrough 的 wait_next 任务除外。
+        # 已完成的独占等待任务优先取走消息，允许 fallthrough 的 wait_next 任务除外。
         if handled:
             return True
 
-        # 若无引用目标，则无法命中回调。直接调用 str(None) 会得到字面量 "None"，
-        # 一旦某个平台或测试注册了同名消息 ID，普通消息也会错误取走该回调。
+        # 若无引用目标，则无法匹配回调。直接调用 str(None) 会得到字面量 "None"，
+        # 若平台或测试注册了同名消息 ID，常规消息也会错误取走该回调。
         if session.session_info.reply_id is None:
             return False
 
-        # 先按真实或虚拟消息 ID 执行精确匹配。bot_id fallback 仅在当前作用域与发送者下唯一时可用，
-        # 否则无法按注册顺序推断用户引用的是哪一次发送。
+        # 先按真实或虚拟消息 ID 执行精确匹配。`bot_id` 回退仅在当前作用域与发送者下唯一时可用，
+        # 否则无法按注册顺序推断当前引用消息对应哪一次发送。
         exact_matches = []
         fallback_matches = []
         for callback_key, callback_info in list(cls._callback_list.items()):
-            # bg_check() 仅用于周期清理，不能作为授权边界。callback 必须在
-            # 尝试命中时按自身 timeout 立即判定是否失效。
+            # bg_check() 仅用于周期清理而非授权边界，回调必须在尝试匹配时按自身 timeout 立即判定是否失效。
             if cls._callback_expired(callback_info):
                 cls._callback_list.pop(callback_key, None)
                 continue
@@ -491,8 +486,8 @@ class SessionTaskManager:
             elif reply_id in callback_info.get("fallback_ids", ()):
                 fallback_matches.append(candidate)
 
-        # 真实或虚拟主 ID 优先级高于 bot_id fallback。当同等级存在多个候选时，无法
-        # 确定用户操作针对哪一次发送，因此必须保留全部注册记录，避免按字典顺序盲目推断。
+        # 真实或虚拟主 ID 优先级高于 `bot_id` 回退。同等级存在多个候选时，
+        # 无法确定当前回复对应哪一次发送，因此必须保留全部注册记录，避免按字典顺序盲目推断。
         matched = None
         if len(exact_matches) == 1:
             matched = exact_matches[0]
@@ -503,19 +498,19 @@ class SessionTaskManager:
             callback = callback_info["callback"]
             cls._attach_callback_message_id(session, callback_info)
             if callback_info.get("once", False):
-                # 一次性 callback 在 await 用户代码前执行原子删除，避免并发回复导致重复执行。
+                # 一次性回调在调用回调函数前执行原子删除，避免并发回复导致重复执行。
                 cls._callback_list.pop(callback_key, None)
                 if callback:
                     try:
                         await callback(session)
                     except SessionFinished:
-                        # callback 调用 msg.finish() 正常结束当前交互属于控制流信号，不得
-                        # 逸出至 JobQueue 动作层，避免任务持续停留在 processing 状态直至超时。
+                        # 回调调用 msg.finish() 结束当前交互属于正常控制流信号。
+                        # 此处就地拦截，避免异常逸出至 JobQueue 执行层而使任务一直停留在 processing 状态直至超时。
                         pass
                 return True
 
             async with callback_info["lock"]:
-                # 在匹配与获取执行锁之间，callback 可能已因发送失败被清理、主动撤销
+                # 在匹配与获取执行锁之间，回调可能已因发送失败被清理、主动撤销
                 # 或被过期任务删除。执行前必须重新确认注册身份与有效期，防止失效引用再次生效。
                 if cls._callback_list.get(callback_key) is not callback_info:
                     return False

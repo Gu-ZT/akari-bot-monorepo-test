@@ -1,5 +1,5 @@
 {
-    "config.comments.bot_satori_secret.satori_token": "连接 Satori 服务端使用的令牌，服务端未配置鉴权时留空。",
+    "config.comments.bot_satori_secret.satori_token": "连接 Satori 服务端使用的令牌，服务端未配置鉴权时可不填写。",
     "config.comments.bot_satori.satori_admin_roles": "被视为管理员的群组角色 ID 或名称。",
     "config.comments.bot_satori.satori_enable_listening_self_message": "是否监听机器人自身发送的消息。",
     "config.comments.bot_satori.satori_host": "Satori 服务端的主机地址。",

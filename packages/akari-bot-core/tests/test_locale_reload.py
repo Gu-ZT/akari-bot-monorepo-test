@@ -35,14 +35,14 @@ def _test_locale_snapshot_reload():
             if locale.t("snapshot.value", fallback=False, locale_failed_prompt=False) != "before":
                 return False
 
-            # 内容长度和 mtime 均保持不变，确保重载依赖内容签名而不是文件元数据。
+            # 保持内容长度和 mtime 不变，验证重载依据内容签名触发。
             stat = locale_file.stat()
             _write_locale(locale_file, "after!")
             os.utime(locale_file, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
             if build_locale_snapshot(["zh_cn"], [directory], namespace):
                 return False
-            # Reader 会定期检查共享 manifest，无需队列广播或显式重连。
+            # Reader 会定期检查共享 manifest 并自动检测更新，无需队列广播或手动重连。
             clock.monotonic.return_value += 1.1
             if locale.t("snapshot.value", fallback=False, locale_failed_prompt=False) != "after!":
                 return False
@@ -50,7 +50,7 @@ def _test_locale_snapshot_reload():
             if first_generation == second_generation:
                 return False
 
-            # 临时损坏语言文件时应报告错误，但不能替换已经发布的健康快照。
+            # 临时损坏语言文件时应报告错误，同时保留已经发布的正常快照。
             locale_file.write_text("{", encoding="utf-8")
             with redirect_stderr(StringIO()):
                 errors = build_locale_snapshot(["zh_cn"], [directory], namespace)

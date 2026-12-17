@@ -1,13 +1,20 @@
 """模块包热加载与热卸载的 RPC 入口。
 
 供 CLI 以子进程调用，命令格式为 ``python -m akaribot.core.entrypoints.rpc <remote> <dist>``。``remote`` 仅接受
-``server.post_package_install`` 与 ``server.post_package_remove``，即 ``ServerAPI`` 上已有的两个固定
-接口。方法名称由该模块的白名单限定，不接受调用方拼接任意 RPC 名称。
+``server.post_package_install`` 与 ``server.post_package_remove``，即 ``ServerAPI`` 上已有的 2 个固定
+接口。方法名称严格受该模块白名单限定，拒绝调用方拼接任意 RPC 名称。
 
-热加载与热卸载均必须在运行中的 Server 内执行（独立进程中不含模块索引、调度器与数据库 context），
-因此该进程仅发送一次 RPC 并等待确认。stdout 仅输出一行结果 JSON，说明与日志输出至 stderr。
+热加载与热卸载均必须在运行中的 Server 内执行。独立进程不包含模块索引、调度器与数据库上下文，
+因此该进程仅发送一次 RPC 并等待确认。标准输出仅输出一行结果 JSON，说明与日志输出至标准错误。
 
-退出码 0 表示成功，1 表示投递或后端失败，2 表示用法错误，3 表示实例未运行，4 表示远端拒绝，5 表示超时。
+退出码含义如下：
+
+- 0：成功
+- 1：投递或后端失败
+- 2：用法错误
+- 3：实例未运行
+- 4：远端拒绝
+- 5：超时
 """
 
 from __future__ import annotations
@@ -18,14 +25,14 @@ import json
 import sys
 from dataclasses import dataclass
 
-# 等待 Server 确认的秒数上限。接口约定为 7200 秒（热重载需要导入依赖并重新挂载数据库上下文），但
-# Server 离线而租约未过期时无人认领消息，按约定持续等待将导致 CLI 阻塞两小时，因此在此缩短超时时间。
+# 等待 Server 确认包变更的最长时间（单位为秒）。接口约定为 7200 秒，但 Server 离线且租约未过期时
+# 无人认领任务，此处缩短上限以避免 CLI 长时间阻塞。
 RPC_TIMEOUT_SECONDS = 300
 
-# 节点注册与就绪的秒数上限。超时说明实例的 JobQueue 不可达。
+# 节点注册与就绪的最长等待时间（单位为秒）。超时表明实例的 JobQueue 不可用。
 PEER_READY_TIMEOUT_SECONDS = 15
 
-# 白名单记录 remote 到固定接口的对应关系。新增包变更操作时必须在此记录，不得由调用方拼接方法名。
+# 白名单记录 remote 到固定接口的对应关系。新增包变更操作时必须在此记录，禁止调用方拼接方法名称。
 REMOTE_METHODS = {
     "server.post_package_install": "install",
     "server.post_package_remove": "remove",
@@ -56,18 +63,18 @@ _EXIT_CODES = {
 
 
 class InstanceUnreachable(RuntimeError):
-    """运行中的 Server 实例不可达。"""
+    """无法连接运行中的 Server 实例。"""
 
 
 @dataclass(frozen=True, slots=True)
 class Outcome:
-    """一次包变更 RPC 的结果，同时确定 JSON 载荷与退出码。
+    """一次包变更 RPC 的结果，同时确定 JSON 数据与退出码。
 
     :param remote: 接口名称。
-    :param dist: 分发名。
+    :param dist: 包名。
     :param status: :data:`STATUS_DELIVERED` 等状态之一。
     :param result: 远端返回值，未获取到结果时为 ``None``。
-    :param detail: 面向调用者的原因说明。
+    :param detail: 面向调用方的原因说明。
     """
 
     remote: str
@@ -78,11 +85,11 @@ class Outcome:
 
     @property
     def exit_code(self) -> int:
-        """本结果对应的进程退出码。"""
+        """该结果对应的进程退出码。"""
         return _EXIT_CODES[self.status]
 
     def payload(self) -> dict:
-        """结果 JSON 载荷。"""
+        """结果 JSON 数据。"""
         return {
             "ok": self.status == STATUS_DELIVERED,
             "status": self.status,
@@ -116,17 +123,17 @@ async def _deliver(remote: str, dist: str, timeout: float) -> bool:
     }
 
     class CliPeer(JobQueueBase):
-        """一次性 RPC 调用方。仅发送一次请求，不绑定任何远端处理器。"""
+        """仅发送单次请求的一次性 RPC 节点。"""
 
     poller = None
     database_connected = False
     try:
         try:
-            # 后端与节点的装配失败与“连接失败”在表现上一致，均意味着实例的 JobQueue 不可用。
+            # 后端与节点初始化失败在表现上与连接失败一致，均表明实例的 JobQueue 不可用。
             database_connected = await _connect_database_if_needed()
             CliPeer.configure_backend(create_jobqueue_backend())
             CliPeer.configure_peer(role="cli", service="CLI", capabilities=["rpc"])
-        except Exception as exc:  # noqa: BLE001 - 配置未生成或后端不可用，实例同样不可达。
+        except Exception as exc:  # noqa: BLE001 - 配置未生成或后端不可用，均视为实例不可用。
             raise InstanceUnreachable(f"JobQueue 后端不可用：{exc}") from exc
         poller = asyncio.create_task(CliPeer.check_job_queue())
         try:
@@ -158,7 +165,7 @@ async def _run(remote: str, dist: str, *, timeout: float = RPC_TIMEOUT_SECONDS) 
     except InstanceUnreachable as exc:
         return Outcome(remote, dist, STATUS_NOT_RUNNING, None, f"实例未运行：{exc}")
     except RpcTimeoutError as exc:
-        # 超时表示“结果未知”，远端可能已经修改了状态，调用方不得当作未发生。
+        # 超时表示结果未知，远端可能已完成状态修改，调用方不得视为未执行。
         return Outcome(remote, dist, STATUS_TIMEOUT, None, f"已投递，但 {timeout:g} 秒内未收到实例确认：{exc}")
     except RpcError as exc:
         return Outcome(remote, dist, STATUS_ERROR, None, f"投递失败：{exc}")
@@ -180,7 +187,7 @@ def _emit(outcome: Outcome) -> int:
 def main(argv: list[str] | None = None) -> int:
     """入口。
 
-    :param argv: 命令行参数，默认取 ``sys.argv[1:]``。
+    :param argv: 命令行参数，默认使用 ``sys.argv[1:]``。
     :return: 进程退出码。
     """
     parser = argparse.ArgumentParser(
@@ -191,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("dist", help="分发名，如 akari-bot-module-wiki")
     args = parser.parse_args(argv)
 
-    # 白名单在导入 core 之前校验，防止误用触发整套运行时或动态拼接方法名。
+    # 在导入 core 之前校验白名单，防止误用触发运行时初始化或动态拼接方法名称。
     if args.remote not in REMOTE_METHODS:
         accepted = "、".join(sorted(REMOTE_METHODS))
         print(f"未知的 remote {args.remote!r}：只接受 {accepted}。", file=sys.stderr)

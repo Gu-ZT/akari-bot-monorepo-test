@@ -102,7 +102,7 @@ def _test_license_is_bundled_with_the_artwork():
 
 def _test_no_stray_build_artifacts_beside_the_assets():
     directory = Path(brand_dir())
-    # `.DS_Store` 由访达写入，不属于打包产物，其存在不应导致测试用例失败。
+    # `.DS_Store` 由访达写入，列入允许集合以免干扰打包产物检查。
     allowed = {
         *REQUIRED_FILES,
         "__init__.py",

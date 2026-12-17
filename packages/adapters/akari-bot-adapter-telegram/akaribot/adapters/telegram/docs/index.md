@@ -4,7 +4,7 @@ Telegram 适配器以机器人身份接入 Telegram 私聊、群组、超级群�
 
 ## 平台概述
 
-适配器通过 Telegram Bot API 长轮询接收更新，不需要公网地址或本地端口。
+适配器通过 Telegram Bot API 长轮询接收更新，无需公网地址或本机监听端口。
 
 消息按聊天类型区分场景，支持文本、图片、音频、视频与文档。按钮回调与行内查询均作为命令处理。
 
@@ -43,15 +43,15 @@ akaribot config set telegram_token <令牌> --table bot_telegram_secret
 
 <AdapterCapabilities adapter="telegram" />
 
-- 文档附件按 MIME 类型归入图片、音频或视频。
+- 文档附件按媒体类型（MIME 类型）归入图片、音频或视频。
 - 按钮回调与行内查询均可触发命令。
 - 群组管理覆盖禁止发言、踢出与封禁。
 
 ## 私聊与群聊
 
 - 私聊的目标前缀为 `Telegram|Private`，群组为 `Telegram|Group`，超级群组为 `Telegram|Supergroup`，频道为 `Telegram|Channel`。
-- 私聊无需提及（`@`）机器人。其他聊天场景是否必须 `@` 机器人由 core 的 `mention_required` 控制。
-- 匿名管理员的消息与以频道身份发言的消息均无用户来源，适配器直接忽略。
+- 私聊不需要 `@` 机器人。其他聊天场景是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
+- 以匿名管理员或频道身份发送的消息均缺少用户来源，适配器直接忽略。
 
 ## 外部依赖
 

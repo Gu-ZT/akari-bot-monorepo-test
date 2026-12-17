@@ -20,18 +20,17 @@ from akaribot.core.scheduler import IntervalTrigger, SchedulerLifecycle
 from akaribot.core.utils.bash import run_sys_command
 from .background_tasks import hourly_background_task, start_background_task
 
-# 等待发起重启的客户端重新注册为 ready 的秒数上限。server 与各 bot 子进程一同重启，
-# 提示投递时客户端通常尚未就绪。但重启提示并非关键路径，客户端确已离线时不应无限等待。
+# 等待发起重启的客户端重新注册为 ready 的秒数上限。Server 与各客户端子进程一同重启，
+# 提示投递时客户端通常尚未就绪，但重启提示不属于关键路径，客户端确已离线时不应无限等待。
 RESTART_PROMPT_TIMEOUT = 60
 
 
 async def init_async(start_scheduler=True, send_prompt=True) -> None:
     """初始化服务器。
 
-    Args:
-        start_scheduler: 是否启动定时任务（默认 True）
-        send_prompt: 是否发送重启提示（默认 True）。提示必须等目标客户端重新注册为 ready 才能投递，
-                     因此由调用方在数据库和队列启动后自行调用 `load_prompt`
+    :param start_scheduler: 是否启动定时任务，默认为 ``True``。
+    :param send_prompt: 是否发送重启提示，默认为 ``True``。提示必须等待目标客户端重新注册为
+        ``ready`` 后才能投递，因此由调用方在数据库和队列启动后调用 ``load_prompt``。
     """
     Info.client_name = "Server"
     JobQueueServer.configure_backend(create_jobqueue_backend())
@@ -54,15 +53,15 @@ async def init_async(start_scheduler=True, send_prompt=True) -> None:
             Logger.warning("Failed to get Git commit hash, is it a Git repository?")
     Logger.info("Initializing database...")
     if not await init_db(generate_schemas=False):
-        # pre-init 已统一创建数据表。Server 初始化仅负责注册连接和全部模块模型。
+        # `pre-init` 已统一创建数据表。Server 初始化仅负责注册连接和全部模块模型。
         raise RuntimeError("Failed to initialize server database.")
     Logger.success("Database initialized successfully.")
 
     await load_modules()
     modules = ModulesManager.return_modules_list()
 
-    # 模块与核心 Job 都通过统一 wrapper 注册，以便热重载、全局启动与停止和 Server
-    # 关闭时能够按稳定 ID 替换，并等待运行中的业务协程退出。
+    # 模块与核心 Job 均通过统一包装函数注册，以便热重载、全局启动与停止以及 Server
+    # 关闭时能够按固定 ID 替换，并等待运行中的业务协程退出。
     SchedulerLifecycle.prepare()
     SchedulerLifecycle.reconcile_all_modules(modules)
     SchedulerLifecycle.register_core_job(
@@ -118,8 +117,8 @@ async def _wait_for_client_online(
 async def load_prompt(locale_load_error, timeout: float | None = None) -> None:
     """加载并发送启动提示信息。
 
-    :param locale_load_error: 语言文件加载过程中产生的错误信息
-    :param timeout: 等待目标客户端上线的秒数上限，默认为 `RESTART_PROMPT_TIMEOUT`
+    :param locale_load_error: 语言文件加载过程中产生的错误信息。
+    :param timeout: 等待目标客户端上线的秒数上限，默认为 ``RESTART_PROMPT_TIMEOUT``。
     """
     PrivateData.ensure()
     author_cache = PrivateData.path / ".cache_restart_author"
@@ -132,7 +131,7 @@ async def load_prompt(locale_load_error, timeout: float | None = None) -> None:
             return
         finally:
             # 缓存必须无条件清理。内容损坏、客户端不上线或投递失败时若保留该缓存，
-            # 下次启动会再次解析同一文件，严重时形成稳定的重启循环。
+            # 下次启动会再次解析同一文件，严重时形成持续的重启循环。
             author_cache.unlink(missing_ok=True)
 
         try:
@@ -176,8 +175,7 @@ async def load_prompt(locale_load_error, timeout: float | None = None) -> None:
         except asyncio.CancelledError:
             raise
         except Exception:
-            # 重启提示是尽力而为的辅助信息，刷新旧会话或平台投递失败
-            # 不应阻止 Server 完成启动。
+            # 重启提示属于非关键辅助信息，刷新旧会话或平台投递失败时仅记录异常，保证 Server 正常启动。
             Logger.exception("Failed to deliver restart prompt.")
 
 

@@ -4,7 +4,7 @@ from akaribot.core.builtins.message.internal import I18NContext
 from akaribot.core.component import module
 from akaribot.core.database.models import SenderUnionInfo
 
-su = module("superuser", alias="su", required_superuser=True, base=True, doc=True)
+su = module("superuser", alias="su", required_superuser=True, base=True)
 
 
 @su.command("add <user> {{I18N:core.help.superuser.add}}")

@@ -1,7 +1,7 @@
 """CLI 入口，负责注册全部子命令。
 
-命令实现分散在 :mod:`akaribot.cli.commands` 下，各自导出一个 Typer 子应用。该模块仅负责装配，
-不承载业务逻辑。实例操作一律通过 :class:`akaribot.cli.instance.Instance`，CLI 进程内不导入 core。
+命令实现位于 :mod:`akaribot.cli.commands` 下，各自导出一个 Typer 子应用，该模块负责统一注册。
+实例操作一律通过 :class:`akaribot.cli.instance.Instance` 执行。
 """
 
 from importlib import metadata
@@ -31,32 +31,31 @@ from akaribot.cli.commands import (
 )
 
 DIST_NAME = "akari-bot-cli"
-# 无子命令时的退出码。click ≥8.2 将 no_args_is_help 实现为 NoArgsIsHelpError（UsageError，退出码 2），
-# 语义是“参数不足”而非成功。此处沿用该退出码，同时将帮助文本保留在标准输出通道，不进入错误面板。
+# 无子命令时的退出码。click 8.2 及以上版本将 no_args_is_help 实现为 NoArgsIsHelpError，表示参数不足。
+# 此处沿用退出码 2，并将帮助文本保留在标准输出通道。
 NO_COMMAND_EXIT_CODE = 2
 
 
 def version_string() -> str:
     """返回 CLI 版本号。
 
-    版本号以分发 metadata 为唯一来源，``pyproject.toml`` 仅需维护一处。用 Nuitka onefile 打包后
-    ``.dist-info`` 可能未随产物保留，查询会抛出 PackageNotFoundError，此时回退至包内常量，
-    仍无法获取时返回 ``unknown``。版本查询不应导致 CLI 失败，因此打包环境下
-    metadata 的其他失败情况（文件缺失、路径扫描异常）同样按回退处理。包内常量与
-    ``pyproject.toml`` 的一致性由 ``tools/lint_versions.py`` 的 V5 校验。
+    版本号以包 metadata 为唯一来源，``pyproject.toml`` 仅需维护一处。包内常量与 ``pyproject.toml``
+    的一致性由 ``tools/lint_versions.py`` 的 V5 规则校验。
+
+    用 Nuitka onefile 打包后，``.dist-info`` 可能未随产物保留，查询会抛出 PackageNotFoundError
+    或发生其他读取异常。此时统一回退至包内常量，仍无法获取时返回 ``unknown``。
 
     :return: 版本号字符串。
     """
     try:
         return metadata.version(DIST_NAME)
-    except Exception:  # noqa: BLE001 - 回退必须覆盖冻结产物的全部 metadata 读取失败。
+    except Exception:  # noqa: BLE001 - 回退必须覆盖用 Nuitka 打包后的产物的全部 metadata 读取失败。
         return __version__ or "unknown"
 
 
 def _version_callback(value: bool) -> None:
-    # eager 是必需的，因为 click 先解析完参数再判定是否存在子命令，非 eager 的回调排在该判定之后，
-    # ``akaribot --version`` 会被 ``Missing command.`` 拦截。``--help`` 同为 eager，两者同时指定时
-    # 按命令行顺序优先采用先出现的参数（click 对 eager 参数的既定处理），且均以状态码 0 退出。
+    # click 先解析参数再判定子命令。此处必须声明为 eager，否则 `akaribot --version` 会被 `Missing command.` 拦截。
+    # `--help` 同为 eager，两者同时指定时按命令行先后顺序生效，均以退出码 0 退出。
     if value:
         typer.echo(version_string())
         raise typer.Exit()
@@ -65,8 +64,8 @@ def _version_callback(value: bool) -> None:
 app = typer.Typer(
     name="akaribot",
     help="AkariBot 实例管理工具。",
-    # 不使用 click 的 no_args_is_help，因为 click ≥8.2 会将其视为错误抛出，导致帮助文本通过异常通道显示（带错误面板）。
-    # 无参数调用改由下方回调显式打印帮助，输出通道与退出码均可控。
+    # 禁用 click 的 no_args_is_help，避免 click 8.2 及以上版本通过异常面板输出帮助文本。
+    # 无参数调用由下方回调直接输出帮助，确保输出通道与退出码可控。
     no_args_is_help=False,
     add_completion=False,
 )
@@ -103,8 +102,8 @@ def main(
     i18n.set_locale(lang)
     if ctx.invoked_subcommand is not None:
         return
-    # 无参数调用在可交互终端下直接进入界面。若无可用实例则引导初始化。非终端（管道、CI、重定向）仍打印
-    # 帮助，因为该环境下界面无法启动，将帮助文本输出到错误面板容易误导用户判定为异常。
+    # 在交互终端中无参数调用时直接进入界面，无可用实例时引导初始化。
+    # 在管道、CI 或重定向等非终端环境中直接输出帮助文本，避免界面启动失败。
     if not _tui_available():
         typer.echo(ctx.get_help())
         raise typer.Exit(code=NO_COMMAND_EXIT_CODE)
@@ -123,11 +122,11 @@ def _tui_available() -> bool:
 
 
 def _ensure_instance(lang: str | None) -> Path | None:
-    # 初始化直接调用 ``akaribot init`` 的命令本体，不复制创建目录、安装包、写入元数据的流程。交互问答亦由
-    # init 独立完成，避免重复提问。返回实例根目录路径，用户放弃或初始化未成功时返回 ``None``。
+    # 初始化直接复用 `akaribot init` 的命令实现与交互问答流程，避免重复提问。
+    # 确认取消或初始化失败时返回 `None`。
     from akaribot.cli.instance import resolve_instance_root
 
-    # 在实例之外时按注册表中的默认实例进入；若已记录默认实例则直接沿用，无需每次询问初始化。
+    # 在实例目录之外时使用注册表中的默认实例，已记录默认实例时直接沿用。
     found = resolve_instance_root()
     if found is not None:
         return found

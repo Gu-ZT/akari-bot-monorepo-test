@@ -233,7 +233,7 @@ async def _probe_wait_task(prefix: str, with_alive: bool) -> bool:
     union = await TargetUnionInfo.resolve_union(retired_target)
     holder_target = retired_target
     if with_alive:
-        # 并入同一通道编号后，两个平台场景均指向同一现实场景，等待任务随之共享。
+        # 并入同一通道编号后，2 个平台场景均指向同一现实场景，等待任务随之共享。
         holder_target = f"{prefix}A|Group|y"
         await union.bind_id(holder_target)
         await TargetUnionBind.filter(target_id=holder_target).update(channel_id=1)
@@ -387,7 +387,7 @@ async def _test_union_push_skips_retired():
         _use_routes(["RPUSHR -> RPUSHA"])
         union = await TargetUnionInfo.resolve_union("RPUSHR|Group|p")
         await union.bind_id("RPUSHA|Group|p")
-        # 并入同一通道后，退役场景若未被滤除，将以组内首位身份排至队首。
+        # 并入同一通道后，退役场景若未被过滤，将以组内首位身份排至队首。
         await TargetUnionBind.filter(target_id__in=["RPUSHR|Group|p", "RPUSHA|Group|p"]).update(channel_id=1)
 
         sent = []

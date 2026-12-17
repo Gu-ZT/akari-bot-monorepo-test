@@ -38,7 +38,7 @@ def _split_images(result: str) -> tuple[str, list[dict]]:
 
 
 def _build_image_message(images: list[dict]) -> dict:
-    # 图片以独立用户消息回传，避免将 base64 放入模型可见的工具文本。
+    # 图片以独立的 user 消息回传，避免将 base64 放入模型可见的工具文本。
     content = [
         {
             "type": "text",

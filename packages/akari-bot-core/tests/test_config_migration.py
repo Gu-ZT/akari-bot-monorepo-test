@@ -1,11 +1,7 @@
-"""配置迁移设施的端到端用例（合成包，不接启动链）。
+"""配置迁移组件的端到端单元测试（基于合成包，独立于启动流程）。
 
-``config/migration.py`` 现有三百余行，在启动链上没有使用方，``ConfigMigrationRunner``、
-``iter_config_revisions()``、``stamp_config_versions()`` 也无其他用例执行。它若与 registry、
-扁平配置布局或原子写入路径脱节，应在该处即时报出，不必等首个使用方接入后才暴露。
-
-当前配置迁移暂未接入启动流程（首个声明 ``config_migrations`` 的包出现时再接入），该文件仅验证行为，
-依次为合成包、revision 升级、版本递增、重载后可见与二次执行无操作。
+该文件覆盖 `ConfigMigrationRunner`、`iter_config_revisions()` 与 `stamp_config_versions()`，
+依次验证合成包加载、迁移记录升级、配置版本递增、重载后可见性与重复执行的幂等性。
 """
 
 import tempfile
@@ -58,8 +54,8 @@ def _make_package(root: Path, *, schema_version: int = 0) -> PackageEntry:
 
 
 def _patches(entry: PackageEntry, config_root: Path):
-    # ``PackageRegistry.modules()`` 的键为包名称（非 ``种类:包名``），由于迁移运行器按照 ``entry.name``
-    # 获取对应的 revision，键名错误会导致整条链路静默且无法查询到迁移记录。
+    # `PackageRegistry.modules()` 的键为包名（非 `种类:包名`），迁移运行器按照 `entry.name`
+    # 获取对应的迁移记录，键名错误会导致查询静默返回空结果。
     return (
         patch.object(PackageRegistry, "modules", lambda: {PACKAGE: entry}),
         patch.object(PackageRegistry, "adapters", lambda: {}),

@@ -1,4 +1,4 @@
-"""模块 hook 共用的订阅、资格过滤、runtime 调用与带名称的分发。"""
+"""模块 Hook 共用的订阅、资格过滤、运行时调用与带名称分发。"""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class HookSubscription:
 
 @dataclass(slots=True)
 class ModuleHookDispatchOutcome:
-    """带名称的 hook 批量分发的执行摘要。"""
+    """带名称的 Hook 批量分发的执行摘要。"""
 
     result: Any = None
     executed: int = 0
@@ -85,7 +85,7 @@ def _module_context_enabled(module: "Module", module_name: str, session_info) ->
 
 
 class HookExecutor:
-    """共享订阅资格判断。具体 hook 系统仅实现自身的结果协议。"""
+    """共享订阅资格判断。具体 Hook 系统仅实现自身的结果协议。"""
 
     def __init__(self, modules_manager: Any):
         self._modules_manager = modules_manager
@@ -120,7 +120,7 @@ class HookExecutor:
             return False, True
         if session_info is None and ("*" not in tuple(module.available_for) or "*" not in tuple(sub.available_for)):
             return False, False
-        # 平台两段仅存在于会话对象上。无法获取会话时（如 server_scope 的带名称分发）回退为两段判定条件。
+        # 平台 2 段仅存在于会话对象上。无法获取会话时（如 server_scope 的带名称分发）回退为 2 段判定条件。
         platform_from = getattr(session_info, "platform_from", None) if session_info is not None else None
         platform_name = getattr(session_info, "platform_name", None) if session_info is not None else None
         if not platform_allows(
@@ -150,7 +150,7 @@ async def invoke_subscription(
     transform: Callable[[Any], Any] | None = None,
     task_prefix: str = "module-hook",
 ) -> Any:
-    """在模块 runtime 中调用订阅，统一处理超时、取消和任务收尾。"""
+    """在模块运行时中调用订阅，统一处理超时、取消和任务收尾。"""
 
     async def call() -> Any:
         async with ModuleRuntimeManager.use(sub.module_name):
@@ -185,12 +185,12 @@ async def invoke_subscription(
 
 
 class ModuleHookExecutor(HookExecutor):
-    """带名称的 module hook 分发器。"""
+    """带名称的模块 Hook 分发器。"""
 
     def _eligible(self, sub: HookSubscription, session_info: Any) -> tuple[bool, bool]:
         target_from = getattr(session_info, "target_from", None) if session_info is not None else None
         client_name = getattr(session_info, "client_name", None) if session_info is not None else None
-        # 带名称的能力由显式名称调用，不要求目标场景启用该模块。
+        # 带名称 Hook 通过明确名称调用，跳过目标场景的模块启用检查。
         return self.subscription_eligible(sub, target_from, client_name, check_context=False)
 
     def _subscriptions(self, hook_name: str, module_trigger: bool) -> list[HookSubscription]:
@@ -227,7 +227,7 @@ class ModuleHookExecutor(HookExecutor):
             if not eligible:
                 continue
 
-            # 每个回调获取独立参数字典，广播 hook 的就地修改不会污染后续回调。
+            # 每个回调获取独立参数字典，广播 Hook 的就地修改不会污染后续回调。
             context = ModuleHookContext(dict(hook_args), session_info=session_info)
             budget = sub.timeout if timeout is None else timeout
             try:

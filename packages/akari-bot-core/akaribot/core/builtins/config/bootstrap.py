@@ -21,7 +21,7 @@ def bootstrap_config() -> None:
 def bootstrap_writable_config() -> list[str]:
     """迁移、加载并补全缺失的配置项。
 
-    :return: 加载失败的配置模板模块名，空列表表示全部成功。
+    :return: 加载失败的配置模板模块名称，空列表表示全部成功。
     """
     from akaribot.core.builtins.config.scan import scan_config_templates
 

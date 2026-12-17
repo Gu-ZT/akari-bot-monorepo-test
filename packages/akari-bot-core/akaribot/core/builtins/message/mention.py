@@ -8,10 +8,10 @@ from collections.abc import Callable, Iterator
 from attrs import define
 
 # AT 码格式为 <AT:client|userid> / <@:client|userid>，中间可包含额外字段。
-# 中间字段为惰性匹配，同行多个 AT 码会合并为一次（取最后一个 ID），此语义必须保持。
+# 中间字段为惰性匹配，同行多个 AT 码会合并为一次并使用最后一个 ID，此语义必须保持。
 _AT_CODE_PATTERN = re.compile(r"<(?:AT|@):([^\|]+)\|(?:.*?\|)?([^\|>]+)>")
 
-# 受保护区间专用，不允许跨标签覆盖中间文本，保证相邻 AT 码之间的正文不被豁免。
+# 受保护区间专用，禁止跨标签覆盖中间文本，确保相邻 AT 码之间的正文正常参与过滤。
 _at_code_SPAN_PATTERN = re.compile(r"<(?:AT|@):[^\|>]+\|(?:[^\|>]*\|)?[^\|>]+>")
 
 
@@ -24,7 +24,7 @@ class InlineMention:
     :param id: 被提及的用户 ID。
     :param raw: AT 码原文，如 `<AT:QQ|123>`。
     :param start: 在所属文本中的起始下标。
-    :param end: 在所属文本中的结束下标（不包含）。
+    :param end: 在所属文本中的结束下标（开区间上限）。
     """
 
     client: str
@@ -40,7 +40,7 @@ class InlineMention:
 
 
 def iter_at_code(text: str) -> Iterator[str | InlineMention]:
-    """按出现顺序切分文本，依次产出普通文本片段与 AT 码。
+    """按出现顺序切分文本，依次生成纯文本片段与 AT 码。
 
     :param text: 待切分的文本。
     :return: `str` 与 `InlineMention` 交替的迭代器。
@@ -62,11 +62,11 @@ def iter_at_code(text: str) -> Iterator[str | InlineMention]:
 
 
 def render_at_code(text: str, client: str, render: Callable[[InlineMention], str]) -> str:
-    """将本平台的 AT 码替换为平台特定的提及语法。
+    """将当前平台的 AT 码替换为平台特定的提及语法。
 
     :param text: 包含 AT 码的文本。
     :param client: 当前平台标识（如 `QQ`、`Discord`）。
-    :param render: 渲染本平台 AT 码的回调。
+    :param render: 渲染当前平台 AT 码的回调。
     :return: 替换后的文本。
     """
     parts: list[str] = []

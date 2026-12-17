@@ -1,7 +1,7 @@
 """工作区位置同步与可编辑安装指针改写测试。
 
-克隆目录移动后，实例记录的工作区根目录与 venv 内的 pth、direct_url.json、RECORD 都指向旧路径。
-用例在临时目录构造两个工作区与一份最小 venv，验证写入内容与试运行的只读行为。
+克隆目录移动后，实例记录的工作区根目录与 venv 内的 pth、direct_url.json、RECORD 均指向旧路径。
+用例在临时目录构造 2 个工作区与 1 个最小 venv，验证写入内容与试运行的只读行为。
 """
 
 import base64
@@ -44,7 +44,7 @@ def _build_fixture(temp: str) -> tuple[Instance, Path, Path]:
     base = Path(temp).resolve()
     old_package = _make_workspace(base / "old-workspace")
     new_package = _make_workspace(base / "new-workspace")
-    # 实例放在新工作区内，使自动检测能从实例目录向上找到它。
+    # 实例位于新工作区内，使自动检测可从实例目录向上定位该工作区。
     root = new_package.parents[1] / "instance"
     root.mkdir()
     meta = InstanceMeta.create(root, mode="workspace", workspace_root=str(old_package.parents[1]))
@@ -184,7 +184,7 @@ def _test_cli_set_dry_run_then_apply():
 
 @func_case
 async def test_workspace_sync(tester: Tester):
-    """cli.workspace 的指针扫描、改写与试运行行为测试。"""
+    """cli.workspace 的指针扫描、改写与试运行行为测试"""
     await tester.test(_test_scan_reports_moved_pointer, "扫描把旧目标已不存在的指针判定为 moved")
     await tester.test(_test_set_workspace_rewrites_pointers, "写入工作区根目录并改写 pth、direct_url 与 RECORD")
     await tester.test(_test_dry_run_leaves_pointer_intact, "试运行不写入文件")

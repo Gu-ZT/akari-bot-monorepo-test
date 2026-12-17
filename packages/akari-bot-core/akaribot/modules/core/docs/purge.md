@@ -17,8 +17,8 @@ order: 17
 此模块同时注册了定时清理任务，按 `auto_purge_crontab` 执行（默认值定义于 `config/global/config.global.toml`，为 `0 0 * * *`），清理范围与 `~purge` 命令相同。
 
 <ChatExample
-  :log="[
-    '用户：~purge',
-    '机器人：成功清除缓存。',
+  :messages="[
+    { role: 'user', text: '~purge' },
+    { role: 'bot', key: 'core.message.purge.success' },
   ]"
 />

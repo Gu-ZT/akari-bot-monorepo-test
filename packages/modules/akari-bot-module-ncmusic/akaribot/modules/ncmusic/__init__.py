@@ -22,7 +22,6 @@ SEARCH_LIMIT = 10
 ncmusic = module(
     "ncmusic",
     desc="{I18N:ncmusic.help.desc}",
-    doc=True,
     support_languages=["zh_cn"],
 )
 

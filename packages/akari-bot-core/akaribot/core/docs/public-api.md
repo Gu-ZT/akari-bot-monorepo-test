@@ -18,13 +18,13 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 | 消息链与元素 | `MessageChain`、`I18NMessageChain`、`PlatformMessageChain`、`MessageNodes`、消息元素 | [消息 API](message-api.md)、[占位符](placeholders.md) |
 | 模块、命令与 Hook | `module()`、`Bind.Module`、`CommandParser`、`ModulesManager`、`HookPoint` | [模块开发](module-development.md) |
 | 配置、数据库与 RPC | `CFGManager`、`DBModel`、`SenderUnionInfo`、`TargetUnionInfo`、`ServerAPI`、`PlatformAPI` | [配置](config.md)、[数据库](database.md)、[JobQueue](queue.md) |
-| 渲染、工具与运维 | `web_render`、`Logger`、`Locale`、`CoolDown`、`TokenBucket`、HTTP 与 URL 审计 | [WebRender](webrender.md)、[本地化](i18n.md) |
+| 渲染、工具与运维 | `web_render`、`Logger`、`Locale`、`CoolDown`、`TokenBucket`、HTTP 与 URL 审核 | [WebRender](webrender.md)、[本地化](i18n.md) |
 | 适配器专用接口 | `ContextManager`、`Features`、`BotState`、`client_init()`、`S3Storage` | [适配器开发](adapter-development.md) |
 
 ## 版本与兼容
 
 - `akaribot.core.api.__api_version__` 读取 `core.registry.CORE_API_VERSION`，各成员包在 `manifest.toml` 的 `requires_core_api` 中声明兼容区间（官方包为 `">=1,<2"`）。
-- 包注册前框架会校验兼容区间，不满足时拒绝注册并记录原因。
+- 包注册前框架会校验兼容区间，版本超出区间时拒绝注册并记录原因。
 - `__all__` 列出全部公开导出名称，新增导出时必须同步更新 `__all__` 与来源映射。未就绪的配置相关符号支持首次访问时延迟解析，确保 CLI 可在配置加载前读取 `__api_version__`。
 
 ## 运行时与会话
@@ -50,7 +50,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 ### `SessionInfo`、`FetchedMessageSession` 与 `FinishedSession`
 
 - `SessionInfo`：可跨进程传输的会话快照，保存场景、发送者、客户端、语言、平台能力与机器人权限状态（字段表参见[消息 API](message-api.md#会话对象)）。
-- `FetchedMessageSession`：由 `from_session_info()` 创建的主动会话，具备发送与等待方法，不包含原始触发消息。
+- `FetchedMessageSession`：由 `from_session_info()` 创建的主动会话，提供发送与等待方法，无原始触发消息。
 - `FinishedSession`：`send_message()` 的返回对象，可调用 `delete()` 撤回刚发送的消息。
 
 ## 消息链与元素
@@ -69,7 +69,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 - **媒体**：`Image`、`Audio`、`Video`。
 - **动态与交互**：`I18NContext`、`FormattedTime`、`Mention`、`ActionText`、`Button`、`ButtonFrame`。
 - **按钮布局**：`ButtonPermission`、`ButtonRows`、`arrange_buttons()` 与 `build_button_rows()` 用于编排多行按钮。
-- **解析与转换**：`get_message_chain()` 解析多平台与多语言消息链，`match_kecode()` 与 `escape_special_char()` 处理 KE 码解析与转义。
+- **解析与转换**：`get_message_chain()` 解析多平台与多语言消息链，`match_kecode()` 与 `escape_special_char()` 处理 KE 码（富媒体消息占位符）的解析与转义。
 
 ## 模块、命令与 Hook
 
@@ -91,7 +91,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### `HookPoint` 与返回值
 
-`HookPoint` 定义消息处理链各挂载点，Hook 回调可返回：
+`HookPoint` 定义消息处理流程中的各挂载点，Hook 回调可返回：
 
 - `Handled`：声明已处理完毕。
 - `Stop` 与 `StopScope`：按指定作用范围终止后续流程。
@@ -101,7 +101,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### `CFGManager` 与配置模板
 
-- `CFGManager`：`load()` 合并全局默认层与用户层，`save()` 仅写回变动的用户配置，`get()` 按字段读取，`delete()` 删除用户层键使其回退至默认值，`edit_write()` / `edit_delete()` 用于明确授权的交互编辑。
+- `CFGManager`：`load()` 合并全局默认层与用户层，`get()` 按字段读取，`save()` 仅写回变动的用户配置。`delete()` 删除用户层键以回退至默认值，`edit_write()` 与 `edit_delete()` 用于明确授权的交互编辑。
 - 配置模板与装饰器：`CoreConfig`、`BaseConfig`、`CoreSecretConfig`、`Secret`、`on_module_config()`、`on_bot_config()`。
 
 ### `DBModel` 与 Union 数据表
@@ -130,17 +130,17 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 - `Locale` / `lang_list`：`Locale.t()` 按键翻译，`Locale.t_str()` 替换字符串内嵌键。
 - `Info`：提供当前实例 ID（`Info.instance_id`）与带实例后缀的客户端名称解析（`Info.resolve_client_name()`）。
 
-### 限流、缓存与随机
+### 频率限制、缓存与随机
 
 - `CoolDown` / `TokenBucket`：分别按冷却间隔或令牌桶速率限制调用频率。
 - `ExpiringTempDict`：带过期时间的内存临时字典，读取时自动清理过期项。
 - `Random` / `SecureRandom`：常规随机数与安全随机源（用于令牌或验证码）。
 
-### HTTP、文本、URL 审计与运维
+### HTTP、文本、URL 审核与运维
 
 - **HTTP 请求**：`get_url()`、`post_url()`、`request_url()` 发起异步请求，`download()` 下载文件。
 - **文本与数据**：`chunk_list()` 分块列表，`truncate_text()` 截断超长文本，`converter` 负责格式转换。
-- **URL 审计**：`GlobalURLAllowlist`、`GlobalURLBlocklist`、`URLRule` 与 `evaluate_url_policy()` 校验外链放行策略。
+- **URL 审核**：`GlobalURLAllowlist`、`GlobalURLBlocklist`、`URLRule` 与 `evaluate_url_policy()` 校验外链放行策略。
 - **运维辅助**：`run_sys_command()` 执行系统命令，`restart` 触发重启，`send_email()` 发送告警邮件。
 
 ## 适配器接口

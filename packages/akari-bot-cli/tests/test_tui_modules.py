@@ -78,7 +78,7 @@ async def _test_lists_everything_by_default():
 
 
 async def _test_refresh_keeps_row_highlighted():
-    # 关键回归测试，重建模块列表后选中行必须保持高亮——ListView 仅在 index 变化时刷新高亮。
+    # ListView 仅在 index 变化时刷新高亮，重建模块列表后选中行必须保持高亮。
     async def body(app, page, pilot):
         list_view = page.query_one("#module-list", compat.ListView)
         list_view.index = 1
@@ -283,7 +283,7 @@ async def _test_install_unknown_spec_is_rejected():
 
 
 def _test_git_address_split():
-    # 地址末段的 @ 分隔 ref。``git@host`` 中的 @ 属于 userinfo。
+    # 地址末段的 @ 分隔 ref。`git@host` 中的 @ 属于 userinfo。
     return (
         _split_git_address("git+https://github.com/oasis/akari@v2") == ("git+https://github.com/oasis/akari", "v2", "")
         and _split_git_address("git@github.com:oasis/akari.git") == ("git@github.com:oasis/akari.git", "", "")
@@ -293,7 +293,7 @@ def _test_git_address_split():
 
 
 async def _uninstall_confirmed(app: TuiApp, page, pilot, choice: int = 0) -> str:
-    # 卸载需要先选择处置方式。交互用例关闭防抖延迟。
+    # 卸载需要先选择处置方式，交互用例将防抖延迟设为 0。
     page.request_uninstall()
     await pilot.pause()
     title = str(app.screen.query_one("#choice-title", compat.Static).render())
@@ -500,7 +500,7 @@ async def _test_update_only_targets_installed():
 
 
 async def _test_update_entry_points_open_choice():
-    # U 与按钮共用范围选择流程。
+    # 按 U 键与点击按钮共用范围选择流程。
     async def body(app, page, pilot):
         seen: list[list[str]] = []
         await pilot.press("U")
@@ -526,7 +526,7 @@ async def _test_update_entry_points_open_choice():
 
 
 async def _test_update_all_dispatches_all_flag():
-    # 全部更新通过 --all 枚举已安装包，不传递位置参数。
+    # 全部更新仅通过 --all 枚举已安装包，省略位置参数。
     source = _update_source()
 
     async def body(app, page, pilot):
@@ -564,7 +564,7 @@ async def _test_update_hint_warns_and_cancel_changes_nothing():
 
 
 async def _test_update_without_target_offers_all_only():
-    # 选区没有已安装包时，仅提供全部更新并说明原因。
+    # 选中项中无已安装包时，仅提供全部更新并说明原因。
     source = _RecordingUpdate(records=[UPDATE_PENDING], available=[UPDATE_PENDING], stream_lines=["Updated 1 package"])
 
     async def body(app, page, pilot):
@@ -591,7 +591,7 @@ async def _test_update_without_target_offers_all_only():
 
 
 async def _test_update_all_argv_passes_all_and_yes():
-    # 界面确认后通过 ``module update --all --yes`` 执行，避免重复交互。
+    # 界面确认后通过 `module update --all --yes` 执行，避免重复交互。
     from akaribot.cli.tui.modules import SubprocessModuleSource
 
     with TemporaryDirectory(prefix="akari-update-all-") as raw:
@@ -608,7 +608,7 @@ async def _test_update_all_argv_passes_all_and_yes():
 
 
 async def _test_update_argv_passes_yes():
-    # 界面确认后通过 ``module update <包名> --yes`` 执行，避免重复交互。
+    # 界面确认后通过 `module update <包名> --yes` 执行，避免重复交互。
     from akaribot.cli.tui.modules import SubprocessModuleSource
 
     with TemporaryDirectory(prefix="akari-update-") as raw:
@@ -755,7 +755,7 @@ PARTIAL_PKG = ModuleRecord(
 
 
 def _select_package(page, dist: str) -> None:
-    # 直接指定选中项，以独立于页面默认选择策略的方式验证目标记录。
+    # 直接指定选中项以验证目标记录，绕过页面默认选择策略。
     page._selected_key = dist
     page._selected = {dist}
     page._render_list()
@@ -1007,7 +1007,7 @@ async def _test_install_argv_for_git_and_editable():
 
 
 def _test_low_frequency_bindings_stay_out_of_footer():
-    # 80 列下页脚仅保留高频键位。其余键位仍然可用，但不在页脚中显示。
+    # 80 列下页脚仅显示高频键位，其余键位隐藏展示但仍可触发。
     shown = {binding.key for binding in ModulesPage.BINDINGS if binding.show}
     hidden = {binding.key for binding in ModulesPage.BINDINGS if not binding.show}
     return shown == {"r", "slash", "i", "space"} and hidden == {
@@ -1025,7 +1025,7 @@ def _test_low_frequency_bindings_stay_out_of_footer():
 
 
 async def _test_log_pane_toggles_and_shows_stream_lines():
-    # 底部状态栏默认收起，点击状态栏或按 l 可展开/收起多行操作日志。
+    # 底部状态栏默认收起，点击状态栏或按 l 键可展开或收起多行操作日志。
     async def body(app, page, pilot):
         pane = page.query_one("#log-pane", compat.VerticalScroll)
         initial_hidden = page.log_visible is False and pane.display is False
@@ -1068,7 +1068,7 @@ def _test_pending_confirm_gate():
 
 
 async def _test_pending_invalidated_by_refresh_and_selection():
-    # 刷新、高亮切换及清空选区后应清除防抖状态。
+    # 刷新、高亮切换及清空选中项后应重置防抖状态。
     async def body(app, page, pilot):
         list_view = page.query_one("#module-list", compat.ListView)
         list_view.index = 0
@@ -1125,9 +1125,9 @@ async def _test_reset_pending_hook_clears_gate():
 async def test_tui_modules_available(tester: Tester):
     """cli.tui.modules 可安装列表与安装进度测试"""
     _use_cli_locale()
-    # 防抖专项用例使用实际窗口，与关闭延迟的交互用例分开运行。
+    # 防抖专项用例使用实际窗口，与将延迟设为 0 的交互用例分开运行。
     await tester.test(_test_pending_confirm_gate, "确认闸门忽略连发并在窗口外放行")
-    # 关闭防抖延迟，使交互用例无需等待。防抖行为由专项用例验证。
+    # 将防抖延迟设为 0，使交互用例无需等待。防抖行为由专项用例验证。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_lists_everything_by_default, "默认列出已装与未装")
         await tester.test(_test_refresh_keeps_row_highlighted, "刷新后选中行仍然高亮")

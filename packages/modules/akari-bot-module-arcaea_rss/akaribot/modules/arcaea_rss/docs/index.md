@@ -9,11 +9,10 @@
 ## 推送示例
 
 <ChatExample
-  :log="[
-    '用户：~module enable arcaea-rss',
-    '机器人：成功：开启模块“arcaea-rss”。',
-    '〰〰〰',
-    '机器人：发现新的 Arcaea 版本：7.1.0c',
-    '下载地址：https://arcaea-static.lowiro-cdn.net/yx9cMtoKHbSIS_0805gPpbsFwtCeSYQlwVHyWMPsB-l9plprHqnNVj-emkzbz4qQODR3HJu1kBFQjBQNFL9c2sk-xitdJbeEUp-O03eeOfBYH3VW7st36NJxzHGWsLOqv0OfW7O-vlCNTVA?filename=arcaea_7.1.0c.apk',
+  :messages="[
+    { role: 'user', text: '~module enable arcaea-rss' },
+    { role: 'bot', key: 'core.message.module.enable.success', params: { module: 'arcaea-rss' } },
+    { role: 'divider', text: '' },
+    { role: 'bot', key: 'arcaea_rss.message.updated', params: { version: '7.1.0c', url: 'https://arcaea-static.lowiro-cdn.net/yx9cMtoKHbSIS_0805gPpbsFwtCeSYQlwVHyWMPsB-l9plprHqnNVj-emkzbz4qQODR3HJu1kBFQjBQNFL9c2sk-xitdJbeEUp-O03eeOfBYH3VW7st36NJxzHGWsLOqv0OfW7O-vlCNTVA?filename=arcaea_7.1.0c.apk' } },
   ]"
 />

@@ -16,8 +16,8 @@ from akaribot.core.api import dev_mode, fetch_module_db, get_model_fields, get_m
 from akaribot.core.paths import Paths
 from .auth import verify_jwt
 
-# 开发模式文件浏览器的沙箱根目录采用实例目录，源码运行时即仓库根目录，独立部署下即实例树。
-# 若按本文件深度反推仓库根目录，在 wheel 分发形态下会解析至 site-packages 之外。
+# 开发模式文件浏览器以实例目录为根目录（源码运行时为仓库根目录，独立部署时为实例根目录）。
+# 若按该文件层级反推仓库根目录，在 wheel 包安装形式下会解析至 site-packages 之外。
 ROOT_DIR = Paths.instance
 
 

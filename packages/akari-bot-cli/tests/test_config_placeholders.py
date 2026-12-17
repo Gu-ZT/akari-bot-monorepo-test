@@ -1,7 +1,7 @@
 """``akaribot config placeholders`` 测试，验证表名清单来自实例，计数与失败明细原样来自 core。
 
-CLI 不导入 core，统计一律通过 ``python -m akaribot.core.entrypoints.config placeholders`` 执行。用例
-注入模拟实例，检查传递的表名、``--json`` 的结构输出与失败路径。
+统计通过子进程执行 ``python -m akaribot.core.entrypoints.config placeholders`` 完成。
+用例通过模拟实例验证传递的表名、``--json`` 的结构输出与失败处理路径。
 """
 
 import io
@@ -36,12 +36,12 @@ PAYLOAD = {
 
 
 def _merged_locale_dir() -> Path:
-    # 片段中的新增键尚未并入 locales，合成合并后的语言目录后，检查才能获取真实的渲染结果。
+    # 将片段中的文案键合并至临时语言目录，使检查能够获取真实的渲染结果。
     holder = TemporaryDirectory(prefix="akari-config-placeholders-locale-")
     _KEEP_ALIVE.append(holder)
     root = Path(holder.name)
     for path in Path(i18n.locales_dir()).glob("*.json"):
-        # 仅复制文件内容，避免把只读权限一并复制到临时目录。
+        # 仅复制文件内容，避免将只读权限一并复制到临时目录。
         shutil.copyfile(path, root / path.name)
     target = root / "zh_cn.json"
     document = json.loads(target.read_text(encoding="utf-8"))
@@ -70,7 +70,6 @@ class _FakeInstance:
         self.meta = SimpleNamespace(root=Path("/tmp/fake-instance"))
 
     def run_core_capture(self, entrypoint: str, *args: str, timeout: float | None = 120.0, **env: str):
-        """记录 entrypoint 与参数，返回预设输出。"""
         self.calls.append((entrypoint, tuple(args)))
         text = self.stdout if self.stdout is not None else json.dumps(self.payload, ensure_ascii=False)
         return subprocess.CompletedProcess(list(args), self.returncode, text, self.stderr)
@@ -102,7 +101,7 @@ def _instance_with_config(*names: str) -> _FakeInstance:
 
 
 def _test_placeholders_passes_table_list():
-    # 表名清单提取实例 config 目录下的全部 toml（包含子目录），去重排序后一次性传递给 core。
+    # 表名清单提取实例 config 目录下的全部 TOML 文件（包含子目录），去重排序后一次性传递给 core。
     instance = _instance_with_config("config", "module_ai", "adapters/bot_telegram")
     result, text = _invoke(instance, ["placeholders"])
     entrypoint, args = instance.calls[0]
@@ -116,7 +115,7 @@ def _test_placeholders_passes_table_list():
 
 
 def _test_placeholders_json_is_passthrough():
-    # --json 原样输出 core 的结构，总数、逐表明细、已扫描与失败归集均不执行改写。
+    # 指定 --json 时原样输出 core 的返回结构，总数、逐表明细、已扫描列表与失败汇总均保持原样。
     payload = dict(PAYLOAD, failed={"broken": "解析失败：ParseError"})
     instance = _instance_with_config("config")
     instance.payload = payload
@@ -151,7 +150,7 @@ def _test_placeholders_empty_instance_omits_tables():
 
 
 def _test_placeholders_core_failure_is_reported():
-    # core 退出码非零时输出其最后一行原因，CLI 保持同一退出码。
+    # core 退出码非零时输出最后一行失败原因，CLI 保持同一退出码。
     instance = _instance_with_config("config")
     instance.returncode = 2
     instance.stdout = ""
@@ -161,7 +160,7 @@ def _test_placeholders_core_failure_is_reported():
 
 
 def _test_placeholders_unparseable_output_is_reported():
-    # 退出码为 0 但输出不是 JSON 时作为格式错误返回，不将不完整文本视为统计结果。
+    # 退出码为 0 但输出不是 JSON 时作为格式错误返回，忽略不完整的非 JSON 文本。
     instance = _instance_with_config("config")
     instance.stdout = "不是 JSON"
     result, _text = _invoke(instance, ["placeholders"])
@@ -169,7 +168,7 @@ def _test_placeholders_unparseable_output_is_reported():
 
 
 def _test_fragment_covers_command_keys():
-    # 命令引用的键必须在片段里有定义，否则界面会将键名本身当作界面文案显示。
+    # 命令引用的键必须在语言片段中定义，否则界面会将键名直接显示为文案。
     source = Path(config_command.__file__).read_text(encoding="utf-8")
     used = set(re.findall(r"cli\.config\.placeholders\.[a-z_]+", source))
     fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))

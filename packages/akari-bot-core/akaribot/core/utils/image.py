@@ -26,7 +26,7 @@ use_font_mirror = CoreConfig.use_font_mirror
 
 
 def get_fontsize(font, text):
-    """计算图片文字字号。"""
+    """计算指定字体渲染文本后的宽高尺寸。"""
     left, top, right, bottom = font.getbbox(text)
     return right - left, bottom - top
 
@@ -88,8 +88,7 @@ async def msgchain2image(
     # SessionInfo 未包含该属性，原样返回。
     session = getattr(session, "session_info", session)
 
-    # 图片属于纯文本载体，无法承载可点击的行内元素，因此按不支持 Markdown 处理，
-    # 命令操作等元素会就地转换为纯文本，否则模板无法识别对应元素并导致内容静默丢失。
+    # 图片不支持可点击的行内交互元素，关闭 Markdown 渲染可将操作文本等元素转为纯文本，避免模板无法识别而丢失内容。
     message_list = message_chain.as_sendable(session, enable_markdown=False)
     renderable_list = []
     for m in message_list:
@@ -140,10 +139,10 @@ async def msgchain2image(
 
 
 async def svg_render(file_path: str | Path) -> list[ImageElement] | bool:
-    """使用 WebRender 渲染 svg 文件。
+    """使用 WebRender 渲染 SVG 文件。
 
-    :param file_path: svg 文件路径。
-    :return: 机器人 Image 对象。
+    :param file_path: SVG 文件路径。
+    :return: 机器人 Image 对象列表，渲染失败时返回 ``False``。
     """
 
     with open(file_path, "r", encoding="utf-8") as file:

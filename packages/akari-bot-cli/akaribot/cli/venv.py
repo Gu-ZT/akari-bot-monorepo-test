@@ -1,7 +1,7 @@
 """uv 安装命令的组装、安装源解析与实例 venv 托管。
 
-该模块仅通过子进程调用 uv（``uv pip install --python <解释器>``），CLI 进程不 import core、不 import pip。
-adopt / release 的步骤顺序不可颠倒，理由见 :func:`adopt` 与 :func:`release` 的文档串。
+该模块通过子进程调用 uv（``uv pip install --python <解释器>``）执行包管理操作。
+adopt 与 release 的步骤顺序不可颠倒，参见 :func:`adopt` 与 :func:`release`。
 """
 
 from __future__ import annotations
@@ -56,13 +56,13 @@ MANIFEST_FILENAME = "manifest.toml"
 # 判定目录是否为 venv 的标志文件。
 VENV_MARKER_FILENAME = "pyvenv.cfg"
 # 清单未声明 requires_core_api 时的默认区间。core.registry.PackageManifest 与
-# tools/build_registry.py 的默认值为 >=1,<2，此处取值与之不同，改区间时三处一起核对。
+# tools/build_registry.py 的默认值为 >=1,<2，此处取值与之不同，修改区间时同步核对 3 处。
 DEFAULT_REQUIRES_CORE_API = ">=1"
-# 内置 uv 在 Windows 上必须是带 .exe 的完整文件名，因为 CreateProcess 不接受无扩展名的可执行文件。
+# CreateProcess 不接受无扩展名的可执行文件，因此 Windows 下的内置 uv 必须带有 .exe 后缀。
 UV_BUNDLED_NAME = "uv"
 UV_BUNDLED_WINDOWS_NAME = "uv.exe"
 UV_WINDOWS_SUFFIXES = (".exe", ".com", ".bat", ".cmd")
-# 打包后本文件位于解包目录内的包层级中，资源根目录仅在上方若干级。
+# 打包后该文件位于解包目录内的包层级中，资源根目录仅在上方若干级。
 # 设置上限，以免将无关祖先目录误判定为资源根目录。
 FROZEN_ROOT_MAX_DEPTH = 6
 
@@ -86,8 +86,8 @@ def bundled_uv_names() -> tuple[str, ...]:
 def is_executable(path: Path) -> bool:
     """判断路径是否为可执行文件。
 
-    Windows 按扩展名判定。POSIX 按可执行位判定，并在缺失时补充权限位——Nuitka onefile 解包
-    不保证保留数据文件的可执行位，仅检查权限位会导致内置 uv 被静默跳过。
+    Windows 按扩展名判定。POSIX 按可执行位判定，并在缺失时补充权限位。Nuitka onefile 解包
+    可能丢失数据文件的可执行位，仅检查权限位会导致内置 uv 被静默跳过。
 
     :param path: 待判定的路径。
     :return: 可作为可执行文件启动时为 ``True``。
@@ -108,16 +108,16 @@ def is_executable(path: Path) -> bool:
 def is_frozen() -> bool:
     """是否运行在 Nuitka 单文件或独立打包产物中。
 
-    Nuitka 会向每个被编译模块的全局命名空间注入 ``__compiled__``，源码与普通安装下不存在该名称。
+    Nuitka 会向每个被编译模块的全局命名空间注入 ``__compiled__``，源码与常规安装环境中不存在该名称。
     """
     return "__compiled__" in globals()
 
 
 def frozen_candidate_dirs() -> tuple[Path, ...]:
-    """独立打包产物中可能承载包内资源的目录，按可信度排序。
+    """独立打包产物中可能存放包内资源的目录，按可信度排序。
 
-    三个探测点均取自 Nuitka 的既有机制，不依赖任何绝对路径。``__compiled__.containing_dir`` 是
-    Nuitka 直接提供的产物目录，``sys.argv[0]`` 在 standalone 下与资源位于同一目录，本文件 ``__file__``
+    各探测点均基于 Nuitka 的既有机制定位，随产物目录自动推导。``__compiled__.containing_dir`` 是
+    Nuitka 直接提供的产物目录，``sys.argv[0]`` 在 standalone 下与资源位于同一目录，该文件 ``__file__``
     在 onefile 下位于解包目录内，其父目录必然包含资源根目录。
 
     :return: 去重后的候选目录。
@@ -166,7 +166,7 @@ def frozen_resource_root() -> Path | None:
 
 
 def _override_uv(value: str) -> Path | None:
-    # 该值既可为路径，也可为 PATH 环境变量中的命令名称（与 shell 规则一致）。不可用时返回 ``None``，
+    # 该值既可为路径，也可为 PATH 环境变量中的命令名称（与 shell 规则一致）。解析失败时返回 `None`，
     # 由调用方回退至内置资源或 PATH。
     candidate = Path(value).expanduser()
     if is_executable(candidate):
@@ -182,12 +182,13 @@ def _override_uv(value: str) -> Path | None:
 def uv_binary() -> str:
     """定位 uv 可执行文件。
 
-    顺序为明确覆盖 ``AKARIBOT_UV`` → 打包产物内置的 uv → ``PATH``。明确覆盖排在首位，因为手动指定
-    的来源被静默忽略比未找到 uv 更难排查。内置版本排在 ``PATH`` 之前，因为打包产物附带的版本才是
-    构建时验证过的版本，目标计算机上也不必预装 uv。
+    解析顺序依次为环境变量 ``AKARIBOT_UV``、打包产物内置的 uv 与 ``PATH``。
+
+    环境变量覆盖排在首位，便于及时发现无效配置。打包产物附带构建阶段验证过的版本，
+    目标计算机未预装 uv 时也能直接运行，因此内置版本排在 ``PATH`` 之前。
 
     :return: uv 的路径。
-    :raises CliError: 三个来源都不可用，提示安装方式或环境变量。
+    :raises CliError: 3 个来源均不可用，提示安装方式或环境变量。
     """
     override = os.environ.get(UV_ENV_VAR)
     if override:
@@ -207,7 +208,7 @@ def uv_binary() -> str:
 def create_venv_argv(
     venv_dir: Path, *, python: str | None = None, clear: bool = False, relocatable: bool = False
 ) -> list[str]:
-    """构造创建虚拟环境的 uv 命令，支持覆盖与可重定位模式。"""
+    """构造创建虚拟环境的 uv 命令，支持覆盖与独立可移动（``--relocatable``）模式。"""
     argv = [uv_binary(), "venv", str(venv_dir)]
     if clear:
         argv.append("--clear")
@@ -221,8 +222,8 @@ def create_venv_argv(
 def uv_environment(instance: Instance) -> dict[str, str] | None:
     """为 uv 子进程准备环境变量。
 
-    默认缓存位于用户家目录。受限环境里该目录可能不可写，导致安装前检查就失败。实例已有
-    ``cache`` 目录，未明确设置 ``UV_CACHE_DIR`` 时改用它，安装不再依赖家目录权限。
+    默认缓存位于用户主目录。受限环境中该目录可能不可写，导致安装前检查失败。实例已有
+    ``cache`` 目录，未明确设置 ``UV_CACHE_DIR`` 时改用该目录，避免依赖主目录写入权限。
     """
     root = getattr(instance, "root", None)
     if root is None:
@@ -249,11 +250,11 @@ SUBDIRECTORY_FRAGMENT = "#subdirectory="
 
 
 def package_authors(package_root: Path) -> tuple[str, ...]:
-    """读包目录 ``pyproject.toml`` 里的 ``[project] authors``。
+    """读取包目录 ``pyproject.toml`` 中的 ``[project] authors``。
 
-    工作区模式下包就在磁盘上，直接读取声明处。registry 模式下没有本地源码，作者信息随 registry 条目提供。
+    工作区模式下包位于磁盘上，直接读取声明处。registry 模式下无本机源码，作者信息随 registry 条目提供。
 
-    :param package_root: 包根目录（含 pyproject.toml）。
+    :param package_root: 包根目录（包含 ``pyproject.toml``）。
     :return: 作者名称列表，文件缺失或字段为空时返回空元组。
     """
     path = package_root / "pyproject.toml"
@@ -276,14 +277,14 @@ def package_authors(package_root: Path) -> tuple[str, ...]:
 def git_spec(url: str, *, ref: str = "", subdir: str = "", dist: str = "") -> str:
     """将 git 仓库地址组装为 uv 接受的 PEP 508 直接引用。
 
-    形如 ``[name @ ]git+<url>[@<ref>][#subdirectory=<path>]``。带 ``git+`` 前缀时原样沿用，
-    便于直接粘贴 uv 文档里的写法。
+    形如 ``[name @ ]git+<url>[@<ref>][#subdirectory=<path>]``。包含 ``git+`` 前缀时原样沿用，
+    便于直接粘贴 uv 文档中的写法。
 
     :param url: 仓库地址。
     :param ref: 分支、标签或提交。
     :param subdir: 包在仓库中的子目录。
-    :param dist: 分发名，给定时写成 ``name @`` 形式，否则由 uv 从仓库的 pyproject 推断。
-    :return: 交给 ``uv pip install`` 的参数 token。
+    :param dist: 分发名，指定时写成 ``name @`` 形式，否则由 uv 从仓库的 pyproject.toml 推断。
+    :return: 传递给 ``uv pip install`` 的参数项。
     :raises CliError: 地址为空，或地址中已包含 ref 或片段而参数又重复指定。
     """
     address = url.strip()
@@ -313,19 +314,19 @@ def uninstall_argv(python: Path, dists: Sequence[str]) -> list[str]:
 
 
 def dry_run_confirm_argv(python: Path, specs: Sequence[str]) -> list[str]:
-    """构造 ``--dry-run`` 用的解析检查 argv，仅求解依赖而不写入磁盘。"""
+    """构造 ``--dry-run`` 用的解析检查 argv，仅求解依赖并跳过磁盘写入。"""
     return [uv_binary(), "pip", "install", "--dry-run", "--python", str(python), *specs]
 
 
 def summarize_uv_error(stderr: str, *, limit: int = 3) -> str:
-    """把 uv 解析器的原始错误信息压缩成可读说明。
+    """将 uv 解析器的原始错误信息提炼为可读说明。
 
-    uv 的冲突说明以 ``Because ...`` 起句，逐条列出约束来源。取前若干条即可说明矛盾，
+    uv 的冲突说明以 ``Because ...`` 起句，逐条列出约束来源。提取前若干条即可说明矛盾，
     完整输出留给 ``--verbose``。
 
     :param stderr: uv 的标准错误。
     :param limit: 最多摘录的约束条数。
-    :return: 面向用户的一句话说明。
+    :return: 面向用户的简要说明。
     """
     lines = [line.strip() for line in stderr.splitlines() if line.strip()]
     reasons = [line for line in lines if line.startswith(("Because", "The conflict is caused by", "hint:"))]
@@ -338,9 +339,9 @@ def summarize_uv_error(stderr: str, *, limit: int = 3) -> str:
 
 @dataclass
 class CommandRunner:
-    """外部命令的执行者。
+    """外部命令的执行器。
 
-    :param dry_run: 为 ``True`` 时仅打印 argv，不真正执行，用于校验与离线检查。
+    :param dry_run: 为 ``True`` 时仅打印 argv 并跳过实际执行，用于校验与离线检查。
     :param verbose: 为 ``True`` 时将命令本身一并回显。
     """
 
@@ -373,9 +374,8 @@ class CommandRunner:
     ) -> subprocess.CompletedProcess[str]:
         """执行命令并实时转发输出。
 
-        安装与卸载可能运行数分钟（解析依赖、下载 wheel、写入 venv）。若沿用 ``capture_output``，
-        这段时间界面上没有任何变化，操作者无法区分“正在安装”与“卡住”。因此采用逐行转发，uv 即使
-        输出被重定向也会打印 ``Resolved … / Installed …`` 这类进度行，转发后即可看到进度。
+        安装与卸载可能运行数分钟（解析依赖、下载 wheel、写入 venv）。采用逐行转发，
+        可在耗时阶段持续输出 uv 的 ``Resolved … / Installed …`` 进度行，避免界面长时间无输出。
 
         输出重定向至 stderr，从而保持 ``--json`` 的 stdout 干净，同时保留末尾若干行供失败时生成摘要。
         """
@@ -408,10 +408,10 @@ class CommandRunner:
     def run_checked(
         self, argv: Sequence[str], *, what: str, env: Mapping[str, str] | None = None, stream: bool = False
     ) -> None:
-        """执行命令，失败时抛出带摘要的错误。
+        """执行命令，失败时抛出包含错误摘要的异常。
 
-        :param what: 动作描述，用于成功与失败消息。
-        :param stream: 设为 True 时实时转发输出，供耗时命令显示进度。
+        :param what: 操作描述，用于成功与失败消息。
+        :param stream: 设为 ``True`` 时实时转发输出，供耗时命令显示进度。
         """
         completed = self.run_streaming(argv, env=env) if stream else self.run(argv, env=env)
         if completed.returncode != 0:
@@ -486,13 +486,13 @@ print(json.dumps({"python": sys.executable, "distributions": distributions}, sor
 
 @dataclass(frozen=True)
 class InstalledDist:
-    """目标环境里的一个已装分发。
+    """目标环境中的一个已安装包。
 
     :param dist: 规范化包名。
     :param version: 版本。
-    :param path: 可编辑或本地安装的源目录。
+    :param path: 可编辑或本机目录安装的源目录。
     :param editable: 是否为可编辑安装。
-    :param requires: metadata 里的依赖串。
+    :param requires: metadata 中的依赖声明。
     :param entry_points: ``"<group>|<name>" -> value``。
     :param url: 直接引用的来源地址（``direct_url.json`` 的 ``url``），非直接引用安装时为空字符串。
     """
@@ -506,7 +506,7 @@ class InstalledDist:
     url: str = ""
 
     def requirement(self) -> str:
-        """重新安装至另一环境时使用的 uv 参数 token。"""
+        """重新安装至另一环境时使用的 uv 参数项。"""
         if self.path is not None and self.path.exists():
             if self.editable:
                 return f"--editable={self.path}"
@@ -542,11 +542,11 @@ def probe_environment(
     all_distributions: bool = False,
     timeout: float = 120.0,
 ) -> dict[str, InstalledDist]:
-    """查询目标解释器中已安装的包，以及指定名称的分发详情。
+    """查询目标解释器中已安装的包，以及指定名称的包详情。
 
     :param python: 目标解释器。
     :param names: 额外需要读取 metadata 的分发名（用于依赖冲突检查）。
-    :param all_distributions: 为 ``True`` 时返回环境中的全部分发包（包含间接依赖），否则仅返回 AkariBot 相关包。
+    :param all_distributions: 为 ``True`` 时返回环境中的全部已安装包（包含间接依赖），否则仅返回 AkariBot 相关包。
     :return: 规范化分发名到已安装信息的映射。
     :raises CliError: 解释器不存在或探测失败。
     """
@@ -597,10 +597,10 @@ def entry_point_map(dists: Mapping[str, InstalledDist]) -> dict[str, str]:
 
 
 def compare_entry_points(source: Mapping[str, InstalledDist], target: Mapping[str, InstalledDist]) -> list[str]:
-    """比较两侧的 entry points，返回差异描述。
+    """比较 2 个环境的 entry points，返回差异描述。
 
-    :param source: 源环境的已装包。
-    :param target: 目标环境的已装包。
+    :param source: 源环境的已安装包。
+    :param target: 目标环境的已安装包。
     :return: 差异列表，为空表示一致。
     """
     source_points = entry_point_map(source)
@@ -636,16 +636,16 @@ def probe_api_version(python: Path) -> int | None:
 
 @dataclass(frozen=True)
 class WorkspacePackage:
-    """工作区内的一个本地分发。
+    """工作区内的一个本机包。
 
     :param dist: 分发名。
     :param version: ``[project].version``。
     :param path: 包根目录。
-    :param dependencies: ``[project].dependencies`` 的原始串。
-    :param module_names: ``akaribot.modules`` entry point 名。
-    :param adapter_names: ``akaribot.adapters`` entry point 名。
+    :param dependencies: ``[project].dependencies`` 的原始依赖声明。
+    :param module_names: ``akaribot.modules`` entry point 名称。
+    :param adapter_names: ``akaribot.adapters`` entry point 名称。
     :param requires_core_api: manifest.toml 声明的 core API 区间。
-    :param provides_modules: manifest.toml 声明的模块名。
+    :param provides_modules: manifest.toml 声明的模块名称。
     :param owned_tables: manifest.toml 声明的数据表。
     """
 
@@ -670,12 +670,12 @@ def _read_toml(path: Path) -> dict[str, Any]:
 def package_root_from_entry_point(pyproject: Path, import_path: str) -> Path | None:
     """由 entry point 的导入路径定位导入包目录。
 
-    源码根目录优先取包根目录，其次取 ``src`` 目录，与 ``tools/build_registry.py`` 的 ``package_root()`` 保持一致。
-    CLI 独立实现该规则以保持与 core 及仓库工具解耦，并通过用例验证一致性。
+    源码根目录优先查找包根目录，其次查找 ``src`` 目录，与 ``tools/build_registry.py`` 的 ``package_root()`` 保持一致。
+    CLI 独立实现该规则以保持与 core 及仓库工具彼此独立，并通过用例验证一致性。
 
-    :param pyproject: 该分发的 pyproject.toml。
+    :param pyproject: 该包的 ``pyproject.toml``。
     :param import_path: entry point 的取值，如 ``akaribot.modules.wiki``。
-    :return: 导入包目录，两种布局都不存在时为 ``None``。
+    :return: 导入包目录，2 种布局均不存在时为 ``None``。
     """
     for base in (pyproject.parent, pyproject.parent / "src"):
         root = base
@@ -689,13 +689,14 @@ def package_root_from_entry_point(pyproject: Path, import_path: str) -> Path | N
 def entry_point_manifest(pyproject: Path, entry_points: Mapping[str, Any]) -> dict[str, Any]:
     """读取入口点指向的导入包目录下的 ``manifest.toml``。
 
-    仓库约定 manifest 位于 entry point 指向的导入包目录，分发包根目录下的同名文件不作为清单。发现层与
-    registry 生成工具均按导入路径定位包根目录，locales、assets、migrations 也相对该目录解析。存在多个入口点时
-    取第一个能定位到包目录的清单，与生成工具“每个成员包恰好一个模块或适配器入口点”的标准一致。
+    仓库约定 manifest 位于 entry point 指向的导入包目录，分发包根目录下的同名文件不作为清单。
+    发现层与 registry 生成工具均按导入路径定位包根目录，locales、assets 与 migrations 均相对该目录解析。
 
-    :param pyproject: 该分发包的 pyproject.toml。
+    存在多个入口点时使用第一个能定位到包目录的清单，与生成工具“每个成员包恰好一个模块或适配器入口点”的标准一致。
+
+    :param pyproject: 该包的 ``pyproject.toml``。
     :param entry_points: ``[project.entry-points]`` 表。
-    :return: 清单内容，定位不到包目录或文件缺失时为空字典。
+    :return: 清单内容，无法定位包目录或文件缺失时为空字典。
     """
     for group in AKARIBOT_ENTRY_POINT_GROUPS:
         targets = entry_points.get(group)
@@ -709,10 +710,10 @@ def entry_point_manifest(pyproject: Path, entry_points: Mapping[str, Any]) -> di
 
 
 def workspace_index(workspace_root: Path) -> dict[str, WorkspacePackage]:
-    """扫描工作区内的全部分发，按规范化分发名索引。
+    """扫描工作区内的全部成员包，按规范化分发名索引。
 
     :param workspace_root: 工作区根目录。
-    :return: 分发名到本地包信息的映射。
+    :return: 分发名到工作区包信息的映射。
     """
     index: dict[str, WorkspacePackage] = {}
     for pattern in WORKSPACE_PYPROJECT_PATTERNS:
@@ -757,14 +758,14 @@ def workspace_lookup(
 
 
 def local_dependency_closure(index: Mapping[str, WorkspacePackage], root: WorkspacePackage) -> list[WorkspacePackage]:
-    """求工作区内部的依赖闭包，按依赖先、根包后的顺序返回。
+    """计算工作区内部的依赖闭包，按先依赖、后目标包的顺序返回。
 
-    闭包内仅包含工作区中的本地成员包。已发布至 PyPI 的依赖仍由 uv 正常解析，
-    未发布的本地成员包必须明确指定路径，否则 uv 会前往索引中查找同名包。
+    闭包内仅包含工作区中的本机成员包。已发布至 PyPI 的依赖仍由 uv 正常解析，
+    未发布的本机成员包必须明确指定路径，否则 uv 会前往索引中查找同名包。
 
     :param index: :func:`workspace_index` 的结果。
     :param root: 起始包。
-    :return: 有序的本地包列表。
+    :return: 有序的工作区包列表。
     """
     ordered: list[WorkspacePackage] = []
     seen: set[str] = set()
@@ -814,18 +815,18 @@ def _specs_for_paths(
 
 @dataclass(frozen=True)
 class InstallTarget:
-    """事先解析好的安装目标。
+    """解析完成的安装目标。
 
     :param dist: 分发名。
-    :param version: 目标版本，本地路径模式下取自 pyproject。
-    :param specs: 直接交给 uv 的参数 token。
+    :param version: 目标版本，本机路径模式下来自 ``pyproject.toml``。
+    :param specs: 直接传递给 uv 的参数项。
     :param requires_core_api: 声明的 core API 区间。
-    :param provides_modules: 该包提供的模块名。
+    :param provides_modules: 该包提供的模块名称。
     :param owned_tables: 该包拥有的数据表。
-    :param dependencies: 该包声明的依赖串（本地可见时非空）。
+    :param dependencies: 该包的依赖声明（本机源码可见时非空）。
     :param source: ``workspace`` / ``path`` / ``registry`` / ``dist``。
     :param editable: 是否以可编辑方式安装。
-    :param path: 本地包根目录。
+    :param path: 本机包根目录。
     """
 
     dist: str
@@ -843,12 +844,12 @@ class InstallTarget:
 def path_target(
     path: Path, *, editable: bool = True, extra: Sequence[str] = (), workspace_root: Path | None = None
 ) -> InstallTarget:
-    """由本地目录构造安装目标。目录位于工作区内时补齐本地依赖闭包。
+    """由本机目录构造安装目标。目录位于工作区内时补全工作区内的依赖闭包。
 
     :param path: 包根目录。
     :param editable: 是否以可编辑方式安装。
     :param extra: 该包需要安装的 extra。
-    :param workspace_root: 已知的工作区根目录。默认为自动向上查找。
+    :param workspace_root: 已知的工作区根目录，默认自动向上查找。
     :return: 安装目标。
     :raises CliError: 目录中未包含可识别的 pyproject.toml。
     """
@@ -906,13 +907,13 @@ def workspace_target(
     extra: Sequence[str] = (),
     index: Mapping[str, WorkspacePackage] | None = None,
 ) -> InstallTarget | None:
-    """在本地工作区里解析包名。
+    """在本机工作区中解析包名。
 
     :param workspace_root: 工作区根目录。
     :param name: 分发名、简称或 entry point 名称。
     :param kind: ``module`` 或 ``adapter``，用于按前缀约束查找。
     :param index: 可选的已扫描工作区索引，传入时复用以避免重复扫描磁盘。
-    :return: 安装目标，工作区里没有该包时为 ``None``。
+    :return: 安装目标，工作区中未包含该包时为 ``None``。
     """
     resolved_index = workspace_index(workspace_root) if index is None else index
     package = workspace_lookup(resolved_index, name, kind=kind)
@@ -966,7 +967,7 @@ class RegistryEntry:
 
 @dataclass
 class RegistryCatalog:
-    """远端 registry.json 的本地视图。"""
+    """远端 registry.json 的本机视图。"""
 
     entries: dict[str, RegistryEntry] = field(default_factory=dict)
     generated_at: str = ""
@@ -989,7 +990,7 @@ class RegistryCatalog:
                 entry = RegistryEntry.from_mapping(item, kind=kind)
                 if entry.dist:
                     catalog.entries[canonical(entry.dist)] = entry
-        # 兼容单个 packages 列表并逐项用 kind 字段分类的另一种写法。
+        # 兼容单个 packages 列表按 kind 字段逐项分类的格式。
         for item in payload.get("packages") or ():
             if not isinstance(item, Mapping):
                 continue
@@ -1007,13 +1008,13 @@ class RegistryCatalog:
         ttl: float = REGISTRY_CACHE_TTL,
         offline: bool = False,
     ) -> RegistryCatalog:
-        """拉取 registry.json，带 ETag 缓存。失败时回退至本地缓存。
+        """获取 registry.json 并支持 ETag 缓存，请求失败时回退至本机缓存。
 
         :param sources: 来源 URL 列表，按序尝试。
         :param cache_dir: 缓存目录，默认为 ``$AKARIBOT_CACHE_DIR`` 或 ``~/.cache/akaribot``。
         :param ttl: 缓存的软过期秒数。
         :param offline: 为 ``True`` 时仅使用缓存。
-        :return: catalog。
+        :return: 远端索引视图。
         :raises CliError: 全部来源不可用且无可用缓存。
         """
         directory = cache_dir or default_cache_dir()
@@ -1076,7 +1077,7 @@ class RegistryCatalog:
         return self
 
     def find(self, name: str) -> RegistryEntry | None:
-        """按照包名、简称、provides_modules 或 legacy 名称查找。"""
+        """按照包名、简称、provides_modules 或旧版名称查找。"""
         wanted = canonical(name)
         if wanted in self.entries:
             return self.entries[wanted]
@@ -1148,11 +1149,9 @@ def available_names(
 ) -> list[str]:
     """列出该来源下可安装的简称，供未找到包时提供候选列表。
 
-    仅返回名称，不解释来源差异，因为调用方已知晓当前使用的查询路径。
-
-    :param workspace_root: 工作区根目录。非空时取本地成员。
+    :param workspace_root: 工作区根目录，非空时读取本机工作区成员。
     :param catalog: 已加载的 registry。
-    :param kind: ``module`` 或 ``adapter``。``None`` 表示两者均包含。
+    :param kind: ``module`` 或 ``adapter``，``None`` 表示两者均包含。
     :param limit: 最多返回的名称数量。
     :return: 排序后的简称列表。
     """
@@ -1185,16 +1184,16 @@ def resolve_target(
     extra: Sequence[str] = (),
     kind: str | None = None,
 ) -> InstallTarget:
-    """将命令行提供的名称解析为安装目标，工作区与 registry 两条路径共用。
+    """将命令行提供的名称解析为安装目标，工作区与 registry 2 条路径共用。
 
-    解析优先级依次为 ``-e/--editable`` 本地目录、工作区本地源码、registry 与分发名约定。
+    解析优先级依次为 ``-e/--editable`` 本机目录、工作区本机源码、registry 与分发名约定。
 
     :param name: 包名（简称或分发名）。
-    :param workspace_root: 本地工作区根目录，非空时优先使用本地路径。
+    :param workspace_root: 本机工作区根目录，非空时优先使用本机路径。
     :param catalog: 已加载的 registry，为 ``None`` 时跳过 registry 解析。
-    :param dist: 直接指定分发名，跳过 registry 查名。
+    :param dist: 直接指定分发名，跳过 registry 名称查找。
     :param version: 版本或版本区间。
-    :param editable_path: ``-e`` 指定的本地目录。
+    :param editable_path: ``-e`` 指定的本机目录。
     :param extra: 需要安装的 extra。
     :param kind: ``module`` 或 ``adapter``。
     :return: 安装目标。
@@ -1241,9 +1240,9 @@ class VenvStatus:
     :param venv_dir: 托管 venv 的目标目录。
     :param python: 当前生效的解释器。
     :param exists: 解释器是否存在。
-    :param packages: 已装 akaribot 包，探测失败时为 ``None``。
+    :param packages: 已安装的 akaribot 包，探测失败时为 ``None``。
     :param error: 探测失败的原因。
-    :param installed: 环境中的全部分发（含间接依赖），未探测时为 ``None``。
+    :param installed: 环境中的全部已安装包（包含间接依赖），未探测时为 ``None``。
     :param requirements: 实例清单中记录的运行库依赖声明。
     """
 
@@ -1277,7 +1276,7 @@ def venv_status(instance: Instance, *, all_distributions: bool = True) -> VenvSt
     """采集 venv 状态。解释器缺失或探测失败均不抛出异常，交由命令层展示。
 
     :param instance: 目标实例。
-    :param all_distributions: 设为 True 时一并返回环境中的全部分发，供界面展示清单。
+    :param all_distributions: 设为 ``True`` 时一并返回环境中的全部已安装包，供界面展示清单。
     """
     mode = "managed" if instance.managed else "external"
     python = instance.python
@@ -1302,7 +1301,7 @@ def venv_status(instance: Instance, *, all_distributions: bool = True) -> VenvSt
 
 
 def requirement_names(specs: Sequence[str]) -> dict[str, str]:
-    """将记录的依赖声明映射到分发名，无法识别分发名的写法（如裸地址）跳过。
+    """将记录的依赖声明映射到分发名，无法识别分发名的写法（如直接 URL）将跳过。
 
     :param specs: 依赖声明列表。
     :return: 规范化分发名到原始依赖声明的映射。
@@ -1344,12 +1343,12 @@ def install_runtime_requirements(
 class HostingReport:
     """adopt / release / recreate 的结果。
 
-    :param action: 动作名。
+    :param action: 操作名称。
     :param source: 源解释器。
     :param target: 目标解释器。
     :param moved: 重新安装的分发名。
     :param removed_from_source: 从源环境卸载的分发名。
-    :param detail: 需要用户知道的一句话。
+    :param detail: 面向用户的简要说明。
     """
 
     action: str
@@ -1363,7 +1362,7 @@ class HostingReport:
 def environment_root(python: Path) -> Path:
     """返回解释器所属的环境根目录。
 
-    venv 里的解释器是 ``<环境>/bin/python``（Windows 为 ``<环境>\\Scripts\\python.exe``），
+    venv 中的解释器为 ``<环境>/bin/python``（Windows 为 ``<环境>\\Scripts\\python.exe``），
     仅当目录中包含 ``pyvenv.cfg`` 时才判定为虚拟环境。独立解释器按自身真实路径归入唯一位置。
 
     :param python: 解释器路径。
@@ -1382,8 +1381,8 @@ def environment_root(python: Path) -> Path:
 
 
 def _check_distinct(source: Path, target: Path) -> None:
-    # 此处比较的是虚拟环境本身而非解释器文件。uv 创建的 venv 均将 bin/python 指向同一基础解释器，
-    # 按照 resolve() 解析后的文件比较会将两个不同的 venv 判定为同一环境，导致操作全部被拒绝。
+    # 此处比较虚拟环境根目录。uv 创建的 venv 均将 bin/python 指向同一基础解释器，
+    # 若按 resolve() 后的文件比较，会将 2 个不同的 venv 误判定为同一环境。
     if environment_root(source) == environment_root(target):
         raise CliError(i18n.t("cli.venv_engine.same_interpreter", python=source))
 
@@ -1399,15 +1398,18 @@ def adopt(
 ) -> HostingReport:
     """从“使用当前环境”切换为“CLI 托管 venv”。
 
-    步骤顺序不可颠倒，依次为枚举源环境已安装的 akaribot 包与版本 → 在目标环境全部安装完成 →
-    验证 entry points 与源环境一致 → 最后卸载源环境的包。若先删除后安装且中途失败，
-    两边环境均不完整，会导致既无可用环境也无回退环境而停机。
+    执行步骤严格按以下顺序运行：
+    - 枚举源环境已安装的 akaribot 包与版本。
+    - 在目标环境全部安装完成并验证 entry points 一致。
+    - 卸载源环境的包并更新实例元数据。
+
+    先完成安装与验证再卸载源环境，避免中途失败导致 2 个环境均不完整且无法回退。
 
     :param instance: 目标实例。
-    :param runner: 命令执行者。
+    :param runner: 命令执行器。
     :param host_python: 源解释器，默认为当前解释器。
-    :param python: 建 venv 用的解释器，默认与源解释器相同，以保持版本一致。
-    :param keep_source: 设为 True 时不卸载源环境的包。
+    :param python: 创建 venv 使用的解释器，默认与源解释器相同以保持版本一致。
+    :param keep_source: 设为 ``True`` 时不卸载源环境的包。
     :param force: 目标 venv 已存在时是否覆盖重建。
     :return: 结果报告。
     """
@@ -1711,14 +1713,14 @@ def unmet_dependencies(
     candidate: InstallTarget,
     installed: Mapping[str, InstalledDist],
 ) -> list[tuple[Requirement, InstalledDist]]:
-    """列出待装包要求、但已装版本不满足的依赖。
+    """列出待安装包要求但已安装版本不满足的依赖。
 
-    这类依赖由 uv 在安装时升降版本，本身不构成冲突。是否会破坏其他已装包由
+    这类依赖由 uv 在安装时升级或降级版本，本身不构成冲突。是否会破坏其他已安装包由
     :func:`requirements_broken_by` 按 uv 生成的安装计划判断。
 
-    :param candidate: 待装目标，``dependencies`` 仅在本地模式可读。
-    :param installed: 目标环境的已装包。
-    :return: ``(依赖要求, 当前已装分发)`` 列表。
+    :param candidate: 待安装目标，``dependencies`` 仅在本机模式可读。
+    :param installed: 目标环境的已安装包。
+    :return: ``(依赖要求, 当前已安装包)`` 列表。
     """
     unmet: list[tuple[Requirement, InstalledDist]] = []
     for text in candidate.dependencies:
@@ -1740,13 +1742,13 @@ def dependency_conflicts(
     candidate: InstallTarget,
     installed: Mapping[str, InstalledDist],
 ) -> list[str]:
-    """检查已装包对待装包本身的版本要求。
+    """检查已安装包对待安装包本身的版本要求。
 
-    发现的矛盾以“谁要求什么、实际是什么”的可读形式返回，不把 uv 解析器的原始错误信息直接呈现给用户。
-    待装包自身依赖的版本调整见 :func:`unmet_dependencies`。
+    发现的矛盾以“谁要求什么、实际是什么”的可读形式返回，避免将 uv 解析器的原始错误信息直接呈现给用户。
+    待安装包自身依赖的版本调整参见 :func:`unmet_dependencies`。
 
-    :param candidate: 待装目标，``version`` 仅在本地模式可读。
-    :param installed: 目标环境的已装包。
+    :param candidate: 待安装目标，``version`` 仅在本机模式可读。
+    :param installed: 目标环境的已安装包。
     :return: 冲突说明列表，为空表示检查通过。
     """
     problems: list[str] = []
@@ -1790,9 +1792,9 @@ _PLANNED_INSTALL = re.compile(r"^\s*\+\s+(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(
 
 
 def planned_versions(output: str) -> dict[str, str]:
-    """从 ``uv pip install --dry-run`` 的输出读出将装入的版本。
+    """从 ``uv pip install --dry-run`` 的输出读取计划安装的版本。
 
-    直接引用与可编辑安装的行不带版本号，不计入结果。
+    直接引用与可编辑安装的行缺少版本号，解析时自动跳过。
 
     :param output: uv 的标准输出与标准错误。
     :return: 规范化分发名到版本。
@@ -1824,11 +1826,11 @@ def current_requires(info: InstalledDist) -> tuple[str, ...]:
 def requirements_broken_by(changes: Mapping[str, str], installed: Mapping[str, InstalledDist]) -> list[str]:
     """列出安装计划会破坏的已安装包依赖。
 
-    ``uv pip install`` 求解时不考虑其他已安装包的依赖，版本调整必须在此逐条核对。依赖取自
-    :func:`current_requires`，仅对未请求 extra 时生效的依赖执行判断。会被一并替换的包按新版本处理，
-    不核对其旧依赖。
+    ``uv pip install`` 求解时不考虑其他已安装包的依赖，版本调整必须在此逐条核对。依赖来自
+    :func:`current_requires`，仅检查未请求 extra 时生效的依赖。会被一并替换的包直接按新版本处理，
+    跳过其旧版本依赖核对。
 
-    :param changes: 规范化分发名到计划版本的映射，取自 :func:`planned_versions`。
+    :param changes: 规范化分发名到计划版本的映射，来自 :func:`planned_versions`。
     :param installed: 目标环境的全部已安装包。
     :return: 冲突说明列表，为空表示调整不影响其他已安装包。
     """
@@ -1883,11 +1885,11 @@ def installed_api_requirements(candidate: InstallTarget, installed: Mapping[str,
 
 
 def run_core_checked(instance: Instance, entrypoint: str, *args: str, what: str) -> None:
-    """执行 core 入口，失败时抛出带解释的错误。
+    """执行 core 入口，失败时抛出包含原因说明的异常。
 
     :param instance: 目标实例。
-    :param entrypoint: 入口名。
-    :param what: 动作描述。
+    :param entrypoint: 入口名称。
+    :param what: 操作描述。
     """
     proc = instance.run_core_capture(entrypoint, *args, timeout=None)
     if proc.returncode != 0:
@@ -1961,9 +1963,8 @@ def count_placeholders(paths: Sequence[Path]) -> int:
 def config_sync(instance: Instance, dist: str) -> None:
     """第 4 步，写入该包的配置。
 
-    写入必须发生在 CLI 子进程中，因为机器人与 server 一律以只读配置运行，
-    ``CFGManager._ensure_writable()`` 会拒绝其写入请求。
-    调用方应在调用前获取 :class:`ConfigSnapshot`，以便失败时回滚本次写入。
+    机器人与 server 一律以只读配置运行，``CFGManager._ensure_writable()`` 会拒绝其写入请求，
+    因此写入必须发生在 CLI 子进程中。调用方应在调用前获取 :class:`ConfigSnapshot`，以便失败时回滚本次写入。
     """
     run_core_checked(
         instance, "config", "sync", "--package", dist, what=i18n.t("cli.venv_engine.what_config_sync", dist=dist)
@@ -1971,7 +1972,7 @@ def config_sync(instance: Instance, dist: str) -> None:
 
 
 def db_upgrade(instance: Instance, dist: str | None = None) -> None:
-    """执行第 5 步，应用数据库迁移。``dist`` 为 ``None`` 时批量应用全部包的迁移。"""
+    """第 5 步，应用数据库迁移。``dist`` 为 ``None`` 时批量应用全部包的迁移。"""
     if dist is None:
         run_core_checked(
             instance,
@@ -2003,10 +2004,10 @@ def _text_of(value: Any) -> str:
 def purge_failure_reasons(payload: Any) -> tuple[str, ...]:
     """从 ``db purge --json`` 的返回结果中提取逐项失败原因。
 
-    结构化错误的键名与嵌套结构由 core 定义，此处按“整体错误 → 逐表错误”的顺序整理为可读文本行，
-    无法识别的结构一律忽略，由调用方回退至 stderr 摘要，避免将不可读的原始输出直接展示给用户。
+    结构化错误的键名与嵌套结构由 core 定义，此处按“整体错误 → 逐表错误”的顺序整理为可读文本行。
+    无法识别的结构一律忽略，由调用方回退至 stderr 摘要，避免直接展示不可读的原始输出。
 
-    :param payload: ``--json`` 返回结果解析出的对象。
+    :param payload: ``--json`` 返回结果解析所得的对象。
     :return: 去重后的失败原因，每项一行。
     """
     if not isinstance(payload, Mapping):
@@ -2036,8 +2037,8 @@ def purge_failure_reasons(payload: Any) -> tuple[str, ...]:
 def db_purge(instance: Instance, dist: str) -> bool:
     """删除该包拥有的数据表，返回是否成功。
 
-    core 中以 ``db purge --package <分发> --json`` 执行，失败时以非零退出码退出并返回结构化原因。此处将
-    原因逐条输出，使命令层能够逐项展示成功与失败结果，而非仅提示“退出码 1”。
+    core 中以 ``db purge --package <包名> --json`` 执行，失败时以非零退出码退出并返回结构化原因。此处将
+    原因逐条输出，使命令层能够逐项展示具体的成功与失败原因。
 
     :param instance: 目标实例。
     :param dist: 分发名。

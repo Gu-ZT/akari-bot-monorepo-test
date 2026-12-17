@@ -14,6 +14,6 @@
 
 ## 说明
 
-- `qq_host` 按 `host:port` 解析，不包含协议前缀。
+- `qq_host` 仅填写 `host:port`，省略协议前缀。
 - 反向 WebSocket 的可用路径为 `/ws`、`/ws/event` 与 `/ws/api`。
 <!-- @include: @/_snippets/qq-reaction-emoji.md -->

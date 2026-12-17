@@ -1,10 +1,12 @@
-"""包变更 RPC 入口（``entrypoints/rpc.py``）的白名单、真实投递与失败分类。
+"""包变更 RPC 入口（`entrypoints/rpc.py`）的白名单、真实投递与失败分类。
 
-热加载与热卸载本身由 core 既有的 ``post_package_install`` 与 ``post_package_remove`` 实现，该文件
-验证 CLI 通过该入口将请求投递至运行中的 Server 并返回可区分的结果。白名单在导入 core 之前生效，
-投递使用真实接口与真实处理器，端到端用例另行启动真实 Server 进程在隔离实例中执行完整热加载与热卸载。
+热加载与热卸载本身由 core 的 `post_package_install` 与 `post_package_remove` 实现，该文件
+验证 CLI 通过该入口将请求投递至运行中的 Server 并返回可区分的结果。
 
-未覆盖路径为 ``ModulesManager.install_package`` 自身失败与取消时的回滚流程。
+白名单在导入 core 之前生效，投递使用真实接口与真实处理器，端到端用例另行启动真实 Server 进程在隔离实例
+中执行完整热加载与热卸载。
+
+未覆盖路径为 `ModulesManager.install_package` 自身失败与取消时的回滚流程。
 """
 
 import asyncio
@@ -172,7 +174,7 @@ async def _test_delivered_to_production_handlers():
     finally:
         ModulesManager.install_package, ModulesManager.remove_package = originals
 
-    # 检查处理器接收到的是调用方传入的包对象，确保 dist 元数据不会在中途丢失。
+    # 检查处理器接收到的是调用方传入的包对象，确保包元数据不会在中途丢失。
     return (
         install.status == rpc.STATUS_DELIVERED
         and install.result is True
@@ -219,8 +221,8 @@ async def _test_timeout_is_distinct():
 
 
 def _pick_hot_install_target() -> PackageEntry | None:
-    # 优先选用 arcaea_rss，因为它声明了一个计划任务，能一并验证 Scheduler 的注册与拆除。缺失时回退至任意
-    # 声明了 ``provides_modules`` 的模块包，用例对包名保持无关。
+    # 优先选用 arcaea_rss，因为它声明了一个计划任务，能一并验证 Scheduler 的注册与移除。缺失时回退至任意
+    # 声明了 `provides_modules` 的模块包，用例不依赖特定包名。
     PackageRegistry.discover(force=True)
     candidates = [
         entry for entry in PackageRegistry.modules().values() if entry.dist_name and entry.manifest.provides_modules
@@ -296,7 +298,7 @@ async def _test_end_to_end_hot_install_and_remove():
     entry = _pick_hot_install_target()
     source_config = Paths.instance / "config"
     if entry is None or not source_config.is_dir():
-        # 环境缺少已安装模块包或仓库实例配置时无法搭建隔离实例，输出明确告警，不视作测试通过。
+        # 环境缺少已安装模块包或仓库实例配置时无法搭建隔离实例，输出明确告警后跳过该用例。
         print("跳过端到端热装载用例：缺少已装模块包或仓库 config/ 目录。", file=sys.stderr)
         return True
 

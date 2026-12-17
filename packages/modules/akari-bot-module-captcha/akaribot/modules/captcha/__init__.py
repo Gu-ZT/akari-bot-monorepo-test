@@ -53,7 +53,7 @@ captcha = module(
 
 
 def make_choices(answer: int) -> list[int]:
-    """生成包含正确答案的 20 个不重复数字。"""
+    """生成包含正确答案的不重复数字选项列表，数量由 CAPTCHA_CHOICE_COUNT 指定。"""
     choices = {answer}
     while len(choices) < CAPTCHA_CHOICE_COUNT:
         choices.add(SecureRandom.randint(1, 100))
@@ -63,7 +63,7 @@ def make_choices(answer: int) -> list[int]:
 
 
 def make_emote_choices(answer: int) -> list[int]:
-    """生成包含正确答案的 20 个不重复表情资源编号。"""
+    """生成包含正确答案的不重复表情资源编号列表，数量由 CAPTCHA_CHOICE_COUNT 指定。"""
     if len(CAPTCHA_EMOTES) < CAPTCHA_CHOICE_COUNT:
         raise ValueError(f"At least {CAPTCHA_CHOICE_COUNT} captcha emotes are required.")
     choices = {answer}
@@ -86,8 +86,8 @@ async def _release_restriction_after_delivery_failure(
     session: Bot.MessageSession,
     challenge: CaptchaChallenge,
 ) -> bool:
-    # 先记录为活跃失败状态，确保若解禁调用抛出异常、取消或进程在结果写入数据库前退出，Union 删除与
-    # 解绑逻辑仍会保留该条真实平台限制的所属记录，受限成员不会停留在无引用状态。
+    # 先记录为未完成的 failed 状态，确保解除禁止发言异常、任务取消或进程提前退出时，
+    # Union 删除与解绑逻辑仍会保留该限制记录，避免受限成员失去记录引用。
     challenge.status = "failed"
     await challenge.save(update_fields=["status"])
     try:
@@ -98,7 +98,7 @@ async def _release_restriction_after_delivery_failure(
         Logger.exception(f"Failed to release captcha restriction for {challenge.sender_id}: ")
         return False
 
-    # 仅当平台明确确认解禁成功后，才将记录调整为无需外部清理的常规错误。
+    # 仅当平台明确确认已解除禁止发言后，才将记录调整为无需外部清理的常规错误。
     challenge.status = "error"
     await challenge.save(update_fields=["status"])
     return True
@@ -109,7 +109,7 @@ async def member_left(event: EventInfo):
     async with union_mutation():
         async with in_transaction("default") as connection:
             # 解绑与事件可能并发。锁内按平台 ID 重新解析，确保清理的是成员当前所属的 Union。
-            # Challenge 与 Trust 必须同时删除，避免后续步骤异常导致残留无法再通过退群事件清理的不一致状态。
+            # Challenge 与 Trust 必须同时删除。若中途异常，退出群聊事件不会再次触发，残留记录将无法清理。
             # 事务内仅有一条连接，避免 EventInfo.refresh_info() 通过 gather 并发占用该连接。
             target = await TargetUnionInfo.resolve_union(event.target_id, create=False)
             sender = await SenderUnionInfo.resolve_union(event.sender_id, create=False)
@@ -141,8 +141,8 @@ async def member_left(event: EventInfo):
 
 @captcha.event("member_joined", available_for="QQBot|Group")
 async def member_joined(event: EventInfo):
-    # 仅将 Union 重新解析与 challenge 创建/重置置于 mutation 锁内，避免解绑插入其间；
-    # 平台禁言与发送消息等网络操作放锁外执行，防止阻塞其他 Union 管理操作。
+    # 仅在 mutation 锁内重新解析 Union 并创建或重置验证记录，避免并发解绑插入其间。
+    # 平台禁止发言与发送消息等网络操作置于锁外执行，避免阻塞其他 Union 管理操作。
     async with union_mutation():
         await event.refresh_info()
         challenge_id = verification_id(event.target_union_id, event.sender_union_id)
@@ -219,7 +219,7 @@ async def member_joined(event: EventInfo):
     try:
         await session.restrict_member(event.sender_id, CAPTCHA_MUTE_SECONDS, wait=True)
     except RpcError:
-        # RPC 调用失败（尤其是超时）不能证明平台未执行禁言，保留限制记录以便后续清理。
+        # RPC 调用失败（尤其是超时）不能证明平台未施加禁止发言限制，保留限制记录以便后续清理。
         challenge.status = "failed"
         await challenge.save(update_fields=["status"])
         await session.send_message(I18NContext("captcha.message.permission_error"), quote=False)
@@ -291,8 +291,8 @@ async def _(msg: Bot.MessageSession, token: str, answer: int | None = None):
         await msg.finish(I18NContext("token.message.unavailable"))
 
     if answer is not None and answer != challenge.answer:
-        # 仅允许仍处于 pending 的请求写入失败状态。另一个正确请求可能已在本次查询后完成验证，
-        # 旧实例不得将 verified 状态覆盖为 failed，导致出现“已有 Trust 但挑战仍活跃”的矛盾状态。
+        # 仅允许 pending 状态的记录写入失败。若正确请求刚完成验证，
+        # 覆盖 verified 会留下“已信任但验证失败”的矛盾状态。
         updated = await CaptchaChallenge.filter(challenge_id=challenge.challenge_id, status="pending").update(
             status="failed"
         )

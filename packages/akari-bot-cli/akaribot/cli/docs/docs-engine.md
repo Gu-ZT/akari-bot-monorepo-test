@@ -1,14 +1,12 @@
 # 文档引擎
 
-文档引擎实现于 `akaribot/cli/docs_engine/`，负责将实例中所有已安装包的 `docs/` 汇总为一个 VitePress 站点。
+本文介绍 AkariBot 文档引擎（实现于 `akaribot/cli/docs_engine/`），面向文档作者、主题维护者与部署运维人员。
 
-文档引擎支持构建缓存、静态预览、热更新开发预览与远端部署。
-
-本页面向文档作者、主题维护者与部署运维人员。
+文档引擎负责将实例中所有已安装包的 `docs/` 汇总为一个 VitePress 站点，支持构建缓存、静态预览、热更新开发预览与远端部署。
 
 ## 快速开始
 
-本地编写与预览文档通常仅需三步：
+在本机编写与预览文档通常仅需 3 步：
 
 1. 执行 `akaribot docs list`，确认目标包的文档已被收录且无目录警告。
 2. 执行 `akaribot docs dev`，启动热更新开发服务器实时预览改动。
@@ -19,38 +17,31 @@
 ### 工具链要求
 
 - 环境中需要可用的 Node.js 与 `npm`，版本要求由当前主题的清单文件声明。
-- 内置主题通过引擎模板自带的 `package-lock.json` 执行 `npm ci` 安装依赖。外部主题根据清单 `dependencies` 生成 `package.json` 并执行 `npm install`。
+- 内置主题通过引擎模板内置的 `package-lock.json` 执行 `npm ci` 安装依赖。外部主题根据清单 `dependencies` 生成 `package.json` 并执行 `npm install`。
 - 首次构建需要联网安装依赖，离线模式要求 `<实例根目录>/cache/docs/node_modules` 已就绪。Node.js 缺失或版本不满足要求时，命令输出工具链异常提示并退出。
 
 ### 子命令一览
 
-| 命令 | 用途 |
-| --- | --- |
-| `akaribot docs list` | 列出参与构建的包、分组、标题、页面数量以及目录回退或缺失警告 |
-| `akaribot docs build` | 生成站点源码并构建，支持按单个包筛选、强制重建与离线构建 |
-| `akaribot docs sync-theme` | 将主题模板 submodule 同步至远端最新提交（仅更新工作区） |
-| `akaribot docs install-deps` | 仅安装主题所需 Node 依赖，不生成站点 |
-| `akaribot docs serve` | 启动本机静态服务器预览构建产物 |
-| `akaribot docs dev` | 监听文档与主题改动，增量同步变更文件至 `cache/docs/dev` 并启动开发服务器 |
-| `akaribot docs deploy` | 将构建产物发布至 Vercel 或 S3 |
-| `akaribot docs status` | 查看实际解析的主题、构建校验信息、包清单、输出目录与部署记录 |
-| `akaribot docs clean` | 清空 `cache/docs` 目录 |
+<CliCommandList group="docs" />
 
-- `list` 优先通过 core 入口读取包清单，不可用时回退至注册表并输出警告。CLI 自身文档始终参与汇总。
-- 未指定 `--json` 时，`build`、`serve` 与 `deploy` 会实时输出阶段进度与子进程日志（TUI 文档页按 `l` 可查看同一日志流）。指定 `--json` 时，stdout 仅输出结果或事件行，日志写入 stderr。
+- `list` 优先通过 core 入口读取包清单，入口不可用时回退至注册表并输出警告。CLI 自身文档始终参与汇总。
+- 未指定 `--json` 时，`build`、`serve` 与 `deploy` 会实时输出阶段进度与子进程日志（在 TUI 文档页按 `l` 键可查看同一日志流）。
+- 指定 `--json` 时，标准输出（stdout）仅输出结果或事件行，日志统一写入标准错误（stderr）。
 
 ### 目录发现与侧边栏结构
 
 - 各成员包通过 `docs/config/global/docs.global.toml`（或 `.json`）声明标题、简介、分类与品牌插槽，并可用 `docs/config/docs.toml`（或 `.json`）覆盖同名键。缺少 `docs/config/` 目录时回退至旧版 `docs/doc.toml`。
-- 模块文档按 `category` 在侧边栏分组，条目显示模块名称。同一模块目录中的页面展示为页内标签，其中 `index.md` 对应“使用方法”，`development.md` 对应“安装与开发”（不单独占用侧边栏条目），其余页面按 `order` 居中排列。内置 `bundled` 主题不包含标签栏，开发页作为常规页面列出。
-- 声明 `overview = false` 的包不生成包级概览页，入口直达首页，侧边栏直接列出页面。front matter 含相同 `submenu` 的页面归入二级分组。
-- 侧边栏首位固定为“首页”。一级分组图标配置在 `docs.toml` 的 `[icons]` 中，分类图标配置在 `[category_icons]` 中，取值为主题注册的 M3E 图标名称。
+- 模块文档按 `category` 在侧边栏分组，条目显示模块名称。
+- 同一模块目录中的页面共享单个侧边栏条目并展示为页内标签，其中 `index.md` 对应“使用方法”，`development.md` 对应“安装与开发”，其余页面按 `order` 居中排列。
+- 内置 `bundled` 主题不包含标签栏，开发页作为常规页面列出。
+- 声明 `overview = false` 的包不生成包级概览页，入口直达首页，侧边栏直接列出页面。front matter 包含相同 `submenu` 的页面归入子分组。
+- 侧边栏首位固定为“首页”。一级分组图标配置在 `docs.toml` 的 `[icons]` 中，分类图标配置在 `[category_icons]` 中，取值为主题注册的 Material 3 Expressive（M3E）图标名称。
 
 ## 站点配置与部署
 
-默认配置由随包分发的 `akaribot/cli/docs_engine/defaults.toml` 提供。
+默认配置由包内内置的 `akaribot/cli/docs_engine/defaults.toml` 提供。
 
-实例根目录下的 `docs.toml` 为用户覆盖层，文档引擎仅读取该文件而不回写，未配置的键沿用默认值。文件格式无效或配置表类型错误时，命令输出配置异常提示并退出。
+实例根目录下的 `docs.toml` 为用户覆盖层，文档引擎仅以只读方式读取该文件，未配置的键使用默认值。文件格式无效或配置表类型错误时，命令输出配置异常提示并退出。
 
 ### `docs.toml` 示例
 
@@ -65,9 +56,9 @@ avatar = ""  # 对话示例的机器人头像
 character = ""
 credits = ""
 favicon = ""
-command_prefix = ""  # 留空时取实例核心配置的首个命令前缀
-pyodide_url = ""     # 像素动画预览使用的 Pyodide 镜像基础地址，留空时使用内置镜像列表
-locales = ["zh-CN"]  # 首项为默认语言；仅列一项时等同于单语言站点
+command_prefix = ""  # 为空时使用实例核心配置的首个命令前缀
+pyodide_url = ""     # 像素动画预览使用的 Pyodide 镜像基础地址，为空时使用内置镜像列表
+locales = ["zh-CN"]  # 首项为默认语言，仅列一项时等同于单语言站点
 
 [locales.zh-CN]
 label = "简体中文"
@@ -119,15 +110,15 @@ source = "auto"
 color = "#d69cdd"
 
 [deploy]
-# 由命令层解释，引擎原样透传
+# 由命令层解释，引擎原样传递
 ```
 
 ### 核心配置项说明
 
 - **站点基础（`[site]`）**：
   - `title`、`lang` 与 `base`：分别表示站点标题、语言标签与部署基础路径。环境变量 `AKARIBOT_DOCS_BASE` 的优先级高于 `site.base`，引擎会自动将基础路径规范化为 `/.../` 形式。
-  - `command_prefix`：命令用法前缀，留空时读取核心配置 `[config].command_prefix` 首项。
-  - `pyodide_url`：像素动画预览组件使用的 Pyodide 镜像基础地址，留空时使用内置公共镜像列表。环境变量 `AKARIBOT_DOCS_PYODIDE_URL` 的优先级高于配置文件。
+  - `command_prefix`：命令用法前缀，为空时读取核心配置 `[config].command_prefix` 首项。
+  - `pyodide_url`：像素动画预览组件使用的 Pyodide 镜像基础地址，为空时使用内置公共镜像列表。环境变量 `AKARIBOT_DOCS_PYODIDE_URL` 的优先级高于配置文件。
   - `locales` 与 `[locales.<标签>]`：多语言清单，首项必须与 `site.lang` 一致。非默认语言读取 `docs/<标签>/`，缺失页面自动复制默认语言版本。
 - **品牌插槽与页脚**：
   - 品牌插槽支持 `logo`、`logo_dark`、`avatar`、`character` 与 `credits`，依次从 `docs.toml`、首个声明 `brand = true` 的包与内置回退资源中读取，并写入 `themeConfig.akari.brand`。
@@ -135,9 +126,9 @@ color = "#d69cdd"
   - `[footer]` 支持 `title`、`text`、`image`（默认使用角色立绘）与 `links`（`afdian`、`github` 使用内置图标，其余值按图片路径解析）。设置 `enabled = false` 时仅保留页脚落款。
 - **构建与主题（`[build]`、`[theme]`）**：
   - `out_dir` 默认为 `cache/docs/site`。`webp` 与 `webp_keep_original` 默认启用，在将位图转换为 WebP 格式的同时保留原始文件路径可用。
-  - `theme.source` 可设为 `auto`（依次查找实例根目录与 `vendor/akari-bot-docs-template`，未找到时回退至 `bundled`）、`bundled`、`file:<路径>` 或相对路径。环境变量 `AKARIBOT_DOCS_THEME` 的优先级高于配置文件。
+  - `theme.source` 可设为 `auto`、`bundled`、`file:<路径>` 或相对路径。设为 `auto` 时依次查找实例根目录与 `vendor/akari-bot-docs-template`，未找到时回退至 `bundled`。环境变量 `AKARIBOT_DOCS_THEME` 的优先级高于配置文件。
   - `theme.color` 为 `#rrggbb` 格式，写入主题默认主色。
-- **文案、图标与素材**：`[labels]`、`[group_titles]`、`[icons]`、`[category_icons]` 与 `[assets]` 分别控制侧边栏文案、分组图标与随包 `favicon`。
+- **文案、图标与素材**：`[labels]`、`[group_titles]`、`[icons]`、`[category_icons]` 与 `[assets]` 分别控制侧边栏文案、分组图标与内置 `favicon`。
 
 跨包链接以目标包 `docs/` 目录下的相对路径书写，生成器会自动将其转换为站点 URL，站内绝对路径保持不变。
 
@@ -148,9 +139,9 @@ color = "#d69cdd"
 provider = "s3"
 
 [deploy.vercel]
-project_id = "prj_xxx"   # 与 org_id 同时给出时直接部署
+project_id = "prj_xxx"   # 与 org_id 同时指定时直接部署
 org_id = "team_xxx"
-project = "akaribot-docs" # 仅有项目名时先执行 vercel link
+project = "akaribot-docs" # 仅指定项目名称时先运行 vercel link
 scope = "team-slug"
 
 [deploy.s3]
@@ -160,10 +151,10 @@ region = "auto"
 prefix = "docs/"
 public_url = "https://docs.example.com"
 addressing = "auto"       # auto / path / virtual
-cache_control = ""        # 留空时 HTML 用 no-cache，assets/ 用 immutable
+cache_control = ""        # 为空时 HTML 使用 no-cache，assets/ 使用 immutable
 ```
 
-- 密钥仅从环境变量读取（Vercel 为 `VERCEL_TOKEN`，S3 为 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 与可选 `AWS_SESSION_TOKEN`），不写入配置文件或状态文件。
+- 密钥仅从环境变量读取（Vercel 为 `VERCEL_TOKEN`，S3 为 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 与可选 `AWS_SESSION_TOKEN`），配置文件与状态文件均不保存密钥。
 - 每次部署都会向 `.docs/state.json` 追加记录。`[deploy.s3]` 缺少 `bucket`、`endpoint` 或 `region` 字段时，命令会在上传前输出配置异常提示并退出。
 - 仓库 GitHub Pages 工作流在临时实例 `.ci-docs` 中构建并通过 `AKARIBOT_DOCS_BASE` 注入项目前缀，要求仓库 Pages Source 设为 GitHub Actions。
 
@@ -194,12 +185,16 @@ cache_control = ""        # 留空时 HTML 用 no-cache，assets/ 用 immutable
 
 ### 构建缓存与静态预览
 
-- **增量缓存**：校验和覆盖参与构建的包的版本、标题与文档内容，以及首页数据、公共片段（`snippets/`）、主题清单与文件、VitePress 版本和站点基础配置。内容未变化且输出目录存在 `index.html` 时直接复用现有构建产物，指定 `--force` 时强制重新构建。更新主题后若页面未生效，可运行 `akaribot docs status` 确认实际解析的主题目录。
-- **cleanUrls 与预览**：站点启用 `cleanUrls`（例如 `a.md` 映射为 `/a`，`index.md` 映射为 `/<包 key>/`）。`serve` 默认绑定本机回环地址，所有响应附带 `Cache-Control: no-store`，未匹配到静态文件时返回 `404.html`。
+- **增量缓存**：校验和覆盖参与构建的包的版本、标题与文档内容，以及首页数据、公共片段（`snippets/`）、主题清单与文件、VitePress 版本和站点基础配置。
+- **缓存复用与重建**：内容未变化且输出目录存在 `index.html` 时直接复用现有构建产物，指定 `--force` 时强制重新构建。更新主题后若页面未生效，可运行 `akaribot docs status` 确认实际解析的主题目录。
+- **cleanUrls**：站点启用 `cleanUrls`，例如 `a.md` 映射为 `/a`，`index.md` 映射为 `/<包 key>/`。
+- **静态预览**：`serve` 默认绑定本机回环地址，所有响应附带 `Cache-Control: no-store`，未匹配到静态文件时返回 `404.html`。
 
 ### 热更新开发模式（`dev`）
 
-`dev` 监听参与构建的包的 `docs/` 目录、公共片段目录 `snippets/`、主题目录与 `docs.toml`。变更内容先写入 `cache/docs/.dev-staging`，再按文件内容对比增量同步至 `cache/docs/dev`，避免触发 Vite 全量缓存重建。开发模式具备以下运行行为：
+`dev` 监听参与构建的包的 `docs/` 目录、公共片段目录 `snippets/`、主题目录与 `docs.toml`。
+
+变更内容先写入 `cache/docs/.dev-staging`，再按文件内容对比增量同步至 `cache/docs/dev`，避免触发 Vite 全量缓存重建。开发模式的运行规则如下：
 
 - 文件变动在 0.6 秒防抖间隔内合并处理（可通过 `--interval` 调整）。指定 `--package` 可限定监听的包范围，其余已安装包仍参与跨包链接解析。
 - 开发服务器默认使用端口 `5173`，端口被占用或传入 `--port 0` 时交由系统自动分配。运行期间会写入 `.dev.lock`，与 `clean`、`install-deps` 及 `serve` 静态预览互斥。
@@ -209,12 +204,16 @@ cache_control = ""        # 留空时 HTML 用 no-cache，assets/ 用 immutable
 
 外部主题通过根目录 `docs-theme.json` 声明 `name`、`version`、`theme_dir`、`vitepress`、`node`、`dependencies`、`install_mode` 与 `config`。
 
-- **页脚插槽**：若主题提供 `composables/useAkariConfig.ts`，生成器将原入口 `index.ts` 重命名为 `theme-entry.ts`，通过新入口调用 `provideAkariComponents()` 覆盖 `Footer` 插槽，不修改模板仓库本身。
+- **页脚插槽**：若主题提供 `composables/useAkariConfig.ts`，生成器将原入口 `index.ts` 重命名为 `theme-entry.ts`，通过新入口调用 `provideAkariComponents()` 覆盖 `Footer` 插槽，模板仓库目录保持原样。
 - **主题更新**：仓库通过 `vendor/akari-bot-docs-template` 子模块管理外部主题，克隆仓库后请执行 `git submodule update --init --recursive`。更新主题时请执行 `akaribot docs sync-theme`，依赖项变化后请执行 `akaribot docs install-deps`。
 - **可用组件与片段**：
-  - 外部模板与内置 `bundled` 主题各自注册 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CommandUsage`、`ChatExample`、`NoticeBox`、`ApiCatalog`、`SupportedLanguages`、`PackageDependencies`（按包元数据 `Requires-Dist` 过滤 `extra` 自动渲染）与 `PixelPreview`。其中外部模板的 `PixelPreview` 基于 `@m3e/web` 组件实现，内置 `bundled` 主题提供原始样式回退。
+  - 外部模板与内置 `bundled` 主题各自注册 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CommandUsage`、`ChatExample`、`NoticeBox`、`ApiCatalog`、`SupportedLanguages`、`PackageDependencies` 与 `PixelPreview`。
+  - 文档引擎还会为 2 套主题统一注册 `DocMetric`、`PackageCatalog`、`CliCommandList` 与 `FactList`，用于自动渲染动态计数、包目录、CLI 命令清单与源码静态枚举。`ModuleData` 与 `ModuleAlias` 在省略 `tables` 或 `names` 时由引擎在编译期自动补齐属性。
+  - 其中 `PackageDependencies` 按包元数据 `Requires-Dist` 过滤 `extra` 后自动渲染。外部模板的 `PixelPreview` 基于 `@m3e/web` 组件实现，内置 `bundled` 主题提供原始样式回退。
   - `akaribot/cli/docs_engine/snippets/` 下的公共 Markdown 片段在生成阶段复制至 `_snippets/`，页面通过 `<!-- @include: @/_snippets/<文件名>.md -->` 复用。
-- **外部模板 `ChatExample` 扩展**：支持 `markdown: true`、图片预览浮层与 `{natural}` 原始尺寸、`image-width`、波浪号与带居中文字的分隔线（`〰〰〰` / `--- 文字 ---`）、尾部图片合并气泡、`:card` 机器人卡片、二级按钮、`dismiss: true` 与 `:one-shot="true"`。
+- **`ChatExample` 编译期 i18n 与扩展**：
+  - 机器人回复支持在 `:messages` 与 `:buttons` 中传入 `key`、`params`、`parts`、`lines` 与 `scope`，由文档引擎在编译期按目标语言读取对应包的 `locales/<语言>.json` 与核心术语表生成最终文本，同时保留 `:log` 与纯 `{ role, text }` 用于动态计算结果。
+  - 外部模板支持 `markdown: true`、图片预览浮层与 `{natural}` 原始尺寸、`image-width`、波浪号与带居中文字的分隔线（`〰〰〰` / `--- 文字 ---`），以及尾部图片合并气泡、`:card` 机器人卡片、嵌套按钮、`dismiss: true` 与 `:one-shot="true"`。
 
 ### 文档编写约定
 

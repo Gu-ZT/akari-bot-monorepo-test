@@ -1,7 +1,7 @@
 # 适配器包清单。
 # config_table 为适配器 config.py 中 on_bot_config() 声明的配置表，
-# credential_fields 供守护进程在启动前检查同一平台的两个实例是否配置了同一账号。
+# credential_fields 供守护进程在启动前检查同一平台的 2 个实例是否配置了同一账号。
 
 config_table = "bot_matrix"
-# matrix 的访问令牌与设备 ID 校验，同账号不同设备各自拥有独立 ID，两者均相同时判定为同一登录会话。
+# Matrix 同一账号的不同设备拥有独立 ID，访问令牌与设备 ID 均相同时判定为同一登录会话。
 credential_fields = ["matrix_token", "matrix_device_id"]

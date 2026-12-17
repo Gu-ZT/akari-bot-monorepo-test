@@ -1,4 +1,4 @@
 # akari-bot-assets-emotes 的包清单。
-# 本包不是模块或适配器，无 registry 条目，清单仅供包说明。资源根目录即包根目录。
+# 该包为纯资源包，无 registry 条目，清单仅提供包说明，资源根目录即包根目录。
 schema = 1
 requires_core_api = ">=1,<2"

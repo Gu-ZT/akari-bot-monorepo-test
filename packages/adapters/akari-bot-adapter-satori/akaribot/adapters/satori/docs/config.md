@@ -14,9 +14,9 @@
 
 ## 说明
 
-- `satori_host` 仅填写主机名或 IP，不包含协议前缀与端口。是否使用 TLS 由 `satori_secure` 控制。
-- `satori_path` 不以斜杠开头时会自动补全，为空时连接服务端根路径。事件与接口地址均以该前缀为基准。
+- `satori_host` 仅填写主机名或 IP，省略协议前缀与端口。是否使用 TLS 由 `satori_secure` 控制。
+- `satori_path` 缺少前导斜杠时会自动补全，为空时连接服务端根路径。事件与接口地址均以该前缀为基准。
 - `satori_token` 为空时不发送访问令牌。服务端启用鉴权时必须填写，取值与服务端一致。
 - 适配器将 `satori_admin_roles` 与成员的角色 ID 或角色名称比对，不区分大小写。匹配的成员按平台原生管理员处理。
-- `satori_typing_emoji` 与 `satori_limited_emoji` 仅在群聊的触发消息上添加，留空时不添加回应表情。
+- `satori_typing_emoji` 与 `satori_limited_emoji` 仅在群聊的触发消息上添加，为空时不添加回应表情。
 - `satori_timeout` 作用于 API 请求与媒体上传，单位为秒。

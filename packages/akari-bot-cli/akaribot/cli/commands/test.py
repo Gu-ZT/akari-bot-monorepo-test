@@ -23,9 +23,8 @@ TESTING_DIST = "akari-bot-testing"
 
 
 def _ensure_testing_installed(target) -> None:
-    # ``init`` 默认仅安装 core、适配器与用户选择的模块，不安装 ``akari-bot-testing``——它是开发阶段依赖。
-    # 缺少依赖包时若直接将子进程抛出的 ``No module named`` 返回给用户，用户无法明确所需安装的依赖。此处给出明确的
-    # 下一步提示。
+    # init 默认仅安装 core、适配器与指定模块，akari-bot-testing 属于开发阶段依赖。
+    # 缺少该依赖包时若直接返回子进程的 No module named 异常，难以明确需要安装的包，因此提前检查并输出提示。
     try:
         proc = target.run_python_capture("-c", f"import {TESTING_MODULE}", timeout=60.0)
     except CliError as exc:
@@ -55,8 +54,8 @@ def test(
     for name in case or []:
         args += ["--case", name]
     args += list(ctx.args)
-    # 模式必须通过环境变量传递，因为 runner 在导入阶段读取 CI / COVERAGE，argv 中的开关生效过晚（这正是
-    # “--ci 仍是非 CI 模式”的原因）。argv 中亦保留一份记录，确保两个入口的语义完全一致。
+    # 测试执行器在导入阶段即读取 CI 与 COVERAGE，仅通过 argv 传入会生效过晚，因此模式必须通过环境变量传递。
+    # 同时在 argv 中保留对应选项，确保 2 个入口的行为一致。
     env: dict[str, str] = {}
     if ci:
         args.append("--ci")

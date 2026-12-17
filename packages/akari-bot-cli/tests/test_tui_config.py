@@ -135,7 +135,7 @@ async def _test_worker_marks_stop_after_unmount():
 
 
 async def _test_refresh_keeps_table_highlighted():
-    # 关键回归测试，重建数据表清单后选中行必须仍然高亮——ListView 仅在 index 变化时更新高亮。
+    # ListView 仅在 index 变化时更新高亮，重建配置表清单后选中行必须保持高亮。
     async def body(app, page, pilot, source):
         table_list = page.query_one("#table-list", compat.ListView)
         table_list.index = 1
@@ -222,7 +222,7 @@ async def _test_table_switch_discards_edits():
 
 
 async def _test_reload_asks_before_rereading():
-    # 取消重新加载时必须保留编辑内容，且不得调用数据源。
+    # 取消重新加载时必须保留编辑内容，并跳过数据源读取。
     async def body(app, page, pilot, source):
         page.row_for("count").set_text("9")
         await pilot.pause()
@@ -321,7 +321,7 @@ async def _test_form_hint_reads_widget_text():
 
 
 async def _test_bool_field_toggles_and_saves():
-    # 适配器配置表均包含 enable，布尔值行需要支持切换、读取和写入，且切换操作不触发页面其他动作。
+    # 适配器配置表均包含 enable，布尔值行需要支持切换、读取和写入，且切换状态不触发其他页面操作。
     table = "bot_demo"
     source = StaticConfigSource(
         (table,),
@@ -412,7 +412,7 @@ def _test_derived_instance_table_keeps_its_own_file():
 
 
 async def _test_editor_button_reports_command_outside_terminal():
-    # 非交互终端仅提供路径与命令，不挂起界面或启动编辑器。
+    # 非交互终端仅提供路径与命令，保持终端界面运行并跳过编辑器启动。
     with TemporaryDirectory(prefix="akari-editor-") as raw:
         target = _config_file(Path(raw).resolve(), "config", RAW["config"])
         source = _source(files={"config": target})
@@ -444,7 +444,7 @@ async def _test_editor_button_reports_command_outside_terminal():
 
 
 async def _test_editor_action_suspends_and_rereads():
-    # 交互编辑需要先挂起界面，编辑器退出后再重新加载配置。
+    # 交互编辑需要先暂停终端界面，编辑器退出后再重新加载配置。
     with TemporaryDirectory(prefix="akari-editor-") as raw:
         target = _config_file(Path(raw).resolve(), "config", RAW["config"])
         source = _source(files={"config": target})
@@ -594,7 +594,7 @@ async def _test_editor_action_asks_before_discarding_edits():
 
 @func_case
 async def test_tui_config(tester: Tester):
-    """cli.tui.config 未保存更改的拦截与外部编辑器操作"""
+    """cli.tui.config 未保存更改的拦截与外部编辑器操作测试"""
     _use_cli_locale()
     # 缩短防抖窗口，避免功能测试依赖实际按键间隔。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):

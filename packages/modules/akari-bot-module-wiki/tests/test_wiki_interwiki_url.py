@@ -156,7 +156,7 @@ async def _test_multilevel_interwiki_resolves_target_title():
 
 @func_case
 async def test_wiki_interwiki_url(tester: Tester):
-    """Wiki 使用 API 解析全域与多级 Interwiki。"""
+    """Wiki 使用 API 解析全域与多级 InterWiki 测试。"""
     await tester.test(_test_global_interwiki_uses_api_url, "全域 Interwiki 使用 iwurl 返回的目标地址")
     await tester.test(_test_multilevel_interwiki_resolves_target_title, "多级 Interwiki 发现目标 API 并还原标题")
     return tester

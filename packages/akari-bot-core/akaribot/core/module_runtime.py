@@ -330,7 +330,7 @@ class ModuleRuntimeManager:
         version: int = 1,
         migrate: Callable[[Any], T] | None = None,
     ) -> T:
-        """返回模块状态。"""
+        """获取或声明模块状态。"""
         if default is not None and default_factory is not None:
             raise ValueError("Specify either default or default_factory, not both.")
         if default_factory is None:
@@ -356,7 +356,7 @@ class ModuleRuntimeManager:
         *,
         timeout: float = 10,
     ) -> RuntimeResource[T]:
-        """返回模块资源。"""
+        """声明模块运行时资源。"""
         if timeout <= 0:
             raise ValueError("Resource timeout must be positive.")
         return cls.get_or_create(module_name).declare_resource(name, factory, close, timeout=timeout)
@@ -375,7 +375,7 @@ class ModuleRuntimeManager:
         name: str | None = None,
         timeout: float = 10,
     ) -> None:
-        """清理运行时资源。"""
+        """注册模块运行时清理回调。"""
         cls.get_or_create(module_name).declare_cleanup(callback, name=name, timeout=timeout)
 
     @classmethod
@@ -387,7 +387,7 @@ class ModuleRuntimeManager:
         name: str | None = None,
         suppress_errors: tuple[type[BaseException], ...] = (),
     ) -> asyncio.Task[T]:
-        """创建模块运行时。"""
+        """为指定模块创建受框架追踪的后台任务。"""
         return cls.get_or_create(module_name).spawn(awaitable, name=name, suppress_errors=suppress_errors)
 
     @classmethod
@@ -495,7 +495,7 @@ class ModuleRuntimeManager:
 
     @classmethod
     async def suspend(cls, module_name: str) -> None:
-        """挂起运行时。"""
+        """停止并暂停指定模块的运行时。"""
         runtime = cls._current.get(module_name)
         if runtime is not None:
             await runtime.stop("disable")

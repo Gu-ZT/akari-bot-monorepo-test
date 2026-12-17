@@ -10,8 +10,7 @@ if TYPE_CHECKING:
 
 
 def extract_session_id(value, attr: str) -> str | None:
-    """
-    从字符串或会话对象中取出平台 ID。
+    """从字符串或会话对象中提取平台 ID。
 
     :param value: ID 字符串或 MessageSession / FetchedMessageSession 实例。
     :param attr: 要读取的 SessionInfo 属性名。

@@ -24,7 +24,7 @@ akaribot module add akari-bot-module-mod_dl
 
 ## 权限与平台能力
 
-此模块的命令对普通用户开放，不要求管理员或超级用户权限。模块未声明平台限制，所有已接入的平台均可以使用。搜索与版本选择依赖会话内的连续回复。
+此模块的命令对所有用户开放，适用于全部已接入平台。搜索与版本选择依赖会话内的连续回复。
 
 ## 数据表
 
@@ -36,4 +36,6 @@ akaribot module add akari-bot-module-mod_dl
 
 搜索与文件信息来自 `https://api.modrinth.com/v2` 与 `https://api.curseforge.com/v1`，未配置密钥时改用 `https://mcim.z0z0r4.top` 镜像服务。
 
-两个站点每次搜索至多返回 10 条结果。未指定版本时，Modrinth 的候选版本取自项目的版本列表，CurseForge 的候选版本取自 `latestFilesIndexes` 中的游戏版本。`mcmod` 仅为搭配建议，不构成依赖。
+2 个站点每次搜索至多返回 10 条结果。未指定版本时，Modrinth 的候选版本来自项目的版本列表，CurseForge 的候选版本来自 `latestFilesIndexes` 中的游戏版本。
+
+`mcmod` 仅为可选搭配模块，可单独安装 `mod-dl`。

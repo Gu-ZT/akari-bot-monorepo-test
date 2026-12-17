@@ -4,7 +4,7 @@
 
 ## 高频操作速查
 
-编写命令处理函数时，最常使用以下三类能力：
+编写命令处理函数时，最常使用以下 3 类接口：
 
 - **读取上下文**：通过 `msg.session_info` 获取平台、场景、发送者、语言、时区与平台能力标志。
 - **发送回复**：调用 `await msg.send_message(...)` 发送中间结果，调用 `await msg.finish(...)` 发送最终结果并结束会话。
@@ -38,9 +38,11 @@
 | 方法 | 关键参数（默认值） | 说明 |
 | --- | --- | --- |
 | `send_message()` | `message_chain`、`quote=True`、`disable_secret_check=False`、`callback=None`、`callback_id=None`、`callback_timeout=1800`、`callback_once=False` | 发送消息并返回 `FinishedSession` |
-| `finish()` | 参数同 `send_message()`，`message_chain` 可省略 | 发送后抛出 `SessionFinished`，未传入消息链时仅结束会话 |
+| `finish()` | 参数与 `send_message()` 相同，`message_chain` 可省略 | 发送后抛出 `SessionFinished`，未传入消息链时仅结束会话 |
 | `send_direct_message()` | `message_chain`、`disable_secret_check=False` | 提交后立即返回 `None` |
 | `send_private_message()` | `message_chain`、`user_id=None`、`disable_secret_check=False` | 私聊发送，返回消息 ID 列表（空列表表示失败） |
+
+示例：
 
 ```python
 from akaribot.core.api import Bot, I18NContext, Image, Plain
@@ -61,7 +63,7 @@ async def show(msg: Bot.MessageSession):
 
 <NoticeBox type="warning">
 
-发送路径默认执行 `MessageChain.is_safe` 的敏感信息扫描。检查未通过时，整条消息链将被替换为 `error.message.chain.unsafe`。
+发送路径默认执行 `MessageChain.is_safe` 的敏感信息扫描。检查未通过时，整条消息链会替换为 `error.message.chain.unsafe`。
 
 仅当确认内容安全时，才允许传入 `disable_secret_check=True` 跳过检查。
 
@@ -75,6 +77,8 @@ async def show(msg: Bot.MessageSession):
 | `wait_next_message()` | `message_chain=None`、`quote=True`、`delete=False`、`timeout=120`、`append_instruction=True` | 等待同一发送者的下一条消息，返回 `MessageSession` |
 | `wait_reply()` | `message_chain`、`quote=True`、`delete=False`、`timeout=120`、`all_=False`、`append_instruction=True` | 等待引用该消息的回复，返回 `MessageSession` |
 | `wait_anyone()` | `message_chain=None`、`quote=False`、`delete=False`、`timeout=120` | 等待场景内任意成员回复，返回 `MessageSession` |
+
+示例：
 
 ```python
 from akaribot.core.api import Bot, WaitCancelException
@@ -111,6 +115,8 @@ async def choose(msg: Bot.MessageSession):
 | `check_permission()` | 异步 | 自定义管理员或超级用户返回 `True`，否则查询平台原生管理员权限 |
 | `check_native_permission(user_id=None)` | 异步 | 查询指定成员或发送者的平台原生管理员权限 |
 
+示例：
+
 ```python
 from akaribot.core.api import Bot
 
@@ -133,7 +139,7 @@ async def manage(msg: Bot.MessageSession):
 | `kick_member()` / `ban_member()` / `unban_member()` | `user_id`、`reason=None`（`unban` 无 `reason`） | 移除、封禁或解除封禁成员 |
 | `add_reaction()` / `remove_reaction()` | 表情参数 | 对触发消息添加或移除回应表情 |
 | `grant_permission_group()` / `revoke_permission_group()` | 成员与权限组参数 | 管理平台权限组 |
-| `call_onebot_api()` / `handle_error_signal()` | `api_name`、`**kwargs` / 错误信号参数 | 调用 OneBot 扩展接口（不支持时返回 `{"success": False, "error": ...}`，`call_api()` 已弃用）或提交错误信号 |
+| `call_onebot_api()` / `handle_error_signal()` | `api_name`、`**kwargs` / 错误信号参数 | 调用 OneBot 扩展接口（平台不支持时返回 `{"success": False, "error": ...}`，`call_api()` 已弃用）或提交错误信号 |
 
 ## 消息链与消息元素
 
@@ -147,8 +153,10 @@ async def manage(msg: Bot.MessageSession):
 | `append()` / `insert()` / `remove()` | 元素或纯字符串（`insert` 需要 `index`） | 追加、插入（字符串自动转换为 `PlainElement`）或删除元素 |
 | `extend()` / `copy()` | 另一条消息链或元素列表 / 无 | 原地拼接或复制 |
 | `contains()` / `only()` / `in` | 元素类型或类型元组 | 检查包含或唯一类型（`in` 仅接受元素类型，传入实例抛出 `TypeError`） |
-| `+` / `+=` | `MessageChain`、元素列表或单个元素 | 返回深拷贝的新消息链或原地追加（不支持纯字符串） |
+| `+` / `+=` | `MessageChain`、元素列表或单个元素 | 返回深拷贝的新消息链或原地追加（拒绝纯字符串） |
 | `to_str(text_only=True)` | `text_only`、`element_filter`、`connector` | 序列化为文本（默认 `text_only=True`，而 `as_display()` 默认 `False`） |
+
+示例：
 
 ```python
 from akaribot.core.api import Image, MessageChain, Plain
@@ -165,17 +173,9 @@ text = chain.to_str(text_only=True)
 
 ### 消息元素
 
-| 构造器 | 关键参数（默认值） | 说明 |
-| --- | --- | --- |
-| `Plain()` / `Markdown()` | `*texts`、`disable_joke=False`、`allow_parse=True` | 纯文本与 Markdown，`allow_parse=False` 跳过 KE 码与多语言标记解析 |
-| `Image()` / `Audio()` / `Video()` | `path`、`headers=None`、`max_h=None`、`allow_split=True` / `path` | 图片（路径、URL、Base64 或 PIL 对象）、音频与视频 |
-| `Embed()` / `EmbedField()` | `title`、`description`、`url`、`timestamp`、`color=0x0091FF`、`image`、`thumbnail`、`author`、`footer`、`fields` / `name`、`value`、`inline=False` | 富文本卡片与字段 |
-| `I18NContext()` | `key`、`fallback=True`、`locale_failed_prompt=True`、`disable_joke=False`、`**kwargs` | 按会话语言解析的本地化文案 |
-| `Mention()` | `user_id` | 提及用户（格式为平台前缀加用户 ID） |
-| `Url()` | `url`、`trusted=None`、`md_format=False`、`md_format_name=None` | 受 URL 审计策略控制的链接 |
-| `FormattedTime()` | `timestamp`、`date=True`、`simple=False`、`time=True`、`seconds=True`、`timezone=True` | 按会话时区格式化的时间元素 |
-| `ActionText()` | `text`、`show=None`、`reference=False`、`show_on_fallback=True`、`quote_on_fallback=False` | 可点击插入输入框的命令文本 |
-| `Button()` / `ButtonFrame()` | `show`、`value`、`reply_id=None`、`permission=OWNER`、`click_limit=1` / `rows` | 交互按钮与按钮行布局 |
+核心框架提供 <DocMetric name="core.message_elements" /> 个消息元素构造器：
+
+<FactList source="core.message_elements" />
 
 <NoticeBox type="warning">
 
@@ -214,6 +214,6 @@ await msg.send_message(nodes)
 ## 相关文档
 
 - 模块注册与命令模板说明，参见[模块开发](module-development.md)。
-- 纯文本嵌入 KE 码、I18N 标记与 AT 码的用法，参见[占位符](placeholders.md)。
+- 纯文本嵌入 KE 码（富媒体消息占位符）、I18N 标记与 AT 码（行内用户提及占位符）的用法，参见[占位符](placeholders.md)。
 - 本地化键名与插值规则，参见[本地化](i18n.md)。
 - 核心全部公开导出清单，参见[公开 API](public-api.md)。

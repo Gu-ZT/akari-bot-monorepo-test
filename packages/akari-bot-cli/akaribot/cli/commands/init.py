@@ -1,4 +1,4 @@
-"""初始化实例"""
+"""初始化实例。"""
 
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ app = typer.Typer(
     no_args_is_help=False,
 )
 
-# 与 bot.py 的首次运行结构一致，顶层键不属于任何模板，扫描无法补全，仅能显式写入。
-# 花括号在 str.format 里需要写成双写。写入后的单写 {I18N:...} 由 core 按所选语言翻译。
+# 与 bot.py 首次运行生成的结构一致，顶层键不属于任何配置模板，因此必须直接写入。
+# 花括号在 str.format 中需要双写，写入磁盘后还原为 {I18N:...} 并由 core 按所选语言翻译。
 CONFIG_HEADER = (
     "# {{I18N:config.header.line.1}}\n"
     "# {{I18N:config.header.line.2}}\n"
@@ -41,7 +41,7 @@ CONFIG_HEADER = (
     "config_version = {version} # {{I18N:config.comments.config_version}}\n"
 )
 
-# 默认安装的 core extra 为 full（包含 emotes 表情资源包），--minimal 仅安装最小 core 时跳过。
+# 默认安装的 core 可选依赖组为 full（包含 emotes 表情资源包），指定 --minimal 时跳过。
 DEFAULT_CORE_EXTRA = "full"
 
 
@@ -261,7 +261,7 @@ def init(
             warn(i18n.t("cli.init.unmanaged_warning"))
 
     try:
-        # 同上，what 由 venv.py 拼接“完成/失败”，保持原文。
+        # what 文本会由 venv.py 拼接“完成”或“失败”后缀，此处保留原始操作短语。
         what = i18n.t("cli.init.what_install")
         runner.run_checked(
             engine.install_argv(instance.python, _install_specs(targets)),
@@ -307,7 +307,7 @@ def init(
     # 写入本机注册表，供界面与 `instance` 子命令列出当前计算机上的实例。注册表不可用不影响初始化。
     try:
         entry = InstanceRegistry().add(root, locale=locale)
-    except Exception as exc:  # noqa: BLE001 - 注册失败仅缺少一条记录，不应导致初始化失败。
+    except Exception as exc:  # noqa: BLE001 - 注册失败仅缺少一条记录，记录警告后继续完成初始化。
         warn(i18n.t("cli.init.registry_failed", error=exc))
     else:
         ok(i18n.t("cli.init.registry_ok", name=entry.name))

@@ -1,6 +1,6 @@
 # 从旧版迁移到按包发布
 
-本文面向**使用旧版 AkariBot 的部署者**。旧版将机器人与全部模块置于同一个仓库中，通过 `git pull` 更新。新版将 core、模块与适配器拆分为互相独立的包，使用 `akaribot` 命令行工具（CLI）管理实例。
+本文面向**使用旧版 AkariBot 的部署者**。旧版将机器人与全部模块置于同一个仓库中，通过 `git pull` 更新。新版将 core、模块与适配器拆分为互相独立的包，使用 `akaribot` CLI 工具管理实例。
 
 迁移可以直接使用 `akaribot migrate legacy <旧项目路径>` 完成（参见下节）。下文同时提供手动迁移步骤，供需要逐项控制或排查问题时使用。
 
@@ -24,11 +24,11 @@ akaribot migrate legacy <旧项目路径> --workspace-root <仓库路径>
 
 - **校验与映射**：检查旧项目是否包含 `bot.py`、`core/`、`modules/` 与 `config/config.toml`，并按多对一规则映射模块包（例如 `wikilog`、`weekly`、`weekly_rss` 归入 `akari-bot-module-wiki`）。
 - **生成默认实例**：创建新实例、迁移配置与数据、安装对应包、转换数据库版本号，并生成 `migration-report.md`。由于默认实例 ID 为空、`client_name` 不变，历史 `target_id` 前缀与场景数据无需改写。
-- **常用选项**：`--dry-run`（试运行，仅输出报告）、`--skip-install`（仅迁移文件，不升级数据库）、`--force`（覆盖同名文件）。失败项会写入报告的“需人工处理”小节，处理完成后可重新运行命令继续迁移。
+- **常用选项**：`--dry-run`（试运行，仅输出报告）、`--skip-install`（仅迁移文件，跳过数据库升级）、`--force`（覆盖同名文件）。失败项会写入报告的“需人工处理”小节，处理完成后可重新运行命令继续迁移。
 
 执行真实迁移前，必须停止源实例并备份配置、数据库与 `data/`：
 
-- **SQLite 数据**：迁移程序持有源目录 `.bot.lock`（缺少锁文件时需要先正常启动与停止一次，试运行不要求），通过独立快照复制主数据库与已提交的预写日志（WAL）至目标目录，并将目标配置指向该副本。其他正在写入 SQLite 文件的进程同样需要停止。
+- **SQLite 数据**：迁移程序会持有源目录的 `.bot.lock`，通过快照复制数据库与预写日志（WAL）并更新配置。缺少锁文件时需要先正常启动并停止一次（试运行除外），其他写入进程也必须停止。
 - **外部数据库**：MySQL 等外部数据库不支持自动复制，需要先导出至独立目标并按手动步骤迁移。
 - **目录与保护**：复制根目录 `data/`，历史 `assets/` 仅补充缺失项。未指定 `--force` 时保留已有配置与数据库，路径包含符号链接或存在绑定冲突时拒绝继续。
 
@@ -39,60 +39,62 @@ akaribot migrate legacy <旧项目路径> --workspace-root <仓库路径>
 1. **确认 Python 与 uv**：需要 Python 3.12 或更高版本与 [uv](https://docs.astral.sh/uv/)。
 2. **创建新实例**：
 
-```sh
+   ```sh
    akaribot init <实例目录> --locale zh_cn --adapter <平台>
    ```
 
-   `--adapter` 可多次指定（如 `telegram`、`discord`、`qqbot`、`onebot`、`web` 等已支持平台）。若需要从本地源码安装，请追加 `--workspace-root <仓库路径>`。
+   `--adapter` 可多次指定（如 `telegram`、`discord`、`qqbot`、`onebot`、`web` 等已支持平台）。若需要从本机源码安装，请追加 `--workspace-root <仓库路径>`。
 3. **迁移配置**：将旧仓库 `config/` 下的文件复制至 `<实例目录>/config/`。配置表名与文件名一一对应（如 `config.toml`、`bot_telegram.toml`、`module_wiki.toml`）。复制后逐项核对：
 
-```sh
+   ```sh
    akaribot config schema --table bot_telegram      # 查看该表全部键、类型、注释与占位情况
    akaribot config set telegram_token <值> --table bot_telegram
    ```
 
-   在安装模块或升级数据库之前，将 `[secret].db_path` 设置为目标副本或独立目标数据库的地址。绝对 SQLite 路径和远程连接地址不得继续指向源部署。
+   在安装模块或升级数据库之前，将 `[secret].db_path` 设置为目标副本或独立目标数据库的地址。SQLite 绝对路径和远程连接地址不得继续指向源部署。
 
 4. **迁移数据**：将旧仓库的 `database/`、`data/`、`assets/`（若存在自定义内容）复制至实例根目录下。数据库首次启动时会自动执行迁移，旧版本号由迁移系统转换。
 
 5. **安装模块**：按需安装历史部署中实际使用的模块。
 
-```sh
-   akaribot module available            # 列出可安装的包及其“已安装／可安装”状态
+   ```sh
+   akaribot module available            # 列出可安装的包及其“已安装 / 可安装”状态
    akaribot module add wiki
    akaribot module add dice
-   akaribot module list                # 核对已装清单
+   akaribot module list                # 核对已安装清单
    ```
 
-   模块按需安装，不随仓库内置。旧配置中出现的模块若未安装，其命令不会被注册。自建模块可以直接从 git 仓库安装：
+   模块均按需单独安装。旧配置中出现的模块若未安装，其命令不会被注册。自定义模块可以直接从 git 仓库安装：
 
-```sh
+   ```sh
    akaribot module add --git https://github.com/<你>/<仓库>.git
-   akaribot module add --git https://github.com/<你>/<仓库>.git --ref v1.0   # 钉到分支、标签或提交
+   akaribot module add --git https://github.com/<你>/<仓库>.git --ref v1.0   # 固定到分支、标签或提交
    akaribot module add --git https://github.com/<你>/<仓库>.git --subdir packages/my-mod
    ```
 
    仓库中包的 `pyproject.toml` 必须声明 `akaribot.modules` 或 `akaribot.adapters` entry point。
 
-   自建包升级数据库结构后重启实例，启动阶段会按包的迁移记录升级数据库：
+   自定义包升级数据库结构后重启实例，启动阶段会按包的迁移记录升级数据库：
 
-```sh
+   ```sh
    akaribot run --stop
    akaribot run --detach
    ```
 
 6. **校验**：
 
-```sh
-   akaribot doctor                     # 端口冲突、凭据重复、孤立配置
-   akaribot run --detach               # 后台启动；控制台输出在 <实例目录>/logs/RunConsole_<日期>.log
+   ```sh
+   akaribot doctor                     # 检查端口冲突、登录信息重复与孤立配置
+   akaribot run --detach               # 后台启动，控制台输出位于 <实例目录>/logs/RunConsole_<日期>.log
    akaribot run --status               # 运行状态与进程号
-   akaribot run --stop                 # 停止（含由界面或系统服务启动的实例）
+   akaribot run --stop                 # 停止（包含由界面或系统服务启动的实例）
    ```
 
    在前台运行请使用 `akaribot run`。若需要使实例开机自动启动并在崩溃后自动重启，可按本节末尾的 `akaribot service install` 步骤配置系统常驻服务。
 
-   实例的进程号记录在实例级锁 `<实例目录>/.bot.lock` 中，`run --stop` 据此终止进程，因此无论实例由何种方式启动都能正常停止。后台实例运行在独立会话中，启动该实例的终端退出后实例仍会继续运行。
+   实例的进程号记录在实例级锁 `<实例目录>/.bot.lock` 中，`run --stop` 据此终止进程，因此无论实例由何种方式启动都能正常停止。
+
+   后台实例运行在独立会话中，启动该实例的终端退出后实例仍会继续运行。
 
    若需要通过终端界面管理实例、模块、配置与环境，请运行 `akaribot tui`。若无实例，界面会先询问是否在当前目录创建新实例，或将已有实例目录写入本机实例列表。
 
@@ -106,11 +108,14 @@ akaribot migrate legacy <旧项目路径> --workspace-root <仓库路径>
 
    界面概览页的实例清单提供相同操作，在条目上按 Enter 键即可切换当前管理的实例。按 `n` 添加时输入框已预先填充当前实例目录，按 Enter 键即可写入注册表。
 
-   额外需要的运行库（第三方 SDK、自行打包的包）可使用 `akaribot venv add <依赖声明>` 安装至实例环境。`--save`（默认）会同时写入 `akaribot.toml` 的 `runtime.requirements`，`venv recreate` 与 `venv adopt` 会按此列表补充安装。`--no-save` 仅安装至当前环境，重建后不保留。
+   额外需要的运行库（第三方 SDK、自行打包的包）可使用 `akaribot venv add <依赖声明>` 安装至实例环境：
+
+   - 指定 `--save`（默认）：同时写入 `akaribot.toml` 的 `runtime.requirements`，`venv recreate` 与 `venv adopt` 会按该列表补充安装。
+   - 指定 `--no-save`：仅安装至当前环境，重建后不保留。
 
    卸载请使用 `akaribot venv remove <包名>`，指定 `--no-save` 则仅卸载包但保留记录。界面环境页提供相同功能，并列出环境中**全部**已安装包（包含 httpx 这类间接依赖）以及各记录的来源。
 
-   若要使实例开机自动启动并在崩溃后自动重启，请按以下两步配置：
+   若要使实例开机自动启动并在崩溃后自动重启，请按以下 2 步配置：
 
    - 执行 `akaribot service install` 安装常驻服务（macOS 写入 `~/Library/LaunchAgents`，Linux 写入 systemd 用户单元）。
    - 执行 `akaribot instance policy <名> --autostart --restart-on-crash` 为目标实例启用策略。
@@ -123,27 +128,27 @@ akaribot migrate legacy <旧项目路径> --workspace-root <仓库路径>
 
 ```sh
 akaribot adapter list                          # 按平台列出全部实例
-akaribot adapter instance add telegram work    # 新实例：写 config/bot_telegram-work.toml 的 [bot_telegram-work]
-akaribot doctor                                # 检测监听端口冲突与两个实例配了同一账号
+akaribot adapter instance add telegram work    # 创建新实例，写入 config/bot_telegram-work.toml 的 [bot_telegram-work]
+akaribot doctor                                # 检测监听端口冲突与 2 个实例配置了同一账号
 ```
 
 新实例的 `client_name` 带有 `-<实例 ID>` 后缀（如 `Telegram-work`）。相应的 `target_id` 与 `sender_id` 也会携带新前缀，与默认实例的历史数据互不干扰。
 
 实例 ID 一旦分配使用即**不可更改**，因为修改名称涉及多张核心数据表与模块数据表的前缀迁移。需要更换 ID 时请新建实例并迁移数据。
 
-`add` 生成的配置默认将 `enable` 设为 `false`，填写登录信息后再手动启用。
+执行 `adapter instance add` 生成的配置默认将 `enable` 设为 `false`，填写登录信息后再手动启用。
 
 ## 机器人内更新
 
 机器人内的 `~update` 会交由 CLI 执行 `module update --all --defer-runtime`，安装包并同步配置后返回结果。数据库迁移和运行代码切换会在下一次启动时完成，因此更新后需要按提示执行 `~restart`。
 
-若使用 `~update&restart`，则会在更新完成后自动执行重启。宿主机上也可直接执行：
+若使用 `~update&restart`，则会在更新完成后自动重启。宿主机上也可直接执行：
 
 ```sh
 akaribot module update --all
 ```
 
-宿主机更新会执行数据库迁移和模块热加载。涉及数据结构的升级应先停止实例并保留备份。若仅需安装包并等待后续重启生效，请使用 `--defer-runtime`。
+宿主机更新会执行数据库迁移和模块热加载。涉及数据结构的升级应先停止实例并保留备份。若仅需安装包并推迟至后续重启时生效，请使用 `--defer-runtime`。
 
 `akaribot venv recreate` 在独立的新环境中安装并验证后再替换原环境，最终路径验证失败时恢复原有环境。失败的 `.new` 目录保留供检查，已有 `.old` 备份不会自动删除。
 
@@ -156,10 +161,10 @@ akaribot module update --all
 ## 遇到问题时
 
 ```sh
-akaribot doctor                       # 自检
-akaribot venv status                  # 实例 venv 的托管模式与已装包数量
-akaribot module list                  # 已装清单
+akaribot doctor                       # 环境检查
+akaribot venv status                  # 实例 venv 的托管模式与已安装包数量
+akaribot module list                  # 已安装清单
 akaribot config schema --table <表名>  # 该表的全部键与注释
 ```
 
-`akaribot` 的每个子命令都支持 `--help`。`--json` 选项（`module list`、`config schema` 等）便于脚本处理。
+`akaribot` 的每个子命令都支持 `--help`。指定 `--json` 选项（适用于 `module list`、`config schema` 等子命令）可输出 JSON 格式，便于脚本处理。

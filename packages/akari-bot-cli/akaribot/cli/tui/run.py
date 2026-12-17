@@ -48,12 +48,12 @@ _TABLE_COLUMNS = (
 class ProcessRecord:
     """状态表中的一行。
 
-    :param label: 目标名，通常是 ``akaribot run``。
+    :param label: 目标名称，通常是 ``akaribot run``。
     :param pid: 进程号。未启动或由外部进程持锁时为空。
-    :param started_at: 启动时间，展示用本地时间字符串。
+    :param started_at: 启动时间，用于展示的本机时间字符串。
     :param exit_code: 退出码。仍在运行或未曾启动时为空。
     :param state: ``running`` / ``stopped`` / ``exited`` / ``unknown``。
-    :param origin: 记录来源，如 ``本界面启动``、``外部进程`` 或 ``模拟对象``。
+    :param origin: 记录来源，如 ``当前界面启动``、``外部进程`` 或 ``模拟对象``。
     :param detail: 备注，通常是启动命令或锁文件路径。
     """
 
@@ -97,7 +97,7 @@ class RunSource(Protocol):
     """运行控制数据源接口。测试注入模拟对象，运行时通过子进程执行。"""
 
     def status(self) -> Sequence[ProcessRecord]:
-        """返回状态表，至少一行。"""
+        """返回状态表，至少 1 行。"""
 
     def start(self, *, adapter: str = "") -> RunResult:
         """启动实例。``adapter`` 非空时仅启动该平台的适配器。"""
@@ -110,7 +110,7 @@ class RunSource(Protocol):
 
 
 class StaticRunSource:
-    """模拟数据源，不产生任何子进程，启动与停止操作仅累加调用次数并更新状态。
+    """进程内模拟数据源，启动与停止操作仅累加调用次数并更新状态。
 
     :param records: 初始状态表。默认生成一行“已停止”。
     :param running_pid: 启动成功后上报的 PID。
@@ -145,7 +145,7 @@ class StaticRunSource:
         """设置操作的模拟结果，保留现有状态表。
 
         :param action: ``start`` / ``stop`` / ``restart``。
-        :param result: 该动作要返回的结果。
+        :param result: 该操作要返回的结果。
         """
         self._results[action] = result
 
@@ -225,8 +225,8 @@ class SubprocessRunSource:
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param start: 向上查找的起点，默认为当前工作目录。
     :param timeout: 单次 CLI 调用的秒数上限。
-    :param stop_timeout: 交给 CLI 的停止等待秒数。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param stop_timeout: 传递给 CLI 的停止等待秒数。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
     def __init__(
@@ -521,12 +521,12 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
             self.set_interval(self.status_interval, self._on_tick)
 
     def focus_primary(self) -> None:
-        """聚焦本页，供上层在页面切换时调用。"""
+        """聚焦该页，供上层在页面切换时调用。"""
         compat.focus_now(self)
 
     @property
     def records(self) -> tuple[ProcessRecord, ...]:
-        """返回缓存中的状态表，不重新读取数据。"""
+        """仅返回缓存中的状态表。"""
         return self._records
 
     @property
@@ -582,7 +582,7 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
         self._pending.reset()
 
     def request_start(self) -> None:
-        """请求启动当前实例。已处于运行状态时展示提示。"""
+        """请求启动当前实例。实例已运行时展示提示。"""
         if self.running:
             compat.notify(
                 self.app,
@@ -594,7 +594,7 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
         self._request_start(self._adapter)
 
     def request_stop(self) -> None:
-        """请求停止当前实例。未处于运行状态时展示提示。"""
+        """请求停止当前实例。实例未运行时展示提示。"""
         if not self.running:
             compat.notify(
                 self.app,
@@ -878,7 +878,7 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
             self.show_foreground_hint()
 
     def show_foreground_hint(self) -> None:
-        """前台运行会占用终端，界面内仅给出命令。"""
+        """前台运行会占用终端，界面内仅提供命令。"""
         text = i18n.t("cli.tui.run.foreground_hint", command=self._foreground_command())
         compat.notify(self.app, text, severity="warning", title=i18n.t("cli.tui.run.label_foreground"))
         self._set_status(text)
@@ -887,5 +887,5 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
         self.refresh_status(manual=True)
 
     async def wait_for_idle(self) -> None:
-        """等待本页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await self.app.workers.wait_for_complete()

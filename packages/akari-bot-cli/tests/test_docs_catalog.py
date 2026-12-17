@@ -1,4 +1,4 @@
-"""``akaribot.cli.docs_engine.catalog`` 的清单解析、去重、CLI 本地合并与 registry 回退测试。"""
+"""``akaribot.cli.docs_engine.catalog`` 的清单解析、去重、CLI 本机合并与 registry 回退测试。"""
 
 import json
 from importlib import metadata

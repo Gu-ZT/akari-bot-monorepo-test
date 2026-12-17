@@ -14,8 +14,8 @@ from akaribot.core.logger import Logger
 from akaribot.core.utils.random import Random
 from akaribot.core.utils.timezone import core_now, core_tz
 
-# 花瓣余额关联在 union 上，日额度也需要随之跨平台共享，因此存储不按客户端分桶。
-# 桶内亦按 union 而非平台账号索引，否则同一用户绑定多个平台账号即可获取数倍的每日额度。
+# 花瓣余额关联在 Union 上，日额度也需要随之跨平台共享，因此存储不按客户端分桶。
+# 桶内同样按 Union 索引，防止同一发送者绑定多个平台账号后获取数倍的每日额度。
 # 每日周期按触发场景的时区计算，记录中保存周期偏移量，跨场景共用同一条记录。
 PETAL_STORE_SCOPE = "Union"
 PETAL_CYCLE_STORE_KEY = f"{PETAL_STORE_SCOPE}|petalcycle"
@@ -53,7 +53,7 @@ async def gained_petal(msg: Bot.MessageSession, amount: int) -> I18NContextEleme
     if CoreConfig.enable_petal and CoreConfig.enable_get_petal:
         limit = CoreConfig.petal_gained_limit
         amount = limit if amount > limit > 0 else amount
-        # 无用户 union 的会话不持有花瓣，并且 union_id 为空会污染存储桶的键。
+        # 缺少发送者 Union 的会话不持有花瓣，并且 `union_id` 为空会污染存储桶的键。
         sender_union_info = msg.session_info.sender_union_info
         union_id = msg.session_info.sender_union_id
         if not sender_union_info or not union_id:
@@ -107,7 +107,7 @@ async def lost_petal(msg: Bot.MessageSession, amount: int) -> I18NContextElement
     if CoreConfig.enable_petal and CoreConfig.enable_get_petal:
         limit = CoreConfig.petal_lost_limit
         amount = limit if amount > limit > 0 else amount
-        # 理由与 gained_petal 相同，缺少用户 union 时无法记录花瓣变动。
+        # 缺少发送者 Union 时无法记录花瓣变动，与 `gained_petal` 保持一致。
         sender_union_info = msg.session_info.sender_union_info
         union_id = msg.session_info.sender_union_id
         if not sender_union_info or not union_id:
@@ -156,7 +156,7 @@ async def cost_petal(msg: Bot.MessageSession, amount: int, send_prompt: bool = T
 
     :param msg: 消息会话。
     :param amount: 花费的花瓣数量。
-    :param send_prompt: 花瓣不足时是否显示提示消息。（默认 True）
+    :param send_prompt: 花瓣不足时是否显示提示消息，默认为 True。
     :returns: 是否成功处理。
     """
     if CoreConfig.enable_petal:
@@ -180,7 +180,7 @@ async def cost_petal(msg: Bot.MessageSession, amount: int, send_prompt: bool = T
 
 
 async def sign_get_petal(msg: Bot.MessageSession) -> int | None:
-    """执行签到并返回花瓣。"""
+    """执行签到并返回获得的花瓣数量。"""
     if CoreConfig.enable_petal:
         petal_sign_min = CoreConfig.petal_sign_min
         petal_sign_max = CoreConfig.petal_sign_max
@@ -202,7 +202,7 @@ async def sign_get_petal(msg: Bot.MessageSession) -> int | None:
                 )
                 if not current:
                     return None
-                # 签到记录同样关联在 union 上，避免多平台绑定后重复签到。
+                # 签到记录同样关联在 Union 上，避免多平台绑定后重复签到。
                 stored = await (
                     StoredData.filter(stored_key=f"{PETAL_STORE_SCOPE}|signedpetal")
                     .using_db(connection)
@@ -212,7 +212,7 @@ async def sign_get_petal(msg: Bot.MessageSession) -> int | None:
                 quota = dict((stored.value if stored else [{}])[0])
                 record = _cycle_record(quota, union_id, msg.session_info.now(), msg.session_info.tz_label)
                 if record["amount"]:
-                    # 今日已签到，返回 0 转交上层逻辑提示“明日再试”。
+                    # 当日已签到，返回 0 交由上层逻辑提示明日再试。
                     return 0
                 record["amount"] = 1
                 if stored:
@@ -235,7 +235,7 @@ async def _reset_rows(connection, keep_rate: float) -> int:
         return 0
     for row in rows:
         row.petal = max(0, int(row.petal * keep_rate))
-    # 分批写入，避免用户量较大时单条 UPDATE 语句超出数据库的长度上限。
+    # 分批写入，避免记录数量较大时单条 UPDATE 语句超出数据库的长度上限。
     await SenderUnionInfo.bulk_update(rows, fields=["petal"], batch_size=500, using_db=connection)
     return len(rows)
 
@@ -287,7 +287,7 @@ async def reset_petals_if_due() -> int:
                     stored.value = [following.isoformat()]
                     await stored.save(using_db=connection, update_fields=["value"])
     except Exception:
-        # 周期结算属于后台维护，失败时仅记录异常并在下一个检查点重试，不中断同批次的其他维护工作。
+        # 周期结算属于后台维护，失败时仅记录异常并在下一个检查点重试，保证同批次其他维护工作继续执行。
         Logger.exception("Failed to reset petals, will retry on the next check.")
         return 0
     Logger.info(f"Petal reset finished: {reset_users} user(s) reseted, next reset period at {following.isoformat()}.")

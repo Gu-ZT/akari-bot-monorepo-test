@@ -11,7 +11,7 @@ requires-python = ">=3.12,<4.0"
 license = "[@license@]"
 authors = [{ name = "[@author@]" }]
 dependencies = [
-    # 与仓库内其它包写法一致，core 升大版本时一并调整。
+    # 与仓库内其他包写法一致，core 升级大版本时一并调整。
     "akari-bot-core>=0.1.0,<1.0",
 ]
 
@@ -19,6 +19,6 @@ dependencies = [
 "[@module_name@]" = "akaribot.adapters.[@module_name@]"
 
 [tool.hatch.build.targets.wheel]
-# 包目录内的 locales 等非 Python 文件随 packages 一并入 wheel，无需写 force-include：
-# 重复收录同一路径会让 hatchling 报 "A second file is being added to the wheel archive"。
+# 包目录内的 locales 等非 Python 文件随 packages 自动收录至 wheel，可省略 force-include。
+# 重复收录同一路径会导致 hatchling 抛出 "A second file is being added to the wheel archive" 异常。
 packages = ["akaribot"]

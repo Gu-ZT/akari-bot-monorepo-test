@@ -35,9 +35,9 @@ from akaribot.cli.tui.run import StaticRunSource
 from akaribot.testing import Tester, func_case
 
 INJECTED_ERROR = "注入的取数异常"
-# 迁移页无需预加载，不参与数据源调用次数检查。
+# 迁移页跳过预加载，数据源调用次数检查时自动排除。
 NO_PREFETCH = ("misc",)
-# 模块页首次加载发生在导航循环前，不计入导航请求顺序。
+# 模块页首次加载发生在导航循环前，导航请求顺序检查时自动排除。
 PRELOADED = ("modules",)
 FRAGMENT = Path(__file__).resolve().parents[1] / "fixtures" / "i18n_fragments" / "tui_selfcheck.json"
 _KEEP_ALIVE: list[tempfile.TemporaryDirectory] = []
@@ -49,7 +49,7 @@ def _merged_locale_dir() -> Path:
     _KEEP_ALIVE.append(holder)
     root = Path(holder.name)
     for path in Path(i18n.locales_dir()).glob("*.json"):
-        # 仅复制文件内容，避免把只读权限一并复制到临时目录。
+        # 仅复制文件内容，避免将只读权限一并复制到临时目录。
         shutil.copyfile(path, root / path.name)
     target = root / "zh_cn.json"
     document = json.loads(target.read_text(encoding="utf-8"))
@@ -156,7 +156,7 @@ class _StubApp:
 
 
 class _FakeApp:
-    # 记录构造参数，用于验证模块页基本检查明确注入数据源并指定初始页。
+    # 记录构造参数，用于验证模块页基本检查明确注入数据源并指定初始页面。
     def __init__(self, *args: object, **kwargs: object) -> None:
         self.args = args
         self.kwargs = dict(kwargs)
@@ -339,7 +339,7 @@ def _headless_exit_code_checks() -> bool:
         and ok_lines[0] != modules
         and ok_lines[1] == modules
         and ok_lines[2] == summary
-        # 空清单不代表读取失败。调用数据源后返回零行也应通过。
+        # 空清单不代表读取失败。调用数据源后返回 0 行也应通过。
         and empty_code == 0
         and empty_lines[1] == i18n.t("cli.tui_cmd.headless_modules_empty", calls=1)
         and first_code == 1
@@ -413,14 +413,14 @@ async def _test_settle_bounded_wait() -> bool:
 
 async def _test_available_check_passes() -> bool:
     _use_cli_locale()
-    # 该检查内部用 asyncio.run 启动 App，需要在无运行中事件循环的线程里调用。
+    # 该检查内部使用 asyncio.run 启动 App，需要在无运行中事件循环的线程中调用。
     result = await asyncio.to_thread(tui_selfcheck._check_available_and_progress)
     return result.level == tui_selfcheck.LEVEL_OK and "2 行" in result.detail and "1 行" in result.detail
 
 
 @func_case
 async def test_tui_selfcheck(tester: Tester):
-    """cli.tui 自检覆盖逐页 worker 等待与异常、未执行的产品检查。"""
+    """cli.tui 自检逐页 worker 等待、异常处理与未运行项判定测试"""
     _use_cli_locale()
     await tester.test(_test_navigation_passes_with_static_sources, "逐页切换等待取数后仍通过")
     await tester.test(_test_navigation_without_instance_uses_static_sources, "无实例的默认导航自检不启动子进程")

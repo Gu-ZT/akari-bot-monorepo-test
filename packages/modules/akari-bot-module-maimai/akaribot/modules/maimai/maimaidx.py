@@ -25,7 +25,6 @@ mai = module(
     alias="mai",
     support_languages=["zh_cn"],
     desc="{I18N:maimai.help.desc}",
-    doc=True,
 )
 
 
@@ -518,8 +517,9 @@ async def _(msg: Bot.MessageSession, id_or_alias: str, diff: str):
         bonus_score = total_score * 0.01 / brk  # 奖励分计算。
         break_2550_reduce = bonus_score * 0.25  # 单个 BREAK 2550 减少 25% 奖励分。
         break_2000_reduce = bonus_score * 0.6 + 500  # 单个 BREAK 2000 减少 500 基础分与 60% 奖励分。
-        b2t_2550_great = f"{(break_2550_reduce / 100):.3f}"  # 单个 TAP GREAT 减少 100 分。
-        b2t_2000_great = f"{(break_2000_reduce / 100):.3f}"  # 单个 TAP GREAT 减少 100 分。
+        # 单个 TAP GREAT 减少 100 分。
+        b2t_2550_great = f"{(break_2550_reduce / 100):.3f}"
+        b2t_2000_great = f"{(break_2000_reduce / 100):.3f}"
 
         msg_chain = MessageChain.assign(
             [
@@ -577,7 +577,7 @@ async def _(msg: Bot.MessageSession):
 async def _(msg: Bot.MessageSession, user: str | None = None):
     friend_code = ""
     if pick_source(msg, GAME_MAIMAI) == SOURCE_LXNS:
-        # 落雪查询对象为好友码。未提供参数时通过令牌识别账号，无需绑定信息之外的输入。
+        # 落雪查询对象为好友码。未提供参数时直接通过已绑定账号的令牌识别玩家。
         if user and not is_int(user):
             await msg.finish(I18NContext("maimai.message.friend_code_invalid"))
         token = None if user else await get_bind_info(msg)
@@ -586,7 +586,7 @@ async def _(msg: Bot.MessageSession, user: str | None = None):
         source = SOURCE_NAME_LXNS
     else:
         token = None
-        # 填写用户名即可查询对应玩家，无需绑定。未填写时查询绑定账号（或按照 QQ 号查询）。
+        # 填写用户名即可直接查询对应玩家。未填写时查询绑定账号（或按照 QQ 号查询）。
         payload = {"username": user, "b50": True} if user else await get_diving_prober_bind_info(msg, b50=True)
         source = SOURCE_NAME_DIVING_FISH
     img = await generate_b50(msg, payload, token, source, friend_code, use_cache=not user)

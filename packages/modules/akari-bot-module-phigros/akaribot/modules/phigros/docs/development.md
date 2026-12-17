@@ -20,13 +20,17 @@ akaribot module add akari-bot-module-phigros
 
 ## 权限与平台能力
 
-`update` 要求超级用户权限。`login` 仅限私聊使用，在目标平台支持发送图片时展示二维码，否则提供授权链接。`bind` 在 Discord 频道、KOOK 群组、Matrix 房间、QQ 群聊、QQBot 群聊与频道、Telegram 群组与超级群组中执行时，机器人会先发送警告并撤回命令消息。
+各命令的权限与会话限制如下：
+
+- `update`：要求超级用户权限。
+- `login`：仅限私聊使用，在目标平台支持发送图片时展示二维码，否则提供授权链接。
+- `bind`：在 Discord 频道、KOOK 群组、Matrix 房间、QQ 群聊、QQBot 群聊与频道、Telegram 群组与超级群组中执行时，机器人会先发送警告并撤回命令消息。
 
 `b30` 生成图片结果，`song` 与 `random` 在曲绘存在时附带曲绘图片。图片渲染依赖 `akari-bot-assets-fonts` 提供的字体资源。
 
 ## 数据表
 
-<ModuleData tables="module_phigros_bind_info" />
+<ModuleData />
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |

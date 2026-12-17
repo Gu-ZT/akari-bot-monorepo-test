@@ -16,38 +16,50 @@
 ### Java 版正式版
 
 <ChatExample
-  :log="[
-    '用户：~module enable mcv-rss',
-    '机器人：成功：开启模块“mcv-rss”。',
-    '〰〰〰',
-    '机器人：启动器已更新 26.3 正式版。',
-    '更新时间： 2026-09-15 19:23:02 (UTC+8)',
-    '推送时间：2026-09-15 19:24:02 (UTC+8)',
+  :messages="[
+    { role: 'user', text: '~module enable mcv-rss' },
+    { role: 'bot', key: 'core.message.module.enable.success', params: { module: 'mcv-rss' } },
+    { role: 'divider', text: '' },
+    {
+      role: 'bot',
+      key: 'mcv_rss.message.mcv-rss.release',
+      params: {
+        version: '26.3',
+        record_time: '2026-09-15 19:23:02 (UTC+8)',
+        posted_time: '2026-09-15 19:24:02 (UTC+8)',
+      },
+    },
   ]"
 />
 
 ### Java 版快照
 
 <ChatExample
-  :log="[
-    '用户：~module enable mcv-rss',
-    '机器人：成功：开启模块“mcv-rss”。',
-    '〰〰〰',
-    '机器人：启动器已更新 26.4-snapshot-8 快照。',
-    '更新时间： 2026-11-10 22:20:05 (UTC+8)',
-    '推送时间：2026-11-10 22:21:05 (UTC+8)',
+  :messages="[
+    { role: 'user', text: '~module enable mcv-rss' },
+    { role: 'bot', key: 'core.message.module.enable.success', params: { module: 'mcv-rss' } },
+    { role: 'divider', text: '' },
+    {
+      role: 'bot',
+      key: 'mcv_rss.message.mcv-rss.snapshot',
+      params: {
+        version: '26.4-snapshot-8',
+        record_time: '2026-11-10 22:20:05 (UTC+8)',
+        posted_time: '2026-11-10 22:21:05 (UTC+8)',
+      },
+    },
   ]"
 />
 
 ### 基岩版
 
 <ChatExample
-  :log="[
-    '用户：~module enable mcbv-rss',
-    '机器人：成功：开启模块“mcbv-rss”。',
-    '〰〰〰',
-    '机器人：Google Play 商店已更新基岩版 1.26.62.1 正式版。',
+  :messages="[
+    { role: 'user', text: '~module enable mcbv-rss' },
+    { role: 'bot', key: 'core.message.module.enable.success', params: { module: 'mcbv-rss' } },
+    { role: 'divider', text: '' },
+    { role: 'bot', key: 'mcv_rss.message.mcbv-rss', params: { version: '1.26.62.1' } },
   ]"
 />
 
-`mcbv-rss` 通过 Google Play 查询版本。机器人所在网络出口位于中国大陆或尚未识别出所在地区时，不会执行基岩版版本推送。
+`mcbv-rss` 通过 Google Play 查询版本。机器人所在网络出口位于中国大陆或尚未识别出所在地区时，模块会跳过基岩版更新推送。

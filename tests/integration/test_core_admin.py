@@ -57,7 +57,7 @@ async def test_admin_native_admin(tester: Tester):
 @func_case
 async def test_auth_add_strict_confirmation(tester: Tester):
     """auth add 高危操作的严格确认流程测试。"""
-    # 测试进程不包含平台节点，ID 所属范围校验由 mock 提供。
+    # 测试进程不包含平台节点，ID 所属范围校验由模拟对象提供。
     with patch("akaribot.modules.core.su_tools.auth.Alive.determine_sender_from", return_value="TEST"):
         await tester.integrate(
             ["~auth add TEST|999 auth", "是", STRICT_CONFIRM_TEXT],
@@ -71,7 +71,7 @@ async def test_auth_add_strict_confirmation(tester: Tester):
 
 @func_case
 async def test_auth_add_rejects_wrong_confirmation(tester: Tester):
-    """auth add 未完全回复确认口令时不得授权。"""
+    """auth add 未原样回复确认口令时不得授权。"""
     with patch("akaribot.modules.core.su_tools.auth.Alive.determine_sender_from", return_value="TEST"):
         await tester.integrate(
             ["~auth add TEST|998 auth", "是", "确认"],

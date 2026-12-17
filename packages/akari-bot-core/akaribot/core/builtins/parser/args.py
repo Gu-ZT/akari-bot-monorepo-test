@@ -6,7 +6,7 @@ import traceback
 
 from akaribot.core.constants.exceptions import InvalidTemplatePattern, InvalidCommandFormatError
 
-# 最大嵌套深度限制，用于防止无限递归。
+# 命令模板解析允许的最大嵌套深度，用于防止无限递归。
 MAX_NEST_DEPTH = 10
 
 
@@ -19,9 +19,9 @@ class CommandToken(str):
 
 
 class ArgumentPattern:
-    """参数模式类 - 表示命令中的一个参数占位符。
+    """参数模式类，表示命令中的一个参数占位符。
 
-    :param name: 参数的名称，用于标识，并在匹配结果中引用
+    :param name: 参数名，用于在匹配结果中标识和引用该参数。
     """
 
     def __init__(self, name):
@@ -35,9 +35,9 @@ class ArgumentPattern:
 
 
 class DescPattern:
-    """描述模式类 - 用于在命令模板中添加文本描述。
+    """描述模式类，用于在命令模板中添加文本描述。
 
-    :param text: 描述文本
+    :param text: 描述文本。
     """
 
     def __init__(self, text: str):
@@ -51,10 +51,10 @@ class DescPattern:
 
 
 class Template:
-    """命令模板类 - 定义一个命令的完整参数结构。
+    """命令模板类，定义命令的完整参数结构。
 
-    :param args: 参数模式列表，可包含 ArgumentPattern、OptionalPattern、DescPattern
-    :param priority: 优先级（用于多个模板匹配时的选择，数值越大优先级越高）
+    :param args: 参数模式列表，可包含 ArgumentPattern、OptionalPattern 与 DescPattern。
+    :param priority: 匹配优先级，数值越大优先级越高。
     """
 
     def __init__(
@@ -151,8 +151,7 @@ def split_multi_arguments(lst: list[str]) -> list[str]:
     new_lst = []
 
     for item in lst:
-        # 将 "hello(world|earth)foo(a|b)" 拆分为文本块和选项列表
-        # 例如： ["hello", "world|earth", "foo", "a|b", ""]
+        # 将 "hello(world|earth)foo(a|b)" 拆分为交替的静态文本与选项分组，例如 ["hello", "world|earth", "foo", "a|b", ""]。
         parts = patn.split(item)
 
         choices = []
@@ -169,17 +168,13 @@ def split_multi_arguments(lst: list[str]) -> list[str]:
 
 
 def parse_template(argv: list[str], depth: int = 0) -> list[Template]:
-    """
-    解析命令模板字符串为 Template 对象列表。
-
-    该函数是命令解析系统的核心，将用户定义的模板字符串转换为可用于匹配的
-    Template 对象。支持递归处理嵌套的可选参数。
+    """将命令模板字符串解析为 Template 对象列表，支持递归处理嵌套的可选参数。
 
     模板语法：
-        - <arg>: 必需参数，用 < > 括起
-        - [option]: 可选参数，用 [ ] 括起
-        - [flag <arg>]: 带标志的可选参数
-        - {description}: 描述信息，用于生成帮助文本
+        - `<arg>`：必需参数，使用 `< >` 包裹。
+        - `[option]`：可选参数，使用 `[ ]` 包裹。
+        - `[flag <arg>]`：带标志的可选参数。
+        - `{description}`：描述信息，用于生成帮助文本。
 
     示例：
     ```
@@ -189,12 +184,11 @@ def parse_template(argv: list[str], depth: int = 0) -> list[Template]:
          DescPattern('Copy a file')])]
     ```
 
-    :param argv: 包含模板字符串的列表
-    :param depth: 递归深度，用于防止无限递归（最大深度由 MAX_NEST_DEPTH 定义）
-    :return: 解析后的 Template 对象列表
-    :raises InvalidTemplatePattern: 如果模板格式无效
+    :param argv: 包含模板字符串的列表。
+    :param depth: 当前递归深度，最大深度由 MAX_NEST_DEPTH 约束。
+    :return: 解析后的 Template 对象列表。
+    :raises InvalidTemplatePattern: 如果模板格式无效。
     """
-    # 防止因嵌套过深产生无限递归。
     if depth > MAX_NEST_DEPTH:
         raise InvalidTemplatePattern("Template nesting too deep")
 
@@ -217,8 +211,7 @@ def parse_template(argv: list[str], depth: int = 0) -> list[Template]:
 
             template = Template([])
 
-            # 用正则分割模板字符串，包含 `[...]` 可选参数块、`<...>` 参数块、`{...}` 描述块，
-            # 空格作分隔符。
+            # 按正则将模板拆分为可选参数块、参数块与描述块，并以空格分隔。
             patterns = list(filter(None, re.split(r"(\[.*?])|(<.*?>)|(\{.*})| ", a)))
 
             arg_names: set[str] = set()
@@ -325,7 +318,6 @@ def parse_template(argv: list[str], depth: int = 0) -> list[Template]:
                         template.args.append(ArgumentPattern("..."))
                         continue
 
-                    # 添加普通参数。
                     arg_names.add(strip_pattern)
                     template.args.append(ArgumentPattern(strip_pattern))
                     last_type = "argument"
@@ -340,10 +332,7 @@ def parse_template(argv: list[str], depth: int = 0) -> list[Template]:
 
 
 def templates_to_str(templates: list[Template], with_desc=False, simplify=True) -> list[str]:
-    """
-    将 Template 对象列表转换回字符串表示。
-
-    该函数用于生成帮助文本，将解析后的 Template 对象转换为人类可读的字符串格式。
+    """将 Template 对象列表转换为可读的帮助文本字符串。
 
     示例：
     ```
@@ -352,10 +341,10 @@ def templates_to_str(templates: list[Template], with_desc=False, simplify=True) 
         ['<source> [-o <destination>] - Copy a file']
     ```
 
-    :param templates: Template 对象列表
-    :param with_desc: 是否包含描述信息（用于生成详细帮助）
-    :param simplify: 是否简化输出（去除重复的描述）
-    :return: 字符串列表，每个字符串代表一个模板的可读形式
+    :param templates: Template 对象列表。
+    :param with_desc: 是否包含描述信息，用于生成详细帮助。
+    :param simplify: 是否去除相邻重复的描述。
+    :return: 字符串列表，每个字符串代表一个模板的可读形式。
     """
     text = []
     last_desc = None
@@ -404,13 +393,13 @@ def templates_to_str(templates: list[Template], with_desc=False, simplify=True) 
     return text
 
 
-# POSIX 选项终止符，其后的 token 一律视为操作数，不再作为选项解析。
+# POSIX 选项终止符，其后的 token 均作为操作数解析。
 OPTION_TERMINATOR = "--"
 
 
 def _split_option_terminator(argv: list[str]) -> tuple[list[str], list[str]]:
-    # 按 POSIX 约定（Utility Syntax Guideline 10），第一个 ``--`` 之后的 token 即使以 ``-`` 开头也
-    # 应视作操作数，因此选项匹配仅在 ``--`` 之前执行。``--`` 本身不进入任何参数值。
+    # 按 POSIX 约定（Utility Syntax Guideline 10），首个 `--` 之后的 token 均作为操作数处理，
+    # 因此选项匹配仅在 `--` 之前执行，`--` 本身不进入参数值。
     if OPTION_TERMINATOR in argv:
         index = argv.index(OPTION_TERMINATOR)
         return argv[:index], argv[index + 1 :]
@@ -418,8 +407,8 @@ def _split_option_terminator(argv: list[str]) -> tuple[list[str], list[str]]:
 
 
 def _find_option(argv: list[str], flag: str, allow_inline: bool = True) -> tuple[int, str | None] | None:
-    # 内联值 ``--flag=value`` 仅当 ``allow_inline`` 为 True 且标志以 ``-`` 开头时启用，按第一个 ``=``
-    # 切分，允许值为空字符串或自身包含 ``=``。非 ``-`` 开头的标志（如子命令名）仅执行精确匹配。
+    # 内联值 `--flag=value` 仅当 `allow_inline` 为 True 且标志以 `-` 开头时启用，按第一个 `=`
+    # 切分，允许值为空字符串或自身包含 `=`。非 `-` 开头的标志（如子命令名称）仅执行精确匹配。
     if not flag:
         return None
 
@@ -447,56 +436,42 @@ def _join_tokens(tokens: list[str], leading_gap: bool = False) -> str:
 
 
 def parse_argv(argv: list[str], templates: list["Template"]) -> MatchedResult:
-    """
-    根据给定的模板列表解析命令行参数。
+    """根据给定的模板列表解析命令行参数。
 
-    该函数是参数解析的核心逻辑，尝试用各个模板匹配输入的参数列表。
-    采用贪心匹配算法，逐个尝试每个模板直到找到匹配，然后根据优先级选择最佳结果。
-
-    匹配流程：
-    1. 逐个尝试所有模板
-    2. 对每个模板，按顺序处理可选参数、必需参数和可变长参数
-    3. 构建解析结果字典，存储解析后的参数值
-    4. 过滤出有效的匹配结果（所有必需参数都被满足）
-    5. 对多个有效匹配按优先级排序
-    6. 返回优先级最高的匹配结果或抛出异常
+    采用贪心匹配算法逐个尝试模板，筛选出所有必需参数均满足的结果，再按优先级选择最佳匹配。
 
     优先级计算规则：
-    - 基础优先级来自 Template 的 priority 值
-    - 额外优先级为每个成功匹配的参数增加 1 分
-    - 存在多个相同优先级时，再次按具有取值的参数个数排序
+    - 基础优先级来自 Template 的 priority 值。
+    - 每个成功匹配的布尔标志额外增加 1 分。
+    - 存在多个相同优先级时，再按具备取值的参数数量排序。
 
     参数类型说明：
-    - `<param>`: 值参数，必须消耗一个参数值，如 <file>、<name>
-    - flag: 标志参数，是否存在于参数列表中（True/False），如 -v
-    - ...: 可变长参数，可消耗 0 个或多个参数
-    - `[flag <param>]`: 可选参数，可能带有标志和子参数
+    - `<param>`：值参数，必须接收一个参数值，例如 `<file>`、`<name>`。
+    - `flag`：标志参数，判断是否存在于参数列表中（True 或 False），例如 `-v`。
+    - `...`：可变长参数，可接收 0 个或多个参数。
+    - `[flag <param>]`：可选参数，可携带标志与子参数。
 
     POSIX 兼容行为：
-    - ``--``: 选项终止符，其后的 token 一律按操作数处理（不再作为选项），``--`` 本身丢弃
-    - ``--flag=value`` / ``-p=value``: 带子参数的选项支持内联值，等价于 ``--flag value``。
-      值按第一个 ``=`` 切分，可为空或自身包含 ``=``。无子参数的布尔标志不接受该形式
-    - 选项可出现在操作数之间的任意位置（GNU 风格排列），仅第一个 ``--`` 具有特殊含义
+    - ``--``：选项终止符，其后的 token 均按操作数处理，``--`` 本身丢弃。
+    - ``--flag=value`` / ``-p=value``：带子参数的选项支持内联值，等价于 ``--flag value``，
+      按第一个 ``=`` 切分，允许值为空或自身包含 ``=``。无子参数的布尔标志不接受该形式。
+    - 选项可出现在操作数之间的任意位置（GNU 风格排列），仅首个 ``--`` 具有特殊含义。
 
     示例：
-    - 模板： Template([ArgumentPattern('<lang>'), OptionalPattern('-v', [...])])
-    - 输入： argv = ["python", "-v"]
-    - 输出： MatchedResult({"<lang>": "python", "-v": True}, template, priority)
+    - 模板：Template([ArgumentPattern('<lang>'), OptionalPattern('-v', [...])])
+    - 输入：argv = ["python", "-v"]
+    - 输出：MatchedResult({"<lang>": "python", "-v": True}, template, priority)
 
-    :param argv: 命令行参数列表（不包括命令名本身）
-    :param templates: 可用的模板列表，会逐个尝试匹配
-    :return: MatchedResult 对象，包含：
-             - args: 解析后的参数字典
-             - original_template: 匹配的原始模板对象
-             - priority: 最终优先级分数
-    :raises InvalidCommandFormatError: 如果无法用任何模板匹配参数
+    :param argv: 命令行参数列表（不包含命令名称本身）。
+    :param templates: 可用的模板列表，逐个尝试匹配。
+    :return: 包含 `args`、`original_template` 与 `priority` 的 MatchedResult 对象。
+    :raises InvalidCommandFormatError: 无法与任何模板匹配时抛出。
     """
     matched_result = []
 
     for template in templates:
         try:
-            # 选项匹配仅在 `--` 之前的 token 上执行，`--` 之后的 token 一律按操作数处理。
-            # 切片返回新列表，因此后续删除操作不会修改传入的 argv（保护输入数据）。
+            # 选项匹配仅在 `--` 之前执行，切片返回新列表以保护调用方传入的 argv。
             argv_copy, operand_argv = _split_option_terminator(argv)
             parsed_argv = {}
             original_template = template
@@ -547,8 +522,7 @@ def parse_argv(argv: list[str], templates: list["Template"]) -> MatchedResult:
                             parsed_argv[a.name] = False
 
                     elif a.name == "...":
-                        # 可变长参数可匹配 0 个或多个参数，
-                        # 记入 afters 列表，留待处理剩余参数时一并解析。
+                        # 可变长参数延迟至 afters 中统一接收剩余参数。
                         afters.append(Template([a]))
 
                     else:
@@ -556,12 +530,10 @@ def parse_argv(argv: list[str], templates: list["Template"]) -> MatchedResult:
                         found = _find_option(argv_copy, a.name, allow_inline=False)
                         parsed_argv[a.name] = found is not None
                         if found is not None:
-                            # 若标志存在，则从参数列表中移除。
                             del argv_copy[found[0]]
 
             if argv_copy:
                 if afters:
-                    # 有可变长参数或无标志可选参数需要处理。
                     ai = 1
                     for arg in afters:
                         subi = 1
@@ -569,20 +541,17 @@ def parse_argv(argv: list[str], templates: list["Template"]) -> MatchedResult:
                             if isinstance(sub_args, ArgumentPattern):
                                 if sub_args.name.startswith("<"):
                                     if len(argv_copy) > 0:
-                                        # 检查是否为最后一个参数。
                                         if len(afters) == ai and len(arg.args) == subi:
-                                            # 末尾参数接收全部剩余参数。
+                                            # 末尾值参数接收全部剩余参数并保留原始空白。
                                             parsed_argv[sub_args.name] = Argument(_join_tokens(argv_copy))
                                             argv_copy.clear()
                                         else:
-                                            # 非最后参数，仅接收一个参数。
                                             parsed_argv[sub_args.name] = Argument(str(argv_copy[0]))
                                             del argv_copy[0]
                                     else:
                                         parsed_argv[sub_args.name] = False
 
                                 elif sub_args.name == "...":
-                                    # 接收全部剩余参数，每个参数包装为 Argument 对象。
                                     parsed_argv[sub_args.name] = [Argument(str(x)) for x in argv_copy]
                                     del argv_copy[:]
 
@@ -594,22 +563,18 @@ def parse_argv(argv: list[str], templates: list["Template"]) -> MatchedResult:
                             subi += 1
                         ai += 1
 
-                # 若仍有参数未处理，则尝试添加到最后一个值参数中。
+                # 剩余参数按原始空白追加至最后一个值参数中并清空缓冲，避免重复处理。
                 if argv_copy:
                     template_arguments = [arg for arg in args if isinstance(arg, ArgumentPattern)]
                     if template_arguments:
-                        # 检查最后一个参数是否为值参数（< > 格式）。
                         if isinstance(template_arguments[-1], ArgumentPattern):
                             if template_arguments[-1].name.startswith("<"):
-                                # 最后一个参数是值参数，将剩余参数按原始空白追加至该参数中。
                                 argv_keys = list(parsed_argv.keys())
                                 parsed_argv[
                                     argv_keys[argv_keys.index(template_arguments[-1].name)]
                                 ].value += _join_tokens(argv_copy, leading_gap=True)
-                                # 剩余 token 已并入上一个值参数，清空以避免重复处理。
                                 argv_copy.clear()
 
-            # 将成功构建的匹配添加到结果列表。
             matched_result.append(MatchedResult(parsed_argv, original_template, template.priority))
         except TypeError:
             traceback.print_exc()
@@ -649,7 +614,7 @@ def parse_argv(argv: list[str], templates: list["Template"]) -> MatchedResult:
         priority_result = {}
 
         for f in filtered_result:
-            priority = f.priority  # base priority
+            priority = f.priority
             for keys in f.args:
                 if f.args[keys] is True:
                     priority += 1

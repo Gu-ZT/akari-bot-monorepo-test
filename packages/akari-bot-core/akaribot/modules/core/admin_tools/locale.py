@@ -58,7 +58,7 @@ async def get_weblate_languages() -> list | None:
             languages = None
         if isinstance(languages, list):
             return languages
-        # 缓存损坏时执行移除，避免后续反复访问损坏的文件。
+        # 缓存损坏时移除缓存文件，避免后续反复读取失败。
         try:
             WEBLATE_LANGUAGES_CACHE.unlink(missing_ok=True)
         except OSError:

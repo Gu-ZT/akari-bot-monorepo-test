@@ -1,7 +1,6 @@
 """tools/tui_screenshot.py 的 SVG 文字重排与输出路径测试。
 
-中文粘连的根因是 Rich 按字符数写入 ``textLength``，一个汉字仅分到半个单元格的宽度。这里固定
-三项行为。
+中文粘连的根因是 Rich 按字符数写入 `textLength`，一个汉字仅分配到半个单元格的宽度。该用例校验 3 项行为：
 
 - 宽字符按单元格逐个输出。
 - 单元格宽度由导出自身的窄字符片段推算。
@@ -45,7 +44,7 @@ def _texts(svg: str) -> list[tuple[dict[str, str], str]]:
 
 
 def _test_wide_run_is_split_per_cell():
-    # 122 是 Rich 按 10 个字符计算的错误宽度。四个汉字实际占八个单元格。
+    # 122 是 Rich 按 10 个字符计算的错误宽度。4 个汉字实际占 8 个单元格。
     svg = _svg(
         '<text class="r2" x="10" y="20" textLength="122" clip-path="url(#l)">实例管理</text>'
         '<text class="r2" x="10" y="44" textLength="12.2">a</text>'
@@ -95,7 +94,7 @@ def _test_font_stack_gains_cjk_fallback():
 
 
 def _test_remote_font_face_is_removed():
-    # Rich 模板从 cdnjs 加载 Fira Code，断网时浏览器会等待下载后再回退，同一份导出会呈现两种排版。
+    # Rich 模板从 cdnjs 加载 Fira Code，断网时浏览器会等待下载后再回退，同一份导出会呈现 2 种排版。
     svg = (
         '<svg><style>@font-face { font-family: "Fira Code"; '
         'src: url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/FiraCode-Regular.woff2") format("woff2"); }'
@@ -114,7 +113,7 @@ def _test_output_paths_pair_formats():
 
 
 def _test_output_paths_honour_explicit_suffix():
-    # 指定文件名时按该文件名输出，另一份在相同目录下使用同名文件，以免两份截图分散在两个目录。
+    # 指定文件名时按该文件名输出，另一份在相同目录下使用同名文件，以免 2 份截图分散在 2 个目录。
     tool = _tool()
     return tool._output_paths(Path("shots/hero.png"), "dashboard", "svg", True) == {
         "png": Path("shots/hero.png"),

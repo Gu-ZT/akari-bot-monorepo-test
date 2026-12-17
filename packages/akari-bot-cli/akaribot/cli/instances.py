@@ -1,10 +1,10 @@
 """本机实例注册表，用于记录当前计算机上的所有 AkariBot 环境。
 
-CLI 与界面均支持管理多个实例，因此实例清单统一保存在 ``~/.akaribot/instances.toml``
-（可通过 ``AKARIBOT_HOME`` 修改）。每条记录包含实例根目录、语言、加入时间，以及服务相关策略（是否随服务启动、
-崩溃后是否重启、最后已知的期望状态，用于恢复至异常中断前的状态）。
+CLI 与界面均支持管理多个实例，实例清单统一保存在 ``~/.akaribot/instances.toml``，
+也可通过 ``AKARIBOT_HOME`` 修改保存目录。
 
-注册表仅记录路径与策略，不修改实例本身，删除一条记录不会影响实例目录。
+每条记录包含实例根目录、语言、加入时间与服务策略（自动启动、崩溃重启与最后已知的期望状态）。
+注册表仅记录路径与策略，删除记录仅移除注册表条目并保留实例目录。
 """
 
 from __future__ import annotations
@@ -52,10 +52,10 @@ def registry_path() -> Path:
 
 
 def suggested_name(root: Path) -> str:
-    """依据目录名推断一个合法的实例名称。
+    """依据目录名推断一个有效的实例名称。
 
     :param root: 实例根目录。
-    :return: 小写、只含字母数字与连字符的名称，推不出时返回 ``instance``。
+    :return: 小写且仅包含字母、数字与连字符的名称，无法生成时返回 ``instance``。
     """
     text = re.sub(r"[^a-z0-9]+", "-", root.name.strip().lower()).strip("-")
     return text[:32] or "instance"
@@ -64,13 +64,12 @@ def suggested_name(root: Path) -> str:
 def child_instances(root: Path, *, limit: int | None = 4) -> tuple[Path, ...]:
     """列出目录下第一层的实例目录。
 
-    添加实例时，用户常传入包含实例的上级目录，而非实例本身。
-
-    在错误提示中列出这些候选目录，比仅提示缺少文件更有帮助。
+    添加实例时传入的路径可能是包含多个实例的上级目录。
+    在错误提示中列出这些候选目录，便于定位具体实例。
 
     :param root: 要检查的目录。
-    :param limit: 最多列出几个候选，``None`` 表示不限。
-    :return: 含 ``akaribot.toml`` 的直接子目录，``root`` 本身就是实例时为空。
+    :param limit: 最多列出的候选数量，``None`` 表示不限制。
+    :return: 包含 ``akaribot.toml`` 的直接子目录，``root`` 本身就是实例时为空。
     """
     if (root / INSTANCE_META_FILENAME).is_file():
         return ()
@@ -84,10 +83,10 @@ def child_instances(root: Path, *, limit: int | None = 4) -> tuple[Path, ...]:
 def register_existing(root: Path) -> InstanceEntry | None:
     """添加目录对应的实例。已有记录或目录不是实例时返回 ``None``。
 
-    在实例目录里启动界面时自动走这一步，省掉“先手动添加才能管理”的前置动作。
+    在实例目录中启动界面时会自动登记当前实例，打开后即可直接管理。
 
     :param root: 实例根目录。
-    :return: 新写入的记录。无需添加时为 ``None``。
+    :return: 新写入的记录，跳过添加时为 ``None``。
     :raises RegistryError: 名称冲突或注册表写入失败。
     """
     resolved = _resolve(root)
@@ -106,15 +105,15 @@ def register_existing(root: Path) -> InstanceEntry | None:
 
 @dataclass(frozen=True)
 class InstanceEntry:
-    """注册表里的一条实例记录。
+    """注册表中的一条实例记录。
 
     :param name: 注册名称，命令行与界面均用其引用实例。
     :param root: 实例根目录绝对路径。
     :param locale: 实例默认语言，空字符串表示未记录。
     :param added_at: 加入时间，ISO 8601 字符串。
-    :param autostart: 是否随服务启动而自动启动（开机自启）。
+    :param autostart: 是否随系统服务自动启动。
     :param restart_on_crash: 崩溃后是否自动重启。
-    :param desired: 最后已知的期望状态：``running`` 或 ``stopped``。
+    :param desired: 最后已知的期望状态，取值为 ``running`` 或 ``stopped``。
     """
 
     name: str
@@ -195,7 +194,7 @@ class InstanceRegistry:
         return str(document.get("default") or "")
 
     def get(self, name: str) -> InstanceEntry | None:
-        """按名称获取一条记录。不存在时返回 ``None``。"""
+        """按名称获取一条记录，未找到时返回 ``None``。"""
         for entry in self.load():
             if entry.name == name:
                 return entry
@@ -220,12 +219,12 @@ class InstanceRegistry:
     ) -> InstanceEntry:
         """添加一个实例。同一目录已有记录时原样返回既有记录。
 
-        :param root: 实例根目录，必须含 ``akaribot.toml``。
-        :param name: 注册名称。默认依据目录名推断一个不冲突的名称。
+        :param root: 实例根目录，必须包含 ``akaribot.toml``。
+        :param name: 注册名称，默认依据目录名推断不冲突的名称。
         :param locale: 实例默认语言。
-        :param autostart: 是否随服务启动而自动启动。
+        :param autostart: 是否随系统服务自动启动。
         :param restart_on_crash: 崩溃后是否自动重启。
-        :raises RegistryError: 目录不是实例，或名称已被别的目录占用。
+        :raises RegistryError: 目录不是实例，或名称已被其他目录占用。
         """
         root = _resolve(root)
         if not (root / INSTANCE_META_FILENAME).is_file():
@@ -267,11 +266,11 @@ class InstanceRegistry:
         return True
 
     def update(self, name: str, **fields: object) -> InstanceEntry:
-        """改写一条记录的字段。
+        """修改一条记录的字段。
 
         :param name: 注册名称。
-        :param fields: 要改写的字段，取值同 :class:`InstanceEntry`。
-        :raises RegistryError: 实例没有记录。
+        :param fields: 要修改的字段，字段名称与 :class:`InstanceEntry` 相同。
+        :raises RegistryError: 注册表中不存在该实例记录。
         """
         entries = {entry.name: entry for entry in self.load()}
         entry = entries.get(name)
@@ -286,7 +285,7 @@ class InstanceRegistry:
         """设置默认实例。
 
         :param name: 注册名称。
-        :raises RegistryError: 实例没有记录。
+        :raises RegistryError: 注册表中不存在该实例记录。
         """
         entries = {entry.name: entry for entry in self.load()}
         if name not in entries:
@@ -327,7 +326,7 @@ def probe_running(root: Path) -> bool | None:
 
     try:
         return bool(Instance(root, python_override=system_python()).is_running())
-    except Exception:  # noqa: BLE001 - 探测失败按未知处理，不中断调用方。
+    except Exception:  # noqa: BLE001 - 探测失败时按未知状态返回，确保调用方继续运行。
         return None
 
 

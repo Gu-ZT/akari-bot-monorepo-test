@@ -17,7 +17,6 @@ from akaribot.core.api import (
 t = module(
     "tweet",
     desc="{I18N:tweet.help.desc}",
-    doc=True,
     alias=["x"],
     regex=True,
 )

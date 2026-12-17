@@ -1,12 +1,13 @@
 """测试框架的公开接口。
 
-该模块刻意不静态导入任何 core 模块。测试配置与合并日志目录的隔离发生在
-:mod:`akaribot.testing.runner` 的导入阶段，而 ``python -m akaribot.testing`` 会先执行本模块。
-若这里直接导入 ``.tester``（它依赖 ``core.logger``），core 会抢在隔离环境变量就位之前被导入，
-``core.constants.path`` 便会把合并日志等路径固定到仓库目录。因此公开名称一律在首次访问时解析。
+该模块不静态导入任何 core 模块。测试配置与合并日志目录的隔离发生在
+:mod:`akaribot.testing.runner` 的导入阶段，而 ``python -m akaribot.testing`` 会先加载该模块。
 
-该模块自身的辅助名称一律以下划线开头。公开名称由子模块并入，命名冲突会静默遮住框架的公开 API
-（例如 ``typing.Any`` 遮住 ``expectations.Any`` 匹配器）。
+若直接导入 ``.tester``（依赖 ``core.logger``），core 会抢在隔离环境变量就位前被导入，
+使 ``core.constants.path`` 将合并日志等路径固定至仓库目录。因此公开名称均在首次访问时解析。
+
+该模块自身的辅助名称一律以下划线开头。公开名称由子模块并入，命名冲突会静默覆盖框架的公开 API
+（例如 ``typing.Any`` 覆盖 ``expectations.Any`` 匹配器）。
 """
 
 from __future__ import annotations
@@ -27,18 +28,15 @@ def _load() -> None:
 
 
 def __getattr__(name: str) -> _Any:
-    """
-    首次访问时解析公开名称。
+    """首次访问时解析公开名称。
 
-        子模块名称直接返回子模块本身，避免为获取 ``runner`` 而先加载 ``tester``（后者依赖 core，
-        会把路径固定在隔离环境变量就位之前）。
+    访问子模块名时直接返回对应子模块，避免在读取 ``runner`` 时提前加载依赖 core 的 ``tester``，
+    防止路径在隔离环境变量就位之前被固定。
 
-        :param name: 属性名称。
-        :return: 对应的对象。
-        :raises AttributeError: 该名称不在任何子模块的公开接口内。
+    :param name: 属性名称。
+    :return: 对应的对象。
+    :raises AttributeError: 该名称不在任何子模块的公开接口内。
     """
-    # 子模块名称直接返回子模块本身，避免为获取 ``runner`` 而先加载 ``tester``（后者依赖 core，
-    # 会将路径固定在隔离环境变量就位之前）。
     if not name.startswith("_") and _find_spec(f"{__name__}.{name}") is not None:
         return _import_module(f"{__name__}.{name}")
     _load()
@@ -49,8 +47,6 @@ def __getattr__(name: str) -> _Any:
 
 
 def __dir__() -> list[str]:
-    """
-    列出公开名称，供交互式补全与文档工具使用。
-    """
+    """列出公开名称，供交互式补全与文档工具使用。"""
     _load()
     return sorted(key for key in globals() if not key.startswith("_"))

@@ -174,7 +174,7 @@ def as_string_tuple(value: Any) -> tuple[str, ...]:
 
 
 def as_flag(value: Any) -> bool:
-    """将布尔值、布尔字符串或真值表达式规范化为布尔值。
+    """将布尔值、布尔字符串或常规对象转换为布尔值。
 
     :param value: 原始字段值。
     :return: 布尔结果。
@@ -251,7 +251,7 @@ class CliClient:
         :param timeout: 本次调用超时秒数，省略时使用默认超时。
         :param cwd: 子进程工作目录，省略时使用目标实例根目录。
         :param root: 写入环境变量的实例根目录，省略时使用 :attr:`root`。
-        :param raw_argv: 完整命令参数列表，设置后直接使用而不再拼接入口。
+        :param raw_argv: 完整命令参数列表，设置后直接传入子进程，跳过入口拼接。
         :return: 子进程完成对象。
         :raises CliClientError: 可执行文件缺失、执行超时或系统调用失败。
         """
@@ -361,7 +361,7 @@ class CliClient:
         report_signal: bool = False,
         signal_message: Callable[[str], str] | None = None,
     ) -> OperationResult:
-        """执行写入类 CLI 子命令并封装为标准 :class:`OperationResult`。
+        """运行写入类 CLI 子命令并封装为标准 :class:`OperationResult`。
 
         :param args: 子命令与选项。
         :param label: 展示在结果文案中的操作名称。
@@ -419,7 +419,7 @@ class CliClient:
         :param root: 目标实例根目录。
         :param raw_argv: 完整命令参数列表，设置后直接使用。
         :param stderr_to_stdout: 是否将标准错误合并至标准输出。
-        :return: 异步子进程句柄。
+        :return: 异步子进程对象。
         :raises CliClientError: 可执行文件缺失或启动失败。
         """
         argv = list(raw_argv) if raw_argv is not None else self.argv(*args)

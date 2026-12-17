@@ -1,4 +1,4 @@
-"""ActionText 消息元素构造、内层解析与纯文本降级单元测试。"""
+"""ActionText 消息元素构造、内层解析与纯文本回退单元测试。"""
 
 from urllib.parse import quote
 
@@ -130,7 +130,6 @@ async def _test_kept_when_supported():
             return False
         if not isinstance(sendable.values[1], ActionTextElement):
             return False
-        # 内层已解析为纯文本元素。
         if not isinstance(sendable.values[1].text, PlainElement):
             return False
         return True
@@ -411,7 +410,7 @@ async def _test_degraded_adds_quotes():
         if text != expected:
             return False
 
-        # 支持的平台上元素得以保留，引号不参与其中。
+        # 支持该元素的平台直接保留元素，跳过回退引号包装。
         kept = MessageChain.assign([ActionText("~bind token ABC", quote_on_fallback=True)]).as_sendable(
             await _session("at_quote_keep", True)
         )
@@ -426,7 +425,7 @@ async def _test_degraded_adds_quotes():
 
 @func_case
 async def test_action_text_element(tester: Tester):
-    """akaribot.core.builtins.message.elements 的 ActionTextElement 构造与降级测试"""
+    """akaribot.core.builtins.message.elements 的 ActionTextElement 构造与回退测试"""
     await tester.test(_test_assign_from_string, "字符串入参包装测试")
     await tester.test(_test_assign_from_elements, "元素入参保留测试")
     await tester.test(_test_to_plain_with_show, "带 show 降级文案测试")
@@ -448,7 +447,7 @@ async def test_action_text_kecode(tester: Tester):
 
 @func_case
 async def test_action_text_fallback(tester: Tester):
-    """akaribot.core.builtins.message.chain 的 ActionTextElement 降级与保留测试"""
+    """akaribot.core.builtins.message.chain 的 ActionTextElement 回退与保留测试"""
     await tester.test(_test_kept_when_supported, "支持平台保留元素测试")
     await tester.test(_test_degraded_when_unsupported, "不支持平台降级并入测试")
     await tester.test(_test_degraded_when_markdown_disabled, "enable_markdown 降级测试")

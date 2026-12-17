@@ -22,11 +22,15 @@
 - `inquiry_num` 为 6、8 或 10 位十进制确认代码，长度不符时返回错误提示。
 - 选择 `switch` 时必须提供 `device_id`，该参数按 16 位十六进制字符串解析。缺少 `device_id` 时返回缺少主机 ID 的提示。
 
-8 位确认代码适用于 3DS、DSi、Wii 与 Wii U，计算得出 5 位密码。10 位确认代码在 3DS 与 Wii U 上计算得出 5 位密码，在 Switch 上计算得出 8 位密码。Wii 与 DSi 不支持 10 位确认代码。6 位确认代码仅适用于 Switch，计算得出 8 位密码。
+不同长度确认代码对应的适用机型与密码长度如下：
+
+- 6 位确认代码：仅适用于 Switch，计算得出 8 位密码。
+- 8 位确认代码：适用于 3DS、DSi、Wii 与 Wii U，计算得出 5 位密码。
+- 10 位确认代码：在 3DS 与 Wii U 上计算得出 5 位密码，在 Switch 上计算得出 8 位密码（Wii 与 DSi 不支持）。
 
 <ChatExample
-  :log="[
-    '用户：~mkey 3ds 1 1 12345678',
-    '机器人：你的万能密码是：64838。',
+  :messages="[
+    { role: 'user', text: '~mkey 3ds 1 1 12345678' },
+    { role: 'bot', key: 'mkey.message.result', params: { result: '64838' } },
   ]"
 />

@@ -7,7 +7,8 @@ from akaribot.core.builtins.session.tasks import SessionTaskManager
 from akaribot.core.logger import Logger
 from akaribot.core.utils.container import ExpiringTempDict
 
-GAME_EXPIRED = 3600  # 游戏事件过期时间（秒）。
+# 游戏对局状态的过期时长（单位为秒）。
+GAME_EXPIRED = 3600
 
 _ps_dict = ExpiringTempDict(exp=GAME_EXPIRED)
 
@@ -23,14 +24,13 @@ class PlayState:
     def __init__(self, game: str, msg: MessageSession):
         self.game = game
         self.msg = msg
-        # 按照消息通道而非 union 构建键，因为同一 union 下通道编号不同的场景属于不同的现实场景，
-        # 各自的对局互不相干，若合并至同一处，会导致一侧开始游戏时使另一侧同时进入游戏状态。
+        # 按照消息通道构建键，因为同一 Union 下通道编号不同的场景属于不同的现实场景。
+        # 若合并存储，会导致一个场景开始游戏时使另一场景同时进入游戏状态。
         self.channel_key = self.msg.session_info.channel_key
         self.sender_union_id = self.msg.session_info.sender_union_id
         self._generation = None
 
     def _get_ps_dict(self) -> ExpiringTempDict:
-        # 获取场景的游戏事件字典，如果不存在则自动创建。
         target_dict = _ps_dict[self.channel_key]
         return target_dict[self.game]
 
@@ -40,7 +40,7 @@ class PlayState:
         self._generation = object()
         playstate_dict["_status"] = True
         playstate_dict["_generation"] = self._generation
-        # 记录启动这一局的命令会话，停局时据此取消仍挂起的等待。
+        # 记录启动当前对局的命令会话，结束对局时据此取消仍在等待中的会话任务。
         playstate_dict["_session"] = self.msg
         playstate_dict.refresh()
         Logger.info(f"[{self.channel_key}]: Enabled {self.game} by {self.sender_union_id}.")
@@ -51,8 +51,8 @@ class PlayState:
             return
         playstate_dict = _ps_dict[self.channel_key].get(self.game)
         if playstate_dict and playstate_dict.get("_status"):
-            # 主流程可能仍停在 wait_*，此时先取消 waiter，避免停局后旧的等待继续取走消息，
-            # 或在同一通道提前完成下一局注册的等待。
+            # 主流程可能仍停留在 wait_*，此时先取消等待对象，避免对局结束后旧的等待继续取走消息，
+            # 或在同一通道内提前响应下一局注册的等待。
             session = playstate_dict.get("_session")
             if session is not None:
                 SessionTaskManager.cancel_wait(session)
@@ -88,7 +88,7 @@ class PlayState:
         """
         获取游戏事件中的指定字段值。
 
-        :param key: 键名称。
+        :param key: 键名。
         :param default: 默认值。
         """
         playstate_dict = self._get_ps_dict()

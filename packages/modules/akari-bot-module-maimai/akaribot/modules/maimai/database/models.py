@@ -8,12 +8,12 @@ table_prefix = "module_maimai_"
 
 class DivingProberBindInfo(DBModel):
     """
-    maimai 水鱼绑定信息表。
+    maimai 水鱼绑定信息数据表。
 
-    :param union_id: 用户联合 ID
-    :param username: 用户名
-    :param refresh_token: 该用户的水鱼账号 refresh token
-    :param subject: 水鱼用户 ID，即令牌响应中的 `sub`
+    :param union_id: 用户联合 ID。
+    :param username: 用户名。
+    :param refresh_token: 该用户的水鱼账号 refresh token。
+    :param subject: 水鱼用户 ID，即令牌响应中的 `sub`。
     """
 
     union_scope = UNION_SCOPE_SENDER
@@ -41,7 +41,7 @@ class DivingProberBindInfo(DBModel):
                 if not current:
                     return False
                 defaults = {"username": username}
-                # 未提供令牌时不得将已有令牌写入为空值，因为绑定信息也会通过其他路径更新。
+                # 未提供令牌时保留数据库中已有令牌，避免其他更新路径将其清空。
                 if refresh_token is not None:
                     defaults["refresh_token"] = refresh_token
                 if subject is not None:
@@ -55,7 +55,7 @@ class DivingProberBindInfo(DBModel):
 
     @classmethod
     async def update_refresh_token(cls, union_id: str, refresh_token: str, subject: str | None = None):
-        """回写轮换后的 refresh token。
+        """更新数据库中轮换后的 refresh token。
 
         :param union_id: 用户联合 ID。
         :param refresh_token: 新签发的 refresh token。
@@ -80,10 +80,10 @@ class DivingProberBindInfo(DBModel):
 
 
 class LxnsProberBindInfo(DBModel):
-    """maimai 落雪绑定信息表。
+    """maimai 落雪绑定信息数据表。
 
-    :param union_id: 用户联合 ID
-    :param refresh_token: 该用户的落雪账号 refresh token，仅 OAuth 授权后存在
+    :param union_id: 用户联合 ID。
+    :param refresh_token: 该用户的落雪账号 refresh token，仅在 OAuth 授权后存在。
     """
 
     union_scope = UNION_SCOPE_SENDER
@@ -106,7 +106,7 @@ class LxnsProberBindInfo(DBModel):
                 )
                 if not current:
                     return False
-                # 未提供令牌时无可写入字段，不得将已有令牌写入为空值。
+                # 未提供令牌时无可写入字段，直接返回以保留已有令牌。
                 if refresh_token is None:
                     return True
                 await cls.update_or_create(
@@ -118,7 +118,7 @@ class LxnsProberBindInfo(DBModel):
 
     @classmethod
     async def update_refresh_token(cls, union_id: str, refresh_token: str):
-        """回写轮换后的 refresh token。
+        """更新数据库中轮换后的 refresh token。
 
         :param union_id: 用户联合 ID。
         :param refresh_token: 新签发的 refresh token。

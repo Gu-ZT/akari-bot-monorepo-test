@@ -1,7 +1,7 @@
 """core 基准版本。
 
-v1 时代的表由 ``generate_schemas`` 按模型直接建立，没有需要单独执行的变更。本 revision 只
-用于给 core 一个可依赖的起点。
+v1 版本的数据表由 ``generate_schemas`` 按模型直接创建，无需额外结构变更。该 revision 仅用于
+为 core 提供可依赖的起点。
 """
 
 from __future__ import annotations

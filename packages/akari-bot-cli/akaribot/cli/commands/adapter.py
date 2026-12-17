@@ -1,7 +1,7 @@
 """适配器与实例管理命令。
 
 提供 ``akaribot adapter list``、``akaribot adapter peers`` 与 ``akaribot adapter instance add|remove``。
-领域扫描与模板渲染位于 :mod:`akaribot.cli.adapter_store`。
+实例扫描与模板渲染位于 :mod:`akaribot.cli.adapter_store`。
 """
 
 from __future__ import annotations
@@ -69,10 +69,10 @@ open_instance = open_adapter_instance
 
 
 def fail(message: str, *, hint: str | None = None, code: int = EXIT_FAILURE) -> NoReturn:
-    """打印错误信息并以非零码退出。
+    """输出错误信息并以非零退出码退出。
 
     :param message: 错误描述。
-    :param hint: 可选的可执行提示。
+    :param hint: 可选的操作提示。
     :param code: 进程退出码。
     """
     typer.secho(i18n.t("cli.adapter.fail_prefix", message=message), fg=typer.colors.RED, err=True)
@@ -82,7 +82,7 @@ def fail(message: str, *, hint: str | None = None, code: int = EXIT_FAILURE) -> 
 
 
 def warn(message: str) -> None:
-    """打印警告信息。
+    """输出警告信息。
 
     :param message: 警告描述。
     """
@@ -167,7 +167,7 @@ def list_instances(
             "config_root": str(config_root(instance)),
             "registry_available": registry.available,
             "registry_note": registry.note,
-            # 已安装但尚无实例配置的平台不出现在 instances 中，新增实例时需要完整的已安装清单。
+            # instances 仅包含已有实例配置的平台，新增实例时需要完整的已安装平台清单。
             "installed_platforms": sorted(registry.adapters),
             "platform_name_missing": any(row["installed"] and row["client_name_inferred"] for row in rows),
             "legacy_layout": scan.legacy_layout,

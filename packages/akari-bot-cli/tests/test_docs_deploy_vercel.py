@@ -1,7 +1,7 @@
-"""``cli.docs.deploy.vercel`` 的 Vercel 部署 provider 测试。
+"""``cli.docs.deploy.vercel`` 的 Vercel 部署提供方测试。
 
-用例注入子进程执行器，确认命令在实例 ``.docs/vercel`` 下执行、令牌仅通过环境变量传递，
-并覆盖项目链接、失败脱敏与 Windows 命令包装。全程不执行真实 vercel 命令。
+用例注入模拟子进程执行器，离线验证命令在实例 ``.docs/vercel`` 目录下执行且令牌仅通过环境变量传递。
+同时覆盖项目链接、失败日志脱敏与 Windows 命令包装逻辑。
 """
 
 import os
@@ -232,7 +232,7 @@ def _test_windows_wraps_batch_launchers():
 
 @func_case
 async def test_docs_deploy_vercel(tester: Tester):
-    """cli.docs.deploy.vercel 的 Vercel 部署 provider 测试"""
+    """cli.docs.deploy.vercel 的 Vercel 部署提供方测试"""
     await tester.test(_test_plan_and_dry_run_start_nothing, "计划与试运行不启动子进程")
     await tester.test(_test_deploy_sends_token_only_through_env, "令牌只经环境变量传递")
     await tester.test(_test_project_is_linked_before_deploy, "仅配置项目名时先 link 再 deploy")

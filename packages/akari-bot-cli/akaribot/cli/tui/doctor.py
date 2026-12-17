@@ -153,7 +153,7 @@ class DoctorConflict:
 
     @property
     def level_label(self) -> str:
-        """级别的本地化标签。未知级别直接显示原值。"""
+        """级别的本地化标签。未知级别直接显示原始值。"""
         key = _LEVEL_KEYS.get(self.level)
         return i18n.t(key) if key else self.level
 
@@ -253,7 +253,7 @@ def normalize_snapshot(payload: Any) -> DoctorSnapshot:
 
     :param payload: ``json.loads`` 的结果。
     :return: 诊断快照。缺失字段按默认值处理。
-    :raises DoctorSourceError: 负载不是 JSON 对象。
+    :raises DoctorSourceError: 返回数据不是 JSON 对象。
     """
     if not isinstance(payload, Mapping):
         raise DoctorSourceError(i18n.t("cli.tui.doctor.src_bad_payload", label=SOURCE_LABEL))
@@ -325,7 +325,7 @@ class DoctorSource(Protocol):
 
 
 class StaticDoctorSource:
-    """用于测试的静态数据源，不创建子进程。
+    """用于测试的进程内静态数据源。
 
     :param snapshot: ``load_snapshot`` 的返回值。
     :param error: 设定后 ``load_snapshot`` 抛出该异常，用于验证失败路径。
@@ -337,7 +337,7 @@ class StaticDoctorSource:
         self.calls = {"load": 0, "strict": 0}
 
     def load_snapshot(self, *, strict: bool = False) -> DoctorSnapshot:
-        """见 :meth:`DoctorSource.load_snapshot`。"""
+        """参见 :meth:`DoctorSource.load_snapshot`。"""
         self.calls["load"] += 1
         if strict:
             self.calls["strict"] += 1
@@ -349,9 +349,9 @@ class StaticDoctorSource:
 class SubprocessDoctorSource:
     """通过 ``akaribot doctor --json`` 子进程读取诊断结果。
 
-    :param root: 实例根目录，默认取当前实例。
+    :param root: 实例根目录，默认使用当前实例。
     :param timeout: 子进程的超时秒数。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
     def __init__(
@@ -371,7 +371,7 @@ class SubprocessDoctorSource:
         return self._client.root
 
     def load_snapshot(self, *, strict: bool = False) -> DoctorSnapshot:
-        """见 :meth:`DoctorSource.load_snapshot`。"""
+        """参见 :meth:`DoctorSource.load_snapshot`。"""
         self.calls["load"] += 1
         args = SOURCE_LABEL.split()
         if strict:
@@ -577,13 +577,13 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         compat.focus_first(self, "#conflict-list")
 
     def action_toggle_strict(self) -> None:
-        """切换严格模式复选框。"""
+        """切换严格模式复选框的键位动作。"""
         checkbox = self.query_one("#strict", compat.Checkbox)
         checkbox.value = not checkbox.value
 
     @property
     def snapshot(self) -> DoctorSnapshot:
-        """返回缓存快照，不启动子进程。"""
+        """仅返回缓存快照。"""
         return self._snapshot
 
     @property
@@ -645,7 +645,7 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         return self._conflict_rows
 
     def refresh_report(self) -> None:
-        """执行诊断并更新页面。读取期间禁用刷新按钮。"""
+        """运行诊断并更新页面。读取期间禁用刷新按钮。"""
         if self._busy:
             return
         self._start_load()
@@ -776,7 +776,7 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         conflict = self.selected_conflict
         if conflict is None:
             return [self._empty_detail_line()]
-        # 短屏优先显示结论与处理步骤，定位信息与详情按需滚动查看。
+        # 终端高度受限时优先显示结论与处理步骤，定位信息与详情按需滚动查看。
         kind = conflict.kind or i18n.t("cli.tui.common.unknown")
         rows: list[tuple[str, str]] = [
             (i18n.t("cli.tui.doctor.field_message"), conflict.message),
@@ -833,7 +833,7 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         self._strict = bool(event.value)
         if self._loaded_at:
             self._render_summary()
-        # 选项变化后，旧请求的结果无效，需要取消旧请求并重新执行诊断。
+        # 选项变化后，旧请求的结果无效，需要取消旧请求并重新运行诊断。
         self._start_load()
 
     @compat.on(compat.Button.Pressed)
@@ -863,5 +863,5 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         compat.notify(self.app, self._status_rendered, title=i18n.t("cli.tui.doctor.bind_open"))
 
     async def wait_for_idle(self) -> None:
-        """等待本页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)

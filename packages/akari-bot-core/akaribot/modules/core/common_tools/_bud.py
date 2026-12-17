@@ -1,5 +1,3 @@
-"""花苞（拼手气红包）工具。"""
-
 import asyncio
 from datetime import datetime
 
@@ -8,10 +6,10 @@ from tortoise.transactions import in_transaction
 
 from akaribot.core.api import Bot, Random, SenderUnionInfo, StoredData, get_stored_list, update_stored_list
 
-# 花苞与花瓣相同，均关联在 union 上且跨平台共享，存储桶复用花瓣的 Union 作用域。
+# 花苞与花瓣相同，均关联在 Union 上且跨平台共享，存储桶复用花瓣的 Union 作用域。
 BUD_STORE_SCOPE = "Union"
 BUD_STORE_KEY = "petalbuds"
-# 花苞有效期（秒）。过期后不可领取，未领取的花瓣退回发送者并执行清理。
+# 花苞有效时长（单位为秒）。过期后不可领取，未领取的花瓣退回发送者并清理记录。
 BUD_TTL_SECONDS = 24 * 60 * 60
 _bud_mutation_lock = asyncio.Lock()
 
@@ -119,7 +117,7 @@ async def release_buds() -> int:
 
 
 async def claim_bud(msg: Bot.MessageSession, code: str) -> tuple[str, dict | None, int | None]:
-    """认领花苞，返回 ``(状态, 花苞, 领取数量)``。"""
+    """领取花苞，返回 ``(状态, 花苞, 领取数量)``。"""
     sender_union_info = msg.session_info.sender_union_info
     union_id = msg.session_info.sender_union_id
     if not sender_union_info or not union_id:

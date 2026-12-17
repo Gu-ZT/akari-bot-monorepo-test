@@ -14,11 +14,11 @@ class WikiTargetInfo(DBModel):
     """
     场景内 Wiki 绑定信息表。
 
-    :param union_id: 场景 union ID
-    :param api_link: API 链接
-    :param interwikis: 自定义 iw 信息
-    :param headers: 自定义请求头
-    :param prefix: 自定义请求前缀
+    :param union_id: 场景 Union ID。
+    :param api_link: API 链接。
+    :param interwikis: 自定义 InterWiki 信息。
+    :param headers: 自定义请求标头。
+    :param prefix: 自定义请求前缀。
     """
 
     union_scope = UNION_SCOPE_TARGET
@@ -96,9 +96,9 @@ class WikiSiteInfo(DBModel):
     """
     Wiki 站点信息表。
 
-    :param api_link: API 链接
-    :param site_info: 站点信息
-    :param timestamp: 更新时间
+    :param api_link: API 链接。
+    :param site_info: 站点信息。
+    :param timestamp: 更新时间。
     """
 
     api_link = fields.CharField(max_length=512, primary_key=True)
@@ -127,9 +127,9 @@ class WikiBotAccountList(DBModel):
     """
     Wiki Bot 账号列表。
 
-    :param api_link: API 链接
-    :param bot_account: Bot 账号
-    :param bot_password: Bot 密码
+    :param api_link: API 链接。
+    :param bot_account: Bot 账号。
+    :param bot_password: Bot 密码。
     """
 
     api_link = fields.CharField(max_length=512, primary_key=True)
@@ -152,7 +152,7 @@ class WikiBotAccountList(DBModel):
         return bool(await cls.filter(api_link=api_link).delete())
 
 
-# WikiLog 的表名沿用合并前的模块前缀，既有数据库不需要迁移。
+# WikiLog 数据表保留 module_wikilog_ 前缀，避免破坏既有数据库表名。
 wikilog_table_prefix = "module_wikilog_"
 
 
@@ -290,7 +290,7 @@ class WikiLogTargetSetInfo(DBModel):
 
     @classmethod
     async def return_all_data(cls):
-        """返回全部配置，键为场景 union ID（推送时需要展开为该 union 下的全部平台场景 ID）。"""
+        """返回全部配置，键为场景 Union ID（推送时需要展开为该 Union 下的全部平台场景 ID）。"""
         all_data = await cls.all()
         data_d = {x.union_id: x.infos for x in all_data}
         return data_d

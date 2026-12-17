@@ -12,13 +12,13 @@ order: 52
 
 <CommandUsage :usage="['echo', 'echo [<display_msg>]']" :params="['display_msg=要原文复述的消息内容']" permission="superuser" />
 
-此命令会原文复述输入的内容，不解析消息元素。省略参数时，此命令会等待你发送下一条消息，再复述该消息的显示文本。
+此命令会按纯文本原文复述输入的内容，跳过消息元素解析。省略参数时，此命令会等待你发送下一条消息，再复述该消息的显示文本。
 
 <ChatExample
-  :log="[
-    '用户：~echo',
-    '机器人：请发送想要重复的消息。',
-    '用户：今天的布丁很好吃',
-    '机器人：今天的布丁很好吃',
+  :messages="[
+    { role: 'user', text: '~echo' },
+    { role: 'bot', key: 'core.message.echo.prompt' },
+    { role: 'user', text: '今晚 20:00 开始联机，记得更新整合包。' },
+    { role: 'bot', text: '今晚 20:00 开始联机，记得更新整合包。' },
   ]"
 />

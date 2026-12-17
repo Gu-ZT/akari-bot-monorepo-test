@@ -1,16 +1,17 @@
-"""由本地产物目录生成 PEP 503 静态索引，用于不依赖外部仓库的全量安装验证。
+"""由本机产物目录生成 PEP 503 静态索引，用于不依赖外部仓库的全量安装验证。
 
-TestPyPI 对新项目设有窗口配额，当前仓库的全部包无法在一天内创建完成。本工具把 ``dist/`` 建成一个静态
-``/simple/`` 索引，配合 ``python -m http.server`` 即可让 uv/pip 按索引地址安装，验证与真实仓库
-相同的解析、下载与元数据读取流程，且不消耗任何外部配额。
+TestPyPI 对新项目设有窗口配额，当前仓库的全部包无法在一天内创建完成。
 
-用法：::
+该工具将 `dist/` 构建为静态 `/simple/` 索引，配合 `python -m http.server` 使 uv 与 pip 按索引地址安装，
+验证与真实仓库相同的解析、下载与元数据读取流程，同时避免消耗外部配额。
+
+用法：
 
     python tools/build_local_index.py --dist-dir dist --output local-index
     python tools/build_local_index.py --dist-dir dist --output local-index --serve 8123
 
-``--serve`` 由构建进程自身启动 ``http.server``，服务根目录即刚生成的索引目录。CI 里以它作后台服务，
-不必再用 ``python -m http.server --directory`` 另起进程（相对路径会随工作目录变动而指向其他目录）。
+`--serve` 由构建进程自身启动 `http.server`，服务根目录即刚生成的索引目录。CI 中直接将其作为后台服务运行，
+避免另外启动 `python -m http.server --directory` 时因工作目录变动引发相对路径偏差。
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ def file_identity(path: Path) -> tuple[str, str]:
     """返回产物的规范化包名与版本。
 
     :param path: wheel 或 sdist 路径。
-    :return: ``(规范化名, 版本)``。
+    :return: `(规范化名称, 版本)`。
     """
     if path.name.endswith(".whl"):
         name, version, _, _ = parse_wheel_filename(path.name)
@@ -46,11 +47,11 @@ def file_identity(path: Path) -> tuple[str, str]:
 
 
 def build(dist_dir: Path, output: Path) -> dict[str, list[Path]]:
-    """把产物目录建成 ``simple/`` + ``files/`` 结构。
+    """将产物目录构建为 `simple/` 与 `files/` 结构。
 
     :param dist_dir: 产物目录。
     :param output: 索引输出目录。
-    :return: 规范化名到产物路径的映射。
+    :return: 规范化名称到产物路径的映射。
     """
     if output.exists():
         shutil.rmtree(output)
@@ -88,9 +89,9 @@ def build(dist_dir: Path, output: Path) -> dict[str, list[Path]]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """入口。
+    """命令行主入口。
 
-    :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
+    :param argv: 命令行参数，默认读取 `sys.argv[1:]`。
     :return: 进程退出码。
     """
     _ensure_utf8_stdout()
@@ -116,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
         class QuietHandler(SimpleHTTPRequestHandler):
-            def log_message(self, format, *args) -> None:  # noqa: A002，覆盖父类签名。
+            def log_message(self, format, *args) -> None:  # noqa: A002 - 覆盖父类签名。
                 pass
 
         # 服务根目录采用构建时解析出的绝对路径，确保工作目录变动时不会隐式指向另一目录树。

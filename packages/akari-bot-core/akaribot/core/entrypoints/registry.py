@@ -1,7 +1,7 @@
-"""已装包清单入口。
+"""已安装包清单入口。
 
-CLI 进程不 import core，一切通过本入口的子进程获取输出。因此 stdout 仅允许出现结果本身，
-日志与进度一律走 stderr。``modules`` 取自包清单的 ``provides_modules``，不为此加载模块。
+CLI 通过子进程调用该入口获取已安装包清单。标准输出仅输出结果本身，日志与进度统一输出至标准错误。
+``modules`` 字段直接读取自包清单的 ``provides_modules``，跳过模块加载。
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ def _summary(dist: str) -> str:
         from importlib.metadata import metadata
 
         return metadata(dist).get("Summary", "") or ""
-    except Exception:  # noqa: BLE001 - 元数据缺失不应让清单输出失败。
+    except Exception:  # noqa: BLE001 - 元数据缺失不应导致清单输出失败。
         return ""
 
 
@@ -45,8 +45,8 @@ def collect() -> dict:
                     "modules": list(entry.manifest.provides_modules),
                     # 供兼容性诊断使用，缺少该项时调用方仅能显示“未声明”，与 manifest 实际内容不符。
                     "requires_core_api": entry.manifest.requires_core_api,
-                    # 供卸载清理使用，表名确定要删除的表，config_table 确定要删除的扁平配置文件。
-                    # 缺少这两项时 CLI 仅能依据 provides_modules 推断文件名，而现行布局是扁平路径。
+                    # 供卸载清理使用，owned_tables 确定待删除的数据表，config_table 确定待删除的扁平配置文件。
+                    # 缺少这 2 项时 CLI 仅能依据 provides_modules 推断文件名，无法匹配当前的扁平布局。
                     "owned_tables": list(entry.manifest.owned_tables),
                     "config_table": entry.manifest.config_table or "",
                     "summary": _summary(entry.dist_name),
@@ -59,7 +59,7 @@ def collect() -> dict:
 def main(argv: list[str] | None = None) -> int:
     """入口。
 
-    :param argv: 命令行参数。默认取 ``sys.argv[1:]``。
+    :param argv: 命令行参数，默认使用 ``sys.argv[1:]``。
     :return: 进程退出码。
     """
     parser = argparse.ArgumentParser(

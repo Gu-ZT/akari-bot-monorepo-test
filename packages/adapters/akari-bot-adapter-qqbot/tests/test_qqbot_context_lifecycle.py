@@ -121,7 +121,7 @@ async def _test_hold_survives_inbound_processing() -> bool:
 
 
 async def _test_hold_rejects_dropped_context_after_processing() -> bool:
-    # 记录结束并回收后，hold 必须报告上下文不可用。
+    # 记录结束并回收后，hold 必须抛出上下文不可用异常。
     session = _make_session("hold-after-inbound-processing")
     QQBotContextManager.add_context(session, object())
     QQBotContextManager.activate_context(session)
@@ -140,7 +140,7 @@ async def _test_hold_rejects_dropped_context_after_processing() -> bool:
 
 async def _test_del_context_keeps_background_hold() -> bool:
     # 后台任务与入站处理的生命周期不同步，它在处理记录结束后仍可能发起新的 hold。
-    # 此时回收上下文会导致后续 hold 报告会话不可用。
+    # 此时回收上下文会导致后续 hold 抛出上下文不可用异常。
     session = _make_session("del-context-keeps-background-hold")
     ctx = object()
     QQBotContextManager.add_context(session, ctx)
@@ -175,7 +175,7 @@ async def _test_release_keeps_rebuilt_context() -> bool:
 
 @func_case
 async def test_qqbot_context_lifecycle_tolerance(tester: Tester):
-    """akaribot.adapters.qqbot.context 会话上下文回收后的 reaction 与错误信号容错"""
+    """akaribot.adapters.qqbot.context 会话上下文回收后的 reaction 与错误信号容错测试。"""
     await tester.test(_test_error_signal_skips_when_context_dropped, "错误信号在上下文缺失时静默返回")
     await tester.test(_test_error_signal_swallows_api_failure, "错误信号吞掉平台接口异常")
     await tester.test(_test_add_reaction_skips_when_context_dropped, "添加表情在上下文缺失时静默返回")

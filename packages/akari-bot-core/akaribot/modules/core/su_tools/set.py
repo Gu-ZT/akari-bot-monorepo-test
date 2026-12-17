@@ -11,7 +11,7 @@ from akaribot.core.loader import ModulesManager
 from akaribot.core.logger import Logger
 from akaribot.core.utils.platform_scope import platform_fields
 
-set_ = module("set", required_superuser=True, base=True, doc=True)
+set_ = module("set", required_superuser=True, base=True)
 
 
 @set_.command(

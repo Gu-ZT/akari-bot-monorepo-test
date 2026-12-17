@@ -43,7 +43,7 @@ for _method in vars(PlatformAPI).values():
 async def post_message(
     session_info: SessionInfo, message: MessageChain | MessageNodes, module_name: str = ""
 ) -> list[str]:
-    """主动消息未获取消息 ID 时，将剩余下一跳返回给服务端。"""
+    """主动消息未获取消息 ID 时，将剩余备用会话返回给服务端。"""
     ctx_manager = await resolve_context(session_info)
     try:
         sent = await ctx_manager.send_message(session_info, message, quote=False)
@@ -66,7 +66,7 @@ async def post_message(
 
 @PlatformAPI.send_private_msg.bind(JobQueueClient)
 async def send_private_msg(session_info: SessionInfo, user_id: str, message: MessageChain | MessageNodes) -> list[str]:
-    """保留私聊发送失败返回空列表的领域约定。"""
+    """发送私聊消息，发送失败时返回空列表。"""
     ctx_manager = await resolve_context(session_info)
     try:
         return await ctx_manager.send_private_msg(session_info, user_id, message)

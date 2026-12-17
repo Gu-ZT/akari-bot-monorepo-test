@@ -14,7 +14,7 @@ repos:
 
     - repo: local
       hooks:
-          # 仅检查暂存区新增与修改的行，规则参见 generated_docs/monorepo_refactor_prep.md §8。
+          # 仅检查暂存区新增与修改的行，规则参见 docs/agents/conventions.md。
           - id: comment-lint
             name: Lint comments
             entry: uv run python tools/lint_comments.py --diff HEAD
@@ -23,7 +23,7 @@ repos:
             pass_filenames: false
 
           # 分层检查要求模块不得导入平台适配器，core 不得导入模块或适配器。
-          # 与 comment-lint 同理，仅检查改动行，避免既有 B1 违规项阻塞提交。
+          # 与 comment-lint 相同，仅检查改动行，避免既有 B1 违规项阻塞提交。
           - id: boundary-lint
             name: Lint import boundaries
             entry: uv run python tools/lint_boundaries.py --diff HEAD

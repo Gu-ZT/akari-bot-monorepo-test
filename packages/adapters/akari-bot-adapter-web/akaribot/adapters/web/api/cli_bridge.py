@@ -26,7 +26,7 @@ CLI_WRITE_TIMEOUT_SECONDS = 1800
 
 LINE_SPLIT_PATTERN = re.compile(r"[\r\n]")
 
-# 写入类命令会修改同一个虚拟环境与配置目录，同一时刻仅允许执行一条。
+# 写入类命令会修改同一虚拟环境与配置目录，同一时刻仅允许运行一条。
 write_lock = asyncio.Lock()
 
 

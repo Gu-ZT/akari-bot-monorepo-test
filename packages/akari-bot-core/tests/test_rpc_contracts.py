@@ -1,4 +1,4 @@
-"""Shared declarations drive both directions, including real domain values."""
+"""双向 RPC 共享声明与真实领域对象编解码单元测试。"""
 
 import inspect
 import json
@@ -83,7 +83,7 @@ async def _test_domain_codec_roundtrip():
 
 
 async def _test_dynamic_hook_values_are_safe_and_lossless():
-    # Dictionaries resembling codec metadata remain ordinary dictionaries.
+    # 结构与编解码元数据相似的常规字典在往返转换后仍保持为常规字典。
     data = {"kind": "object", "type": "untrusted.module", "value": [None, False, {}, []]}
     message = MessageChain.assign("dynamic message")
     payload = ServerAPI.trigger_hook.encode_arguments("example", nested={"message": message, "data": data})

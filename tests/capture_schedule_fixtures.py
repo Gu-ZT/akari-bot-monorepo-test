@@ -16,7 +16,7 @@ from akaribot.testing.mock.webrender import save_webrender_fixture
 
 # 此类模块的定时任务无法在录制环境中产生有效语料，跳过以避免超时等待。
 SKIPPED = {
-    # 多页内容提取与图片渲染耗时较长，不适宜纳入测试。
+    # 多页内容提取与图片渲染耗时较长，跳过测试录制。
     "weekly-rss": "抓取页数多且需图片渲染，耗时过长",
     # 依赖 Google Play 数据检索，且在 ip_country 未配置时直接退出。
     "mcbv-rss": "依赖 Google Play 抓取，测试环境直接早退",

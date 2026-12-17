@@ -33,10 +33,10 @@ _STATE_KEYS = {
 _STATE_MARKS = {STATE_RUNNING: "●", STATE_STOPPED: "○", STATE_UNKNOWN: "?"}
 
 CORE_DIST_CANDIDATES = ("akari-bot-core", "akaribot-core", "akaribot", "core")
-"""``module list --json`` 中 core 的候选分发名与模块名，比较时大小写不敏感。"""
+"""``module list --json`` 中 core 的候选分发名与模块名称，比较时不区分大小写。"""
 
 UPDATE_SOURCE_PENDING_KEY = "cli.tui.dashboard.update_source_pending"
-"""更新提示的占位来源说明文案键：探测回调未注入时该行留空并显示本说明。"""
+"""更新提示的占位来源说明文案键，未注入探测回调时该行为空并显示该说明。"""
 
 
 def _pending_update_source() -> str:
@@ -59,7 +59,7 @@ SETUP_BUTTONS: tuple[tuple[str, str], ...] = (
     ("run", "goto-run"),
     ("doctor", "goto-doctor"),
 )
-"""首次使用行动区的三个按钮：页面键与控件 id，文案键为 ``setup_button_<页面键>``。"""
+"""首次使用引导区的 3 个按钮定义，包含页面键与控件 ID，文案键为 ``setup_button_<页面键>``。"""
 
 _WORKSPACE_ID = "page-dashboard"
 _DEFAULT_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
@@ -136,7 +136,7 @@ class DashboardSnapshot:
     :param core_version: core 版本号。无法获取时为空字符串。
     :param core_origin: core 版本的来源说明（``akaribot.toml`` 或 ``module list --json``）。
     :param running: 运行状态。``None`` 表示锁文件探测不可用。
-    :param running_detail: 运行状态的判断依据说明，包含锁文件路径与降级原因。
+    :param running_detail: 运行状态的判断依据说明，包含锁文件路径与回退原因。
     :param update_hint: 更新提示。空字符串表示无更新提示。
     :param update_source: 更新提示的来源说明。
     :param error: 读取过程中的非致命错误，供界面在末行展示。
@@ -198,7 +198,7 @@ class InstanceRow:
         return f"{mark} {i18n.t(key) if key else state}".strip()
 
     def marks(self) -> str:
-        """返回自启与崩溃重启策略标记。"""
+        """返回自动启动与崩溃重启策略标记。"""
         marks: list[str] = []
         if self.autostart:
             marks.append(i18n.t("cli.tui.dashboard.mark_autostart"))
@@ -227,13 +227,13 @@ class ServiceRow:
 
 @runtime_checkable
 class ServiceControl(Protocol):
-    """读取服务状态并执行预览。安装与卸载通过 :class:`CliRunner` 执行。"""
+    """读取服务状态并预览计划。安装与卸载通过 :class:`CliRunner` 执行。"""
 
     def service_status(self) -> ServiceRow:
         """返回服务单元状态。"""
 
     def preview_service(self, action: str) -> OperationResult:
-        """执行 ``akaribot service <动作> --dry-run``，返回预览输出。
+        """执行 ``akaribot service <操作> --dry-run``，返回预览输出。
 
         :param action: ``install`` 或 ``uninstall``。
         """
@@ -338,16 +338,16 @@ class CliRunner(Protocol):
     def run(self, args: Sequence[str], *, label: str) -> OperationResult:
         """执行子命令并返回操作结果。
 
-        :param args: 子命令及其参数，不含解释器与入口。
+        :param args: 仅包含子命令及其参数，省略解释器与入口。
         :param label: 操作结果使用的名称。
         """
 
 
 class SubprocessCliRunner:
-    """通过 CLI 子进程执行写操作。
+    """通过 CLI 子进程调用写入子命令。
 
     :param timeout: 子进程超时秒数。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
     def __init__(
@@ -376,7 +376,7 @@ class InitRunner(Protocol):
         """创建实例并返回操作结果。
 
         :param root: 新实例根目录。
-        :param managed_venv: 是否创建托管 venv。设为 False 时使用当前环境。
+        :param managed_venv: 是否创建托管 venv。设为 ``False`` 时使用当前环境。
         :param locale: 实例默认语言。
         """
 
@@ -385,7 +385,7 @@ class SubprocessInitRunner:
     """默认实现，通过 ``akaribot init`` 子进程创建实例。
 
     :param timeout: 子进程超时秒数。包含 core 与适配器的安装时间。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
     def __init__(
@@ -430,7 +430,7 @@ class StaticInitRunner:
 
 @runtime_checkable
 class InstanceListSource(Protocol):
-    """本机实例清单的数据源接口。写入操作通过 :class:`CliRunner` 转交至命令层。"""
+    """本机实例清单的数据源接口。写入操作交由 :class:`CliRunner` 通过命令层执行。"""
 
     def list_instances(self) -> tuple[InstanceRow, ...]:
         """返回注册表中的实例，附带实时运行状态。"""
@@ -439,7 +439,7 @@ class InstanceListSource(Protocol):
 class RegistryInstanceListSource:
     """读取本机注册表，逐条探测锁文件。
 
-    :param registry: 注册表。默认用默认位置。
+    :param registry: 注册表，默认使用默认位置。
     :param probe: 探测运行状态的函数 ``(root) -> bool | None``，测试可注入。
     """
 
@@ -561,7 +561,7 @@ class LocalSetupSummarySource:
 
     :param root: 实例根目录。默认在读取数据时按界面当前实例解析。
     :param timeout: 子进程超时秒数。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
     def __init__(
@@ -708,9 +708,9 @@ class DashboardSource(Protocol):
 
 
 class StaticDashboardSource:
-    """固定快照的模拟数据源，不产生任何子进程与文件访问。
+    """纯内存固定快照的模拟数据源。
 
-    :param snapshot: 初始快照。默认提供合成实例。
+    :param snapshot: 初始快照。默认构造模拟实例。
     :param running: 初始运行状态。为 ``None`` 时沿用快照自身的取值，构造后可通过
         :meth:`set_running` 修改为 ``True`` / ``False`` / ``None`` 以检查界面随之变化。
     """
@@ -756,11 +756,11 @@ class LocalDashboardSource:
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param start: 向上查找的起点，默认为当前工作目录。
-    :param timeout: 子进程超时秒数，仅在需要补取版本时使用。
-    :param runner: 子进程执行函数，签名同 :func:`subprocess.run`，测试可注入。
+    :param timeout: 子进程超时秒数，仅在需要补充获取版本时使用。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     :param instance_factory: 构造 ``Instance`` 的回调，测试可注入。
-    :param module_source: 取版本用的模块数据源。默认复用 Modules 页的子进程实现。
-    :param update_probe: 返回更新提示的回调。未注入时更新提示留空。
+    :param module_source: 用于获取版本的模块数据源。默认复用 Modules 页的子进程实现。
+    :param update_probe: 返回更新提示的回调。未注入时更新提示为空。
     """
 
     def __init__(
@@ -827,7 +827,7 @@ class LocalDashboardSource:
         if instance is not None:
             try:
                 return bool(instance.is_running())
-            except Exception as error:  # noqa: BLE001 - 降级至本地锁探测，不应中断界面。
+            except Exception as error:  # noqa: BLE001 - 异常时回退至本机锁文件探测，保持界面运行。
                 self.last_probe_error = i18n.t(
                     "cli.tui.dashboard.src_probe_failed", kind=type(error).__name__, error=error
                 )
@@ -843,7 +843,7 @@ class LocalDashboardSource:
         if self._instance_factory is not None:
             try:
                 return self._instance_factory(root)
-            except Exception as error:  # noqa: BLE001 - 模拟对象失败同样仅执行降级。
+            except Exception as error:  # noqa: BLE001 - 模拟对象失败同样回退。
                 self.last_probe_error = i18n.t(
                     "cli.tui.dashboard.src_stub_failed", kind=type(error).__name__, error=error
                 )
@@ -855,7 +855,7 @@ class LocalDashboardSource:
             return None
         try:
             return Instance(root)
-        except Exception as error:  # noqa: BLE001 - 实例构造失败仅作为降级原因记录。
+        except Exception as error:  # noqa: BLE001 - 实例构造失败仅作为回退原因记录。
             self.last_probe_error = i18n.t(
                 "cli.tui.dashboard.src_instance_failed", kind=type(error).__name__, error=error
             )
@@ -935,13 +935,13 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     """概览页控件。
 
     :param source: 数据源，默认为 :class:`LocalDashboardSource`。
-    :param instances: 实例清单数据源，默认读本机注册表。
-    :param service_control: 服务状态与预览接口，默认直接用 CLI 侧的 service 模块。
-    :param setup: 首次使用摘要的数据源。默认取应用注入的 ``dashboard_setup``，没有时用
+    :param instances: 实例清单数据源，默认读取本机注册表。
+    :param service_control: 服务状态与预览接口，默认直接使用 CLI 的 service 模块。
+    :param setup: 首次使用摘要的数据源。默认使用应用注入的 ``dashboard_setup``，未提供时使用
         :class:`LocalSetupSummarySource`。
     :param init_runner: 新建实例的执行接口，默认通过 ``akaribot init`` 子进程执行。
     :param cli_runner: 写入操作的执行接口，默认通过 ``akaribot <子命令>`` 子进程执行。
-    :param cache_ttl: 快照缓存有效期（秒）。缓存有效期内刷新仅重绘界面，不重新获取版本。
+    :param cache_ttl: 快照缓存有效期（秒）。缓存有效期内刷新仅重绘界面并复用已缓存版本。
     :param refresh_interval: 锁文件探测周期（秒）。自动化检查可调大以避免定时刷新干扰。
     """
 
@@ -1194,7 +1194,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     def refresh_instances(self, *, polling: bool = False) -> None:
         """重新读取本机实例清单并重绘。
 
-        :param polling: 周期轮询只刷新显示，不作废待确认。
+        :param polling: 周期轮询仅刷新显示，保持待确认状态不变。
         """
         try:
             rows = tuple(self.instances.list_instances())
@@ -1269,7 +1269,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self._instances_rendered = rows
         self._instances_active_root = active
         compat.rebuild_rows(list_view, rows, index)
-        # 重建列表并恢复高亮时，不应使待确认状态失效。
+        # 重建列表并恢复高亮时保持待确认状态有效。
         self._highlighted_key = self._highlight_key(self._instance_rows[index] if index is not None else None)
         self.query_one("#instances-caption", compat.Static).update(
             compat.plain_text(i18n.t("cli.tui.dashboard.instances_keys_caption_with_count", count=len(rows)))
@@ -1356,7 +1356,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
             compat.notify(app, i18n.t("cli.tui.dashboard.switch_default_done"), title=label)
             return
         if getattr(app, _USE_REQUEST_ATTR, "") == name:
-            # 写入失败后清除请求记录。
+            # 写入失败后清除请求记录，允许后续重试同一实例。
             setattr(app, _USE_REQUEST_ATTR, "")
         compat.notify(
             app,
@@ -1366,7 +1366,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def toggle_policy(self, field_name: str) -> None:
-        """翻转当前实例的自启 / 崩溃重启策略。
+        """切换当前实例的自动启动或崩溃重启策略。
 
         :param field_name: ``autostart`` 或 ``restart_on_crash``。
         """
@@ -1588,7 +1588,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self._start_service(action, force=force)
 
     def preview_service(self, action: str) -> None:
-        """执行 ``akaribot service <动作> --dry-run``，在状态栏与预览区显示输出。"""
+        """执行 ``akaribot service <操作> --dry-run``，在状态栏与预览区显示输出。"""
         if self._reject_when_busy():
             return
         self._set_status(
@@ -1637,7 +1637,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self._set_status(i18n.t(f"cli.tui.dashboard.{key}", path=self._service.path or "-"))
 
     def _reject_when_busy(self) -> bool:
-        # 串行执行写入操作，避免多个子进程同时修改注册表。
+        # 写入操作必须串行运行，避免多个子进程同时修改注册表。
         if not self._busy:
             return False
         self._set_status(i18n.t("cli.tui.dashboard.busy_running"))
@@ -1837,7 +1837,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def snapshot(self) -> DashboardSnapshot:
-        """返回缓存中的快照，不重新读取数据。"""
+        """仅返回缓存中的快照。"""
         return self._snapshot
 
     @property
@@ -1852,7 +1852,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def setup_summary(self) -> SetupSummary:
-        """返回缓存中的首次使用摘要，不重新读取数据。"""
+        """仅返回缓存中的首次使用摘要。"""
         return self._setup
 
     @property
@@ -1862,7 +1862,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def setup_text(self) -> str:
-        """返回首次使用行动区当前渲染结果中的纯文本。"""
+        """返回首次使用引导区当前渲染结果中的纯文本。"""
         return self._setup_rendered
 
     @property
@@ -1879,9 +1879,9 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     def refresh_snapshot(self, *, force: bool = False) -> None:
         """读取快照。
 
-        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内只重绘不读取数据。
+        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内仅重绘不读取数据。
         """
-        # 手动刷新会导致待确认目标失效，必须重新执行确认。
+        # 手动刷新会导致待确认目标失效，必须重新确认。
         self.reset_pending()
         if not force and self._loaded_at and self.cache_age() < self.cache_ttl:
             self._render_fields()
@@ -1913,8 +1913,8 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     def refresh_running(self) -> bool | None:
         """仅探测运行状态并就地更新该行，返回探测结果。
 
-        判断依据与 :meth:`DashboardSource.probe_running` 一致，读取锁文件或查询实例对象，
-        不启动子进程且不重新获取版本。探测结果与缓存相同时不重绘。
+        判断依据与 :meth:`DashboardSource.probe_running` 一致，在进程内读取锁文件或查询实例对象，
+        并沿用已缓存版本。探测结果与缓存相同时跳过重绘。
         """
         try:
             value = self.source.probe_running()
@@ -1948,7 +1948,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     async def _load_setup(self, source: SetupSummarySource) -> None:
         try:
             summary = await asyncio.to_thread(source.summary)
-        except Exception as error:  # noqa: BLE001 - 读取数据失败仅降级为逐项说明。
+        except Exception as error:  # noqa: BLE001 - 读取数据失败仅回退为逐项说明。
             reason = f"{type(error).__name__}: {error}"
             summary = SetupSummary(adapters_reason=reason, placeholders_reason=reason, doctor_reason=reason)
         self._setup = summary
@@ -1957,7 +1957,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     def _render_setup(self) -> None:
         rows = self._setup_rows_for_render()
         self._setup_rows = rows
-        # 摘要高度限制为两行，为列表与详情保留空间。原文保留完整取值，由控件按宽度截断。
+        # 摘要高度限制为 2 行，为列表与详情保留空间。原文保留完整取值，由控件按宽度截断。
         cells = [f"{label} {value}" for label, value in rows]
         text = "\n".join("  ".join(cells[index : index + 2]) for index in range(0, len(cells), 2))
         self._setup_rendered = text
@@ -2065,7 +2065,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
             button.styles.line_pad = 0 if compact else 1
 
     def reset_pending(self) -> None:
-        """重置本页的待确认状态。切换页面、刷新或更换选中项后必须重新确认。"""
+        """重置该页的待确认状态。切换页面、刷新或更换选中项后必须重新确认。"""
         self._pending_service.reset()
         self._pending_remove.reset()
         self._pending_menu.reset()
@@ -2175,7 +2175,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self.refresh_setup()
 
     async def wait_for_idle(self) -> None:
-        """等待本页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await self.app.workers.wait_for_complete()
 
 

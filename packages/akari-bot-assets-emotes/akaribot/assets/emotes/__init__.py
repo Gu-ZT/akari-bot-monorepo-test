@@ -1,6 +1,6 @@
-"""emotes 资源包，作为 ``assets/emotes/`` 的包内入口，仅暴露 :func:`emotes_dir` 定位函数。
+"""表情资源包入口，仅提供 :func:`emotes_dir` 定位函数。
 
-``akaribot/assets/`` 是 PEP 420 命名空间目录，不得放置 ``__init__.py``，因为 fonts 等资源包共用此前缀。
+``akaribot/assets/`` 为 PEP 420 命名空间目录，禁止放置 ``__init__.py``，因为字体、品牌等资源包共用该前缀。
 """
 
 from __future__ import annotations
@@ -12,5 +12,5 @@ __all__ = ["emotes_dir"]
 
 
 def emotes_dir() -> Path:
-    """获取 emotes 资源根目录（``common`` / ``captcha_held`` / ``typing`` 均在其下）。"""
+    """获取表情资源根目录，``common``、``captcha_held`` 与 ``typing`` 均位于该目录下。"""
     return Path(str(files(__package__)))

@@ -56,7 +56,7 @@ def _replay_parts(message: dict, model_name: str) -> list[types.Part] | None:
     if not raw_parts:
         return None
     produced_by = message.get("_gemini_model")
-    # 签名由生成它的模型签发，跨模型回放时会被判定为无效签名。
+    # 签名由生成它的模型签发，跨模型回传时会被判定为无效签名。
     if produced_by and produced_by != model_name:
         return None
     return [types.Part.model_validate(part) for part in raw_parts]
@@ -223,7 +223,7 @@ class GeminiGenerateContentEndpoint:
                 raise base.gemini_error(
                     exc, base.GeminiGenerateContentError, base.GeminiGenerateContentRateLimitError
                 ) from exc
-            # 服务端判定签名失效时，改用不包含签名与工具轮次的上下文重试一次。
+            # 服务端判定签名失效时，使用不包含签名与工具轮次的上下文重试一次。
             system_instruction, contents, _ = _messages_to_generate_content(
                 messages, self.model_name, replay_parts=False
             )
@@ -248,7 +248,7 @@ class GeminiGenerateContentEndpoint:
         prompt_tokens = int(usage.prompt_token_count or 0) if usage else 0
         cache_read_tokens = int(usage.cached_content_token_count or 0) if usage else 0
         input_tokens = max(0, prompt_tokens - cache_read_tokens)
-        # 思考 token 单独计入用量，按输出计费。
+        # 思考 Token 单独计入用量，按输出计费。
         output_tokens = int(usage.candidates_token_count or 0) + int(usage.thoughts_token_count or 0) if usage else 0
 
         text_parts = []

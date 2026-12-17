@@ -15,10 +15,10 @@ order: 11
 此命令切换当前场景的禁止发言状态。禁止发言期间，除 `~mute` 外的命令与正则表达式均不执行，发往该场景的主动推送也会被阻止。再次执行同一命令即可恢复。
 
 <ChatExample
-  :log="[
-    '用户：~mute',
-    '机器人：已禁止发言。',
-    '用户：~mute',
-    '机器人：已解除禁止发言。',
+  :messages="[
+    { role: 'user', text: '~mute' },
+    { role: 'bot', key: 'core.message.mute.enable' },
+    { role: 'user', text: '~mute' },
+    { role: 'bot', key: 'core.message.mute.disable' },
   ]"
 />

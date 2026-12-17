@@ -6,11 +6,11 @@ Matrix 适配器以机器人账号登录 Matrix 主服务器（Homeserver），�
 
 适配器使用访问令牌恢复登录，持续同步房间事件。适配器会自动接受房间邀请，并将房间消息、成员变动和表情回应转换为会话事件。
 
-消息编辑和 `m.notice` 消息会被忽略。
+适配器会忽略消息编辑和 `m.notice` 消息。
 
 ## 安装
 
-在实例目录内执行：
+在实例目录中执行以下命令：
 
 ```sh
 akaribot module add akari-bot-adapter-matrix
@@ -41,14 +41,14 @@ akaribot module add akari-bot-adapter-matrix
 - 引用回复支持富回复与线程根消息。
 - 消息撤回通过 `redact` 接口删除消息。
 
-## 私信与群聊
+## 私聊与群聊
 
 - 所有入站消息的目标前缀都是 `Matrix|Room`，按房间场景处理。
-- 私信使用仅包含双方的房间。发送私信时先查找与该用户的私聊房间，若不存在则创建。
-- 房间消息以机器人完整用户 ID 开头时，视为 `@` 机器人。是否必须 `@` 机器人由 core 的 `mention_required` 控制。
+- 私聊使用仅包含双方的房间。发送私聊消息时，适配器先查找与该用户的私聊房间，未找到时自动创建。
+- 房间消息以机器人完整用户 ID 开头时，视为 `@` 机器人。是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
 
 ## 外部依赖
 
 - Matrix 主服务器。
-- 端到端加密为可选功能，运行环境安装 olm 后才会启用。设置 `matrix_megolm_backup_passphrase` 后，关闭客户端时会将 Megolm 密钥备份导出至 `data/private/matrix/megolm_backup/`。
+- 端到端加密为可选功能，运行环境安装 olm 后才会启用。设置 `matrix_megolm_backup_passphrase` 后，客户端关闭时会将 Megolm 密钥备份导出至 `data/private/matrix/megolm_backup/`。
 <!-- @include: @/_snippets/adapter-proxy.md -->

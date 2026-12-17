@@ -8,7 +8,7 @@
 
 <CommandUsage usage="github <name>" :params="['name=仓库全名或用户名']" permission="public" :aliases="['gh']" />
 
-此命令按照参数格式自动识别对象类型。参数包含 `/` 时查询仓库，未包含 `/` 时查询用户或组织。
+此命令用于按照参数格式自动识别对象类型。参数包含 `/` 时查询仓库，未包含 `/` 时查询用户或组织。
 
 <ChatExample
   :log="[
@@ -57,10 +57,8 @@
 此命令用于按照关键词搜索仓库，最多列出 5 条结果。未检索到匹配项时返回未找到仓库的提示。
 
 <ChatExample
-  :log="[
-    '用户：~github search python',
-    '机器人：搜索结果：',
-    'python/cpython: https://github.com/python/cpython',
-    'python/peps: https://github.com/python/peps',
+  :messages="[
+    { role: 'user', text: '~github search python' },
+    { role: 'bot', lines: [{ key: 'github.message.search' }, 'python/cpython: https://github.com/python/cpython', 'python/peps: https://github.com/python/peps'] },
   ]"
 />
