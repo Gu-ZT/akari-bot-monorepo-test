@@ -21,3 +21,9 @@ character = "character_marked.png"
 
 # 制作人员名单。
 credits = "credits.txt"
+
+# 像素动画浏览器运行时的引擎压缩包。
+pixel_runtime = "pixel/review/pixel_runtime.zip"
+
+# 像素动画浏览器运行时的 Worker 脚本。
+pixel_worker = "pixel/review/pyodide-worker.js"

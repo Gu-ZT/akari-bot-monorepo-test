@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import tempfile
+import zipfile
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, replace
 from io import BytesIO
@@ -36,7 +37,8 @@ from pixel_actor.motion import Animator
 from pixel_actor.playback import Library, Player
 from pixel_actor.render import Renderer
 from pixel_actor.terminal import XTERM, blocks
-from preview import render_request
+from build import build_web
+from preview import render_angles_raw, render_frame_raw, render_request, runtime_bundle_bytes
 
 
 BASE = Path(__file__).parent
@@ -456,6 +458,24 @@ def _preview_gif(params, samples):
         assert elapsed == SCENES[name].duration
 
 
+def _preview_webp(params, samples):
+    name = params["clip"]
+    mime, response = render_request("/api/animation.webp", params)
+    box = bounds(samples)
+    with Image.open(BytesIO(response)) as animated:
+        assert mime == "image/webp" and animated.format == "WEBP"
+        assert animated.info.get("loop") == (1 if "empty" in (SCENES[name].entry, SCENES[name].exit) else 0)
+        elapsed = 0
+        for image in ImageSequence.Iterator(animated):
+            image.load()
+            duration = image.info["duration"]
+            assert duration > 0 and duration % 40 == 0
+            for moment in range(elapsed, elapsed + duration, 40):
+                _same(stage(samples[moment // 40].frame, box), image, (name, moment, "webp"))
+            elapsed += duration
+        assert elapsed == SCENES[name].duration
+
+
 def _preview():
     scene, markers = preview_scene("random", seed=0)
     assert (scene, markers) == preview_scene("random", seed=0)
@@ -535,6 +555,7 @@ def _preview():
         samples = scene_obj.clip(size).samples
         if name == "walk_jump" or "empty" in (SCENES[name].entry, SCENES[name].exit):
             _preview_gif(params, samples)
+            _preview_webp(params, samples)
         elapsed = 0
         for frame in data["clip"]["frames"]:
             left, top, width, height = data["rectangles"][frame["image"]]
@@ -549,6 +570,32 @@ def _preview():
                 )
                 _body_seams(layout(size), body, (name, elapsed, "dynamic"))
             elapsed += frame["duration_ms"]
+    raw_meta_json, raw_w, raw_h, raw_rgba = render_frame_raw(
+        {"clip": "read", "face": "sparkle", "seed": "7", "size": "37", "time_ms": "960"}
+    )
+    raw_meta = json.loads(raw_meta_json)
+    assert raw_meta["size"] == 37 and raw_meta["time_ms"] == 960
+    assert raw_meta["width"] == raw_w and raw_meta["height"] == raw_h
+    assert len(raw_rgba) == raw_w * raw_h * 4
+    _, http_frame_bytes = render_request(
+        "/api/frame", {"clip": "read", "face": "sparkle", "seed": "7", "size": "37", "time_ms": "960"}
+    )
+    http_frame = json.loads(http_frame_bytes)
+    http_strip = Image.open(BytesIO(base64.b64decode(http_frame["atlas"].split(",")[1])))
+    assert raw_rgba == http_strip.convert("RGBA").tobytes()
+    ang_w, ang_h, ang_rgba = render_angles_raw({"size": "32"})
+    assert (ang_w, ang_h) == (32 * len(DIRECTIONS), 32) and len(ang_rgba) == ang_w * ang_h * 4
+    bundle = runtime_bundle_bytes()
+    with zipfile.ZipFile(BytesIO(bundle)) as archive:
+        names = set(archive.namelist())
+        assert {"preview.py", "draw.py", "characters/akari/__init__.py", "pixel_actor/render.py"} <= names
+        assert not ({"build.py", "verify.py", "terminal_preview.py"} & names)
+    with tempfile.TemporaryDirectory() as folder:
+        exported = build_web(Path(folder), pyodide_url="https://example.invalid/pyodide/v0.29.5/full/")
+        for asset in ("index.html", "preview.css", "preview.js", "pyodide-worker.js", "icon.png", "pixel_runtime.zip"):
+            assert (exported / asset).is_file(), asset
+        html_text = (exported / "index.html").read_text(encoding="utf-8")
+        assert 'content="https://example.invalid/pyodide/v0.29.5/full/"' in html_text
 
 
 def _eye_highlights(grid):

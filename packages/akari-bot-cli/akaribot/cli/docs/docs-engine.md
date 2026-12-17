@@ -66,6 +66,7 @@ character = ""
 credits = ""
 favicon = ""
 command_prefix = ""  # 留空时取实例核心配置的首个命令前缀
+pyodide_url = ""     # 像素动画预览使用的 Pyodide 镜像基础地址，留空时使用内置镜像列表
 locales = ["zh-CN"]  # 首项为默认语言；仅列一项时等同于单语言站点
 
 [locales.zh-CN]
@@ -126,6 +127,7 @@ color = "#d69cdd"
 - **站点基础（`[site]`）**：
   - `title`、`lang` 与 `base`：分别表示站点标题、语言标签与部署基础路径。环境变量 `AKARIBOT_DOCS_BASE` 的优先级高于 `site.base`，引擎会自动将基础路径规范化为 `/.../` 形式。
   - `command_prefix`：命令用法前缀，留空时读取核心配置 `[config].command_prefix` 首项。
+  - `pyodide_url`：像素动画预览组件使用的 Pyodide 镜像基础地址，留空时使用内置公共镜像列表。环境变量 `AKARIBOT_DOCS_PYODIDE_URL` 的优先级高于配置文件。
   - `locales` 与 `[locales.<标签>]`：多语言清单，首项必须与 `site.lang` 一致。非默认语言读取 `docs/<标签>/`，缺失页面自动复制默认语言版本。
 - **品牌插槽与页脚**：
   - 品牌插槽支持 `logo`、`logo_dark`、`avatar`、`character` 与 `credits`，依次从 `docs.toml`、首个声明 `brand = true` 的包与内置回退资源中读取，并写入 `themeConfig.akari.brand`。
@@ -210,7 +212,7 @@ cache_control = ""        # 留空时 HTML 用 no-cache，assets/ 用 immutable
 - **页脚插槽**：若主题提供 `composables/useAkariConfig.ts`，生成器将原入口 `index.ts` 重命名为 `theme-entry.ts`，通过新入口调用 `provideAkariComponents()` 覆盖 `Footer` 插槽，不修改模板仓库本身。
 - **主题更新**：仓库通过 `vendor/akari-bot-docs-template` 子模块管理外部主题，克隆仓库后请执行 `git submodule update --init --recursive`。更新主题时请执行 `akaribot docs sync-theme`，依赖项变化后请执行 `akaribot docs install-deps`。
 - **可用组件与片段**：
-  - 外部模板与内置 `bundled` 主题均注册 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CommandUsage`、`ChatExample`、`NoticeBox`、`ApiCatalog`、`SupportedLanguages` 与 `PackageDependencies`（按包元数据 `Requires-Dist` 过滤 `extra` 自动渲染）。
+  - 外部模板与内置 `bundled` 主题各自注册 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CommandUsage`、`ChatExample`、`NoticeBox`、`ApiCatalog`、`SupportedLanguages`、`PackageDependencies`（按包元数据 `Requires-Dist` 过滤 `extra` 自动渲染）与 `PixelPreview`。其中外部模板的 `PixelPreview` 基于 `@m3e/web` 组件实现，内置 `bundled` 主题提供原始样式回退。
   - `akaribot/cli/docs_engine/snippets/` 下的公共 Markdown 片段在生成阶段复制至 `_snippets/`，页面通过 `<!-- @include: @/_snippets/<文件名>.md -->` 复用。
 - **外部模板 `ChatExample` 扩展**：支持 `markdown: true`、图片预览浮层与 `{natural}` 原始尺寸、`image-width`、波浪号与带居中文字的分隔线（`〰〰〰` / `--- 文字 ---`）、尾部图片合并气泡、`:card` 机器人卡片、二级按钮、`dismiss: true` 与 `:one-shot="true"`。
 

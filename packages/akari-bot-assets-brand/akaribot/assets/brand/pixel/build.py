@@ -1,4 +1,7 @@
 import argparse
+import html
+import re
+import shutil
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -21,9 +24,13 @@ from pixel_actor.motion import Animator
 from pixel_actor.playback import IndexedFrame
 from pixel_actor.render import Renderer
 from pixel_actor.terminal import XTERM, blocks
+from preview import runtime_bundle_bytes
 
-
-OUTPUT = Path(__file__).parent / "review"
+BASE = Path(__file__).parent
+OUTPUT = BASE / "review"
+WEB_ASSETS = ("index.html", "preview.css", "preview.js", "pyodide-worker.js")
+STATIC_OVERVIEWS = ("adjacent.png", "directions.png", "expressions.png", "stories.png", "terminal.png")
+_PYODIDE_META_RE = re.compile(r'(<meta\s+name="akari-pyodide-url"\s+content=")([^"]*)(")')
 LIGHT = "#f6f3fc"
 DARK = "#332b47"
 HEADER = "#ebe5f6"
@@ -204,6 +211,38 @@ def _terminal():
     sheet.save(OUTPUT / "terminal.png")
 
 
+def _write_web_runtime(folder):
+    folder.mkdir(exist_ok=True, parents=True)
+    shutil.copyfile(BASE / "akari_50.png", folder / "icon.png")
+    (folder / "pixel_runtime.zip").write_bytes(runtime_bundle_bytes(BASE))
+
+
+def build_web(output=None, *, pyodide_url=""):
+    """导出可静态托管的无后端 Pyodide 预览站点目录。
+
+    :param output: 目标输出目录，默认为 ``review/``。
+    :param pyodide_url: 可选自定义 Pyodide ``indexURL``（例如自建镜像或同源 ``./pyodide/``）。
+    :return: 导出目录路径。
+    """
+    folder = OUTPUT if output is None else Path(output)
+    _write_web_runtime(folder)
+    if folder.resolve() != OUTPUT.resolve():
+        for name in WEB_ASSETS:
+            source = OUTPUT / name
+            if name == "index.html" and pyodide_url:
+                text = source.read_text(encoding="utf-8")
+                escaped = html.escape(pyodide_url, quote=True)
+                text = _PYODIDE_META_RE.sub(rf"\g<1>{escaped}\g<3>", text, count=1)
+                (folder / name).write_text(text, encoding="utf-8")
+            else:
+                shutil.copyfile(source, folder / name)
+        for name in STATIC_OVERVIEWS:
+            source = OUTPUT / name
+            if source.is_file():
+                shutil.copyfile(source, folder / name)
+    return folder
+
+
 def build():
     OUTPUT.mkdir(exist_ok=True, parents=True)
     _adjacent()
@@ -211,14 +250,19 @@ def build():
     _expressions()
     _stories()
     _terminal()
+    _write_web_runtime(OUTPUT)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--size", type=int)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--web", action="store_true")
+    parser.add_argument("--pyodide-url", default="")
     args = parser.parse_args()
-    if args.size is not None:
+    if args.web:
+        build_web(args.output, pyodide_url=args.pyodide_url)
+    elif args.size is not None:
         layout(args.size)
         _library(args.size, args.output)
     else:

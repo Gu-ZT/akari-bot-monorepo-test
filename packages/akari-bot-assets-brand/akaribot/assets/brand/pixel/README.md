@@ -6,7 +6,10 @@
 
 ## 预览
 
-`review/` 目录保存五张静态一览图与本机动态预览页面。你可以直接打开静态一览图，运行动态预览需要 Python 和 Pillow。Python 的版本要求参见品牌资源包的 `pyproject.toml`。
+`review/` 目录保存五张静态一览图、动态预览页面与浏览器端运行时源码包（`pixel_runtime.zip`）。动态预览支持两种运行方式，页面加载时会自动探测并切换：
+
+- **静态托管无后端模式（Pyodide）**：将 `review/` 部署至 GitHub Pages、Cloudflare Pages、Vercel 或本机静态 HTTP 服务（例如 `python -m http.server -d "$actor/review"`）。浏览器在 Web Worker 中加载 Pyodide 与 Pillow，支持全部动作、47 种表情、25 到 100 像素的画布边长，以及动态 PNG（APNG）或图形交换格式（GIF）导出。
+- **本机 Python 服务模式**：本机开发时运行 `preview.py`，页面自动连接本机服务以实时反映源码修改。
 
 请在仓库根目录运行以下命令，然后打开[动态预览](http://127.0.0.1:8765/)。预览服务仅监听本机地址。若要停止服务，请在终端按 `Ctrl+C`。
 
@@ -14,6 +17,21 @@
 actor=packages/akari-bot-assets-brand/akaribot/assets/brand/pixel
 uv run python -B "$actor/preview.py"
 ```
+
+访问时可通过查询参数控制运行模式：
+
+- `?mode=pyodide`：强制启用浏览器端渲染。
+- `?mode=server`：强制连接本机服务。
+- `?pyodide=<镜像地址>`：指定自定义 Pyodide 镜像地址。
+
+若需要导出独立的静态部署目录并写入自定义 Pyodide 镜像地址，请执行以下命令：
+
+```sh
+actor=packages/akari-bot-assets-brand/akaribot/assets/brand/pixel
+uv run python -B "$actor/build.py" --web --output dist/akari-preview --pyodide-url https://cdn.jsdelivr.net/pyodide/v0.29.5/full/
+```
+
+浏览器安全策略限制直接以 `file://` 协议启动 Web Worker。双击本机 `review/index.html` 时，页面会进入静态离线视图，可直接查看底部的五张静态一览图。
 
 拖动“画布边长”滑块可逐像素调整尺寸，取值范围为 25 到 100 像素。调整尺寸时，预览器保留播放进度和暂停状态。
 
@@ -46,7 +64,7 @@ uv run python -B "$actor/preview.py"
 
 ## 生成与验证
 
-请在仓库根目录执行以下命令。默认情况下，`build.py` 仅将五张静态一览图写入 `review/`。三张正面图与 `preview.png` 由 `draw.py` 单独生成。
+请先在仓库根目录执行以下命令。默认情况下，`build.py` 会将五张静态一览图、`icon.png` 与 `pixel_runtime.zip` 写入 `review/`。三张正面图与 `preview.png` 由 `draw.py` 单独生成。
 
 ```sh
 actor=packages/akari-bot-assets-brand/akaribot/assets/brand/pixel
@@ -140,6 +158,7 @@ frames = [renderer.render(pose, size) for size in (25, 37, 38, 50, 75, 100)]
 | `/api/frame?size=37&clip=random&seed=7&time_ms=960` | 指定时刻各尺寸的同帧图像、矩形、位移、地面高度和分段标记 |
 | `/api/frames?size=37&clip=read&face=sparkle` | 完整片段的 PNG 图集、帧矩形、时间清单和分段标记 |
 | `/api/animation.apng?size=37&clip=read&face=sparkle` | 指定动作和表情的 APNG 动画 |
+| `/api/animation.webp?size=37&clip=read&face=sparkle` | 指定动作和表情的无损 WebP 动画 |
 | `/api/animation.gif?size=37&clip=read&face=sparkle` | 指定动作和表情的 GIF 动画 |
 | `/api/angles.png?size=37` | 八向静帧，附加 `&direction=right` 可单独获取右侧视图 |
 

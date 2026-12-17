@@ -296,12 +296,16 @@ def _test_doc_logo_metadata():
                     'avatar = "akaribot_avatar.jpg"\n'
                     'character = "character.png"\n'
                     'credits = "credits.txt"\n'
+                    'pixel_runtime = "pixel/review/pixel_runtime.zip"\n'
+                    'pixel_worker = "pixel/review/pyodide-worker.js"\n'
                 ),
                 "akaribot_logo.png": "png",
                 "akaribot_logo_dark.png": "png",
                 "akaribot_avatar.jpg": "jpg",
                 "character.png": "png",
                 "credits.txt": "credits",
+                "pixel/review/pixel_runtime.zip": "zip",
+                "pixel/review/pyodide-worker.js": "js",
             },
         )
         escaped = _make_package(
@@ -315,6 +319,8 @@ def _test_doc_logo_metadata():
                     'avatar = "../../outside.jpg"\n'
                     'character = "../../outside-character.png"\n'
                     'credits = "../../outside-credits.txt"\n'
+                    'pixel_runtime = "../../outside.zip"\n'
+                    'pixel_worker = "../../outside.js"\n'
                 ),
             },
         )
@@ -336,16 +342,24 @@ def _test_doc_logo_metadata():
         and brand_item["avatar"] == str((root / "akaribot" / "assets" / "brand" / "akaribot_avatar.jpg").resolve())
         and brand_item["character"] == str((root / "akaribot" / "assets" / "brand" / "character.png").resolve())
         and brand_item["credits"] == str((root / "akaribot" / "assets" / "brand" / "credits.txt").resolve())
+        and brand_item["pixel_runtime"]
+        == str((root / "akaribot" / "assets" / "brand" / "pixel" / "review" / "pixel_runtime.zip").resolve())
+        and brand_item["pixel_worker"]
+        == str((root / "akaribot" / "assets" / "brand" / "pixel" / "review" / "pyodide-worker.js").resolve())
         and other_item["logo"] == ""
         and other_item["logo_dark"] == ""
         and other_item["avatar"] == ""
         and other_item["character"] == ""
         and other_item["credits"] == ""
+        and other_item["pixel_runtime"] == ""
+        and other_item["pixel_worker"] == ""
         and any("logo 指向包目录之外" in warning for warning in payload["warnings"])
         and any("logo_dark 指向包目录之外" in warning for warning in payload["warnings"])
         and any("avatar 指向包目录之外" in warning for warning in payload["warnings"])
         and any("character 指向包目录之外" in warning for warning in payload["warnings"])
         and any("credits 指向包目录之外" in warning for warning in payload["warnings"])
+        and any("pixel_runtime 指向包目录之外" in warning for warning in payload["warnings"])
+        and any("pixel_worker 指向包目录之外" in warning for warning in payload["warnings"])
     )
 
 

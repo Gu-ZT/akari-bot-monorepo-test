@@ -201,12 +201,24 @@ async def _test_fingerprint_tracks_site_assets_and_icons():
         )
         brand_logo = root / "brand.png"
         brand_logo.write_bytes(b"png-1")
+        pixel_zip = root / "pixel_runtime.zip"
+        pixel_zip.write_bytes(b"zip-1")
+        pixel_js = root / "pyodide-worker.js"
+        pixel_js.write_text("// v1\n", encoding="utf-8")
         branded = DocCatalog(
-            packages=(replace(package, logo=str(brand_logo)),),
+            packages=(
+                replace(package, logo=str(brand_logo), pixel_runtime=str(pixel_zip), pixel_worker=str(pixel_js)),
+            ),
         )
         seventh = builder.fingerprint_catalog(branded, DocsConfig(root=root))
         brand_logo.write_bytes(b"png-2")
         eighth = builder.fingerprint_catalog(branded, DocsConfig(root=root))
+        pixel_zip.write_bytes(b"zip-2")
+        ninth = builder.fingerprint_catalog(branded, DocsConfig(root=root))
+        tenth = builder.fingerprint_catalog(
+            branded,
+            DocsConfig(root=root, site=DocsSiteConfig(pyodide_url="https://mirror.example.test/pyodide/")),
+        )
     return (
         first != second
         and second != third
@@ -214,6 +226,8 @@ async def _test_fingerprint_tracks_site_assets_and_icons():
         and second != fifth
         and fifth != sixth
         and seventh != eighth
+        and eighth != ninth
+        and ninth != tenth
     )
 
 

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import os
 import re
@@ -47,6 +48,8 @@ SLUG_PATTERN = re.compile(r"[^a-z0-9_-]+")
 LINK_PATTERN = re.compile(r"(?P<open>!?\[[^\]]*\]\()(?P<target>[^)\s]+)(?P<close>(?:\s+\"[^\"]*\")?\))")
 SCHEME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 FENCE_PATTERN = re.compile(r"^\s*(?:```|~~~)")
+INLINE_CODE_PATTERN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+INLINE_INCLUDE_PATTERN = re.compile(r"<!--\s*@include:")
 HOME_DIR = Path(__file__).resolve().parent / "home"
 HOME_CONFIG = HOME_DIR / "home.json"
 FOOTER_DIR = Path(__file__).resolve().parent / "footer"
@@ -744,6 +747,7 @@ def _copy_package(
         if suffix == ".md":
             text = path.read_text(encoding="utf-8")
             text = _rewrite_links(text, path, package, roots, prefix="" if target == source else f"/{locale.tag}")
+            text = _escape_inline_includes(text)
             if relative == "index.md" and doc_dir == Path(package.doc_path):
                 text = _inject_module_meta(text, package.doc_path)
             if package.key == "core" and relative != "api-reference.md":
@@ -766,6 +770,7 @@ def _copy_package(
             page.parent.mkdir(parents=True, exist_ok=True)
             if path.suffix.lower() == ".md":
                 text = _rewrite_links(path.read_text(encoding="utf-8"), path, package, roots, prefix=f"/{locale.tag}")
+                text = _escape_inline_includes(text)
                 page.write_text(text, encoding="utf-8")
             else:
                 shutil.copy2(path, page)
@@ -795,6 +800,30 @@ def _rewrite_links(
             continue
         lines[index] = LINK_PATTERN.sub(lambda match: _rewrite_link(match, source, package, roots, prefix), line)
     return "".join(lines)
+
+
+def _escape_inline_includes(text: str) -> str:
+    # VitePress 2 在解析行内代码前全局展开 ``<!-- @include: ... -->``，因此该函数将文档中的行内示例转换为 HTML 代码标签。
+    lines = text.splitlines(keepends=True)
+    fenced = False
+    for index, line in enumerate(lines):
+        if FENCE_PATTERN.match(line):
+            fenced = not fenced
+            continue
+        if fenced or "@include:" not in line:
+            continue
+        lines[index] = INLINE_CODE_PATTERN.sub(_escape_inline_include_match, line)
+    return "".join(lines)
+
+
+def _escape_inline_include_match(match: re.Match[str]) -> str:
+    content = match.group(2)
+    if not INLINE_INCLUDE_PATTERN.search(content):
+        return match.group(0)
+    if len(content) >= 2 and content.startswith(" ") and content.endswith(" ") and content.strip():
+        content = content[1:-1]
+    attrs = " v-pre" if "{{" in content else ""
+    return f"<code{attrs}>{html.escape(content, quote=False)}</code>"
 
 
 def _rewrite_link(
@@ -1132,6 +1161,35 @@ class _BrandAssets:
     avatar: str = ""
     character: str = ""
     credits: str = ""
+    pixel_runtime: str = ""
+    pixel_worker: str = ""
+
+
+def _pixel_provider(packages: Sequence[DocPackage]) -> DocPackage | None:
+    def ready(package: DocPackage | None) -> bool:
+        if package is None:
+            return False
+        runtime = str(package.pixel_runtime or "").strip()
+        worker = str(package.pixel_worker or "").strip()
+        return bool(runtime and worker) and Path(runtime).is_file() and Path(worker).is_file()
+
+    brand = _brand_provider(packages)
+    if ready(brand):
+        return brand
+    for package in packages:
+        if ready(package):
+            return package
+    return None
+
+
+def _publish_pixel_assets(source: Path, provider: DocPackage | None) -> tuple[str, str]:
+    if provider is None:
+        return "", ""
+    directory = source / "public" / "pixel-preview"
+    directory.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path(provider.pixel_runtime), directory / "pixel_runtime.zip")
+    shutil.copy2(Path(provider.pixel_worker), directory / "pyodide-worker.js")
+    return "/pixel-preview/pixel_runtime.zip", "/pixel-preview/pyodide-worker.js"
 
 
 def _brand_provider(packages: Sequence[DocPackage]) -> DocPackage | None:
@@ -1188,6 +1246,7 @@ def _prepare_site_assets(
     if not favicon:
         favicon = _bundled_asset(source, config, "favicon", "site-favicon")
     provider = _brand_provider(packages)
+    pixel_runtime, pixel_worker = _publish_pixel_assets(source, _pixel_provider(packages))
     brand = _BrandAssets(
         logo=_brand_asset(source, config, provider, "logo", config.site.logo, "brand-logo", "logo.png"),
         logo_dark=_brand_asset(
@@ -1198,6 +1257,8 @@ def _prepare_site_assets(
             source, config, provider, "character", config.site.character, "brand-character", "placeholder.png"
         ),
         credits=_brand_asset(source, config, provider, "credits", config.site.credits, "brand-credits", ""),
+        pixel_runtime=pixel_runtime,
+        pixel_worker=pixel_worker,
     )
     return favicon, brand
 
@@ -1308,6 +1369,29 @@ def _attach_generated(theme_config: dict[str, object], generated: dict[str, obje
     section["generated"] = generated
 
 
+def _pixel_preview_payload(brand: _BrandAssets, config: DocsConfig) -> dict[str, str]:
+    if not (brand.pixel_runtime and brand.pixel_worker):
+        return {}
+    payload = {
+        "runtime": brand.pixel_runtime,
+        "worker": brand.pixel_worker,
+    }
+    if config.pyodide_url:
+        payload["pyodideUrl"] = config.pyodide_url
+    return payload
+
+
+def _attach_pixel_preview(theme_config: dict[str, object], pixel_preview: dict[str, str], theme_key: str) -> None:
+    if not pixel_preview:
+        return
+    name = theme_key or "akari"
+    section = theme_config.get(name)
+    if not isinstance(section, dict):
+        section = {}
+        theme_config[name] = section
+    section["pixelPreview"] = pixel_preview
+
+
 def _write_vitepress_config(
     source: Path,
     views: Sequence[_LocaleView],
@@ -1331,8 +1415,10 @@ def _write_vitepress_config(
     default_view = views[0]
     # 结构化数据在构建阶段仅采集一次，默认语言与其余语言复用同一份数据，文案按语言各自读取。
     generated = _generated_facts(default_view.packages)
+    pixel_preview = _pixel_preview_payload(brand, config)
     theme_config = _locale_theme(default_view, config, theme_key, brand, color, dict(search), source)
     _attach_generated(theme_config, _generated_payload(generated, default_view.locale.labels), theme_key)
+    _attach_pixel_preview(theme_config, pixel_preview, theme_key)
     head_tags: list[list[object]] = []
     if favicon:
         head_tags.append(["link", {"rel": "icon", "href": favicon}])
@@ -1342,6 +1428,7 @@ def _write_vitepress_config(
     for view in views[1:]:
         locale_theme = _locale_theme(view, config, theme_key, brand, color, dict(search), source)
         _attach_generated(locale_theme, _generated_payload(generated, view.locale.labels), theme_key)
+        _attach_pixel_preview(locale_theme, pixel_preview, theme_key)
         locales[view.locale.tag] = {
             "label": view.locale.label,
             "lang": view.locale.tag,
@@ -1849,6 +1936,10 @@ def _write_home(source: Path, theme: ThemeSpec) -> None:
 
 def home_digest() -> str:
     return _directory_digest(HOME_DIR)
+
+
+def footer_digest() -> str:
+    return _directory_digest(FOOTER_DIR)
 
 
 def snippets_digest() -> str:

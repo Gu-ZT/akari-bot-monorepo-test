@@ -39,7 +39,9 @@ input[type=checkbox] {margin:0; width:14px; height:14px}
 .mono,.hint,.details,.status {font-size:12px; color:var(--muted)}
 .status {gap:16px}
 .status .button {font-size:13px; color:var(--ink)}
+.status .button.busy {opacity:.62; pointer-events:none; cursor:progress}
 #connection::before {content:""; display:inline-block; width:7px; height:7px; background:#bd9d72; border-radius:50%; margin-right:7px}
+#connection.booting::before {background:#d6973e; box-shadow:0 0 0 3px #f9ebd4}
 #connection.live::before {background:#45a779; box-shadow:0 0 0 3px #e1f2ec}
 .workspace {display:grid; grid-template-columns:minmax(0,1fr) 316px; grid-template-areas:"player settings" "player inspect"; gap:14px; grid-template-rows:auto 1fr}
 .panel {background:white; border:1px solid var(--line); border-radius:16px; min-width:0; box-shadow:0 3px 9px #3d295204}
@@ -53,13 +55,14 @@ input[type=checkbox] {margin:0; width:14px; height:14px}
 #theme {width:32px; padding:0}
 .stage {
   flex:auto; min-height:360px; height:clamp(360px,47vh,490px); display:flex; align-items:safe center; justify-content:safe center;
-  position:relative; overflow:auto; background-color:var(--night); background-image:radial-gradient(#ebddff16 .85px,transparent 1px);
+  position:relative; overflow:auto; content-visibility:auto; contain-intrinsic-size:auto 360px;
+  background-color:var(--night); background-image:radial-gradient(#ebddff16 .85px,transparent 1px);
   background-size:16px 16px; background-position:center;
 }
 .stage.light {background-color:#f6f3fb; background-image:radial-gradient(#73619e26 .85px,transparent 1px)}
 .stage canvas {flex:none}
 .stage[aria-busy=true] canvas {opacity:.48}
-#loading,#error {position:absolute; background:#211b34ee; border:1px solid #9b8ab65e; color:white; border-radius:10px; font-size:13px; padding:10px 16px}
+#loading,#error {position:absolute; background:#211b34ee; border:1px solid #9b8ab65e; color:white; border-radius:10px; font-size:13px; padding:10px 16px; max-width:min(92%, 520px); word-break:break-word}
 #loading {bottom:16px; display:flex; align-items:center; gap:9px}
 #loading::before {content:""; width:10px; height:10px; border-radius:50%; border:2px solid #a38ebc; border-top-color:white; animation:roll .8s linear infinite}
 @keyframes roll {to{transform:rotate(360deg)}}

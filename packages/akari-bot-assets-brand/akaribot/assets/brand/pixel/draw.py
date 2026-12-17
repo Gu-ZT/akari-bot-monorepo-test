@@ -39,6 +39,12 @@ PALETTE = {
 COLORS = {key: ImageColor.getrgb("#" + value) for keys, value in PALETTE.items() for key in keys}
 
 
+def flat_pixels(image):
+    """读取图像的扁平像素序列，兼容 Pillow 11 与 12+。"""
+    reader = getattr(image, "get_flattened_data", None)
+    return reader() if reader is not None else image.getdata()
+
+
 class Sprite:
     def __init__(self, size):
         self.image = Image.new("RGBA", (size, size))
@@ -61,7 +67,7 @@ class Sprite:
         other = self.image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         if recolor:
             replacements = {self.colors[src] + (255,): self.colors[dst] + (255,) for src, dst in recolor.split()}
-            other.putdata([replacements.get(pixel, pixel) for pixel in other.get_flattened_data()])
+            other.putdata([replacements.get(pixel, pixel) for pixel in flat_pixels(other)])
         self.image.alpha_composite(other)
 
     def outline(self):

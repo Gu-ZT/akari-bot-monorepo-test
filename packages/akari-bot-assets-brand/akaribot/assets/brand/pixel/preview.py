@@ -1,5 +1,6 @@
 import argparse
 import json
+import zipfile
 from base64 import b64encode
 from dataclasses import asdict
 from functools import lru_cache
@@ -12,15 +13,41 @@ from PIL import Image
 
 from characters.akari import akari
 from characters.akari.scenes import SCENES, preview_scene
-from pixel_actor.export import animation, gif_animation, pack_library
+from pixel_actor.export import animation, gif_animation, pack_library, webp_animation
 from pixel_actor.layout import layout, pixel
 from pixel_actor.model import DIRECTIONS, Pose
 from pixel_actor.render import Renderer
 
 
-ROOT = Path(__file__).parent / "review"
-ICON = Path(__file__).parent / "akari_50.png"
+BASE = Path(__file__).parent
+ROOT = BASE / "review"
+ICON = BASE / "akari_50.png"
 _RENDERER = Renderer(akari)
+_RUNTIME_EXCLUDED = frozenset(("build.py", "verify.py", "terminal_preview.py"))
+
+
+def runtime_bundle_bytes(root=None):
+    """将浏览器端 Pyodide 运行所需的全部像素引擎源码打包为确定性 zip 字节串。
+
+    :param root: 像素资源根目录，默认使用当前模块所在目录。
+    :return: 包含运行时 Python 源码的 zip 二进制数据。
+    """
+    base = BASE if root is None else Path(root)
+    files = sorted(
+        (
+            path
+            for path in base.rglob("*.py")
+            if "__pycache__" not in path.parts and "review" not in path.parts and path.name not in _RUNTIME_EXCLUDED
+        ),
+        key=lambda path: path.relative_to(base).as_posix(),
+    )
+    output = BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in files:
+            info = zipfile.ZipInfo(path.relative_to(base).as_posix(), date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, path.read_bytes())
+    return output.getvalue()
 
 
 @lru_cache(maxsize=32)
@@ -49,7 +76,7 @@ def _png_url(image):
     return "data:image/png;base64," + b64encode(output.getvalue()).decode("ascii")
 
 
-def _frame(name, face, seed, size, time_ms):
+def _frame_parts(name, face, seed, size, time_ms):
     scene, markers = _cached_preview_scene(name, face, seed)
     if not 0 <= time_ms < scene.duration:
         raise ValueError(time_ms)
@@ -67,24 +94,71 @@ def _frame(name, face, seed, size, time_ms):
     for number in sizes:
         frame = _RENDERER.render(pose, number)
         strip.paste(frame.image, (left, 0))
-        samples[number] = {
-            "rect": (left, 0, number, number),
-            "offset": frame.offset,
+        samples[str(number)] = {
+            "rect": [left, 0, number, number],
+            "offset": list(frame.offset),
             "travel_x": pixel(pose.position * number),
             "ground": frame.pivot2[1] // 2,
         }
         left += number
-    return _json(
-        {
-            "size": size,
-            "time_ms": time_ms,
-            "duration_ms": scene.duration,
-            "markers": markers,
-            "events": recent_events,
-            "samples": samples,
-            "atlas": _png_url(strip),
-        }
-    )
+    meta = {
+        "size": size,
+        "time_ms": time_ms,
+        "duration_ms": scene.duration,
+        "markers": [list(marker) for marker in markers],
+        "events": recent_events,
+        "samples": samples,
+    }
+    return meta, strip
+
+
+def _frame(name, face, seed, size, time_ms):
+    meta, strip = _frame_parts(name, face, seed, size, time_ms)
+    meta["atlas"] = _png_url(strip)
+    return _json(meta)
+
+
+def _parse_clip_params(params):
+    size = int(params.get("size", "50"))
+    layout(size)
+    name = params.get("clip", "read")
+    face = params.get("face", "auto")
+    seed = int(params.get("seed", "0"))
+    if name != "random" and name not in SCENES:
+        raise ValueError(name)
+    if face != "auto" and (name == "random" or face not in akari.expressions):
+        raise ValueError(face)
+    if not 0 <= seed <= 2**32 - 1:
+        raise ValueError(seed)
+    return size, name, face, seed
+
+
+def render_frame_raw(params):
+    """按预览参数渲染当前帧，返回 JSON 元数据与原始 RGBA 字节串，供浏览器 Worker 零拷贝传输。
+
+    :param params: 查询参数字典，包含 ``size``、``clip``、``face``、``seed`` 与 ``time_ms``。
+    :return: ``(元数据 JSON 文本, 宽, 高, RGBA 字节串)``。
+    """
+    size, name, face, seed = _parse_clip_params(params)
+    meta, strip = _frame_parts(name, face, seed, size, int(params.get("time_ms", "0")))
+    meta["width"] = strip.width
+    meta["height"] = strip.height
+    return json.dumps(meta, separators=(",", ":")), strip.width, strip.height, strip.tobytes()
+
+
+def render_angles_raw(params):
+    """渲染指定边长的八向静帧横条，返回宽高与原始 RGBA 字节串。
+
+    :param params: 查询参数字典，包含 ``size`` 与可选 ``direction``。
+    :return: ``(宽, 高, RGBA 字节串)``。
+    """
+    size = int(params.get("size", "50"))
+    layout(size)
+    angles = [params["direction"]] if "direction" in params else DIRECTIONS
+    strip = Image.new("RGBA", (size * len(angles), size))
+    for index, direction in enumerate(angles):
+        strip.paste(_RENDERER.render(Pose.standing(direction), size).image, (size * index, 0))
+    return strip.width, strip.height, strip.tobytes()
 
 
 def render_request(path, params):
@@ -100,15 +174,7 @@ def render_request(path, params):
             strip.paste(_RENDERER.render(Pose.standing(direction), size).image, (size * index, 0))
         strip.save(output, format="PNG")
         return "image/png", output.getvalue()
-    name = params.get("clip", "read")
-    face = params.get("face", "auto")
-    seed = int(params.get("seed", "0"))
-    if name != "random" and name not in SCENES:
-        raise ValueError(name)
-    if face != "auto" and (name == "random" or face not in akari.expressions):
-        raise ValueError(face)
-    if not 0 <= seed <= 2**32 - 1:
-        raise ValueError(seed)
+    size, name, face, seed = _parse_clip_params(params)
     if path == "/api/frame":
         return _frame(name, face, seed, size, int(params.get("time_ms", "0")))
     scene, markers = _cached_preview_scene(name, face, seed)
@@ -117,6 +183,9 @@ def render_request(path, params):
     if path == "/api/animation.gif":
         gif_animation(output, akari, clip.samples, loop=not one_shot)
         return "image/gif", output.getvalue()
+    if path == "/api/animation.webp":
+        webp_animation(output, clip.samples, plays=1 if one_shot else 0)
+        return "image/webp", output.getvalue()
     if path == "/api/animation.apng":
         animation(output, clip.samples, plays=1 if one_shot else 0)
         return "image/apng", output.getvalue()
@@ -163,6 +232,9 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         if url.path == "/icon.png":
             self._send_bytes("image/png", ICON.read_bytes())
             return
+        if url.path == "/pixel_runtime.zip":
+            self._send_bytes("application/zip", runtime_bundle_bytes())
+            return
         if not url.path.startswith("/api/"):
             return super().do_GET()
         if url.path not in (
@@ -171,6 +243,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             "/api/frames",
             "/api/angles.png",
             "/api/animation.apng",
+            "/api/animation.webp",
             "/api/animation.gif",
         ):
             self.send_error(404)

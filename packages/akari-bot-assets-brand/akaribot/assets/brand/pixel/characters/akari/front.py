@@ -67,7 +67,7 @@ def _artwork(size, hide_bag=False):
             sprite = draw.Sprite(size)
             sprite.image.alpha_composite(image, (0, offset))
             mask = sprite.image.getchannel("A").tobytes()
-            for index, color in enumerate(sprite.outline().get_flattened_data()):
+            for index, color in enumerate(draw.flat_pixels(sprite.outline())):
                 if not color[3]:
                     continue
                 row, column = divmod(index, size)
@@ -79,7 +79,7 @@ def _artwork(size, hide_bag=False):
         return cells
 
     image = draw._small(include_bag=not hide_bag) if size == 25 else draw._medium(include_bag=not hide_bag)
-    for index, color in enumerate(image.get_flattened_data()):
+    for index, color in enumerate(draw.flat_pixels(image)):
         if color[3]:
             row, column = divmod(index, size)
             cells[row][column].append((_small_part(size, column, row), RGB[color[:3]]))

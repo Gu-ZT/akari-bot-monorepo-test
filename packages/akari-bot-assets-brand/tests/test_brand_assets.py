@@ -39,6 +39,9 @@ REQUIRED_PIXEL_FILES = (
     "characters/akari/stories_portals.py",
     "review/index.html",
     "review/preview.js",
+    "review/pyodide-worker.js",
+    "review/icon.png",
+    "review/pixel_runtime.zip",
     "review/directions.png",
     "review/expressions.png",
     "review/adjacent.png",
@@ -455,6 +458,57 @@ def _test_mascot_slot_missing_pillow_returns_none():
             sys.modules["PIL"] = saved_pil  # type: ignore[assignment]
 
 
+def _test_pixel_animated_webp_export_and_runtime_bundle():
+    import importlib.util
+    from io import BytesIO
+    import zipfile
+
+    from PIL import Image, ImageSequence
+
+    pixel_root = brand_dir() / "pixel"
+    runtime_zip = pixel_root / "review" / "pixel_runtime.zip"
+    with zipfile.ZipFile(runtime_zip) as archive:
+        export_src = archive.read("pixel_actor/export.py").decode("utf-8")
+        preview_src = archive.read("preview.py").decode("utf-8")
+    if "def webp_animation(" not in export_src or "/api/animation.webp" not in preview_src:
+        return False
+
+    pixel_str = str(pixel_root)
+    added_path = pixel_str not in sys.path
+    if added_path:
+        sys.path.insert(0, pixel_str)
+    try:
+        spec = importlib.util.spec_from_file_location("_akari_brand_preview_test", pixel_root / "preview.py")
+        if spec is None or spec.loader is None:
+            return False
+        preview_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(preview_mod)
+        for clip_name, expected_loop, expected_ms in (("read", 0, 3200), ("mirror_in", 1, 2080)):
+            mime, raw = preview_mod.render_request(
+                "/api/animation.webp", {"clip": clip_name, "size": "32", "face": "auto"}
+            )
+            if mime != "image/webp":
+                return False
+            with Image.open(BytesIO(raw)) as animated:
+                if animated.format != "WEBP" or not animated.is_animated or animated.n_frames <= 1:
+                    return False
+                if animated.info.get("loop") != expected_loop:
+                    return False
+                total_ms = 0
+                for frame in ImageSequence.Iterator(animated):
+                    frame.load()
+                    duration = frame.info.get("duration", 0)
+                    if duration <= 0 or duration % 40 != 0:
+                        return False
+                    total_ms += duration
+                if total_ms != expected_ms:
+                    return False
+    finally:
+        if added_path and pixel_str in sys.path:
+            sys.path.remove(pixel_str)
+    return True
+
+
 def _test_pyproject_declares_tui_mascot_entry_point():
     pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
     data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
@@ -482,5 +536,6 @@ async def test_brand_assets(tester: Tester):
     await tester.test(_test_mascot_slot_events_and_idle, "页面事件反应与长时间待机正常")
     await tester.test(_test_mascot_slot_pet_walk_events, "底部桌宠模式行走转向、居中对齐与停止复原正常")
     await tester.test(_test_mascot_slot_missing_pillow_returns_none, "缺少 Pillow 时插槽工厂返回 None")
+    await tester.test(_test_pixel_animated_webp_export_and_runtime_bundle, "像素动态 WebP 导出与运行时包同步")
     await tester.test(_test_pyproject_declares_tui_mascot_entry_point, "包清单声明 TUI 插槽入口且零依赖")
     return tester

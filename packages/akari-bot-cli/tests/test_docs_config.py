@@ -1,7 +1,9 @@
 """``akaribot.cli.docs_engine.config`` 的站点品牌、分组与分类图标、资源路径测试。"""
 
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from akaribot.cli.docs_engine.config import DocsConfig, load_config, site_asset_path
 from akaribot.cli.docs_engine.model import DocsError
@@ -371,6 +373,20 @@ async def _test_footer_rejects_bad_values():
     ]
 
 
+async def _test_pyodide_url_config_and_env_override():
+    with TemporaryDirectory(prefix="akari-docs-config-") as raw:
+        root = Path(raw)
+        (root / "docs.toml").write_text(
+            '[site]\npyodide_url = "https://mirror.example.test/pyodide/"\n',
+            encoding="utf-8",
+        )
+        config = load_config(_Instance(root))
+        from_file = config.pyodide_url
+        with patch.dict(os.environ, {"AKARIBOT_DOCS_PYODIDE_URL": "https://env.example.test/pyodide/"}):
+            from_env = config.pyodide_url
+    return from_file == "https://mirror.example.test/pyodide/" and from_env == "https://env.example.test/pyodide/"
+
+
 @func_case
 async def test_docs_config(tester: Tester):
     """cli.docs.config 站点品牌、分组与分类图标、资源路径测试"""
@@ -393,4 +409,5 @@ async def test_docs_config(tester: Tester):
         _test_footer_sections_override_and_can_be_emptied, "页脚文字与按钮可由 docs.toml 覆盖，空数组表示不显示"
     )
     await tester.test(_test_footer_rejects_bad_values, "页脚取值类型错误时报错并指出位置")
+    await tester.test(_test_pyodide_url_config_and_env_override, "Pyodide 镜像地址支持配置与环境变量覆盖")
     return tester

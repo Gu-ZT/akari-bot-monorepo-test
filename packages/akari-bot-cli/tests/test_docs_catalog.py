@@ -51,6 +51,8 @@ def _docs_payload(root: Path) -> dict[str, object]:
                 "category": "知识查询",
                 "category_order": 20,
                 "doc_path": str(root / "docs" / "wiki"),
+                "pixel_runtime": str(root / "pixel_runtime.zip"),
+                "pixel_worker": str(root / "pyodide-worker.js"),
                 "pages": [
                     _page("guide/setup.md", "安装", 20, submenu="钩子"),
                     _page("development.md", "安装与开发", 5),
@@ -105,6 +107,8 @@ async def _test_parse_docs_payload():
         and first.category_order == 20
         and first.version == "1.2.0"
         and first.editable
+        and first.pixel_runtime == str(root / "pixel_runtime.zip")
+        and first.pixel_worker == str(root / "pyodide-worker.js")
         and pages == [("index.md", "概览"), ("guide/setup.md", "安装"), ("development.md", "安装与开发")]
         and first.pages[1].submenu == "钩子"
         and calls == [("docs", "list", "--json")]

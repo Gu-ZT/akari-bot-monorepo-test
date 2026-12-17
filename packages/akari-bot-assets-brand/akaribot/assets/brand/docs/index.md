@@ -49,7 +49,7 @@ path = brand_dir() / "character_marked.png"
 - 入场与退场演出：进入魔镜、跃出魔镜、魔书传送降临、花瓣化形登场、发条齿轮显现、洋伞花雨荡入、泡泡飘落入场、跃入魔书退场与水珠消散退场。
 - 情景演出：浇花、紫藤秋千、魔书传送、喝茶、花瓣应援、记忆沙漏、翻找菱形小包、鼻尖停蝴蝶、发条上弦重启、魔书折纸飞机、魔书叠叠乐、魔镜恶作剧、虚空垂钓、召唤布丁塔、侦探放大镜、八音盒人偶、星愿折纸灯、花环停彩蝶、蒲公英许愿与白布小幽灵。
 
-安装 Pillow 后，运行 `pixel/preview.py` 可实时预览动作与表情的组合，并将动画导出为动态 PNG（APNG）或图形交换格式（GIF）。生成命令与终端播放示例参见 `pixel/README.md`。
+`pixel/review/` 支持静态托管，浏览器可通过 Pyodide 与 Pillow 实时渲染，并导出动态 PNG（APNG）或图形交换格式（GIF）。你可以在站点内直接打开[像素动画预览](pixel-preview.md)查看，或在安装 Pillow 后运行 `pixel/preview.py` 实时预览。静态导出命令与终端播放示例参见 `pixel/README.md`。
 
 ### TUI 装饰插槽
 
@@ -77,7 +77,7 @@ TUI 通过该入口发现小可像素形象提供者，用于呈现入场演出�
 
 ### 由品牌包提供
 
-品牌包在包内 `docs/config/global/docs.global.toml` 中声明 `brand = true` 及五个插槽字段。字段值为相对包根目录的文件路径。
+品牌包在包内 `docs/config/global/docs.global.toml` 中声明 `brand = true`、五个品牌插槽字段以及可选的像素预览运行时字段。字段值为相对包根目录的文件路径。
 
 ```toml
 brand = true
@@ -87,7 +87,11 @@ logo_dark = "akaribot_logo_dark.png"
 avatar = "akaribot_avatar.jpg"
 character = "character_marked.png"
 credits = "credits.txt"
+pixel_runtime = "pixel/review/pixel_runtime.zip"
+pixel_worker = "pixel/review/pyodide-worker.js"
 ```
+
+当 `pixel_runtime` 与 `pixel_worker` 均有效时，文档引擎会将对应文件发布至站点 `public/pixel-preview/`，并将访问路径写入 `themeConfig.akari.pixelPreview`。外部主题与内置默认主题中的 `<PixelPreview />` 组件均可读取该配置。
 
 文档引擎在已安装的文档包中寻找首个 `brand = true` 的提供者。路径必须位于包目录内，指向包目录之外的路径会被拒绝并发出警告。
 

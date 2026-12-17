@@ -23,6 +23,7 @@ _DEFAULTS_PATH = Path(__file__).with_name(DEFAULTS_FILENAME)
 DEFAULT_ASSETS_DIR = Path(__file__).with_name("assets")
 DEFAULT_THEME_SOURCE = "auto"
 BASE_ENV = "AKARIBOT_DOCS_BASE"
+PYODIDE_URL_ENV = "AKARIBOT_DOCS_PYODIDE_URL"
 _URL_PATTERN = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]+:|//)")
 _COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
 LOCALE_PATTERN = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
@@ -161,6 +162,7 @@ class DocsSiteConfig:
     :param credits: 制作人员名单文件。留空时使用品牌包资源。
     :param favicon: 站点图标。相对路径相对实例根目录解析，也可填写 URL 或站点路径。
     :param command_prefix: 命令用法行使用的前缀。留空时取实例核心配置的首个前缀。
+    :param pyodide_url: 像素动画预览使用的 Pyodide 镜像基础地址。留空时使用内置公共镜像列表。
     """
 
     title: str = ""
@@ -173,6 +175,7 @@ class DocsSiteConfig:
     credits: str = ""
     favicon: str = ""
     command_prefix: str = ""
+    pyodide_url: str = ""
 
 
 @dataclass(frozen=True)
@@ -313,6 +316,11 @@ class DocsConfig:
         """当前生效的基础路径，环境变量优先于配置文件。"""
         return normalize_base(os.environ.get(BASE_ENV) or self.site.base)
 
+    @property
+    def pyodide_url(self) -> str:
+        """当前生效的 Pyodide 镜像基础地址，环境变量优先于配置文件。"""
+        return (os.environ.get(PYODIDE_URL_ENV) or self.site.pyodide_url).strip()
+
 
 def normalize_base(value: str) -> str:
     """将基础路径规范为以 ``/`` 开头并结尾的形式。"""
@@ -360,6 +368,7 @@ def load_config(instance: Any) -> DocsConfig:
             credits=_text(site, "credits", ""),
             favicon=_text(site, "favicon", ""),
             command_prefix=_text(site, "command_prefix", "").strip() or read_command_prefix(root),
+            pyodide_url=_text(site, "pyodide_url", "").strip(),
         ),
         build=DocsBuildConfig(
             out_dir=_text(build, "out_dir", ""),

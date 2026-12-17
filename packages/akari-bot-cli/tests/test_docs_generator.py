@@ -54,6 +54,8 @@ def _package(
     avatar: str = "",
     character: str = "",
     credits: str = "",
+    pixel_runtime: str = "",
+    pixel_worker: str = "",
     brand: bool = False,
     dependencies: tuple[str, ...] = (),
 ) -> DocPackage:
@@ -77,6 +79,8 @@ def _package(
         avatar=avatar,
         character=character,
         credits=credits,
+        pixel_runtime=pixel_runtime,
+        pixel_worker=pixel_worker,
         brand=brand,
         dependencies=dependencies,
     )
@@ -1241,6 +1245,114 @@ async def _test_generated_labels_follow_locale():
     )
 
 
+async def _test_pixel_preview_assets_and_decoupled_themes():
+    with TemporaryDirectory(prefix="akari-docs-gen-") as raw:
+        root = Path(raw)
+        runtime = root / "pixel_runtime.zip"
+        worker = root / "pyodide-worker.js"
+        runtime.write_bytes(b"PK\x03\x04demo")
+        worker.write_text("self.onmessage = () => {};\n", encoding="utf-8")
+        package = _package(
+            root,
+            {"index.md": "# 品牌\n", "pixel-preview.md": "# 像素动画预览\n\n<PixelPreview />\n"},
+            key="assets-brand",
+            group="asset",
+            pages=(DocPage("index.md", "概览", 0), DocPage("pixel-preview.md", "像素动画预览", 20)),
+            pixel_runtime=str(runtime),
+            pixel_worker=str(worker),
+            brand=True,
+        )
+        source = root / "cache" / "docs" / "src"
+        config = DocsConfig(root=root, site=DocsSiteConfig(pyodide_url="https://mirror.example.test/pyodide/"))
+        generate(DocCatalog(packages=(package,)), source, config)
+        bundled_cfg = _theme_config(source)
+        bundled_entry = (source / ".vitepress" / "theme" / "index.ts").read_text(encoding="utf-8")
+        bundled_files = (
+            (source / "public" / "pixel-preview" / "pixel_runtime.zip").is_file()
+            and (source / "public" / "pixel-preview" / "pyodide-worker.js").is_file()
+            and (source / ".vitepress" / "theme" / "components" / "PixelPreview.vue").is_file()
+            and (source / ".vitepress" / "theme" / "components" / "pixelPreview.ts").is_file()
+            and not (source / ".vitepress" / "theme" / "pixel").exists()
+        )
+
+        theme_dir = root / "ext-theme"
+        _write(
+            theme_dir,
+            {
+                "index.ts": "export default { enhanceApp() {} };\n",
+                "composables/useAkariConfig.ts": "export {};\n",
+            },
+        )
+        external = ThemeSpec(
+            name="external",
+            version="1.0.0",
+            source="file:ext",
+            root=root,
+            theme_dir=theme_dir,
+            package_dir=root,
+            vitepress_version="2.0.0-alpha.21",
+            node_major=22,
+            config={"theme_config_key": "akari"},
+        )
+        generate(DocCatalog(packages=(package,)), source, config, theme=external)
+        external_cfg = _theme_config(source)
+        external_entry = (source / ".vitepress" / "theme" / "index.ts").read_text(encoding="utf-8")
+        external_files = (
+            (source / "public" / "pixel-preview" / "pixel_runtime.zip").is_file()
+            and (source / "public" / "pixel-preview" / "pyodide-worker.js").is_file()
+            and not (source / ".vitepress" / "theme" / "pixel").exists()
+        )
+
+        plain = _package(root, {"index.md": "# 普通包\n"}, key="plain", pages=(DocPage("index.md", "概览", 0),))
+        generate(DocCatalog(packages=(plain,)), source, DocsConfig(root=root))
+        plain_cfg = _theme_config(source)
+        plain_absent = not (source / "public" / "pixel-preview").exists()
+
+    expected = {
+        "runtime": "/pixel-preview/pixel_runtime.zip",
+        "worker": "/pixel-preview/pyodide-worker.js",
+        "pyodideUrl": "https://mirror.example.test/pyodide/",
+    }
+    return (
+        bundled_files
+        and external_files
+        and plain_absent
+        and bundled_cfg["akari"]["pixelPreview"] == expected
+        and external_cfg["akari"]["pixelPreview"] == expected
+        and "pixelPreview" not in (plain_cfg.get("akari") or {})
+        and 'app.component("PixelPreview", PixelPreview)' in bundled_entry
+        and "PixelPreview" not in external_entry
+    )
+
+
+async def _test_inline_include_examples_are_escaped():
+    with TemporaryDirectory(prefix="akari-docs-gen-") as raw:
+        root = Path(raw)
+        package = _package(
+            root,
+            {
+                "index.md": (
+                    "# CLI\n\n"
+                    "说明：`<!-- @include: @/_snippets/<文件名>.md -->` 与普通 `code`。\n\n"
+                    "<!-- @include: @/_snippets/real.md -->\n\n"
+                    "```md\n"
+                    "<!-- @include: @/_snippets/in-fence.md -->\n"
+                    "```\n"
+                )
+            },
+            pages=(DocPage("index.md", "概览", 0),),
+        )
+        source = root / "cache" / "docs" / "src"
+        generate(DocCatalog(packages=(package,)), source, _docs(root))
+        rendered = (source / "demo" / "index.md").read_text(encoding="utf-8")
+    return (
+        "<code>&lt;!-- @include: @/_snippets/&lt;文件名&gt;.md --&gt;</code>" in rendered
+        and "与普通 `code`。" in rendered
+        and "\n<!-- @include: @/_snippets/real.md -->\n" in rendered
+        and "```md\n<!-- @include: @/_snippets/in-fence.md -->\n```" in rendered
+    )
+
+
 @func_case
 async def test_docs_generator(tester: Tester):
     """cli.docs.generator 站点生成与路径约束测试"""
@@ -1278,4 +1390,8 @@ async def test_docs_generator(tester: Tester):
     await tester.test(_test_generated_labels_are_copied_without_sidebar_text, "组件文案按前缀并入生成数据")
     await tester.test(_test_generated_labels_reach_theme_config, "组件文案写入主题配置，界面文案不混入")
     await tester.test(_test_generated_labels_follow_locale, "组件文案按语言各自覆盖")
+    await tester.test(_test_pixel_preview_assets_and_decoupled_themes, "像素预览运行时发布与双主题解耦注册")
+    await tester.test(
+        _test_inline_include_examples_are_escaped, "将行内代码中的 @include 示例转换为 HTML 代码标签，保留真实片段引入"
+    )
     return tester

@@ -12,6 +12,7 @@ import ModuleConfigFields from "./components/ModuleConfigFields.vue"
 import ModuleData from "./components/ModuleData.vue"
 import AdapterCapabilities from "./components/AdapterCapabilities.vue"
 import CliCommandOptions from "./components/CliCommandOptions.vue"
+import PixelPreview from "./components/PixelPreview.vue"
 import "./custom.css"
 
 export default {
@@ -30,5 +31,6 @@ export default {
     app.component("ModuleData", ModuleData)
     app.component("AdapterCapabilities", AdapterCapabilities)
     app.component("CliCommandOptions", CliCommandOptions)
+    app.component("PixelPreview", PixelPreview)
   },
 }

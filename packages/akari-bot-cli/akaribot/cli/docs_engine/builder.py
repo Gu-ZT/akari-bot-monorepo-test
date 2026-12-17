@@ -14,7 +14,7 @@ from typing import Any, Callable, Sequence
 
 from .catalog import load_catalog
 from .config import DocsConfig, load_config, site_asset_path
-from .generator import collect_files, generate, home_digest, snippets_digest
+from .generator import collect_files, footer_digest, generate, home_digest, snippets_digest
 from .model import BuildResult, DocCatalog, DocsError, doc_meta_paths
 from .state import load_state, save_build_state
 from .theme import ThemeSpec, bundled_theme, resolve_theme
@@ -108,9 +108,11 @@ def fingerprint_catalog(catalog: DocCatalog, config: DocsConfig, theme: ThemeSpe
         "theme_version": spec.version,
         "theme_digest": spec.digest,
         "home_digest": home_digest(),
+        "footer_digest": footer_digest(),
         "snippets_digest": snippets_digest(),
         "vitepress": spec.vitepress_version,
         "base": config.base,
+        "pyodide_url": config.pyodide_url,
         "title": config.site.title,
         "lang": config.site.lang,
         "locales": [
@@ -147,7 +149,7 @@ def fingerprint_catalog(catalog: DocCatalog, config: DocsConfig, theme: ThemeSpe
         for meta_path in doc_meta_paths(package.doc_path):
             digest.update(b"meta\0")
             digest.update(_file_digest(meta_path))
-        for field in ("logo", "logo_dark", "avatar", "character", "credits"):
+        for field in ("logo", "logo_dark", "avatar", "character", "credits", "pixel_runtime", "pixel_worker"):
             value = str(getattr(package, field, "") or "")
             if not value:
                 continue

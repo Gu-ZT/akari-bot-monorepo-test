@@ -1,6 +1,7 @@
 const byId = id => document.getElementById(id);
 const offline = location.protocol === 'file:';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const pageParams = new URLSearchParams(location.search);
 const directions = ['front', 'front_right', 'right', 'back_right', 'back', 'back_left', 'left', 'front_left'];
 const labels = ['正面', '右前', '右侧', '右后', '背面', '左后', '左侧', '左前'];
 const faces = {
@@ -54,9 +55,33 @@ const clipSelect = byId('clip');
 const faceSelect = byId('face');
 const slider = byId('range');
 const resolution = byId('resolution');
-let motion = true, playing = !reduceMotion.matches, ready = false;
+let motion = true, playing = !reduceMotion.matches, ready = false, stageSkipped = false;
 let size = 50, angle = 0, time = 0, last = 0, step = 40, seed = 7;
-let catalog, active, stripTimer, currentMarker = -1;
+let catalog, backend, active, stripTimer, currentMarker = -1;
+let exporting = false;
+
+function relativeUrl(path) {
+  return new URL(path, location.href).href;
+}
+
+function setLoadingText(text) {
+  const label = byId('loadingText');
+  if (label) label.textContent = text;
+}
+
+function setConnection(state, text) {
+  const badge = byId('connection');
+  badge.textContent = text;
+  badge.classList.toggle('booting', state === 'booting');
+  badge.classList.toggle('live', state === 'live');
+}
+
+function setControlsEnabled(enabled) {
+  for (const control of document.querySelectorAll('main button, main select, main input')) {
+    if (control.id === 'retry') continue;
+    control.disabled = !enabled;
+  }
+}
 
 async function imageAt(source) {
   const image = new Image();
@@ -65,15 +90,203 @@ async function imageAt(source) {
   return image;
 }
 
+async function bitmapFromRgba(rgba, width, height) {
+  const clamped = new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength);
+  return createImageBitmap(new ImageData(clamped, width, height));
+}
+
+function releaseClip(clip) {
+  if (clip && clip._bitmap) {
+    clip._bitmap.close();
+    clip._bitmap = null;
+  }
+}
+
 async function jsonAt(url, signal) {
   const response = await fetch(url, {signal});
   if (!response.ok) throw new Error(`${url} (${response.status})`);
   return response.json();
 }
 
+function createHttpBackend() {
+  return {
+    kind: 'server',
+    label: 'Python 服务已连接',
+    async getFrame(targetSize, choice, moment, signal) {
+      const query = params(targetSize, choice);
+      query.set('time_ms', moment);
+      const data = await jsonAt(relativeUrl(`./api/frame?${query}`), signal);
+      const atlas = await imageAt(data.atlas);
+      for (const sample of Object.values(data.samples)) sample.sprite = [atlas, ...sample.rect];
+      return data;
+    },
+    async getAngles(targetSize) {
+      return imageAt(relativeUrl(`./api/angles.png?size=${targetSize}`));
+    },
+  };
+}
+
+async function createPyodideBackend(pyodideUrl, onStatus) {
+  const worker = new Worker(relativeUrl('./pyodide-worker.js'), {type: 'module'});
+  const pending = new Map();
+  let nextId = 1;
+
+  function failAll(error) {
+    for (const entry of pending.values()) entry.reject(error);
+    pending.clear();
+  }
+
+  worker.onmessage = event => {
+    const message = event.data;
+    if (message.type === 'status') {
+      onStatus(message.stage, message.text);
+      return;
+    }
+    if (message.type === 'response') {
+      const entry = pending.get(message.id);
+      if (!entry) return;
+      pending.delete(message.id);
+      if (message.ok) entry.resolve(message.result);
+      else entry.reject(new Error(message.error || '浏览器渲染失败。'));
+    }
+  };
+
+  worker.onerror = event => {
+    failAll(new Error(event.message || 'Pyodide Worker 启动失败。'));
+  };
+
+  function call(action, payload, signal) {
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason || new DOMException('已取消', 'AbortError'));
+    }
+    const id = nextId++;
+    const {promise, resolve, reject} = Promise.withResolvers();
+    let onAbort = null;
+    if (signal) {
+      onAbort = () => {
+        if (pending.delete(id)) {
+          reject(signal.reason || new DOMException('已取消', 'AbortError'));
+        }
+      };
+      signal.addEventListener('abort', onAbort, {once: true});
+    }
+    pending.set(id, {
+      resolve: value => {
+        if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      reject: error => {
+        if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    });
+    worker.postMessage({id, action, payload});
+    return promise;
+  }
+
+  const catalogData = await call('init', {
+    pyodideUrl,
+    runtimeUrl: relativeUrl('./pixel_runtime.zip'),
+  });
+
+  return {
+    kind: 'pyodide',
+    label: '浏览器 Pyodide 已就绪',
+    catalog: catalogData,
+    async getFrame(targetSize, choice, moment, signal) {
+      const {meta, rgba} = await call(
+        'frame',
+        {size: targetSize, clip: choice.name, face: choice.face, seed: choice.seed, time_ms: moment},
+        signal,
+      );
+      const bitmap = await bitmapFromRgba(rgba, meta.width, meta.height);
+      if (signal?.aborted) {
+        bitmap.close();
+        throw signal.reason || new DOMException('已取消', 'AbortError');
+      }
+      for (const sample of Object.values(meta.samples)) sample.sprite = [bitmap, ...sample.rect];
+      meta._bitmap = bitmap;
+      return meta;
+    },
+    async getAngles(targetSize) {
+      const {width, height, rgba} = await call('angles', {size: targetSize});
+      return bitmapFromRgba(rgba, width, height);
+    },
+    async exportFile(path, targetSize, choice, direction = '') {
+      const {mime, bytes} = await call('export', {
+        path,
+        size: targetSize,
+        clip: choice.name,
+        face: choice.face,
+        seed: choice.seed,
+        direction,
+      });
+      return new Blob([bytes], {type: mime});
+    },
+    terminate() {
+      worker.terminate();
+      failAll(new Error('Pyodide Worker 已终止。'));
+    },
+  };
+}
+
+async function probeHttpCatalog() {
+  const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(1200) : undefined;
+  const response = await fetch(relativeUrl('./api/catalog'), {signal, cache: 'no-store'});
+  if (!response.ok) return null;
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) return null;
+  const data = await response.json();
+  if (!data || !Array.isArray(data.clips) || !Array.isArray(data.faces)) return null;
+  return data;
+}
+
+async function connectBackend() {
+  const requestedMode = (pageParams.get('mode') || '').trim().toLowerCase();
+  const metaPyodideUrl = document.querySelector('meta[name="akari-pyodide-url"]')?.content || '';
+  const customPyodideUrl = pageParams.get('pyodide') || metaPyodideUrl;
+
+  if (requestedMode === 'server') {
+    const data = await jsonAt(relativeUrl('./api/catalog'));
+    backend = createHttpBackend();
+    return data;
+  }
+
+  if (requestedMode !== 'pyodide') {
+    try {
+      const probed = await probeHttpCatalog();
+      if (probed) {
+        backend = createHttpBackend();
+        return probed;
+      }
+    } catch {
+      // 未检测到本机预览服务，继续启动浏览器端 Pyodide 运行时。
+    }
+  }
+
+  setConnection('booting', '正在加载 Pyodide…');
+  byId('loading').hidden = false;
+  byId('stage').setAttribute('aria-busy', true);
+  setLoadingText('正在启动浏览器 Python 运行时…');
+  byId('note').textContent = '首次加载浏览器端 Pyodide 与 Pillow 需要下载约 10 MB，完成后可离线缓存复用。';
+
+  const pyodideBackend = await createPyodideBackend(customPyodideUrl, (stage, text) => {
+    setLoadingText(text);
+    const shortLabels = {
+      runtime: '正在加载 Python…',
+      pillow: '正在加载 Pillow…',
+      bundle: '正在解包引擎…',
+      ready: '正在初始化角色…',
+    };
+    setConnection('booting', shortLabels[stage] || '正在加载 Pyodide…');
+  });
+  backend = pyodideBackend;
+  return pyodideBackend.catalog;
+}
+
 async function loadStrip(number) {
   if (strips.has(number)) return;
-  const image = await imageAt(`/api/angles.png?size=${number}`);
+  const image = await backend.getAngles(number);
   strips.set(number, image);
 }
 
@@ -91,12 +304,7 @@ function frameTime() {
 }
 
 async function liveFrame(state) {
-  const query = params(size, state.choice);
-  query.set('time_ms', frameTime());
-  const data = await jsonAt(`/api/frame?${query}`, state.controller.signal);
-  const atlas = await imageAt(data.atlas);
-  for (const sample of Object.values(data.samples)) sample.sprite = [atlas, ...sample.rect];
-  return data;
+  return backend.getFrame(size, state.choice, frameTime(), state.controller.signal);
 }
 
 async function requestFrame(state) {
@@ -105,15 +313,24 @@ async function requestFrame(state) {
   const revision = state.revision;
   try {
     const frame = await liveFrame(state);
-    if (state !== active) return;
+    if (state !== active) {
+      releaseClip(frame);
+      return;
+    }
     state.pending = false;
     if (revision === state.revision && frame.size === size && (playing || frame.time_ms === frameTime())) {
+      const previous = state.clip;
       state.clip = frame;
       display(frame.time_ms);
+      if (previous && previous !== frame) releaseClip(previous);
+    } else {
+      releaseClip(frame);
     }
     if (frame.size !== size || frame.time_ms !== frameTime() || revision !== state.revision) paint();
   } catch (error) {
-    if (state === active) showError(error);
+    if (error?.name === 'AbortError' || state !== active) return;
+    state.pending = false;
+    showError(error);
   }
 }
 
@@ -126,6 +343,51 @@ function setPlaying(value) {
   last = 0;
   byId('play').setAttribute('aria-label', value ? '暂停' : '播放');
   byId('play').querySelector('use').setAttribute('href', value ? '#pause' : '#start');
+}
+
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function handlePyodideExport(button, format) {
+  if (!backend || backend.kind !== 'pyodide' || exporting || !ready) return;
+  exporting = true;
+  const labelNode = button.querySelector('span');
+  const originalText = labelNode ? labelNode.textContent : button.textContent;
+  const formatLabel = format === 'webp' ? 'WebP' : format.toUpperCase();
+  const busyText = format === 'png' ? '导出中…' : `生成 ${formatLabel}…`;
+  button.classList.add('busy');
+  button.setAttribute('aria-busy', 'true');
+  if (labelNode) labelNode.textContent = busyText;
+  else button.textContent = busyText;
+  try {
+    const choice = selection();
+    const isRandom = choice.name === 'random';
+    let path, filename, direction = '';
+    if (format === 'png') {
+      path = '/api/angles.png';
+      direction = directions[angle];
+      filename = `akari_${direction}_${size}.png`;
+    } else {
+      path = `/api/animation.${format}`;
+      filename = `akari_${choice.name}_${size}${isRandom ? '_' + choice.seed : ''}.${format}`;
+    }
+    const blob = await backend.exportFile(path, size, choice, direction);
+    triggerBlobDownload(blob, filename);
+  } catch (error) {
+    showError(error);
+  } finally {
+    exporting = false;
+    button.classList.remove('busy');
+    button.removeAttribute('aria-busy');
+    if (labelNode) labelNode.textContent = originalText;
+    else button.textContent = originalText;
+  }
 }
 
 function updateOptions() {
@@ -147,20 +409,29 @@ function updateOptions() {
   byId('random').setAttribute('aria-pressed', random);
   if (!ready || !random || !motion) byId('title').textContent = motion ? captions[clipSelect.value] : labels[angle];
   const link = byId('download');
+  const webp = byId('downloadWebp');
   const gif = byId('downloadGif');
   link.hidden = false;
+  webp.hidden = !motion;
   gif.hidden = !motion;
   link.querySelector('span').textContent = motion ? 'APNG' : '导出图片';
+  const isPyodide = backend?.kind === 'pyodide';
   if (motion) {
     const query = params(size, selection());
     const filename = `akari_${clipSelect.value}_${size}${random ? '_' + seed : ''}`;
-    for (const [button, format] of [[link, 'apng'], [gif, 'gif']]) {
-      button.href = `/api/animation.${format}?${query}`;
+    for (const [button, format, label] of [
+      [link, 'apng', 'APNG'],
+      [webp, 'webp', 'WebP'],
+      [gif, 'gif', 'GIF'],
+    ]) {
+      button.dataset.exportFormat = format;
+      button.href = isPyodide ? `#export-${format}` : relativeUrl(`./api/animation.${format}?${query}`);
       button.download = `${filename}.${format}`;
-      button.setAttribute('aria-label', `导出动画 ${format.toUpperCase()}`);
+      button.setAttribute('aria-label', `导出动画 ${label}`);
     }
   } else {
-    link.href = `/api/angles.png?size=${size}&direction=${directions[angle]}`;
+    link.dataset.exportFormat = 'png';
+    link.href = isPyodide ? '#export-png' : relativeUrl(`./api/angles.png?size=${size}&direction=${directions[angle]}`);
     link.download = `akari_${directions[angle]}_${size}.png`;
     link.removeAttribute('aria-label');
   }
@@ -210,12 +481,16 @@ function updateStrip() {
 
 async function refresh() {
   ready = false;
-  active?.controller.abort();
+  if (active) {
+    active.controller.abort();
+    releaseClip(active.clip);
+  }
   clearTimeout(stripTimer);
   updateOptions();
   const state = {choice:selection(), controller:new AbortController(), revision:0};
   active = state;
   byId('loading').hidden = byId('error').hidden = true;
+  setLoadingText('正在加载画面…');
   byId('stage').setAttribute('aria-busy', true);
   byId('note').textContent = '正在生成…';
   byId('counter').textContent = '';
@@ -228,7 +503,10 @@ async function refresh() {
     } else {
       await Promise.all([...new Set([size, ...trio])].map(loadStrip));
     }
-    if (active !== state) return;
+    if (active !== state) {
+      releaseClip(state.clip);
+      return;
+    }
     const clip = state.clip;
     slider.min = motion ? 0 : 25;
     slider.max = motion ? clip.duration_ms - step : 100;
@@ -240,7 +518,8 @@ async function refresh() {
     last = 0;
     paint();
   } catch (error) {
-    if (active === state) showError(error);
+    if (error?.name === 'AbortError' || active !== state) return;
+    showError(error);
   } finally {
     clearTimeout(delay);
     if (active === state) {
@@ -250,12 +529,26 @@ async function refresh() {
   }
 }
 
+function summarizeError(error) {
+  const raw = error instanceof Error && error.message ? error.message.trim() : '';
+  if (!raw) return '无法加载画面，请检查网络连接或预览服务。';
+  const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const summary = lines.at(-1) || raw;
+  return summary.length > 160 ? `${summary.slice(0, 157)}…` : summary;
+}
+
 function showError(error) {
   ready = false;
   console.error(error);
+  const errorText = byId('errorText');
+  if (errorText) errorText.textContent = summarizeError(error);
   byId('error').hidden = false;
   byId('loading').hidden = true;
-  byId('note').textContent = '请确认 Python 预览服务正在运行。';
+  byId('stage').setAttribute('aria-busy', false);
+  setConnection('error', backend?.kind === 'pyodide' ? 'Pyodide 异常' : '连接失败');
+  byId('note').textContent = backend?.kind === 'server'
+    ? '请确认 Python 预览服务正在运行。'
+    : '可点击重试，或通过 ?pyodide=<镜像地址> 指定自托管镜像地址。';
 }
 
 function sample(number) {
@@ -343,7 +636,8 @@ function display(moment) {
     }
   }
   byId('note').textContent = [name, face, ...cues].filter(Boolean).join(' · ');
-  byId('counter').textContent = `实时渲染 · ${1000 / step} fps`;
+  const engineLabel = backend?.kind === 'pyodide' ? '浏览器实时渲染' : '实时渲染';
+  byId('counter').textContent = `${engineLabel} · ${1000 / step} fps`;
 }
 
 function changeSize(number) {
@@ -413,7 +707,7 @@ function shuffle(value) {
 }
 
 function tick(now) {
-  if (ready && motion && playing && last) {
+  if (ready && motion && playing && last && !document.hidden && !stageSkipped) {
     const before = Math.floor(time / step);
     const duration = active.clip.duration_ms;
     time += (now - last) * Number(byId('speed').value);
@@ -431,21 +725,38 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
+function observeStageVisibility() {
+  const stage = byId('stage');
+  if ('contentVisibility' in document.documentElement.style) {
+    stage.addEventListener('contentvisibilityautostatechange', event => {
+      stageSkipped = Boolean(event.skipped);
+      if (!stageSkipped) last = 0;
+    });
+    return;
+  }
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        stageSkipped = !entry.isIntersecting;
+        if (!stageSkipped) last = 0;
+      }
+    }, {rootMargin: '200px'});
+    observer.observe(stage);
+  }
+}
+
 function setupOffline() {
-  byId('connection').textContent = '离线模式';
-  byId('connection').classList.remove('live');
+  setConnection('offline', '离线模式');
   byId('offline').hidden = false;
   byId('loading').hidden = true;
   byId('error').hidden = true;
   byId('title').textContent = '静态预览';
-  byId('note').textContent = '请启动 preview.py 交互查看动作与表情，或查看页面底部的静态一览图。';
-  byId('counter').textContent = '未连接预览服务';
+  byId('note').textContent = '请通过静态 HTTP 服务或 preview.py 打开本页面，或查看底部的静态一览图。';
+  byId('counter').textContent = '文件协议受限';
   byId('clock').textContent = '';
   const icon = document.querySelector('h1 img');
-  if (icon) icon.src = '../akari_50.png';
-  for (const control of document.querySelectorAll('main button, main select, main input')) {
-    control.disabled = true;
-  }
+  if (icon) icon.src = 'icon.png';
+  setControlsEnabled(false);
 }
 
 async function setup() {
@@ -453,11 +764,12 @@ async function setup() {
     setupOffline();
     return;
   }
-  catalog = await jsonAt('/api/catalog');
+  setControlsEnabled(false);
+  catalog = await connectBackend();
   step = catalog.step_ms;
-  byId('connection').textContent = 'Python 已连接';
-  byId('connection').classList.add('live');
+  setConnection('live', backend.label);
   byId('offline').hidden = true;
+  setControlsEnabled(true);
   for (const [value, label] of Object.entries(captions)) {
     if (catalog.clips.includes(value)) clipSelect.add(new Option(label, value));
   }
@@ -496,6 +808,18 @@ async function setup() {
   byId('play').onclick = togglePlayback;
   byId('ground').onchange = byId('zoom').onchange = paint;
   byId('theme').onclick = () => byId('theme').setAttribute('aria-pressed', byId('stage').classList.toggle('light'));
+  for (const [id, fallback] of [
+    ['download', 'apng'],
+    ['downloadWebp', 'webp'],
+    ['downloadGif', 'gif'],
+  ]) {
+    const button = byId(id);
+    button.addEventListener('click', event => {
+      if (backend?.kind !== 'pyodide') return;
+      event.preventDefault();
+      handlePyodideExport(button, button.dataset.exportFormat || fallback);
+    });
+  }
   slider.oninput = () => {
     setPlaying(false);
     if (motion) seek(Number(slider.value));
@@ -510,6 +834,7 @@ async function setup() {
     event.preventDefault();
   });
   document.addEventListener('visibilitychange', () => {last = 0});
+  observeStageVisibility();
   new ResizeObserver(paint).observe(byId('stage'));
   setPlaying(playing);
   await refresh();

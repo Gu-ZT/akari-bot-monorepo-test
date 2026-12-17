@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="akari-pyodide-url" content="">
   <title>小可 · 像素动画预览</title>
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="preview.css?live">
@@ -25,10 +26,11 @@
     <div class="status">
       <span id="connection">正在连接</span>
       <a id="download" class="button" download hidden><svg><use href="#save"/></svg><span>APNG</span></a>
-      <a id="downloadGif" class="button" download hidden><svg><use href="#save"/></svg>GIF</a>
+      <a id="downloadWebp" class="button" download hidden><svg><use href="#save"/></svg><span>WebP</span></a>
+      <a id="downloadGif" class="button" download hidden><svg><use href="#save"/></svg><span>GIF</span></a>
     </div>
   </header>
-  <div id="offline" hidden>若要使用动态预览，请先启动 <code>preview.py</code>，再访问<a href="http://127.0.0.1:8765/">本机预览页面</a>查看全部动作与表情。离线时可直接查看页面底部的静态一览图。</div>
+  <div id="offline" hidden>浏览器安全策略限制直接以 <code>file://</code> 协议启动 Web Worker。请将此目录部署至静态托管服务，或在本机运行静态 HTTP 服务（例如 <code>python -m http.server</code>），也可以运行 <code>preview.py</code> 后访问。离线时仍可直接查看页面底部的静态一览图。</div>
   <div class="workspace">
     <section class="player panel" aria-label="预览舞台">
       <div class="toolbar">
@@ -41,8 +43,8 @@
       </div>
       <div id="stage" class="stage">
         <canvas id="hero" aria-label="小可当前帧"></canvas>
-        <div id="loading" role="status">正在加载画面…</div>
-        <div id="error" role="alert" hidden>无法读取画面，请检查预览服务。<button id="retry">重试</button></div>
+        <div id="loading" role="status"><span id="loadingText">正在加载画面…</span></div>
+        <div id="error" role="alert" hidden><span id="errorText">无法加载画面，请检查网络连接或预览服务。</span><button id="retry">重试</button></div>
       </div>
       <div class="playbar">
         <div class="controls">

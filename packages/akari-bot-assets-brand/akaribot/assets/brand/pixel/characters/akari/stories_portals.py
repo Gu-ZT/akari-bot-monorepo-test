@@ -79,7 +79,9 @@ def _clip_ground(picture, grid):
 
 def _rgba_to_indexed(image: Image.Image) -> Image.Image:
     lut = {color: ord(key) for color, key in RGB.items()}
-    data = bytes(lut.get(px[:3], 0) if px[3] else 0 for px in image.get_flattened_data())
+    reader = getattr(image, "get_flattened_data", None)
+    pixels = reader() if reader is not None else image.getdata()
+    data = bytes(lut.get(px[:3], 0) if px[3] else 0 for px in pixels)
     return Image.frombytes("L", image.size, data)
 
 

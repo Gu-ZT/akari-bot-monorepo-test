@@ -312,6 +312,8 @@ def _read_doc_meta(doc_dir: Path, label: str, warnings: list[str]) -> dict[str, 
             "avatar",
             "character",
             "credits",
+            "pixel_runtime",
+            "pixel_worker",
             "brand",
             "overview",
         )
@@ -639,7 +641,7 @@ def _build_package(
     name = import_path.rpartition(".")[2] or import_path
     assets = {
         field: _doc_asset(doc_dir, meta, field, key, warnings) if meta else None
-        for field in ("logo", "logo_dark", "avatar", "character", "credits")
+        for field in ("logo", "logo_dark", "avatar", "character", "credits", "pixel_runtime", "pixel_worker")
     }
     return {
         "key": key,

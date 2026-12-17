@@ -169,6 +169,32 @@ async def _test_bundled_generated_components_take_text_from_labels():
     return not offenders and bool(keys) and keys <= set(defaults)
 
 
+async def _test_external_theme_supplements_typescript_dependency():
+    with TemporaryDirectory(prefix="akari-docs-theme-") as raw:
+        root = Path(raw)
+        with_pkg = _external(root, name="with-pkg")
+        (with_pkg / "package.json").write_text(
+            json.dumps({"name": "with-pkg", "devDependencies": {"typescript": "5.9.3"}}),
+            encoding="utf-8",
+        )
+        from_pkg = resolve_theme(DocsConfig(root=root, theme=DocsThemeConfig(source=f"file:{with_pkg}")))
+
+        with_vue = _external(root, name="with-vue")
+        (with_vue / "docs/.vitepress/theme/ModuleConfig.vue").write_text(
+            '<script setup lang="ts">\nconst props = defineProps<ConfigFacts>();\n</script>\n',
+            encoding="utf-8",
+        )
+        from_vue = resolve_theme(DocsConfig(root=root, theme=DocsThemeConfig(source=f"file:{with_vue}")))
+
+        plain = _external(root, name="plain")
+        without_ts = resolve_theme(DocsConfig(root=root, theme=DocsThemeConfig(source=f"file:{plain}")))
+    return (
+        from_pkg.dependencies.get("typescript") == "5.9.3"
+        and from_vue.dependencies.get("typescript") == "^5.9.0"
+        and "typescript" not in without_ts.dependencies
+    )
+
+
 @func_case
 async def test_docs_theme(tester: Tester):
     """cli.docs.theme 内置回退、外部模板与来源校验测试"""
@@ -180,4 +206,7 @@ async def test_docs_theme(tester: Tester):
     await tester.test(_test_missing_theme_is_reported, "缺失主题报错")
     await tester.test(_test_unsupported_source_is_reported, "不支持的主题来源报错")
     await tester.test(_test_bundled_generated_components_take_text_from_labels, "生成组件文案取自 labels")
+    await tester.test(
+        _test_external_theme_supplements_typescript_dependency, "外部主题清单缺少 typescript 时自动补齐依赖"
+    )
     return tester

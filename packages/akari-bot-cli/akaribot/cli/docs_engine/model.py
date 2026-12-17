@@ -125,6 +125,8 @@ class DocPackage:
     :param avatar: 该包声明供对话示例使用的机器人头像，未声明时为空字符串。
     :param character: 该包声明的角色立绘，未声明时为空字符串。
     :param credits: 该包声明的制作人员名单文件，未声明时为空字符串。
+    :param pixel_runtime: 该包声明的像素动画浏览器运行时压缩包，未声明时为空字符串。
+    :param pixel_worker: 该包声明的像素动画浏览器 Worker 脚本，未声明时为空字符串。
     :param brand: 是否为品牌资源提供者。构建时仅取第一个提供者。
     :param pages: 页面清单。
     :param order: 排序权重，从小到大。
@@ -152,6 +154,8 @@ class DocPackage:
     avatar: str = ""
     character: str = ""
     credits: str = ""
+    pixel_runtime: str = ""
+    pixel_worker: str = ""
     brand: bool = False
     order: int = DEFAULT_ORDER
     editable: bool = False

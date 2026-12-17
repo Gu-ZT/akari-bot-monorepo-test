@@ -26,10 +26,12 @@ BUNDLED_SOURCE = "bundled"
 AUTO_SOURCE = "auto"
 DEFAULT_NODE_MAJOR = 18
 DEFAULT_VITEPRESS_VERSION = "1.6.4"
+DEFAULT_TYPESCRIPT_VERSION = "^5.9.0"
 DEFAULT_THEME_DIR = "theme"
 EXTERNAL_THEME_DIR = "docs/.vitepress/theme"
 _NODE_MAJOR_PATTERN = re.compile(r"(\d+)")
-_THEME_DEPS = ("vitepress", "vue", "markdown-it-image-size", "minisearch")
+_SFC_TYPE_REF_PATTERN = re.compile(r"\bdefine(?:Props|Emits)\s*<\s*[A-Za-z_$][\w$]*\s*>")
+_THEME_DEPS = ("vitepress", "vue", "typescript", "markdown-it-image-size", "minisearch")
 
 
 @dataclass(frozen=True)
@@ -155,10 +157,14 @@ def _theme_from_root(root: Path, *, source: str, bundled: bool) -> ThemeSpec:
     node_major = _node_major(str(manifest.get("node") or f">={DEFAULT_NODE_MAJOR}"))
     dependencies = dict(manifest.get("dependencies") or {})
     dependencies.setdefault("vitepress", vitepress_version)
+    if not bundled and "typescript" not in dependencies:
+        typescript = _resolve_typescript_dependency(root, theme_dir)
+        if typescript:
+            dependencies["typescript"] = typescript
     install_mode = str(manifest.get("install_mode") or ("ci" if bundled else "install"))
     config = dict(manifest.get("config") or {})
     version = str(manifest.get("version") or "")
-    digest = _theme_digest(root, theme_dir, manifest)
+    digest = _theme_digest(root, theme_dir, manifest, dependencies)
     return ThemeSpec(
         name=str(manifest.get("name") or ("bundled" if bundled else root.name)),
         version=version,
@@ -248,9 +254,47 @@ def _node_major(requirement: str) -> int:
     return int(match.group(1)) if match else DEFAULT_NODE_MAJOR
 
 
-def _theme_digest(root: Path, theme_dir: Path, manifest: Mapping[str, Any]) -> str:
+def _resolve_typescript_dependency(root: Path, theme_dir: Path) -> str:
+    # Vue 单文件组件跨文件解析 defineProps 或 defineEmits 类型时需要安装 typescript，外部主题清单未声明时在此补齐该依赖。
+    declared = _package_dependency(root, "typescript")
+    if declared:
+        return declared
+    for path in sorted(theme_dir.rglob("*.vue")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if _SFC_TYPE_REF_PATTERN.search(text):
+            return DEFAULT_TYPESCRIPT_VERSION
+    return ""
+
+
+def _package_dependency(root: Path, name: str) -> str:
+    package_path = root / "package.json"
+    if not package_path.is_file():
+        return ""
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(package, Mapping):
+        return ""
+    for table_name in ("dependencies", "devDependencies"):
+        table = package.get(table_name)
+        if isinstance(table, Mapping):
+            value = table.get(name)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return ""
+
+
+def _theme_digest(
+    root: Path, theme_dir: Path, manifest: Mapping[str, Any], dependencies: Mapping[str, str] | None = None
+) -> str:
     digest = hashlib.sha256()
     digest.update(json.dumps(dict(manifest), ensure_ascii=False, sort_keys=True).encode("utf-8"))
+    if dependencies is not None:
+        digest.update(json.dumps(dict(dependencies), ensure_ascii=False, sort_keys=True).encode("utf-8"))
     for path in sorted(theme_dir.rglob("*")):
         if not path.is_file():
             continue

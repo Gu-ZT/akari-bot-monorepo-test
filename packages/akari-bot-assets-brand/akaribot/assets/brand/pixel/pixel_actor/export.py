@@ -71,6 +71,37 @@ def save_animation(path, images, durations, plays=0):
     )
 
 
+def webp_animation(path, samples, square=False, plays=0):
+    box = bounds(samples)
+    if square:
+        left, top, right, bottom = box
+        size = max(right - left, bottom - top)
+        left -= (size - (right - left)) // 2
+        box = left, bottom - size, left + size, bottom
+    images = []
+    durations = []
+    for frame, repeated in groupby(samples, key=lambda sample: sample.frame):
+        images.append(stage(frame, box))
+        durations.append(sum(sample.duration_ms for sample in repeated))
+    save_webp_animation(path, images, durations, plays)
+
+
+def save_webp_animation(path, images, durations, plays=0):
+    images[0].save(
+        path,
+        format="WEBP",
+        save_all=True,
+        append_images=images[1:],
+        duration=durations,
+        loop=plays,
+        lossless=True,
+        quality=75,
+        method=4,
+        minimize_size=False,
+        background=(0, 0, 0, 0),
+    )
+
+
 def gif_animation(output, character, samples, *, loop=True):
     box = bounds(samples)
     left, top, right, bottom = box
