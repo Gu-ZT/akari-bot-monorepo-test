@@ -27,6 +27,7 @@ class CoreConfig:
     debug: bool = False
     timezone_offset: str = "+8"
     allow_request_private_ip: bool = False
+    private_ip_allowlist: list = []
     schedule_interval_multiplier: float = 1.0
     use_emote: bool = False
     use_font_mirror: bool = False

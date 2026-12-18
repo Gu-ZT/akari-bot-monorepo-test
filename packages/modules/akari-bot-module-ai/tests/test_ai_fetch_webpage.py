@@ -149,6 +149,25 @@ async def _test_paged_reading_is_complete_and_cached():
     return True
 
 
+@_fresh
+async def _test_webrender_skips_private_ip_check_when_config_allows():
+    from types import SimpleNamespace
+
+    render = _web_render_stub(ARTICLE_HTML)
+    check = AsyncMock(side_effect=AssertionError("private_ip_check should be skipped"))
+    with (
+        patch.object(fetch_webpage_module, "CoreConfig", SimpleNamespace(allow_request_private_ip=True)),
+        patch.object(fetch_webpage_module, "get_url", new=AsyncMock(side_effect=ExternalException("Request timeout"))),
+        patch.object(fetch_webpage_module, "private_ip_check", new=check),
+        patch.object(fetch_webpage_module, "web_render", new=render),
+    ):
+        result = await fetch_webpage_module.fetch_webpage(URL)
+    assert "Akari Bot" in _payload(result)["content"]
+    assert check.await_count == 0
+    assert render.source.await_count == 1
+    return True
+
+
 @func_case
 async def test_ai_fetch_webpage(tester: Tester):
     """akaribot.modules.ai.tools.fetch_webpage 轻量优先、WebRender 回退、正文清洗与分段读取测试"""
@@ -156,6 +175,9 @@ async def test_ai_fetch_webpage(tester: Tester):
     await tester.test(_test_webrender_fallback_after_lightweight_failure, "轻量请求失败后回退 WebRender")
     await tester.test(_test_webrender_fallback_when_content_empty, "轻量请求无正文时回退 WebRender")
     await tester.test(_test_webrender_skipped_for_non_public_url, "非公网地址不回退 WebRender")
+    await tester.test(
+        _test_webrender_skips_private_ip_check_when_config_allows, "允许内网配置生效时跳过 WebRender 内网检查"
+    )
     await tester.test(_test_no_content_reports_message, "两条路径均无正文时返回提示")
     await tester.test(_test_paged_reading_is_complete_and_cached, "分段读取连续完整且翻页复用缓存")
     return tester

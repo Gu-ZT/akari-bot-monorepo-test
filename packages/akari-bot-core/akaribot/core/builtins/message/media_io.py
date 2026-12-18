@@ -75,15 +75,21 @@ async def download_image(url: str, headers: dict[str, Any] | None = None) -> Pat
     :raises ValueError: 响应状态码异常或下载所得内容并非已识别的图片文件。
     """
     import httpx
-    from tenacity import retry, stop_after_attempt
+    from tenacity import retry, retry_if_not_exception_type, stop_after_attempt
 
     from akaribot.core.config.network import get_proxy, get_ssl_verify
+    from akaribot.core.utils.http import PrivateIPBlockedError, attach_public_ip_guard
 
     filetype_mod = _filetype()
 
-    @retry(stop=stop_after_attempt(3))
+    @retry(
+        stop=stop_after_attempt(3),
+        retry=retry_if_not_exception_type(PrivateIPBlockedError),
+        reraise=True,
+    )
     async def _fetch() -> Path:
         async with httpx.AsyncClient(proxy=get_proxy(), verify=get_ssl_verify()) as client:
+            attach_public_ip_guard(client)
             resp = await client.get(url, timeout=20.0, headers=headers)
             resp.raise_for_status()
             raw = resp.content

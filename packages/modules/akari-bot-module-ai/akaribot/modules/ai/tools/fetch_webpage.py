@@ -5,8 +5,7 @@ import orjson
 import trafilatura
 from html2text import HTML2Text
 
-from akaribot.core.api import Logger, SourceOptions, get_url, web_render
-from akaribot.core.utils.http import private_ip_check
+from akaribot.core.api import CoreConfig, Logger, SourceOptions, get_url, private_ip_check, web_render
 
 DEFAULT_LENGTH = 8000
 MAX_LENGTH = 32768
@@ -127,11 +126,12 @@ async def _fetch_lightweight(url: str) -> str | None:
 
 async def _fetch_rendered(url: str) -> str | None:
     # WebRender 由机器人自身发起请求，需要补充内网校验，否则会绕过 get_url 的地址限制。
-    try:
-        await private_ip_check(url)
-    except ValueError as e:
-        Logger.debug(f"WebRender fetch rejected for {url}: {e}")
-        return None
+    if not CoreConfig.allow_request_private_ip:
+        try:
+            await private_ip_check(url)
+        except ValueError as e:
+            Logger.debug(f"WebRender fetch rejected for {url}: {e}")
+            return None
     try:
         html = await web_render.source(
             SourceOptions(url=url, raw_text=True, stealth=True, wait_until="domcontentloaded")

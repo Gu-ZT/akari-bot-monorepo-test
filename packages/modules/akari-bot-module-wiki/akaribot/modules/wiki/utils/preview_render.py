@@ -18,12 +18,13 @@ from akaribot.core.api import (
     ElementScreenshotOptions,
     Logger,
     ReplaceElementScreenshotOptions,
+    attach_public_ip_guard,
     evaluate_url_policy,
+    private_ip_check,
     proxy,
     ssl_verify,
     web_render,
 )
-from akaribot.core.utils.http import private_ip_check
 
 _MAX_RESOURCE_BYTES = 10 * 1024 * 1024
 _MAX_PIXELS = 12_000_000
@@ -92,6 +93,7 @@ class PreviewRequests:
         self.client = httpx.AsyncClient(
             proxy=proxy, verify=ssl_verify, timeout=8, headers=self.headers, follow_redirects=False
         )
+        attach_public_ip_guard(self.client, check_fn=private_ip_check)
         return self
 
     async def __aexit__(self, *_):
@@ -139,8 +141,6 @@ class PreviewRequests:
                     raise ValueError("Wiki API is not allowed")
             elif (reason := self.resource_rejection_reason(url, kind)) is not None:
                 raise ValueError(reason)
-            if not CoreConfig.allow_request_private_ip:
-                await private_ip_check(url)
             async with self.client.stream(
                 "POST" if body else "GET",
                 url,

@@ -181,12 +181,43 @@ def _test_converter_preserves_image_cached_b64_for_memory_only() -> bool:
     )
 
 
+async def _test_download_image_blocks_private_ip_without_retry() -> bool:
+    from types import SimpleNamespace
+
+    import httpx
+
+    import akaribot.core.utils.http as http_module
+    from akaribot.core.builtins.message.media_io import download_image
+
+    original_client = httpx.AsyncClient
+    created = 0
+
+    def tracked_client(*args, **kwargs):
+        nonlocal created
+        created += 1
+        kwargs["transport"] = httpx.MockTransport(lambda _req: httpx.Response(200, content=_png_bytes()))
+        return original_client(*args, **kwargs)
+
+    with (
+        patch.object(
+            http_module, "CoreConfig", SimpleNamespace(allow_request_private_ip=False, private_ip_allowlist=[])
+        ),
+        patch("httpx.AsyncClient", tracked_client),
+    ):
+        try:
+            await download_image("http://127.0.0.1/secret.png")
+            return False
+        except http_module.PrivateIPBlockedError:
+            return created == 1
+
+
 @func_case
 async def test_media_elements(tester: Tester):
     """媒体元素与 media 工具的错误语义。"""
     await tester.test(_test_image_element_missing_file_raises, "本地图片缺失时 ImageElement.get 抛出 FileNotFoundError")
     await tester.test(_test_image_element_get_image_accepts_png, "响应体为图片时下载落盘")
     await tester.test(_test_image_element_get_image_rejects_non_image, "响应体非图片时下载失败且不落盘")
+    await tester.test(_test_download_image_blocks_private_ip_without_retry, "download_image 立即拦截内网地址且不重试")
     await tester.test(_test_resolve_media_path_skips_failed_download, "resolve_media_path 跳过下载失败图片")
     await tester.test(_test_resolve_media_path_for_local_media_files, "resolve_media_path 解析本地音视频")
     await tester.test(
