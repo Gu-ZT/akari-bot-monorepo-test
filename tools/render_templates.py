@@ -1,7 +1,7 @@
 """使用一组占位值渲染 CLI 包内 templates/ 目录的全部模板，并校验产物语法。
 
-模板以 `.j2` 后缀存放，ruff 等工具默认不会读取，因此需要该脚本保证模板与接口约定
-同步，使占位符名称修改、括号错误或语法错误都能及时发现。
+模板以 `.j2` 后缀存放，ruff 等工具默认不会读取，因此通过该脚本保证模板与接口约定
+同步，便于及时发现占位符名称失效、括号错误或语法错误。
 
 用法：
     uv run python tools/render_templates.py
@@ -31,11 +31,11 @@ SAMPLE_CONTEXT = {
     "license": "AGPL-3.0",
 }
 
-# 占位符形式为 [@name@]，2 处替换均必须执行。路径占位符在复制目录时替换，
+# 占位符形式为 `[@name@]`，2 处替换均必须执行。路径占位符在复制目录时替换，
 # 文本占位符在渲染内容时替换。
 PLACEHOLDER_PATTERN = re.compile(r"\[@([a-z_]+)@\]")
 
-# 未替换占位符的识别规则宽于替换规则，任何 [@ ... @] 均视为残留，包括名称不合规的拼写错误。
+# 未替换占位符的识别规则宽于替换规则，任何 `[@ ... @]` 均视为残留，包括名称不合规的拼写错误。
 UNRESOLVED_PATTERN = re.compile(r"\[@[^\]]*@\]")
 
 VALIDATORS = {
@@ -48,8 +48,8 @@ VALIDATORS = {
 def fill_placeholders(text: str) -> str:
     """还原模板转义并替换占位符，未声明的名称原样保留。
 
-    模板中的命令语法标记写成 HTML 实体（``&#123;&#123;I18N:...&#125;&#125;``），
-    以免被 Jinja2 当作变量表达式。此处统一还原为 ``{{I18N:...}}``。
+    模板中的命令语法标记写为 HTML 实体（`&#123;&#123;I18N:...&#125;&#125;`），
+    以免被 Jinja2 当作变量表达式。此处统一还原为 `{{I18N:...}}`。
 
     :param text: 模板路径或渲染后的文本。
     :return: 还原并替换后的文本。
@@ -61,7 +61,7 @@ def fill_placeholders(text: str) -> str:
 
 
 def output_name(name: str) -> str:
-    """模板路径移除 `.j2` 后缀，并将路径占位符替换为样例值。
+    """移除模板路径的 `.j2` 后缀，并将路径占位符替换为样例值。
 
     :param name: 相对模板目录的模板路径。
     :return: 产物路径。
@@ -77,8 +77,7 @@ def template_names() -> list[str]:
 def describe_error(name: str, error: Exception) -> str:
     """将校验异常转换为单行常规文本说明。
 
-    行号仅读取语法错误自带的 `lineno` 属性，避免调用 `getattr` 回退至默认值。
-    `AssertionError` 等异常继承 `str.msg`，否则会将整段说明作为行号输出。
+    仅在异常为 `SyntaxError` 时读取其 `lineno` 属性作为行号，其余异常省略行号。
 
     :param name: 模板路径。
     :param error: 捕获到的异常。
@@ -95,7 +94,7 @@ class RenderError(Exception):
     """渲染产物不符合接口约定。
 
     :param message: 说明文本。
-    :param lineno: 产物中的行号，无对应行号时为 ``None``。
+    :param lineno: 产物中的行号，无对应行号时为 `None`。
     """
 
     def __init__(self, message: str, lineno: int | None = None):

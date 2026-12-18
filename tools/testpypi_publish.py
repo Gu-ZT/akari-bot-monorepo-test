@@ -1,7 +1,7 @@
-"""按依赖顺序将一批产物串行发布至索引，遇到限速时退避，并限制单次上传的包数量。
+"""按依赖顺序将一批产物串行发布至索引，遇到速率限制时退避，并限制单次上传的包数量。
 
-索引对上传有速率限制（429）。该工具固定 3 项规则，包括每批仅上传一个包、按响应中的
-`Retry-After` 等待，以及按本次最多上传文件数限制单次批量。中断后使用同一批清单重新运行即可续传（仅补充缺失文件）。
+索引对上传有速率限制（429）。该工具固定 3 项规则，包括每次仅上传 1 个包、按响应中的
+`Retry-After` 等待，以及按上限限制单次上传规模。中断后使用同一批清单重新运行即可续传（仅补充缺失文件）。
 
 用法：
 
@@ -28,7 +28,7 @@ from urllib.request import urlopen
 
 
 def _ensure_utf8_stdout() -> None:
-    # Windows 控制台编码随系统区域设置，中文输出可能抛出 UnicodeEncodeError。
+    # Windows 控制台编码取决于系统区域设置，中文输出可能抛出 UnicodeEncodeError。
     if sys.stdout.encoding and sys.stdout.encoding.lower().replace("-", "") in ("utf8", "utf_8"):
         return
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -41,7 +41,7 @@ RATE_LIMITED = ("429", "Too Many Requests", "rate limit")
 
 
 class RateLimited(RuntimeError):
-    """索引要求等待时间超过当前可以接受的时长，留待下一窗口继续传输。"""
+    """索引要求的等待时间超过当前可接受上限，留待下一窗口继续传输。"""
 
     def __init__(self, delay: int) -> None:
         super().__init__(f"索引限速，建议 {delay}s 后重跑")
@@ -51,8 +51,8 @@ class RateLimited(RuntimeError):
 def check_tools(require_twine: bool = True) -> str | None:
     """确认发布脚本的依赖与 twine 可用。
 
-    :param require_twine: 是否需要校验 twine。dry-run 不需要。
-    :return: 缺失说明。齐备时返回 ``None``。
+    :param require_twine: 是否需要校验 twine，指定 `--dry-run` 时无需校验。
+    :return: 缺失说明。齐备时返回 `None`。
     """
     probe = subprocess.run([sys.executable, "-c", "import packaging"], capture_output=True, text=True, check=False)
     if probe.returncode != 0:
@@ -65,8 +65,8 @@ def check_tools(require_twine: bool = True) -> str | None:
 def publish_order(names: list[str]) -> list[str]:
     """按发布依赖顺序排列包。
 
-    :param names: 分发名列表。
-    :return: 按依赖排序后的分发名列表，资源与 html2text 在前，core、testing 次之，模块与适配器随后，CLI 最后。
+    :param names: 包名列表。
+    :return: 按依赖排序后的包名列表，资源与 html2text 在前，core、testing 次之，模块与适配器随后，CLI 最后。
     """
 
     def rank(name: str) -> tuple[int, str]:
@@ -87,7 +87,7 @@ def stage(directory: Path, entry: dict, dist_dir: Path) -> None:
     """将单个包的产物复制至独立目录。
 
     :param directory: 暂存目录。
-    :param entry: 清单中该分发的记录。
+    :param entry: 清单中该包的记录。
     :param dist_dir: 全部产物目录。
     """
     shutil.rmtree(directory, ignore_errors=True)
@@ -102,13 +102,13 @@ def project_exists(index_url: str, name: str) -> bool:
     新项目配额仅对首次创建计数，已存在的项目发布新版本不占用该配额。
 
     :param index_url: 索引基础地址。
-    :param name: 分发名。
+    :param name: 包名。
     :return: 已创建时返回 `True`。
     """
     url = f"{index_url.rstrip('/')}/pypi/{name}/json"
     for attempt in range(4):
         try:
-            with urlopen(url, timeout=30) as response:  # noqa: S310 - 使用固定 HTTPS 索引地址。
+            with urlopen(url, timeout=30) as response:  # noqa: S310 - 使用配置的索引地址。
                 response.read()
                 return True
         except HTTPError as error:
@@ -129,12 +129,12 @@ def project_exists(index_url: str, name: str) -> bool:
 def missing_files(dist: str, version: str, staged: Path, entry: dict, index_url: str) -> tuple[int, Path]:
     """调用发布清单工具计算本次待上传文件数。
 
-    :param dist: 分发名。
+    :param dist: 包名。
     :param version: 版本。
     :param staged: 暂存目录。
     :param entry: 清单记录。
     :param index_url: 索引基础地址。
-    :return: 待上传文件数与暂存目录。
+    :return: 待上传文件数与待上传目录。
     """
     expected = Path(staged.parent) / "expected.json"
     expected.write_text(json.dumps({"dist": dist, **entry}), encoding="utf-8")
@@ -169,7 +169,7 @@ def missing_files(dist: str, version: str, staged: Path, entry: dict, index_url:
 
 
 def upload(staged: Path, repository_url: str, token: str, retries: int, max_wait: int) -> None:
-    """上传一个包的全部文件，遇到限速按 Retry-After 或指数退避重试。
+    """上传单个包的全部文件，遇到速率限制时按 Retry-After 或指数退避重试。
 
     :param staged: 待上传目录。
     :param repository_url: 上传端点。

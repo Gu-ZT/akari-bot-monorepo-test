@@ -31,7 +31,7 @@ else:
 
 
 DEFAULT_INDEX = "https://pypi.org"
-"""默认索引。TestPyPI 试运行传入 ``https://test.pypi.org``。"""
+"""默认索引基础地址。TestPyPI 试运行时传入 `https://test.pypi.org`。"""
 
 
 class ReleaseError(RuntimeError):
@@ -39,7 +39,7 @@ class ReleaseError(RuntimeError):
 
 
 def _api_url(index_url: str, name: str, version: str | None = None) -> str:
-    # 索引基础地址、包名与可选版本，省略版本时使用该包的最新版本。
+    # 根据索引基础地址、包名与可选版本构造 JSON API 地址，省略版本时指向该包的最新版本接口。
     base = f"{index_url.rstrip('/')}/pypi/{canonicalize_name(name)}"
     return f"{base}/{Version(version)}/json" if version else f"{base}/json"
 

@@ -3,17 +3,17 @@
 按 `git diff --name-only <base>..<head>` 获取改动清单，按改动路径所在目录判定对应成员包是否改动。
 再比对两端 [project].version，若有源码改动而版本未变则判定违规并返回退出码 1。
 
-包内 tests/ 与缓存目录不进入 wheel，其改动不要求递增版本号。指定 --strict 时，包内任何文件改动均
+包内 tests/ 与缓存目录未打包进 wheel，其改动默认无需递增版本号。指定 --strict 时，包内任何文件改动均
 要求递增版本号。包内的 pyproject.toml 改动同样按源码改动处理，因为依赖与入口点会原样写入 wheel 元数据。
 
 例外情况为 `base..head` 区间内的提交信息包含独立的 `Skip-Version` trailer，此时按声明范围豁免。
-`Skip-Version: true` 豁免全部成员，`Skip-Version: <分发名>[, <分发名>]` 仅豁免列出的成员。
+`Skip-Version: true` 豁免全部成员，`Skip-Version: <包名>[, <包名>]` 仅豁免列出的成员。
 
-正文中附带提到该 token 不视为声明，必须是行首即 token 的独立整行。基准未提供或无法解析为提交时不比对，
-仅提示并返回 0，工具自身无法运行时返回 2。
+正文中附带提到该 token 不视为声明，必须是行首即 token 的独立整行。未提供基准或基准无法解析为提交时跳过比对，
+仅输出提示并返回 0。工具自身无法运行时返回 2。
 
 成员清单与包名的判定标准与 tools/lint_versions.py 一致。成员由根目录 pyproject.toml 的
-[tool.uv.workspace].members 展开，包名与版本读取成员自己的 [project].name 与 [project].version。
+[tool.uv.workspace].members 展开，包名与版本从各成员的 [project].name 与 [project].version 读取。
 
 用法：
     uv run python tools/check_versions.py --base <sha>            # PR base / push before
@@ -56,7 +56,7 @@ class Member:
 
     :param name: [project].name 书写形式的包名。
     :param version: 当前工作树的静态版本。声明为 dynamic 或缺失时为 None。
-    :param directory: 包目录相对仓库根目录的 POSIX 路径，末尾不带斜杠。
+    :param directory: 包目录相对仓库根目录的 POSIX 路径，末尾不包含斜杠。
     :param pyproject: 该成员 pyproject.toml 相对仓库根目录的 POSIX 路径。
     """
 
@@ -70,7 +70,7 @@ class Member:
 class Finding:
     """一个包的检查结论。
 
-    :param name: 分发名。
+    :param name: 包名。
     :param base_version: 基准提交中的版本，新增包或动态版本时为 None。
     :param head_version: 当前版本。动态版本时为 None。
     :param files: 触发结论的包内改动路径。
@@ -149,10 +149,10 @@ def resolve_commit(ref: str) -> str | None:
 def resolve_base(base: str, head: str) -> str:
     """获取 base 与 head 的共同祖先，无法获取时使用 base 本身。
 
-    获取共同祖先是必要的，因为拉取请求（PR）事件传入的是目标分支尖端，直接双点比对会将目标分支自身的改动
-    视为头部的改动，从而在无关包上误报未递增版本号。
+    拉取请求（PR）事件传入的是目标分支的最新提交，直接双点比对会将目标分支自身的改动视为 head 的改动，
+    并在无关包上误报未递增版本号，因此先获取共同祖先。
 
-    基准是头部祖先时，结果与双点比对等价。
+    当 base 为 head 的祖先时，结果与双点比对等价。
     """
     try:
         lines = [line for line in git_text(["merge-base", base, head]).splitlines() if line.strip()]
@@ -164,7 +164,7 @@ def resolve_base(base: str, head: str) -> str:
 def changed_files(base: str, head: str) -> list[str]:
     """获取 `git diff --name-only base..head` 的改动路径，形式为相对仓库根目录的 POSIX 路径。
 
-    使用 NUL 分隔输出，包含空格或换行的路径不会被切断。
+    使用 NUL 分隔输出，确保包含空格或换行的路径完整保留。
     """
     output = git_text(["diff", "--name-only", "-z", "--no-color", f"{base}..{head}"])
     return [path for path in output.split("\0") if path.strip()]
@@ -173,13 +173,13 @@ def changed_files(base: str, head: str) -> list[str]:
 def skip_commits(base: str, head: str, trailer: str) -> list[tuple[str, str, tuple[str, ...]]]:
     """返回区间内声明了跳过 trailer 的提交。
 
-    仅识别独立整行的 trailer（`Token: 值` 或 `Token #值`，行首即 token）。正文中附带提到的
-    字符串不视为声明，否则解释功能的一句话就会关闭整段区间的检查。取值含义参见 `parse_exemption`。
+    仅识别行首即 token 的独立整行 trailer（`Token: 值` 或 `Token #值`），
+    避免正文中附带提及该字符串时误关闭整段区间的检查。取值含义参见 `parse_exemption`。
 
-    :param base: 区间起点（包含）。
+    :param base: 区间起点（不包含）。
     :param head: 区间终点（包含）。
     :param trailer: trailer 的 token，如 `Skip-Version`。
-    :return: 短 SHA、标题与该提交豁免的包名元组组成的三元组列表（空元组表示豁免全部）。
+    :return: 由短 SHA、标题与该提交豁免的包名元组组成的三元组列表（空元组表示豁免全部）。
     """
     output = git_text(["log", "--format=%h%x1f%s%x1f%B%x1e", f"{base}..{head}"])
     hits: list[tuple[str, str, tuple[str, ...]]] = []
@@ -197,8 +197,8 @@ def skip_commits(base: str, head: str, trailer: str) -> list[tuple[str, str, tup
 def trailer_block(message: str) -> list[str]:
     """获取提交信息的 trailer 段，即末尾的连续非空行。
 
-    与 git 的 trailer 约定一致（trailer 必须在最后一段），因此正文中间或缩进的代码块中出现
-    同样的字样不会被误认为声明。若末尾为空行则整段为空，表示该提交未包含 trailer。
+    遵循 git 的 trailer 约定（trailer 位于最后一段），避免将正文或缩进代码块中的同类文本误判定为声明。
+    仅当提交信息全为空白时返回空列表。
     """
     block: list[str] = []
     for line in reversed(message.rstrip().splitlines()):
@@ -212,16 +212,16 @@ def trailer_block(message: str) -> list[str]:
 def parse_exemption(message: str, trailer: str) -> tuple[str, ...] | None:
     """从提交信息的 trailer 段中解析跳过声明。
 
-    `Token: true` 豁免全部成员，`Token: <分发名>[, <分发名>]` 仅豁免列出的成员。绑定至具体
-    包是必要的，因为全局标记会放行整个区间的全部成员，豁免范围与实际未递增版本号的包无关。
+    `Token: true` 豁免全部成员，`Token: <包名>[, <包名>]` 仅豁免列出的成员。
+    全局标记会放行整个区间的全部成员，绑定至具体包可将豁免范围限定于目标成员。
 
-    仅识别行首即 token 的独立整行（`Token: 值` 或 `Token #值`）。token 前有缩进或出现在正文
-    中间时均不视为声明，否则解释功能的一句话就会关闭整段区间的检查。
+    仅识别行首即 token 的独立整行（`Token: 值` 或 `Token #值`），
+    避免正文或缩进内容中提及该字样时误关闭整段区间的检查。
 
     :param message: 提交信息全文。
     :param trailer: trailer 的 token。
     :return: 豁免的包名元组，空元组表示全部，未包含该 trailer 时返回 `None`。
-    :raises ConfigError: 出现了 trailer 但取值无法识别，避免静默忽略导致豁免无提示地失效。
+    :raises ConfigError: 出现了 trailer 但取值为空，避免静默忽略导致豁免无提示地失效。
     """
     pattern = re.compile(rf"{re.escape(trailer)}\s*[:#]\s*(.*)$", re.IGNORECASE)
     for line in trailer_block(message):
@@ -243,7 +243,7 @@ def version_at(commit: str, pyproject: str) -> tuple[bool, str | None]:
 
     :param commit: 提交 SHA。
     :param pyproject: 成员包 pyproject.toml 相对仓库根目录的 POSIX 路径。
-    :return: 该文件在提交中是否存在与静态版本字符串（缺失、动态或无法解析时为 None）组成的二元组。
+    :return: 由该文件在提交中是否存在与静态版本字符串（缺失、动态或无法解析时为 None）组成的二元组。
     """
     try:
         raw = git_text(["show", f"{commit}:{pyproject}"])
@@ -286,7 +286,7 @@ def inspect_member(member: Member, files: list[str], base: str, strict: bool) ->
     :param files: 区间内该成员目录下的改动路径。
     :param base: 基准提交 SHA。
     :param strict: 为 True 时 tests/ 等非发布目录的改动也要求递增版本号。
-    :return: 结论。跳过判定（如新增包、动态版本）时返回 None。
+    :return: 该成员的检查结论（新增包、动态版本与仅改动非发布目录时均返回非违规结论）。
     """
     sources = sorted(path for path in files if is_source_change(member, path, strict))
     if not sources:
@@ -378,7 +378,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    """主入口函数，返回进程退出码，1 表示存在违规项，0 表示检查通过或仅提示。"""
+    """主入口函数，返回进程退出码，0 表示检查通过或仅提示，1 表示存在违规项，2 表示工具无法运行。"""
     args = build_parser().parse_args()
 
     try:

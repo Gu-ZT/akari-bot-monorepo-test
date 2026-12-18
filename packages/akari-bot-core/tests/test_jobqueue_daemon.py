@@ -253,6 +253,120 @@ def _test_cleanup_keeps_hub_until_last():
         daemon.jobqueue_hub_stop_event = None
 
 
+async def _test_isolated_adapters_get_stop_event_and_server_timeout():
+    context = _FakeContext(hub_ready=True)
+    original_readonly = os.environ.get(daemon.CONFIG_READONLY_ENV)
+    original_i18n_cache = os.environ.get("AKARI_BOT_I18N_CACHE_DIR")
+    daemon.processes.clear()
+    daemon.disabled_bots.clear()
+    daemon.server_stop_event = None
+    daemon.jobqueue_hub_stop_event = None
+    daemon.adapters_host_stop_event = None
+    try:
+        with (
+            patch.object(daemon.multiprocessing, "get_context", return_value=context),
+            patch.object(PackageRegistry, "adapters", side_effect=_fake_adapters),
+            patch.object(
+                daemon,
+                "discover_adapter_instances",
+                return_value=[
+                    daemon.AdapterInstance(
+                        platform=_TEST_PLATFORM,
+                        instance_id="",
+                        client_name=_TEST_PLATFORM,
+                        table=f"bot_{_TEST_PLATFORM}",
+                    )
+                ],
+            ),
+            mock_config(
+                JobQueueConfig,
+                jobqueue_backend="websocket",
+                jobqueue_websocket_mode="external",
+                jobqueue_websocket_url="ws://127.0.0.1:8765/jobqueue",
+                jobqueue_websocket_queue_size=1000,
+                jobqueue_websocket_max_message_bytes=1048576,
+                jobqueue_websocket_command_timeout=10,
+            ),
+            mock_config(JobQueueSecretConfig, jobqueue_websocket_token=""),
+        ):
+            try:
+                await daemon.run_bot()
+            except SystemExit:
+                pass
+            adapter_proc = next(proc for proc in context.created if proc.name == _TEST_PLATFORM)
+            adapter_event = getattr(adapter_proc, "akari_stop_event", None)
+            calls: list[tuple[str, object, float]] = []
+            with patch.object(
+                daemon,
+                "terminate_process",
+                side_effect=lambda ps, event=None, timeout=10: calls.append((ps.name, event, timeout)),
+            ):
+                daemon.cleanup_processes()
+        return (
+            adapter_event is not None
+            and len(adapter_proc.args) == 5
+            and adapter_proc.args[4] is adapter_event
+            and calls[0] == (_TEST_PLATFORM, adapter_event, daemon.ADAPTER_GRACEFUL_TIMEOUT)
+            and calls[1][0] == "server"
+            and calls[1][2] == daemon.SERVER_GRACEFUL_TIMEOUT
+            and daemon.SERVER_GRACEFUL_TIMEOUT > 10.0
+        )
+    finally:
+        daemon.processes.clear()
+        daemon.disabled_bots.clear()
+        daemon.server_stop_event = None
+        daemon.jobqueue_hub_stop_event = None
+        daemon.adapters_host_stop_event = None
+        if original_readonly is None:
+            os.environ.pop(daemon.CONFIG_READONLY_ENV, None)
+        else:
+            os.environ[daemon.CONFIG_READONLY_ENV] = original_readonly
+        if original_i18n_cache is None:
+            os.environ.pop("AKARI_BOT_I18N_CACHE_DIR", None)
+        else:
+            os.environ["AKARI_BOT_I18N_CACHE_DIR"] = original_i18n_cache
+
+
+def _test_reexec_self_clears_readonly_closes_lock_and_invokes_execv():
+    from akaribot.core.entrypoints import run as run_module
+
+    class _FakeLock:
+        def __init__(self):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    fake_lock = _FakeLock()
+    recorded: list[tuple[str, list[str]]] = []
+    original_lock = run_module._lock_file
+    original_readonly = os.environ.get(run_module.CONFIG_READONLY_ENV)
+    os.environ[run_module.CONFIG_READONLY_ENV] = "1"
+    run_module._lock_file = fake_lock
+    try:
+        with (
+            patch.object(run_module, "binary_mode", False),
+            patch.object(
+                sys, "orig_argv", [".venv/bin/python", "-m", "akaribot.core.entrypoints.run", "--adapter", "web"]
+            ),
+            patch.object(os, "execv", side_effect=lambda exe, argv: recorded.append((exe, list(argv)))),
+        ):
+            run_module._reexec_self()
+        return (
+            fake_lock.closed
+            and run_module._lock_file is None
+            and run_module.CONFIG_READONLY_ENV not in os.environ
+            and recorded
+            == [(sys.executable, [sys.executable, "-m", "akaribot.core.entrypoints.run", "--adapter", "web"])]
+        )
+    finally:
+        run_module._lock_file = original_lock
+        if original_readonly is None:
+            os.environ.pop(run_module.CONFIG_READONLY_ENV, None)
+        else:
+            os.environ[run_module.CONFIG_READONLY_ENV] = original_readonly
+
+
 @func_case
 async def test_jobqueue_daemon(tester: Tester):
     await tester.test(_test_embedded_hub_starts_before_peers, "内置 WebSocket Hub 先于 Peer 启动")
@@ -263,6 +377,14 @@ async def test_jobqueue_daemon(tester: Tester):
     )
     await tester.test(_test_sqlite_database_backend_warns_without_changing_selection, "SQLite 数据库后端启动警告")
     await tester.test(_test_cleanup_keeps_hub_until_last, "守护进程按 Bot、Server、Hub 顺序关闭")
+    await tester.test(
+        _test_isolated_adapters_get_stop_event_and_server_timeout,
+        "独立适配器分配停机事件且 Server 优雅关闭超时覆盖 WebRender",
+    )
+    await tester.test(
+        _test_reexec_self_clears_readonly_closes_lock_and_invokes_execv,
+        "守护进程原地重启清除只读标记、释放锁文件并调用 execv",
+    )
     await tester.test(_test_cancelled_daemon_cleans_children, "守护进程任务取消仍执行子进程清理")
     await tester.test(_test_windows_lock_record_skips_mandatory_lock_byte, "Windows 锁记录避开 mandatory 锁定字节")
     return tester

@@ -8,9 +8,9 @@
 - core/registry.py：CORE_API_VERSION，registry 顶层 core.api_version 的取值来源
 
 成员清单与包名的判定标准与 tools/lint_versions.py 一致，由根目录 pyproject.toml 的 [tool.uv.workspace].members glob
-动态展开。工具仅读取静态文件，因此未配置的实例与未安装 akaribot 的 CI 环境都能运行。
+动态展开。工具仅读取静态文件，因此在未配置的实例与未安装 akaribot 的 CI 环境中均可运行。
 
-generated_at 默认使用 HEAD 提交时间（SOURCE_DATE_EPOCH 与 --generated-at 可覆盖），因此输入未变时 2 次
+generated_at 默认使用 HEAD 提交时间（SOURCE_DATE_EPOCH 与 --generated-at 可覆盖），因此输入未变更时 2 次
 运行的输出完全一致，registry.json 的 diff 仅反映包元数据的真实变更。
 
 用法：
@@ -58,7 +58,7 @@ DEFAULT_LOCALES_DIR = "locales"
 
 REGISTRY_SCHEMA = 1
 DEFAULT_LOCALE = "zh_cn"
-# 模块简介的 locale 键按照顺序选取首个命中项，其中 desc 为 module() 的 desc= 所指向的键，help 为模块级帮助首行。
+# 模块简介的 locale 键按照顺序选取首个匹配项，其中 desc 为 module() 的 desc= 所指向的键，help 为模块级帮助首行。
 SUMMARY_KEY_TEMPLATES = ("{name}.help.desc", "{name}.help")
 
 # manifest 中未收录于 PackageManifest 的字段，若清单已声明则直接读取，未声明则保留为空。
@@ -146,8 +146,8 @@ def workspace_pyprojects() -> list[Path]:
 def entry_points(project: dict[str, Any], group: str, path: str) -> dict[str, str]:
     """获取指定 entry point 分组的名称到导入路径映射。
 
-    :param project: 解析后的 ``[project]`` 表。
-    :param group: 分组名称，如 ``akaribot.modules``。
+    :param project: 解析后的 `[project]` 表。
+    :param group: 分组名称，如 `akaribot.modules`。
     :param path: 出错信息中用于定位的 pyproject.toml 路径。
     :return: 名称到导入路径的映射。分组不存在时为空字典。
     """
@@ -163,7 +163,7 @@ def entry_points(project: dict[str, Any], group: str, path: str) -> dict[str, st
 def package_root(pyproject: Path, import_path: str) -> Path:
     """由 entry point 的导入路径定位包目录。
 
-    源码根目录优先检查分发包根目录本身，其次检查其下的 `src` 目录，避免按固定层级拼接
+    定位源码根目录时优先检查分发包根目录本身，其次检查其下的 `src` 目录，避免按固定层级拼接
     在另一种布局下静默失效或直接提示目录不存在。
 
     :param pyproject: 该成员包的 pyproject.toml 路径。
@@ -182,7 +182,7 @@ def package_root(pyproject: Path, import_path: str) -> Path:
 def read_manifest(package_path: str, root: Path) -> dict[str, Any]:
     """读取包内 manifest.toml，缺少文件时按运行阶段的行为使用全部默认值。
 
-    schema 无法识别时直接抛出异常。运行阶段会回退至默认值，因此生成阶段必须报错，避免清单字段被静默忽略。
+    schema 无法识别时直接抛出异常。运行阶段会回退至默认值，因此生成阶段必须抛出异常，避免清单字段被静默忽略。
     """
     manifest_path = root / MANIFEST_FILENAME
     if not manifest_path.is_file():
@@ -237,7 +237,7 @@ def discover_packages() -> tuple[list[Package], list[str]]:
 
 
 def provides(package: Package) -> list[str]:
-    """条目声明的可安装单元，模块包读取清单中的 provides_modules，适配器使用自身名称。"""
+    """返回条目声明的可安装单元。若为模块包则读取清单中的 provides_modules，若为适配器则使用自身名称。"""
     if package.kind == "adapter":
         return [package.name]
     declared = package.manifest.get("provides_modules", [])
@@ -283,7 +283,7 @@ def order_summaries(summaries: dict[str, str]) -> dict[str, str]:
 def entry_summary(package: Package) -> dict[str, str]:
     """按 manifest 简介、locales 描述键、pyproject description 的顺序合成一句话简介。
 
-    pyproject.toml 的 description 仅包含一种语言，写入默认 locale。其余语言的缺项保持为空，
+    pyproject.toml 的 description 仅包含 1 种语言，写入默认 locale。其余语言的缺项保持为空，
     以免将中文写入 en_us 这类键。
     """
     declared = package.manifest.get("summary")
@@ -317,11 +317,11 @@ def manifest_sequences(package: Package) -> dict[str, list[str]]:
 
 
 def wheel_artifact(package: Package, dist_dir: Path, base_url: str | None) -> tuple[str, str]:
-    """在 --dist-dir 下定位该包本次构建的 wheel，计算 sha256 并拼接下载地址。
+    """在 `dist_dir` 目录下定位该包本次构建的 wheel，计算 sha256 并拼接下载地址。
 
     :param package: 目标包。
     :param dist_dir: wheel 所在目录。
-    :param base_url: 托管地址前缀。未提供时使用 wheel 的 ``file://`` 绝对路径。
+    :param base_url: 托管地址前缀。未提供时使用 wheel 的 `file://` 绝对路径。
     :return: 下载地址与 sha256 十六进制摘要组成的二元组。
     """
     escaped = WHEEL_NAME_ESCAPE_PATTERN.sub("_", package.dist)
@@ -367,7 +367,7 @@ def build_entry(package: Package, artifacts: dict[str, tuple[str, str]]) -> dict
 
 
 def core_api_version(packages: list[Package]) -> int:
-    """从 core 源码静态读取 CORE_API_VERSION，作为 ``api_version`` 的唯一来源。"""
+    """从 core 源码静态读取 CORE_API_VERSION，作为 `api_version` 的唯一来源。"""
     core = next((item for item in packages if canonicalize_name(item.dist) == CORE_NAME), None)
     if core is None:
         raise ConfigError(f"workspace 里没有 {CORE_DISTRIBUTION}，registry 的 core 段无来源")
@@ -462,7 +462,7 @@ def check_manifest_sources(packages: list[Package]) -> list[str]:
 
 
 def self_check(registry: dict[str, Any]) -> list[str]:
-    """结构校验，检查顶层键与 core 段键序、条目必填字段、提供名称非空以及包名唯一性。"""
+    """校验 registry 结构，检查顶层键与 core 段键序、条目必填字段、提供的模块或适配器名称是否非空以及分发名唯一性。"""
     problems: list[str] = []
     if tuple(registry) != TOP_LEVEL_FIELDS:
         problems.append(f"顶层键序与 A.3 不符：{tuple(registry)}")
@@ -510,7 +510,7 @@ def installed_registry(python: str) -> dict[str, Any]:
 
 
 def check_against_installed(registry: dict[str, Any], installed: dict[str, Any]) -> list[str]:
-    """交叉核对 registry 与已安装包视图的包名、entry point 名称与提供的模块名称。"""
+    """交叉核对 registry 与已安装包视图的分发名、entry point 名称与提供的模块名称。"""
     problems: list[str] = []
     views: dict[str, dict[str, dict[str, Any]]] = {}
     for item in installed.get("packages", []):
@@ -564,7 +564,7 @@ def collect_artifacts(
 ) -> tuple[dict[str, tuple[str, str]], list[str]]:
     """按需为每个成员包计算 wheel 的下载地址与校验和。
 
-    core 除外，因为 core 段仅包含包名、版本与 API 版本。
+    core 除外，因为 core 段仅包含分发名、版本与 API 版本。
 
     :return: 分发名到 `(url, sha256)` 的映射，以及缺少 wheel 的分发名列表。
     """

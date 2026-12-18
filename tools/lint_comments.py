@@ -1,7 +1,7 @@
-"""检查行注释是否使用书面语。
+"""检查行注释与 docstring 是否符合书面语规范。
 
-按 docs/agents/conventions.md 的注释约定，对当前仓库的行注释执行可机械判定的检查。
-既有违规记录在 tools/comment_lint_baseline.txt 中豁免，检查仅对新增与修改的行生效。
+按 docs/agents/conventions.md 的注释约定，对当前仓库的行注释与 docstring 执行可机械判定的检查。
+既有违规记录在 tools/comment_lint_baseline.txt 中豁免，默认报告全部基准外违规，指定 --diff 时仅检查新增与修改的行。
 
 用法：
     uv run python tools/lint_comments.py                    # 检查全部文件，仅报告基准外违规
@@ -25,7 +25,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_PATH = PROJECT_ROOT / "tools" / "comment_lint_baseline.txt"
 
 # 收录仓库自有 Python 源码，即 packages/ 下的成员包源码与 tests/、templates/、tools/。
-# 第三方内嵌库与迁移产物不在约束内。
+# 排除第三方内嵌库与迁移产物。
 SCAN_DIRS = ("packages", "tests", "templates", "tools")
 SCAN_ROOT_FILES = ("bot.py", "tester.py", "conftest.py")
 EXCLUDED_DIR_NAMES = {"__pycache__", ".venv", ".git"}
@@ -40,7 +40,7 @@ SHEBANG_PATTERN = re.compile(r"^#!")
 CODING_PATTERN = re.compile(r"^#.*coding[:=]")
 
 # 规则 5 检查装饰性分隔注释。同一分隔字符在首尾各出现 3 次以上，中间允许夹带标题。
-# 纯字符行与“### 标题”格式的 Markdown 标题不在此列。
+# 豁免纯字符行与“### 标题”格式的 Markdown 标题。
 _DECORATION_CHARS = "=-*~_+"
 DECORATIVE_SEPARATOR_PATTERN = re.compile(rf"^#\s*([{re.escape(_DECORATION_CHARS)}])\1{{2,}}.*?\1{{3,}}\s*$")
 MARKDOWN_HEADING_PATTERN = re.compile(r"^#+\s")
@@ -65,7 +65,7 @@ PERSON_PATTERN = re.compile(r"(我们|咱们|你们|您)")
 PERSON_EXEMPT_PATTERN = re.compile(r"关于我们")
 
 # 规则 3 检查语气词与情绪标点。省略号仅识别中文双省略号、4 个以上英文点与行尾 3 点，
-# 避免将代码占位符（`<...>`、`[...]`）与引用文本中的标点误判为情绪标点。
+# 避免将代码占位符（`<...>`、`[...]`）与引用文本中的标点误判定为情绪标点。
 TONE_PATTERN = re.compile(
     r"("
     r"吧[。！!，,、；;）)]?$|呢[。！!，,、；;）)]?$|嘛|呗|啦|咯|喽"
@@ -79,10 +79,10 @@ ELLIPSIS_EXEMPT_PATTERN = re.compile(r"(如果|若|否则|比如|例如|如|诸�
 # 引号内是面向用户的原文（如“正在输入……”），其中的省略号属于该文案本身。
 QUOTED_ELLIPSIS_PATTERN = re.compile(r"[“「][^”」]*(?:…|\.{3,})[^”」]*[”」]")
 # 省略号作为占位符标记（整行仅包含省略号，或它单独占一段）时不判定为情绪标点。列举后的“……”
-# 为“等等”义（`fc`、`fs`……），同样不判定为情绪标点。
+# 表示列举未尽（例如 `fc`、`fs`……），同样豁免情绪标点判定。
 ELLIPSIS_MARKER_PATTERN = re.compile(r"^\s*\.{3,}\s*$|^\s*\.{3,}\s|\.{3,}\s*$|、[^、。]{0,20}(?:…|\.{3,})")
 
-# 规则 8 检查时间性表述。
+# 规则 6 检查时间性表述。
 TEMPORAL_PATTERN = re.compile(r"(暂时|先这样|以后再改|回头再|待补|先放着|后面再说|临时性|暂定)")
 
 # 规则 8 检查变更叙述。仅收录无歧义地指向“已经不存在的那种写法”的词。
@@ -162,7 +162,7 @@ class Violation:
     text: str
 
     def key(self) -> str:
-        """基准文件的稳定键（省略行号，代码位置变动后仍能匹配豁免项）。"""
+        """基准文件的固定键（不包含行号，代码位置变动后仍能匹配豁免项）。"""
         return f"{self.path}\t{self.rule}\t{self.text}"
 
     def __str__(self) -> str:
@@ -222,7 +222,7 @@ def extract_comments(source: str) -> tuple[dict[int, str], set[int]]:
 
 
 def is_checkable(comment: str) -> bool:
-    """工具指令、shebang 以及编码声明不参与检查。"""
+    """判断行注释是否参与散文检查，跳过工具指令、shebang 与编码声明。"""
     if SHEBANG_PATTERN.match(comment) or CODING_PATTERN.match(comment):
         return False
     return not TOOL_DIRECTIVE_PATTERN.match(comment)
@@ -263,7 +263,7 @@ def check_prose(path: str, line: int, body: str) -> list[Violation]:
 
 
 def check_comment(path: str, line: int, comment: str) -> list[Violation]:
-    """对单条行注释应用规则 1 至 5 与规则 8 至 10。"""
+    """对单条行注释应用规则 1 至 6 与规则 8 至 10。"""
     body = comment.lstrip("#").strip()
     if not body:
         return []
@@ -305,10 +305,11 @@ def extract_docstrings(source: str) -> dict[int, tuple[str, bool]]:
     """提取模块、类与函数的 docstring，按起始行号索引。
 
     “仅描述当前状态”与中文排版同时约束 docstring，因为规范面向全部书面说明，覆盖范围包含行注释与 docstring。
-    同时标出该符号是否非公开（名称以 `_` 开头），非公开符号不应有 docstring，其说明归行注释。
+
+    同时标记该符号是否为非公开符号（名称以单下划线 `_` 开头且非双下划线方法），非公开符号省略 docstring，必要说明写入行注释。
 
     :param source: 文件源码。
-    :return: 起始行号到 `(正文, 是否非公开)` 的映射。
+    :return: 起始行号到 `(正文, 是否为非公开符号)` 的映射。
     """
     found: dict[int, tuple[str, bool]] = {}
     try:
@@ -457,7 +458,7 @@ def generate_baseline(violations: list[Violation]) -> None:
 
 
 def main() -> int:
-    """主入口函数，返回进程退出码，0 表示不存在基准外违规项。"""
+    """主入口函数，返回进程退出码，0 表示不存在基准外的 error 级违规项。"""
     parser = argparse.ArgumentParser(description="注释书面语检查")
     parser.add_argument("--diff", metavar="BASE_REF", help="只检查该基准之后新增或修改的行")
     parser.add_argument("--generate-baseline", action="store_true", help="重建基线豁免文件")

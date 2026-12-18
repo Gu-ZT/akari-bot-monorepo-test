@@ -15,6 +15,7 @@ check_python_version()  # noqa
 
 from akaribot.core.constants import config_path, config_filename, tests_path  # skipcq
 
+import _thread
 import asyncio
 import importlib
 import json
@@ -23,6 +24,7 @@ import os
 import shutil
 import signal
 import sys
+import threading
 import time
 import traceback
 from collections.abc import Iterable, Sequence
@@ -46,6 +48,12 @@ REPO_ROOT_ENV = "AKARI_REPO_ROOT"
 LOCK_FILENAME = Paths.lock.name
 
 AKARI_BOT_I18N_CACHE_DIR = str(Paths.data / "i18n_cache")
+
+# 守护进程等待独立适配器与 Hub 自行退出的最长秒数。
+ADAPTER_GRACEFUL_TIMEOUT = 10.0
+HUB_GRACEFUL_TIMEOUT = 10.0
+# 守护进程等待 Server 自行退出的最长秒数，需要高于 WebRender 关闭超时（10 秒）与数据库连接收尾耗时。
+SERVER_GRACEFUL_TIMEOUT = 25.0
 
 
 def _repository_root() -> Path | None:
@@ -647,8 +655,41 @@ def bootstrap_readonly_child() -> None:
     _bootstrap_config()()
 
 
-def go(bot_name: str, subprocess: bool = False, binary_mode: bool = False, instance_id: str = ""):
+def _start_stop_event_watcher(stop_event) -> tuple[threading.Event, threading.Thread] | None:
+    if stop_event is None:
+        return None
+    finished = threading.Event()
+
+    def _watch() -> None:
+        while not finished.is_set():
+            if stop_event.wait(0.2):
+                if finished.is_set():
+                    return
+                if sys.platform != "win32":
+                    os.kill(os.getpid(), signal.SIGTERM)
+                else:
+                    _thread.interrupt_main()
+                return
+
+    watcher = threading.Thread(target=_watch, name="adapter-stop-watcher", daemon=True)
+    watcher.start()
+    return finished, watcher
+
+
+def go(
+    bot_name: str,
+    subprocess: bool = False,
+    binary_mode: bool = False,
+    instance_id: str = "",
+    stop_event=None,
+):
     bootstrap_readonly_child()
+    if sys.platform != "win32":
+        # 为未自行接管 SIGTERM 的适配器注册退出处理器，使守护进程发出的停机信号能触发清理流程。
+        try:
+            signal.signal(signal.SIGTERM, _raise_keyboard_interrupt)
+        except ValueError:
+            pass
     info_cls = _info_cls()
     child_logger = _child_logger()
 
@@ -666,12 +707,18 @@ def go(bot_name: str, subprocess: bool = False, binary_mode: bool = False, insta
     client_name = info_cls.resolve_client_name(platform_name)
     child_logger.info(f"[{client_name}] Here we go!")
 
+    watcher_state = _start_stop_event_watcher(stop_event)
     try:
         importlib.import_module(f"akaribot.adapters.{bot_name}.bot")
+    except KeyboardInterrupt:
+        return
     except ModuleNotFoundError:
         # 退出码 78（EX_CONFIG）表示无需重启，入口缺失属于部署配置问题。
         child_logger.error(f"[{client_name}] ???, entry not found.")
         sys.exit(78)
+    finally:
+        if watcher_state is not None:
+            watcher_state[0].set()
 
 
 def adapters_host_go(
@@ -815,6 +862,7 @@ async def run_bot():
             return
 
         Logger.warning(f"Restarting bot {client_name}...")
+        adapter_stop_event = mp.Event()
         p = mp.Process(
             target=go,
             args=(
@@ -822,11 +870,13 @@ async def run_bot():
                 True,
                 binary_mode,
                 instance.instance_id,
+                adapter_stop_event,
             ),
             name=client_name,
             daemon=True,
         )
         p.akari_instance = instance
+        p.akari_stop_event = adapter_stop_event
         p.start()
         processes.append(p)
 
@@ -865,14 +915,16 @@ async def run_bot():
     )
 
     for instance in plan.isolated:
+        adapter_stop_event = mp.Event()
         p = mp.Process(
             target=go,
-            args=(instance.platform, True, binary_mode, instance.instance_id),
+            args=(instance.platform, True, binary_mode, instance.instance_id, adapter_stop_event),
             name=instance.client_name,
             daemon=True,
         )
         # client_name 不保证跨适配器唯一，因此将实例记录直接附加到进程对象，避免重启时按名称反向查找出错。
         p.akari_instance = instance
+        p.akari_stop_event = adapter_stop_event
         p.start()
         processes.append(p)
 
@@ -975,16 +1027,19 @@ def cleanup_processes():
         name = ps.name
         Logger.warning(f"Terminating process {pid} ({name})...")
         try:
-            graceful_event = (
-                server_stop_event
-                if name == "server"
-                else jobqueue_hub_stop_event
-                if name == "jobqueue-hub"
-                else adapters_host_stop_event
-                if name == SHARED_ADAPTER_HOST_PROCESS_NAME
-                else None
-            )
-            terminate_process(ps, graceful_event)
+            if name == "server":
+                graceful_event = server_stop_event
+                graceful_timeout = SERVER_GRACEFUL_TIMEOUT
+            elif name == "jobqueue-hub":
+                graceful_event = jobqueue_hub_stop_event
+                graceful_timeout = HUB_GRACEFUL_TIMEOUT
+            elif name == SHARED_ADAPTER_HOST_PROCESS_NAME:
+                graceful_event = adapters_host_stop_event
+                graceful_timeout = ADAPTER_GRACEFUL_TIMEOUT
+            else:
+                graceful_event = getattr(ps, "akari_stop_event", None)
+                graceful_timeout = ADAPTER_GRACEFUL_TIMEOUT
+            terminate_process(ps, graceful_event, graceful_timeout)
         except Exception:
             Logger.exception(f"Failed to terminate process {pid} ({name}) cleanly.")
     processes.clear()
@@ -1037,6 +1092,37 @@ def _raise_keyboard_interrupt(signum, frame):
     raise KeyboardInterrupt
 
 
+def _build_reexec_command() -> tuple[str, list[str]]:
+    if binary_mode:
+        executable = os.path.abspath(sys.argv[0]) if sys.argv else sys.executable
+        return executable, [executable, *sys.argv[1:]]
+    executable = sys.executable
+    orig_argv = list(getattr(sys, "orig_argv", ()))
+    if len(orig_argv) >= 2:
+        return executable, [executable, *orig_argv[1:]]
+    return executable, [executable, *sys.argv]
+
+
+def _reexec_self() -> None:
+    global _lock_file
+    # 清除只读环境标记，使新进程按初始状态运行 pre_init 并允许补全配置。
+    os.environ.pop(CONFIG_READONLY_ENV, None)
+    executable, argv = _build_reexec_command()
+    Logger.info(f"Re-executing daemon process: {executable} {' '.join(argv[1:])}")
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:
+            pass
+    if _lock_file is not None:
+        try:
+            _lock_file.close()
+        except OSError:
+            pass
+        _lock_file = None
+    os.execv(executable, argv)
+
+
 def main():
     """进程入口，配置守护日志、获取实例级锁并进入重启循环。
 
@@ -1073,14 +1159,6 @@ def main():
     if sys.platform != "win32":
         signal.signal(signal.SIGTERM, _raise_keyboard_interrupt)
 
-    # 记录初始已导入模块清单，避免重启清理导入缓存时移除基础模块。
-    def clear_import_cache():
-        for m in list(sys.modules):
-            if m not in base_import_lists:
-                del sys.modules[m]
-
-    base_import_lists = list(sys.modules)
-
     from contextlib import nullcontext
 
     from akaribot.core.utils.process_control import listen_for_windows_stop
@@ -1092,7 +1170,11 @@ def main():
             try:
                 asyncio.run(main_async())
             except RestartBot:
-                clear_import_cache()
+                if sys.platform != "win32":
+                    _reexec_self()
+                # Windows 下 os.execv 会改变 PID，且子进程均以 spawn 重新启动，因此守护进程仅清除只读标记并刷新导入缓存。
+                os.environ.pop(CONFIG_READONLY_ENV, None)
+                importlib.invalidate_caches()
                 continue
             except SystemExit as exit_signal:
                 # 配置冲突等守护进程错误必须保留退出码，供管理器判断启动结果。

@@ -1,21 +1,21 @@
 """变更检测与选择性构建矩阵。
 
-按 `git diff --name-only <base>..<head>` 的改动清单映射到 workspace 成员，输出 CI 的构建矩阵，归类规则如下：
+将 `git diff --name-only <base>..<head>` 的改动清单映射到 workspace 成员，输出 CI 的构建矩阵，归类规则如下：
 
-- 包内文件改动：该分发名进入矩阵。
+- 包内文件改动：该包名进入矩阵。
 - core 包（akari-bot-core）改动：矩阵使用全部成员（full，core 属于公开接口）。
 - 根目录 pyproject.toml、uv.lock、tools/**：矩阵使用全部成员（全局变更）。
-- 其余无法归属至任何包的路径：矩阵使用全部成员（按全量构建，避免遗漏）。
+- 其余不属于任何包的路径：矩阵使用全部成员（按全量构建，避免遗漏）。
 - 仅文档类路径：跳过矩阵（如 *.md、generated_docs/**、LICENSE）。
 
 成员清单与包名的判定标准与 tools/lint_versions.py 一致。成员由根目录 pyproject.toml 的
-[tool.uv.workspace].members 展开，包名直接读取成员自己的 [project].name。
+[tool.uv.workspace].members 展开，包名直接从各成员的 [project].name 读取。
 `--json` 输出的 packages 在 full 为 true 时同样是全部成员，CI 使用 matrix 时无需区分。
 
-`--base` 未提供或无法解析时输出全部成员并将 full 设为 true，对应 workflow_dispatch 一类手动触发。
+未提供 `--base` 或无法解析为提交时输出全部成员并将 full 设为 true，对应 workflow_dispatch 这类手动触发场景。
 
-PR 与 push 事件传入的基准是分支尖端而非共同祖先，因此先获取 merge-base 再比对。直接双点对比会将
-目标分支自身的改动视为头部的改动（反向误报）。基准是头部祖先时 merge-base 即基准，结果与双点对比等价。
+PR 与 push 事件传入的基准是目标分支的最新提交而非共同祖先，因此先获取 merge-base 再比对。直接双点对比会将
+目标分支自身的改动视为 head 的改动（反向误报）。当基准为 head 的祖先时，merge-base 即基准本身，结果与双点对比等价。
 
 用法：
     uv run python tools/changed_packages.py --base <sha> --json   # PR base / push before
@@ -63,8 +63,8 @@ class ConfigError(RuntimeError):
 class Member:
     """一个 workspace 成员。
 
-    :param name: [project].name 书写形式的分发名，即 CI 的构建单元。
-    :param directory: 包目录相对仓库根目录的 POSIX 路径，末尾不带斜杠。
+    :param name: [project].name 书写形式的包名，即 CI 的构建单元。
+    :param directory: 包目录相对仓库根目录的 POSIX 路径，末尾不包含斜杠。
     """
 
     name: str
@@ -75,10 +75,10 @@ class Member:
 class Matrix:
     """一次变更检测的结果。
 
-    :param packages: 需要构建的分发名，按包目录排序。full 为 True 时表示全部成员。
+    :param packages: 需要构建的包名列表，按包目录排序。full 为 True 时表示全部成员。
     :param full: 是否需要全量构建。
     :param reasons: 触发全量的触发点与原因，供常规文本输出。
-    :param member_files: 分发名到包内改动文件数的映射，仅定向构建时有意义。
+    :param member_files: 包名到包内改动文件数的映射，仅定向构建时有意义。
     :param doc_files: 判定为无构建影响的文档类路径数。
     :param total_files: 改动路径总数。
     :param base: 实际使用的比较基准 SHA。未比对时为 None。
@@ -102,7 +102,7 @@ def load_toml(path: Path) -> dict:
 
 
 def discover_members() -> list[Member]:
-    """按照根目录 pyproject.toml 的 members glob 展开成员，包名读取自各成员自己的 [project].name。"""
+    """按照根目录 pyproject.toml 的 members glob 展开成员，并从各成员的 [project].name 读取包名。"""
     workspace = load_toml(ROOT_PYPROJECT).get("tool", {}).get("uv", {}).get("workspace", {})
     excluded = {path for pattern in workspace.get("exclude", []) for path in PROJECT_ROOT.glob(pattern)}
     found: dict[str, Member] = {}
@@ -128,7 +128,7 @@ def discover_members() -> list[Member]:
 def git_output(arguments: list[str], *, nul: bool = False) -> list[str]:
     """运行 git 并返回输出项，nul 为 True 时按 NUL 分隔。
 
-    统一关闭 core.quotePath，包含中文的路径不会变为八进制转义。NUL 分隔使包含空格的路径不被切断。
+    统一关闭 core.quotePath，避免包含中文的路径转为八进制转义，并使用 NUL 分隔以完整保留包含空格的路径。
     """
     command = ["git", "-c", "core.quotePath=false", *arguments]
     result = subprocess.run(command, cwd=PROJECT_ROOT, capture_output=True, text=True, check=True)
@@ -174,7 +174,7 @@ def classify(path: str, members: list[Member]) -> tuple[str, str]:
 
     :param path: 相对仓库根目录的 POSIX 路径。
     :param members: workspace 成员清单。
-    :return: 类别（member / core / global / doc / unknown）与常规文本原因组成的二元组。
+    :return: 由类别（member / core / global / doc / unknown）与常规文本原因组成的二元组。
     """
     for member in sorted(members, key=lambda item: len(item.directory), reverse=True):
         if path.startswith(member.directory + "/"):
@@ -276,7 +276,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    """主入口函数，返回进程退出码，0 表示检测完成。"""
+    """主入口函数，返回进程退出码，0 表示检测完成，2 表示 workspace 成员无法解析。"""
     args = build_parser().parse_args()
 
     try:

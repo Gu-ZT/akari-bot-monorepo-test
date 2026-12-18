@@ -1,7 +1,9 @@
 """将失败的用例清单与基准对比，仅允许基准中按名称列出的失败存在。
 
-基准将既有失败记录为一份可提交的清单，因此能单独识别出新增失败。runner 发现任何失败即以非 0 退出，
-CI 因此仅记录退出码，最终判定由该工具按名称对比得出，仓库内仅提交精简后的基准清单。
+基准将既有失败记录为一份可提交的清单，便于单独识别新增失败。
+
+测试运行器发现任何失败即以非 0 退出码退出，CI 仅记录退出码。
+最终判定由该工具按名称对比得出，仓库内仅提交精简后的基准清单。
 
 新增、消失与错误文本变化均判定为失败，因此 `|| true` 与“失败数量未变化”均无法作为通过依据。
 既有失败修复后基准必须同步缩小，否则基准中残留的已修复条目会使该工具判定失败。
@@ -14,7 +16,7 @@ CI 将用例拆分为多个分片并行执行，每个分片分别生成一份 J
     python tools/check_test_baseline.py --junit junit-1.xml --junit junit-2.xml --baseline tools/test_baseline.txt
     python tools/check_test_baseline.py --junit junit.xml --baseline tools/test_baseline.txt --update
 
-退出码为 0 表示一致，1 表示集合不一致，2 表示输入不可读。
+退出码为 0 表示一致，1 表示清单不一致，2 表示输入不可读。
 """
 
 from __future__ import annotations
@@ -38,9 +40,9 @@ HEADER = "# 期望失败的测试：<用例名>\\t<failure|error>\\t<消息>，�
 class Failure:
     """一条失败记录。
 
-    :param name: junit 中的用例名称（包含 `::` 子用例后缀）。
+    :param name: JUnit 中的用例名称（包含 `::` 子用例后缀）。
     :param kind: `failure` 或 `error`。
-    :param message: junit 的 message 属性，缺失时为空字符串。
+    :param message: JUnit 的 `message` 属性，缺失时为空字符串。
     """
 
     name: str
@@ -56,7 +58,7 @@ def read_failures(path: Path) -> list[Failure]:
     """从 junit.xml 读取全部失败与错误记录。
 
     :param path: junit.xml 路径。
-    :return: 失败记录列表，按用例名称与类型排序。
+    :return: 失败记录列表，按用例名称、类型与消息排序。
     :raises OSError: 文件不可读。
     :raises ET.ParseError: 不是有效的 XML。
     """
@@ -72,7 +74,7 @@ def read_failures(path: Path) -> list[Failure]:
 
 
 def read_baseline(path: Path) -> list[Failure]:
-    """读取基准清单。空行与 ``#`` 开头的行忽略。
+    """读取基准清单，跳过空行与以 `#` 开头的行。
 
     :param path: 基准文件路径。
     :return: 基准中的失败记录。

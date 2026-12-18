@@ -1,6 +1,6 @@
 """由本机产物目录生成 PEP 503 静态索引，用于不依赖外部仓库的全量安装验证。
 
-TestPyPI 对新项目设有窗口配额，当前仓库的全部包无法在一天内创建完成。
+TestPyPI 对新项目设有窗口配额，当前仓库的全部包无法在 1 天内创建完成。
 
 该工具将 `dist/` 构建为静态 `/simple/` 索引，配合 `python -m http.server` 使 uv 与 pip 按索引地址安装，
 验证与真实仓库相同的解析、下载与元数据读取流程，同时避免消耗外部配额。
@@ -10,7 +10,7 @@ TestPyPI 对新项目设有窗口配额，当前仓库的全部包无法在一�
     python tools/build_local_index.py --dist-dir dist --output local-index
     python tools/build_local_index.py --dist-dir dist --output local-index --serve 8123
 
-`--serve` 由构建进程自身启动 `http.server`，服务根目录即刚生成的索引目录。CI 中直接将其作为后台服务运行，
+指定 `--serve` 时，构建进程自身会启动 `http.server`，服务根目录即刚生成的索引目录。CI 中直接将其作为后台服务运行，
 避免另外启动 `python -m http.server --directory` 时因工作目录变动引发相对路径偏差。
 """
 
@@ -27,7 +27,7 @@ from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel
 
 
 def _ensure_utf8_stdout() -> None:
-    # Windows 控制台编码随系统区域设置，中文输出可能抛出 UnicodeEncodeError。
+    # Windows 控制台编码取决于系统区域设置，中文输出可能抛出 UnicodeEncodeError。
     if sys.stdout.encoding and sys.stdout.encoding.lower().replace("-", "") in ("utf8", "utf_8"):
         return
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
             def log_message(self, format, *args) -> None:  # noqa: A002 - 覆盖父类签名。
                 pass
 
-        # 服务根目录采用构建时解析出的绝对路径，确保工作目录变动时不会隐式指向另一目录树。
+        # 服务根目录采用构建时解析所得的绝对路径，确保工作目录变动时不会隐式指向另一目录树。
         handler = lambda *a, **kw: QuietHandler(*a, directory=str(output), **kw)  # noqa: E731
         with ThreadingHTTPServer(("127.0.0.1", args.serve), handler) as server:
             print(f"正在提供静态索引：http://127.0.0.1:{args.serve}/simple/（Ctrl+C 结束）")

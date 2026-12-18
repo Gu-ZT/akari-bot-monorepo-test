@@ -1,10 +1,10 @@
 """将 workspace 的全部成员包切换至同一批次版本，用于 TestPyPI 重复试运行。
 
-首次候选使用各成员包 pyproject.toml 中声明的版本。同名文件在 TestPyPI 上不能覆盖，
+首次发布候选版本使用各成员包 pyproject.toml 中声明的版本。同名文件在 TestPyPI 上不能覆盖，
 因此代码改动后重新试运行需要更换批次版本。
 
-该工具将全部 workspace 成员包的 `version` 修改为指定值（例如 `0.1.0.post1`），
-内部依赖约束 `>=0.1.0,<1.0` 继续成立，原依赖声明保持不变。
+该工具将全部 workspace 成员包的 `version` 修改为指定值（例如 `0.1.0.post1`）。
+若目标版本仍满足既有内部依赖约束，原依赖声明即可保持不变。
 
 用法：
 
@@ -12,7 +12,7 @@
     python tools/set_batch_version.py 0.1.0.post1 --dry-run
     git checkout -- packages            # 本机试运行结束后恢复
 
-CI 在一次性 checkout 中运行，运行结束后自动丢弃工作区。
+CI 在临时克隆的仓库中运行，运行结束后自动丢弃工作区。
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def set_version(path: Path, version: str, dry_run: bool) -> str:
 
     :param path: pyproject.toml 路径。
     :param version: 目标版本。
-    :param dry_run: 为 True 时仅输出报告并保持文件原样。
+    :param dry_run: 为 True 时仅校验版本行格式并保持文件原样。
     :return: 原版本。
     """
     text = path.read_text(encoding="utf-8")

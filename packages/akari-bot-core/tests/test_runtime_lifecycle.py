@@ -747,13 +747,177 @@ async def _test_module_runtime_commit_reload_offloads_rmtree_to_thread() -> bool
         module_runtime_module.shutil.rmtree(tmp, ignore_errors=True)
 
 
+async def _test_server_cooperative_restart_exits_33_after_single_cleanup() -> bool:
+    queue_started = asyncio.Event()
+    cleanup = AsyncMock()
+    server_run.stop_event.clear()
+
+    async def queue_poller():
+        queue_started.set()
+        await asyncio.Event().wait()
+
+    async def trigger_restart():
+        await queue_started.wait()
+        await server_terminate.restart(delay=0.01)
+
+    try:
+        with (
+            patch.object(server_run, "build_locale_snapshot", return_value=[]),
+            patch.object(server_run, "connect_locale_snapshot"),
+            patch.object(server_run, "init_async", new=AsyncMock()),
+            patch.object(server_run, "load_prompt", new=AsyncMock()),
+            patch.object(server_run.JobQueueServer, "check_job_queue", new=queue_poller),
+            patch.object(server_run.JobQueueServer, "wait_ready", new=AsyncMock()),
+            patch.object(server_run, "cleanup_sessions", new=cleanup),
+        ):
+            caller = asyncio.create_task(trigger_restart())
+            exit_code = await asyncio.wait_for(server_run.main(), timeout=2)
+            await caller
+        return exit_code == server_terminate.RESTART_EXIT_CODE and cleanup.await_count == 1
+    finally:
+        server_run.stop_event.clear()
+        server_terminate.reset_restart_state()
+
+
+async def _test_server_stop_does_not_block_on_slow_load_prompt() -> bool:
+    prompt_cancelled = False
+    cleanup = AsyncMock()
+    server_run.stop_event.clear()
+
+    async def slow_prompt(_):
+        nonlocal prompt_cancelled
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            prompt_cancelled = True
+            raise
+
+    async def queue_poller():
+        await asyncio.Event().wait()
+
+    process_stop_event = SimpleNamespace(is_set=lambda: True)
+    try:
+        with (
+            patch.object(server_run, "build_locale_snapshot", return_value=[]),
+            patch.object(server_run, "connect_locale_snapshot"),
+            patch.object(server_run, "init_async", new=AsyncMock()),
+            patch.object(server_run, "load_prompt", new=slow_prompt),
+            patch.object(server_run.JobQueueServer, "check_job_queue", new=queue_poller),
+            patch.object(server_run.JobQueueServer, "wait_ready", new=AsyncMock()),
+            patch.object(server_run, "cleanup_sessions", new=cleanup),
+        ):
+            exit_code = await asyncio.wait_for(server_run.main(process_stop_event), timeout=1)
+        return exit_code == 0 and prompt_cancelled and cleanup.await_count == 1
+    finally:
+        server_run.stop_event.clear()
+        server_terminate.reset_restart_state()
+
+
+async def _test_restart_command_confirm_failure_and_single_flight() -> bool:
+    import importlib
+
+    restart_module = importlib.import_module("akaribot.modules.core.su_tools.restart")
+    update_script_module = importlib.import_module("akaribot.modules.core.su_tools.update_script")
+    from akaribot.core.constants.exceptions import SessionFinished
+    from akaribot.modules.core.su_tools.update import CliLocation, UpdateOutcome
+
+    sent: list[object] = []
+
+    class _FakeMsg:
+        def __init__(self, *, confirm_error: bool = False):
+            self.session_info = SimpleNamespace()
+            self._confirm_error = confirm_error
+
+        async def wait_confirm(self, **_kwargs):
+            if self._confirm_error:
+                raise RuntimeError("rpc timeout")
+            return True
+
+        async def send_message(self, content):
+            sent.append(content)
+
+        async def finish(self, content=None):
+            if content is not None:
+                sent.append(content)
+            raise SessionFinished()
+
+    old_in_progress = restart_module._restart_in_progress
+    old_force_event = restart_module._restart_force_event
+    restart_module._restart_in_progress = False
+    restart_module._restart_force_event = None
+    server_terminate.reset_restart_state()
+    try:
+        # 确认消息发送失败时直接取消本次重启，避免在未获确认时触发重启。
+        cancelled = not await restart_module.confirm_restart(_FakeMsg(confirm_error=True), force=False)
+
+        # 重启处于等待状态时，传入 force=True 会立即唤醒等待流程，重复的非强制调用会被直接拒绝。
+        entered_wait = asyncio.Event()
+        restart_calls = 0
+
+        async def fake_restart():
+            nonlocal restart_calls
+            restart_calls += 1
+
+        def count_active(exclude=None):
+            del exclude
+            entered_wait.set()
+            return 1
+
+        with (
+            patch.object(restart_module.Bot.ExecutionLockList, "count", side_effect=count_active),
+            patch.object(restart_module, "write_restart_cache"),
+            patch.object(restart_module, "restart", new=fake_restart),
+            patch.object(restart_module, "RESTART_WAIT_POLL_SECONDS", 5.0),
+            patch.object(restart_module, "RESTART_WAIT_TIMEOUT_SECONDS", 30.0),
+        ):
+            first_task = asyncio.create_task(restart_module.execute_restart_flow(_FakeMsg(), force=False))
+            await asyncio.wait_for(entered_wait.wait(), timeout=1)
+
+            duplicate_blocked = False
+            try:
+                await restart_module.execute_restart_flow(_FakeMsg(), force=False)
+            except SessionFinished:
+                duplicate_blocked = True
+
+            force_upgraded = False
+            try:
+                await restart_module.execute_restart_flow(_FakeMsg(), force=True)
+            except SessionFinished:
+                force_upgraded = True
+
+            await asyncio.wait_for(first_task, timeout=1)
+
+        ok_outcome = UpdateOutcome(location=CliLocation("/usr/bin/akaribot", []), returncode=0, payload={})
+        bad_outcome = UpdateOutcome(location=CliLocation("/usr/bin/akaribot", []), returncode=1, payload={})
+        gate_ok = update_script_module._update_succeeded(ok_outcome) and not update_script_module._update_succeeded(
+            bad_outcome
+        )
+        return cancelled and duplicate_blocked and force_upgraded and restart_calls == 1 and gate_ok
+    finally:
+        restart_module._restart_in_progress = old_in_progress
+        restart_module._restart_force_event = old_force_event
+        server_terminate.reset_restart_state()
+
+
 @func_case
 async def test_runtime_lifecycle(tester: Tester):
     """启动、队列、后台初始化与消息任务的失败与关闭路径。"""
     await tester.test(_test_server_init_failure_still_cleans_up, "Server 初始化失败仍执行清理")
     await tester.test(_test_server_notices_dead_queue_poller, "Server 检测队列轮询异常退出")
     await tester.test(_test_server_waits_for_requested_restart, "Server 等待明确重启完成")
+    await tester.test(
+        _test_server_cooperative_restart_exits_33_after_single_cleanup,
+        "Server 协作式重启执行单次清理并返回退出码 33",
+    )
+    await tester.test(
+        _test_server_stop_does_not_block_on_slow_load_prompt,
+        "后台重启提示任务不阻塞 Server 响应停机事件",
+    )
     await tester.test(_test_server_keeps_queue_poller_alive_for_cleanup, "Server 清理期间保留队列轮询")
+    await tester.test(
+        _test_restart_command_confirm_failure_and_single_flight,
+        "重启指令在确认失败时取消并支持单飞防重入与强制升级",
+    )
     await tester.test(_test_shutdown_cancels_background_initialization, "关闭时取消后台初始化")
     await tester.test(_test_background_init_cancels_failed_sibling, "后台初始化失败时取消同组任务")
     await tester.test(_test_remote_only_webrender_uses_remote_health, "remote_only 仅检查远端 WebRender")

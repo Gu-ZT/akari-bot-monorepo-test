@@ -262,9 +262,16 @@ async def restart(force: bool = False) -> None:
     _set_restart_status(state="restarting")
     await asyncio.sleep(1)
     try:
+        # 优先通过 RPC 交由 Server 统一执行协作式退出与重启流程，避免直接中断正在收尾的服务端任务。
+        await ServerAPI.request_restart()
+        Logger.info("[WebUI] Delegated restart request to Server.")
+        return
+    except Exception:
+        Logger.warning("[WebUI] Server is unreachable for restart RPC; falling back to local restart exit.")
+    try:
         await client_cleanup()
     except BaseException:
-        # 重启请求已被接受，清理失败不能使进程处于不完整的关闭状态。记录后仍交由守护进程重启。
+        # 服务端不可达时回退至当前进程触发重启。清理失败时记录日志后，仍交由守护进程重启。
         Logger.exception("Failed to clean up Web client before restart: ")
     os._exit(33)
 

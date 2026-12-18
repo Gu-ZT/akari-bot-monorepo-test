@@ -21,7 +21,7 @@ from akaribot.testing import Tester, func_case
 from akaribot.testing import parallel, runner
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SAMPLE = REPO_ROOT / "tests" / "unit" / "test_registry_release.py"
+SAMPLE = REPO_ROOT / "tests" / "unit" / "test_check_versions.py"
 
 
 def _test_parse_paths_and_cases():
@@ -327,7 +327,7 @@ def _test_default_collection_is_unchanged_without_paths():
         collected = runner._collect_test_files()
     finally:
         runner.OPTIONS = original
-    return len(collected) > 10 and any(path.endswith("test_registry_release.py") for path in collected)
+    return len(collected) > 10 and any(path.endswith("test_check_versions.py") for path in collected)
 
 
 def _test_cli_test_command_passes_modes_as_environment():

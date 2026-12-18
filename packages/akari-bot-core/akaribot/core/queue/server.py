@@ -277,6 +277,13 @@ async def get_active_session_count() -> int:
     return ExecutionLockList.count() + SessionTaskManager.active_count()
 
 
+@ServerAPI.request_restart.bind(JobQueueServer)
+async def request_server_restart() -> bool:
+    from akaribot.core.server.terminate import RESTART_TRIGGER_DELAY_SECONDS, request_restart
+
+    return request_restart(delay=RESTART_TRIGGER_DELAY_SECONDS)
+
+
 @ServerAPI.get_process_usage.bind(JobQueueServer)
 async def get_process_usage() -> dict:
     try:

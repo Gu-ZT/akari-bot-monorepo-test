@@ -187,6 +187,7 @@ if TYPE_CHECKING:
         is_int as is_int,
         is_merge_route_allowed as is_merge_route_allowed,
         is_module_allowed_when_retired as is_module_allowed_when_retired,
+        is_restart_requested as is_restart_requested,
         is_retired_client as is_retired_client,
         is_retired_target as is_retired_target,
         iter_at_code as iter_at_code,

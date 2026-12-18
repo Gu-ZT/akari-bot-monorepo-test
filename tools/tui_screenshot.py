@@ -1,7 +1,7 @@
 """TUI 截图工具，无界面渲染指定页面并导出 SVG 与 PNG。
 
-Textual 的截图沿用 Rich 的 SVG 导出，而 Rich 按字符数计算 `textLength`。中文等宽字符占
-2 个单元格，宽度却按一个字符计算，导出后会被横向压扁并与相邻字符重叠。
+Textual 的截图沿用 Rich 的 SVG 导出，而 Rich 按字符数计算 ``textLength``。中文等宽字符占
+2 个单元格，宽度却按 1 个字符计算，导出后会被横向压扁并与相邻字符重叠。
 
 该工具在导出后按单元格重新排版文字，将每段文字拆分为单个字素簇，居中放入所属单元格并补充中文字体回退。
 同时移除模板中的 CDN 字体声明，确保离线环境快速渲染且排版稳定。
@@ -47,7 +47,7 @@ _FONT_FACE_PATTERN = re.compile(r"\s*@font-face \{[^}]*\}", re.S)
 
 # Rich 的模板仅声明 Fira Code 与 monospace，并且使用 @font-face 从 CDN 获取字体。reflow_text
 # 会移除字体声明，因此字体仅能从本机加载。等宽 ASCII 必须排在中文字体之前，否则西文会按比例
-# 字形排布，终端网格随之错位。中文缺字时依次回退至各平台的常见字体。
+# 字形排布，终端网格随之错位。缺少中文字形时依次回退至各平台的常见字体。
 _MATRIX_FONT = "font-family: Fira Code, monospace;"
 _CJK_FONT_STACK = (
     'font-family: "Fira Code", "FiraCode-Regular", "Sarasa Mono SC", "Noto Sans Mono CJK SC", '
@@ -64,7 +64,7 @@ _MAC_BROWSERS = (
     "/Applications/Microsoft Edge Beta.app/Contents/MacOS/Microsoft Edge Beta",
 )
 
-# 演示用模块列表，名称与包名来自当前仓库，数值固定，默认截取的结果不随实例状态变化。
+# 演示用模块列表，名称与包名来自当前仓库且数值固定，确保默认截取结果保持一致。
 _DEMO_MODULES = (
     {
         "name": "wiki",
@@ -104,15 +104,15 @@ _DEMO_MODULES = (
     },
 )
 
-# “加载状态”列按加载状态展示，未提供时展示为未知，因此演示数据一并提供。
+# “加载状态”列依据模块加载状态映射展示，缺失时展示为未知，因此演示数据一并提供该映射。
 _DEMO_LOAD_STATES = {"wiki": True, "mcmod": True, "arcaea": True, "arcaea-rss": False, "bilibili": True}
 
 
 def parse_size(value: str) -> tuple[int, int]:
-    """将 `110x30` 形式的尺寸解析为列数与行数。
+    """将 ``110x30`` 形式的尺寸解析为列数与行数。
 
     :param value: 尺寸文本。
-    :return: `(列, 行)`。
+    :return: ``(列, 行)``。
     """
     columns, _, rows = value.lower().partition("x")
     try:
@@ -125,7 +125,7 @@ def parse_size(value: str) -> tuple[int, int]:
 
 
 def parse_keys(value: str) -> tuple[str, ...]:
-    """将 `n,enter` 形式的按键序列拆分为按键名称。
+    """将 ``n,enter`` 形式的按键序列拆分为按键名称。
 
     :param value: 逗号分隔的按键名称。
     :return: 按键序列。
@@ -190,7 +190,7 @@ def _render_cluster(attributes: dict[str, str], cluster: str, center: float, y: 
 def reflow_text(svg: str) -> str:
     """按单元格重排 SVG 中的文字，补充中文字体回退并移除远端字体。
 
-    标题等不带 ``textLength`` 的文字沿用浏览器的自然排版。
+    标题等未设置 ``textLength`` 属性的文字沿用浏览器的自然排版。
 
     :param svg: Rich 导出的 SVG 文本。
     :return: 重排后的 SVG 文本。
@@ -380,7 +380,7 @@ def _rasterize(svg_path: Path, png_path: Path, *, scale: int) -> str:
 
 
 def _output_paths(output: Path | None, page_key: str, fmt: str, single: bool) -> dict[str, Path]:
-    # -o 指定带后缀的文件名时按该文件名输出，另一格式在相同目录下使用同名文件。其余情况一律视为目录。
+    # 通过 -o 指定带后缀的文件名时按该文件名输出，另一格式在相同目录下使用同名文件。其余情况一律视为目录。
     formats = ["svg", "png"] if fmt == "both" else [fmt]
     if output is not None and single and output.suffix.lower() in {".svg", ".png"}:
         explicit = output.suffix.lower().lstrip(".")

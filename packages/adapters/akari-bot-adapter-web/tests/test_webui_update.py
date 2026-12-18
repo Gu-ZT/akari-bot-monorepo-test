@@ -182,7 +182,14 @@ async def _test_update_rejects_invalid_force():
     return False
 
 
-async def _run_restart(force, active_counts=(), *, wait_interval=0.01, wait_timeout=0.1):
+async def _run_restart(
+    force,
+    active_counts=(),
+    *,
+    wait_interval=0.01,
+    wait_timeout=0.1,
+    rpc_error: Exception | None = None,
+):
     order = []
     counts = list(active_counts)
     active_calls = 0
@@ -202,6 +209,12 @@ async def _run_restart(force, active_counts=(), *, wait_interval=0.01, wait_time
         order.append("count")
         return counts.pop(0) if counts else 0
 
+    async def request_restart_rpc():
+        order.append("rpc:restart")
+        if rpc_error is not None:
+            raise rpc_error
+        return True
+
     previous_force = update_api._restart_force_requested
     previous_status = dict(update_api._restart_status)
     previous_revision = update_api._restart_status_revision
@@ -218,6 +231,7 @@ async def _run_restart(force, active_counts=(), *, wait_interval=0.01, wait_time
             patch.object(update_api, "client_cleanup", new=cleanup),
             patch.object(update_api.os, "_exit", new=exit_process),
             patch.object(update_api.ServerAPI, "get_active_session_count", new=active_count),
+            patch.object(update_api.ServerAPI, "request_restart", new=request_restart_rpc),
             patch.object(update_api, "RESTART_WAIT_INTERVAL", wait_interval),
             patch.object(update_api, "RESTART_WAIT_TIMEOUT", wait_timeout),
         ):
@@ -234,17 +248,22 @@ async def _run_restart(force, active_counts=(), *, wait_interval=0.01, wait_time
 
 async def _test_restart_waits_for_active_sessions():
     order, active_calls = await _run_restart(False, [2, 1, 0])
-    return active_calls == 3 and order == ["count", "count", "count", "delay", "cleanup", "exit:33"]
+    return active_calls == 3 and order == ["count", "count", "count", "delay", "rpc:restart"]
 
 
 async def _test_restart_force_skips_waiting():
     order, active_calls = await _run_restart(True, [1, 1])
-    return active_calls == 0 and order == ["delay", "cleanup", "exit:33"]
+    return active_calls == 0 and order == ["delay", "rpc:restart"]
 
 
 async def _test_restart_wait_times_out():
     order, active_calls = await _run_restart(False, [1] * 100, wait_interval=0.01, wait_timeout=0.03)
-    return active_calls >= 2 and order[-2:] == ["cleanup", "exit:33"]
+    return active_calls >= 2 and order[-2:] == ["delay", "rpc:restart"]
+
+
+async def _test_restart_falls_back_to_local_exit_when_server_unreachable():
+    order, active_calls = await _run_restart(True, rpc_error=RuntimeError("server offline"))
+    return active_calls == 0 and order == ["delay", "rpc:restart", "cleanup", "exit:33"]
 
 
 async def _test_restart_stream_reports_active_sessions():
@@ -318,6 +337,10 @@ async def _test_schedule_restart_force_upgrades_pending_wait():
     def exit_process(code: int):
         order.append(f"exit:{code}")
 
+    async def request_restart_rpc():
+        order.append("rpc:restart")
+        return True
+
     previous_task = update_api._restart_task
     previous_force = update_api._restart_force_requested
     previous_status = dict(update_api._restart_status)
@@ -336,6 +359,7 @@ async def _test_schedule_restart_force_upgrades_pending_wait():
             patch.object(update_api, "client_cleanup", new=cleanup),
             patch.object(update_api.os, "_exit", new=exit_process),
             patch.object(update_api.ServerAPI, "get_active_session_count", new=active_count),
+            patch.object(update_api.ServerAPI, "request_restart", new=request_restart_rpc),
             patch.object(update_api, "RESTART_WAIT_INTERVAL", 5),
             patch.object(update_api, "RESTART_WAIT_TIMEOUT", 30),
         ):
@@ -348,7 +372,7 @@ async def _test_schedule_restart_force_upgrades_pending_wait():
         return (
             same_task
             and upgraded
-            and order == ["cleanup", "exit:33"]
+            and order == ["rpc:restart"]
             and update_api._restart_task is None
             and not update_api._restart_force_requested
             and update_api._restart_status["state"] == "idle"
@@ -381,6 +405,9 @@ async def test_webui_update(tester: Tester):
     await tester.test(_test_restart_waits_for_active_sessions, "重启等待活跃会话测试")
     await tester.test(_test_restart_force_skips_waiting, "强制重启跳过等待测试")
     await tester.test(_test_restart_wait_times_out, "重启等待超时测试")
+    await tester.test(
+        _test_restart_falls_back_to_local_exit_when_server_unreachable, "服务端不可达时回退本地重启退出测试"
+    )
     await tester.test(_test_schedule_restart_force_upgrades_pending_wait, "强制重启升级等待任务测试")
     await tester.test(_test_restart_endpoint_passes_force, "重启接口传递参数测试")
     await tester.test(_test_restart_stream_reports_active_sessions, "重启流输出会话数测试")

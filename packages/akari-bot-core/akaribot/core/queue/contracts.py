@@ -131,6 +131,12 @@ class ServerAPI:
         ...
 
     @staticmethod
+    @remote("server.request_restart", timeout=15)
+    async def request_restart() -> bool:
+        """请求服务端以协作方式清理资源并通知守护进程重启全部子进程。"""
+        ...
+
+    @staticmethod
     @remote("server.get_process_usage", timeout=15)
     async def get_process_usage() -> dict:
         """汇总各进程内存占用。广播查询失败时捕获并在 failures 字段说明原因。"""

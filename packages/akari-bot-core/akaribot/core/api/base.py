@@ -188,6 +188,7 @@ __all__ = [
     "is_int",
     "is_merge_route_allowed",
     "is_module_allowed_when_retired",
+    "is_restart_requested",
     "is_retired_client",
     "is_retired_target",
     "iter_at_code",
@@ -379,7 +380,7 @@ if TYPE_CHECKING:
 
     # 进程与队列接口，用于跨进程调用服务端操作、上报错误、重启进程。
     from akaribot.core.queue.contracts import ServerAPI
-    from akaribot.core.server.terminate import restart
+    from akaribot.core.server.terminate import is_restart_requested, restart
     from akaribot.core.smtp import email_report_enabled, send_email, send_report
 
     # 工具集合，涵盖网络、随机、缓存、图像、表格、按钮、游戏、经济与 URL 审核。
@@ -563,7 +564,7 @@ LAZY_MODULES: dict[str, tuple[str, ...]] = {
     "akaribot.core.queue.contracts": ("ServerAPI",),
     "akaribot.core.queue.errors": ("RpcError",),
     "akaribot.core.scheduler": ("AndTrigger", "CronTrigger", "DateTrigger", "IntervalTrigger", "OrTrigger"),
-    "akaribot.core.server.terminate": ("restart",),
+    "akaribot.core.server.terminate": ("is_restart_requested", "restart"),
     "akaribot.core.smtp": ("email_report_enabled", "send_email", "send_report"),
     "akaribot.core.types": ("Choice", "Module", "Param"),
     "akaribot.core.types.module.component_meta": ("CommandMeta",),

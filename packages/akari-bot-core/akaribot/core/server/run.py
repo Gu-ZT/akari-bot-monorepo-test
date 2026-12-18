@@ -9,6 +9,7 @@
 
 import asyncio
 import signal
+import sys
 
 from akaribot.core.constants import Info, lang_list
 from akaribot.core.database import register_reload_maintenance_window
@@ -17,7 +18,14 @@ from akaribot.core.queue.server import JobQueueServer
 from akaribot.core.queue.rpc import set_default_peer
 from akaribot.core.scheduler import SchedulerLifecycle
 from akaribot.core.server.init import init_async, load_prompt
-from akaribot.core.server.terminate import _wait_for_restart_exit, cleanup_sessions
+from akaribot.core.server.terminate import (
+    RESTART_EXIT_CODE,
+    _wait_for_restart_exit,
+    cleanup_sessions,
+    is_restart_requested,
+    register_restart_trigger,
+    reset_restart_state,
+)
 
 from akaribot.core.i18n import build_locale_snapshot, collect_locale_paths, connect_locale_snapshot
 
@@ -51,29 +59,46 @@ def register_server_reload_maintenance_windows() -> None:
     register_reload_maintenance_window(_scheduler_reload_maintenance_window)
 
 
-async def main(process_stop_event=None):
-    """服务器主函数。"""
+async def main(process_stop_event=None) -> int:
+    """服务器主函数，返回退出码（正常停机为 0，协作式重启为 33）。"""
     Logger.info("Starting AkariBot Server...")
+    reset_restart_state()
+    register_restart_trigger(stop_event.set)
     set_default_peer(JobQueueServer)
     register_server_reload_maintenance_windows()
     queue_task = None
+    prompt_task = None
     try:
         locale_loaded_err = build_locale_snapshot(list(lang_list.keys()), collect_locale_paths(), "akari-bot")
         connect_locale_snapshot("akari-bot")
         await init_async(send_prompt=False)
         queue_task = asyncio.create_task(JobQueueServer.check_job_queue(), name="server-queue-poller")
         await JobQueueServer.wait_ready()
-        # 重启提示需要等待发起者所在客户端完成节点注册，且投递过程依赖队列的结果接收器。
-        # 因此置于当前 Server 注册就绪并开始轮询之后执行。
-        await load_prompt(locale_loaded_err)
+        # 重启提示在后台投递，避免等待客户端上线期间阻塞主循环响应停机与重启事件。
+        prompt_task = asyncio.create_task(load_prompt(locale_loaded_err), name="server-restart-prompt")
+        await asyncio.sleep(0)
         while not stop_event.is_set() and not (process_stop_event and process_stop_event.is_set()):
             # 队列轮询是 Server 收发消息的核心机制。轮询异常退出时必须及时向上抛出，以便守护进程检测并重启。
-            done, _ = await asyncio.wait({queue_task}, timeout=1)
+            stop_wait = asyncio.create_task(stop_event.wait(), name="server-stop-wait")
+            try:
+                done, _ = await asyncio.wait(
+                    {queue_task, stop_wait},
+                    timeout=0.5,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            finally:
+                if not stop_wait.done():
+                    stop_wait.cancel()
+                    await asyncio.gather(stop_wait, return_exceptions=True)
             if queue_task in done:
                 if queue_task.cancelled():
                     if JobQueueServer._shutting_down:
                         await _wait_for_restart_exit()
-                        if stop_event.is_set() or (process_stop_event and process_stop_event.is_set()):
+                        if (
+                            stop_event.is_set()
+                            or is_restart_requested()
+                            or (process_stop_event and process_stop_event.is_set())
+                        ):
                             break
                         raise RuntimeError("Server queue poller stopped during shutdown without restarting.")
                     raise RuntimeError("Server queue poller was cancelled unexpectedly.")
@@ -81,7 +106,12 @@ async def main(process_stop_event=None):
                     raise error
                 raise RuntimeError("Server queue poller stopped unexpectedly.")
     finally:
+        register_restart_trigger(None)
         Logger.info("Stopping AkariBot Server...")
+        if prompt_task is not None:
+            if not prompt_task.done():
+                prompt_task.cancel()
+            await asyncio.gather(prompt_task, return_exceptions=True)
         await cleanup_sessions()
         # cleanup_sessions 会在释放依赖 Queue 的后台上下文后停止轮询器。如果初始化在
         # 轮询器创建前失败，仍需要在此取消已创建的局部任务。
@@ -90,6 +120,7 @@ async def main(process_stop_event=None):
                 queue_task.cancel()
             await asyncio.gather(queue_task, return_exceptions=True)
         Logger.success("AkariBot Server stopped successfully.")
+    return RESTART_EXIT_CODE if is_restart_requested() else 0
 
 
 def run_async(
@@ -112,7 +143,9 @@ def run_async(
     Info.daemon_pid = daemon_pid
     Info.hub_pid = hub_pid
     register_signal_handlers()
-    asyncio.run(main(process_stop_event))
+    exit_code = asyncio.run(main(process_stop_event))
+    if exit_code:
+        sys.exit(exit_code)
 
 
 if __name__ == "__main__":

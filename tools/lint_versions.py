@@ -17,14 +17,14 @@ uv build 生成的 wheel METADATA 仍原样携带这些约束，用户的解析�
 成员清单由根目录 pyproject.toml 的 [tool.uv.workspace].members 动态推导。
 V2 保证 core 升级主版本时仅需一次全局替换与一次 lint 复核，避免遗漏成员包。
 
-V5 针对用 Nuitka 打包后的产物。Nuitka onefile 不包含 .dist-info，版本查询会回退至包内常量，
-常量若不随 [project].version 同步，二进制报告的版本就会与实际发布版本不符。
+V5 针对用 Nuitka 打包后的产物。Nuitka onefile 不包含 .dist-info，版本查询会回退至包内常量。
+若常量未与 [project].version 同步更新，二进制产物返回的版本就会与实际发布版本不符。
 
 用法：
     uv run python tools/lint_versions.py                  # 全量检查
     uv run python tools/lint_versions.py --diff HEAD~1    # 仅报告该基准之后改动所触发或所在的违规
 
-退出码在 error 为 0 时返回 0（warn 不影响），否则返回 1，工具自身无法运行返回 2。
+无 error 级违规时返回退出码 0（warn 不影响退出码），存在 error 级违规时返回 1，工具自身无法运行时返回 2。
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ QUOTED_PATTERN = re.compile(r'"([^"]*)"|\'([^\']*)\'')
 DEPENDENCIES_ARRAY_PATTERN = re.compile(r"^dependencies\s*=\s*\[")
 # 报告保留原始书写形式，因为 SpecifierSet 的 str 会按照字典序重新排列（如 >=0.1.0,<1.0 变成 <1.0,>=0.1.0）。
 NAME_EXTRAS_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\])?\s*")
-# 包内 tests/ 与缓存目录不进入 wheel，其中的常量不参与 V5。
+# 包内 tests/ 与缓存目录未打包进 wheel，其中的常量跳过 V5 检查。
 NON_SHIPPED_SEGMENTS = {"tests", "__pycache__", ".pytest_cache"}
 
 
@@ -86,8 +86,8 @@ class ConfigError(RuntimeError):
 class Member:
     """一个 workspace 成员。
 
-    :param name: 规范化分发名，用于与依赖条目的名称比对。
-    :param display: pyproject.toml 中声明的分发名，用于报告。
+    :param name: 规范化包名，用于与依赖条目的名称比对。
+    :param display: pyproject.toml 中声明的包名，用于报告。
     :param version: 静态版本。声明为 dynamic 或无法解析时为 None。
     :param path: 该成员 pyproject.toml 相对仓库根目录的 POSIX 路径。
     """
@@ -105,7 +105,7 @@ class Dependency:
     :param raw: pyproject.toml 中的原始书写形式。
     :param line: 该条目所在行号，从 1 开始。
     :param requirement: 解析结果，非 PEP 508 写法时为 None。
-    :param written: 条目中约束部分的书写形式，无约束（包含 direct reference）时为空字符串。
+    :param written: 条目中约束部分的书写形式，无约束（包含直接引用）时为空字符串。
     """
 
     raw: str
@@ -188,7 +188,7 @@ def discover_members() -> dict[str, Member]:
 def dependency_lines(pyproject: Path) -> tuple[dict[str, int], int]:
     """建立依赖字面量到行号的映射。
 
-    :return: 字面量到行号的映射（记录首次出现）与 dependencies 数组回退行号组成的二元组。
+    :return: 由字面量到行号的映射（记录首次出现）与 dependencies 数组回退行号组成的二元组。
     """
     mapping: dict[str, int] = {}
     array_line: int | None = None
@@ -201,7 +201,7 @@ def dependency_lines(pyproject: Path) -> tuple[dict[str, int], int]:
 
 
 def written_specifier(raw: str) -> str:
-    """获取条目中约束部分的书写形式，环境标记与 direct reference 不计入约束。"""
+    """获取条目中约束部分的书写形式，环境标记与直接引用不计入约束。"""
     tail = NAME_EXTRAS_PATTERN.sub("", raw).split(";")[0].strip()
     return tail if tail[:1] in ("=", "<", ">", "!", "~") else ""
 
@@ -210,7 +210,7 @@ def member_dependencies(member: Member) -> list[Dependency]:
     """读取成员包的 [project].dependencies，逐条解析为 Requirement。
 
     无法解析或不是 PEP 508 写法的条目保留为 requirement=None，交由 V4 报告。
-    optional-dependencies 与 dependency-groups 不在约束内。
+    跳过 optional-dependencies 与 dependency-groups。
     """
     pyproject = PROJECT_ROOT / member.path
     declared = load_toml(pyproject).get("project", {}).get("dependencies", [])
@@ -230,9 +230,9 @@ def member_dependencies(member: Member) -> list[Dependency]:
 def version_constants(member: Member) -> list[tuple[str, int, str]]:
     """查找成员包内声明的模块级 __version__ 常量。
 
-    仅识别模块顶层的赋值，函数内的同名变量与 getattr 读取不在检查范围内。
+    仅识别模块顶层的赋值，忽略函数内的同名变量与 getattr 读取。
 
-    :return: 相对仓库根目录的 POSIX 路径、行号与常量值组成的三元组列表。
+    :return: 由相对仓库根目录的 POSIX 路径、行号与常量值组成的三元组列表。
     """
     root = (PROJECT_ROOT / member.path).parent
     found: list[tuple[str, int, str]] = []
@@ -281,7 +281,7 @@ def suggest_constraint(version: Version) -> str:
 
 
 def pinned_version(specifiers: SpecifierSet) -> str | None:
-    """返回固定为具体版本的 specifier，未固定时返回 None。
+    """返回固定为具体版本的约束项，未固定时返回 None。
 
     == 与 === 视为固定版本（`==1.2.*` 通配除外）。~= 仅在版本包含 3 段以上时视为固定版本，
     `~=1.2` 等价于 >=1.2,<2.0，属正常区间写法。
@@ -299,7 +299,7 @@ def collect_dependencies(
 ) -> tuple[list[Violation], dict[str, list[tuple[Member, Dependency]]], int]:
     """遍历全部成员，执行 V1、V3 与 V4 检查，同时收集对 core 的约束写法。
 
-    :return: 违规列表、core 约束比较键到 `(来源成员, 条目)` 列表的映射以及内部依赖边总数组成的三元组。
+    :return: 由违规列表、core 约束比较键到 `(来源成员, 条目)` 列表的映射以及内部依赖边总数组成的三元组。
     """
     violations: list[Violation] = []
     core_specs: dict[str, list[tuple[Member, Dependency]]] = collections.defaultdict(list)
@@ -367,7 +367,7 @@ def collect_dependencies(
 def check_core_consistency(core_specs: dict[str, list[tuple[Member, Dependency]]]) -> list[Violation]:
     """规则 V2，要求对 core 的约束字符串在整个仓库内保持一致。
 
-    比较使用 packaging 标准化后的 specifier 字符串（书写顺序与空白差异不视为不一致），
+    比较时使用 packaging 规范化后的版本约束字符串（书写顺序与空白差异不视为不一致），
     选取出现次数最多的写法为基准（并列时选取字典序最小项），其余写法逐个报告 error。
 
     报告输出各成员包的实际书写形式，extra 部分不参与比较。基准写法由全体成员包共同确定。
@@ -400,7 +400,7 @@ def changed_pyprojects(base_ref: str) -> set[str] | None:
     """获取 `git diff <base_ref>` 与未跟踪文件中改动过的 pyproject.toml。
 
     :param base_ref: 比较基准，如 `HEAD~1` 或提交 SHA。
-    :return: 相对仓库根目录的 POSIX 路径集合。git 调用失败时返回 None，调用方回退为全量检查。
+    :return: 相对仓库根目录的 POSIX 路径集合。git 调用失败时返回 None，调用方回退至全量检查。
     """
     commands = (
         ["git", "diff", "--name-only", "--no-color", base_ref, "--", "*pyproject.toml"],

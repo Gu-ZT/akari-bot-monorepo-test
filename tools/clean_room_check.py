@@ -3,8 +3,8 @@
 workspace 在开发阶段的覆盖会丢弃内部版本约束（`[tool.uv.sources]` 会使任意约束都能通过安装），
 因此必须按“从 wheel 安装”的路径验证。
 
-该工具构建全部包，再在全新 venv 中按组合安装，最后使用 `PackageRegistry.discover()` 检查发现结果与兼容性，
-发布前必须运行。
+该工具构建全部包，再在全新 venv 中按组合安装，最后使用 `PackageRegistry.discover()` 检查发现结果与兼容性。
+发布前必须运行该工具。
 
 用法：
 
@@ -41,7 +41,7 @@ CORE = "akari-bot-core"
 CLI = "akari-bot-cli"
 
 # CLI 组合仅安装 CLI wheel 并逐条运行基本检查命令，验证干净安装后依赖完整且 --version 可用。
-# tui --self-check 会检查包内资源与样式表，用 Nuitka 打包后的产物容易在此处出现资源缺失。
+# 运行 tui --self-check 时会检查包内资源与样式表，用 Nuitka 打包后的产物容易在此处出现资源缺失。
 CLI_COMBO = "cli"
 CLI_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("--version",),
@@ -65,7 +65,7 @@ db_path = "sqlite://database/save.db"
 
 
 def _ensure_utf8_stdout() -> None:
-    # Windows 控制台编码随系统区域设置，中文输出可能抛出 UnicodeEncodeError。
+    # Windows 控制台编码取决于系统区域设置，中文输出可能抛出 UnicodeEncodeError。
     if sys.stdout.encoding and sys.stdout.encoding.lower().replace("-", "") in ("utf8", "utf_8"):
         return
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -90,7 +90,7 @@ def venv_python(venv: Path) -> Path:
     """返回 venv 中的解释器路径。
 
     :param venv: venv 根目录。
-    :return: 解释器路径，Windows 为 `Scripts/python.exe`。
+    :return: 解释器路径，在 Windows 下为 `Scripts/python.exe`。
     """
     if os.name == "nt":
         return venv / "Scripts" / "python.exe"
@@ -102,7 +102,7 @@ def venv_script(venv: Path, name: str) -> Path:
 
     :param venv: venv 根目录。
     :param name: 脚本名称，如 `akaribot`。
-    :return: 脚本路径，Windows 带 `.exe` 后缀。
+    :return: 脚本路径，在 Windows 下包含 `.exe` 后缀。
     """
     if os.name == "nt":
         return venv / "Scripts" / f"{name}.exe"
@@ -113,7 +113,7 @@ def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
     """执行命令并捕获输出。
 
     :param cmd: 命令与参数。
-    :return: 完成结果。
+    :return: 命令执行结果。
     """
     return subprocess.run(cmd, capture_output=True, text=True, check=False, **kwargs)
 
@@ -152,7 +152,7 @@ def stage_fresh_wheels(tmp: Path, source: Path | None = None) -> Path:
     依赖仍通过 `UV_CACHE_DIR` 获取，离线环境同样可用。
 
     :param tmp: 本次组合的临时目录。
-    :param source: wheel 来源目录，默认为当前仓库的 `dist/`，TestPyPI 试运行传入下载目录。
+    :param source: wheel 来源目录，默认为当前仓库的 `dist/`，TestPyPI 试运行时传入下载目录。
     :return: 存放 wheel 的目录。
     """
     staged = tmp / "wheels"
@@ -196,7 +196,7 @@ def fetch_url(url: str, attempts: int = 6) -> bytes:
 def download_release_files(index_url: str, manifest_path: Path, output: Path) -> bool:
     """从索引下载一批已发布产物，并按发行清单核验名称与 SHA256。
 
-    TestPyPI 试运行先验证远端文件与本次构建完全一致，确保后续安装验证的是同一批产物。
+    TestPyPI 试运行时先验证远端文件与本次构建产物是否完全一致，确保后续安装验证的是同一批产物。
 
     :param index_url: 索引基础地址，如 `https://test.pypi.org`。
     :param manifest_path: 批量发行清单。
@@ -215,7 +215,7 @@ def download_release_files(index_url: str, manifest_path: Path, output: Path) ->
         url = f"{index_url.rstrip('/')}/pypi/{name}/{version}/json"
         try:
             payload = json.loads(fetch_url(url))
-        except Exception as error:  # noqa: BLE001 - 单个包安装失败记入清单后统一判定。
+        except Exception as error:  # noqa: BLE001 - 单个包查询失败时记录至失败列表，最后统一判定。
             failures.append(f"{name}: 查询失败 {type(error).__name__}: {error}")
             continue
         files = {item["filename"]: item["digests"]["sha256"] for item in payload.get("urls", [])}
@@ -240,7 +240,7 @@ def download_release_files(index_url: str, manifest_path: Path, output: Path) ->
 
 
 def verify_local_index(index_url: str) -> bool:
-    """逐级确认静态索引可用，依次检查索引首页列出项目、项目页提供产物以及产物可下载。
+    """逐级确认静态索引可用，依次检查索引首页是否列出项目、项目页是否提供产物以及产物是否可下载。
 
     安装阶段的 404 仅表现为“Failed to fetch”，无法区分索引首页、项目页或文件缺失，该检查会将
     失败点连同地址写入日志。
@@ -355,10 +355,10 @@ def check_index_all_combo(index_url: str, offline: bool = False) -> bool:
 
 
 def check_index_combo(index_url: str, offline: bool = False) -> bool:
-    """直接从索引安装典型组合，仅通过远端索引验证其可用性。
+    """直接从索引安装典型组合，仅通过索引验证其可用性。
 
     :param index_url: 索引基础地址。
-    :param offline: 是否仅使用本机缓存，对索引安装无实际作用，保留以统一签名。
+    :param offline: 是否仅使用本机缓存。
     :return: 是否通过。
     """
     name = "index"
