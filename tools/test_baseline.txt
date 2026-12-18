@@ -1,1 +1,0 @@
-# 期望失败的测试：<用例名>\t<failure|error>\t<消息>，由 tools/check_test_baseline.py --update 生成。
