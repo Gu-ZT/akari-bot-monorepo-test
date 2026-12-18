@@ -7,7 +7,7 @@ from akaribot.core.api import CoreConfig
 from akaribot.core.api.adapters import Features
 
 if TYPE_CHECKING:
-    from akaribot.core.builtins.session.info import SessionInfo
+    from akaribot.core.api import SessionInfo
 
 dirty_word_check = CoreConfig.enable_dirty_check
 qq_use_markdown = QQBotConfig.qq_use_markdown

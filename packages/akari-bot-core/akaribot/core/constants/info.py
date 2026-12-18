@@ -1,5 +1,38 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar, Token
 import re
-from typing import Iterable
+from typing import Any, Iterable
+
+_UNSET = object()
+
+_CLIENT_NAME_VAR: ContextVar[Any] = ContextVar("akari_info_client_name", default=_UNSET)
+_PLATFORM_NAME_VAR: ContextVar[Any] = ContextVar("akari_info_platform_name", default=_UNSET)
+_INSTANCE_ID_VAR: ContextVar[Any] = ContextVar("akari_info_instance_id", default=_UNSET)
+
+_SCOPED_IDENTITY_VARS: dict[str, ContextVar[Any]] = {
+    "client_name": _CLIENT_NAME_VAR,
+    "platform_name": _PLATFORM_NAME_VAR,
+    "instance_id": _INSTANCE_ID_VAR,
+}
+
+
+class _InfoMeta(type):
+    # 为 Info 类属性提供协程级 ContextVar 覆盖，未进入作用域时回退至类属性原始值。
+    def __getattribute__(cls, name: str) -> Any:
+        scoped_var = _SCOPED_IDENTITY_VARS.get(name)
+        if scoped_var is not None:
+            scoped_value = scoped_var.get()
+            if scoped_value is not _UNSET:
+                return scoped_value
+        return super().__getattribute__(name)
+
+    def __setattr__(cls, name: str, value: Any) -> None:
+        scoped_var = _SCOPED_IDENTITY_VARS.get(name)
+        if scoped_var is not None and scoped_var.get() is not _UNSET:
+            scoped_var.set(value)
+            return
+        super().__setattr__(name, value)
 
 
 class Secret:
@@ -18,8 +51,11 @@ class Secret:
     @classmethod
     def check(cls, text: str) -> str | bool:
         """检查敏感值是否存在。"""
+        if not cls.data:
+            return False
+        upper_text = text.upper()
         for secret in cls.data:
-            if secret in text.upper():
+            if secret in upper_text:
                 return secret
         return False
 
@@ -37,7 +73,7 @@ class Secret:
             cls.data.update({s.upper() for s in secret})
 
 
-class Info:
+class Info(metaclass=_InfoMeta):
     """
     机器人信息。
 
@@ -103,3 +139,46 @@ class Info:
         if not resolved:
             return platform_name
         return f"{platform_name}-{resolved}"
+
+    def __getattribute__(self, name: str) -> Any:
+        scoped_var = _SCOPED_IDENTITY_VARS.get(name)
+        if scoped_var is not None:
+            scoped_value = scoped_var.get()
+            if scoped_value is not _UNSET:
+                return scoped_value
+        return super().__getattribute__(name)
+
+
+@contextmanager
+def scoped_client_identity(
+    client_name: str | None = None,
+    platform_name: str | None = None,
+    instance_id: str | None = None,
+) -> Iterator[None]:
+    """在当前协程上下文内临时覆盖 ``Info`` 的客户端身份属性。
+
+    退出上下文时自动恢复进入前的绑定值，并发协程之间相互隔离。
+
+    :param client_name: 客户端名称，省略且指定 ``platform_name`` 时自动按规则生成。
+    :param platform_name: 平台展示名称，省略时保持外层绑定或类属性原始值。
+    :param instance_id: 实例 ID，省略时保持外层绑定或类属性原始值。
+    """
+    tokens: list[tuple[ContextVar[Any], Token[Any]]] = []
+    if instance_id is not None:
+        tokens.append((_INSTANCE_ID_VAR, _INSTANCE_ID_VAR.set(instance_id)))
+    if platform_name is not None:
+        tokens.append((_PLATFORM_NAME_VAR, _PLATFORM_NAME_VAR.set(platform_name)))
+    resolved_client_name = client_name
+    if resolved_client_name is None and platform_name is not None:
+        resolved_instance_id = Info.instance_id if instance_id is None else instance_id
+        resolved_client_name = Info.resolve_client_name(platform_name, resolved_instance_id)
+    if resolved_client_name is not None:
+        tokens.append((_CLIENT_NAME_VAR, _CLIENT_NAME_VAR.set(resolved_client_name)))
+    try:
+        yield
+    finally:
+        for var, token in reversed(tokens):
+            var.reset(token)
+
+
+__all__ = ["Info", "Secret", "scoped_client_identity"]

@@ -1,4 +1,4 @@
-"""akaribot.core.utils.retired 迁移关系解析、退役判定与介入点单元测试。"""
+"""akaribot.core.services.retired 迁移关系解析、退役判定与介入点单元测试。"""
 
 import asyncio
 from unittest.mock import AsyncMock, patch
@@ -15,7 +15,7 @@ from akaribot.core.config.base import CoreConfig
 from akaribot.core.database.models import TargetUnionBind, TargetUnionInfo
 from akaribot.core.loader import ModulesManager
 from akaribot.core.queue.contracts import PlatformAPI
-from akaribot.core.utils.retired import (
+from akaribot.core.services.retired import (
     filter_retired_targets,
     is_merge_route_allowed,
     is_module_allowed_when_retired,
@@ -412,7 +412,7 @@ async def _test_union_push_skips_retired():
 
 @func_case
 async def test_retired_gate(tester: Tester):
-    """akaribot.core.utils.retired 迁移关系、退役判定与介入点测试"""
+    """akaribot.core.services.retired 迁移关系、退役判定与介入点测试"""
     await tester.test(_test_parse_basic_route, "关系解析基本测试")
     await tester.test(_test_parse_source_only, "只写源测试")
     await tester.test(_test_parse_ignores_malformed, "格式错误忽略测试")

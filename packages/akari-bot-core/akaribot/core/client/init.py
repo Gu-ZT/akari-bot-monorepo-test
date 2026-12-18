@@ -1,25 +1,68 @@
 import asyncio
+import random
+import time
 
 from akaribot.core.builtins.bot import Bot
 from akaribot.core.builtins.converter import converter
 from akaribot.core.builtins.session.features import Features
+from akaribot.core.builtins.session.union_snapshot import clear_union_snapshot_cache
 from akaribot.core.constants import Info
-from akaribot.core.database import close_db, init_db
+from akaribot.core.database.state import is_db_initialized
 from akaribot.core.i18n import connect_locale_snapshot
 from akaribot.core.logger import Logger
-from akaribot.core.queue.client import JobQueueClient
 from akaribot.core.queue.backend import create_jobqueue_backend
+from akaribot.core.queue.client import JobQueueClient
 from akaribot.core.queue.rpc import set_default_peer
 
 
 _queue_task: asyncio.Task[None] | None = None
 _initialization_task: asyncio.Task[None] | None = None
+_db_initialized_by_client: bool = False
 QUEUE_RESTART_DELAY = 0.1
+QUEUE_RESTART_MAX_DELAY = 5.0
+QUEUE_RESTART_BACKOFF_FACTOR = 2.0
+QUEUE_RESTART_JITTER = 0.2
+QUEUE_HEALTHY_RESET_SECONDS = 5.0
+
+
+async def init_db(
+    load_module_db: bool = True,
+    db_models: list[str] | None = None,
+    generate_schemas: bool = False,
+) -> bool:
+    """按需导入并初始化客户端数据库连接。"""
+    from akaribot.core.database import init_db as _init_db
+
+    return await _init_db(
+        load_module_db=load_module_db,
+        db_models=db_models,
+        generate_schemas=generate_schemas,
+    )
+
+
+async def close_db() -> None:
+    """按需导入并关闭客户端数据库连接。"""
+    from akaribot.core.database import close_db as _close_db
+
+    await _close_db()
+
+
+def _should_init_db(load_module_db: bool, needs_db: bool | None) -> bool:
+    if needs_db is not None:
+        return bool(needs_db)
+    if load_module_db:
+        return True
+    from akaribot.core.config.jobqueue import JobQueueConfig
+
+    backend = str(JobQueueConfig.jobqueue_backend or "").strip().lower()
+    return backend == "database"
 
 
 async def check_queue() -> None:
-    """监控客户端队列轮询。瞬时异常后退避并重新启动。"""
+    """监控客户端队列轮询。瞬时异常后按有界指数退避与抖动重新启动。"""
+    delay = QUEUE_RESTART_DELAY
     while True:
+        started = time.monotonic()
         try:
             await JobQueueClient.check_job_queue()
         except asyncio.CancelledError:
@@ -28,7 +71,11 @@ async def check_queue() -> None:
             Logger.exception(f"Client queue poller for {Info.client_name} stopped unexpectedly, restarting.")
         else:
             Logger.error(f"Client queue poller for {Info.client_name} returned unexpectedly, restarting.")
-        await asyncio.sleep(QUEUE_RESTART_DELAY)
+        if time.monotonic() - started >= QUEUE_HEALTHY_RESET_SECONDS:
+            delay = QUEUE_RESTART_DELAY
+        wait_seconds = max(0.0, delay * (1.0 + random.uniform(-QUEUE_RESTART_JITTER, QUEUE_RESTART_JITTER)))
+        await asyncio.sleep(wait_seconds)
+        delay = min(delay * QUEUE_RESTART_BACKOFF_FACTOR, QUEUE_RESTART_MAX_DELAY)
 
 
 def _restart_finished_task(task: asyncio.Task[None] | None, name: str) -> bool:
@@ -47,19 +94,23 @@ async def _client_init_once(
     queue=True,
     load_module_db=False,
     rename_logger: bool = True,
+    needs_db: bool | None = None,
 ) -> None:
-    global _queue_task
+    global _queue_task, _db_initialized_by_client
 
     set_default_peer(JobQueueClient)
 
     started_tasks: list[tuple[str, asyncio.Task[None]]] = []
     database_attempted = False
+    use_db = _should_init_db(bool(load_module_db), needs_db)
     try:
         if rename_logger:
             Logger.rename(Info.client_name)
-        database_attempted = True
-        if not await init_db(load_module_db=load_module_db, generate_schemas=False):
-            raise RuntimeError(f"Failed to initialize database for {Info.client_name}.")
+        if use_db:
+            database_attempted = True
+            if not await init_db(load_module_db=load_module_db, generate_schemas=False):
+                raise RuntimeError(f"Failed to initialize database for {Info.client_name}.")
+            _db_initialized_by_client = True
         features = Bot.ContextSlots[Bot.fetched_session_ctx_slot].features
         feature_data = converter.unstructure(features, Features)
         JobQueueClient.configure_backend(create_jobqueue_backend())
@@ -93,14 +144,15 @@ async def _client_init_once(
         for name, task in started_tasks:
             if name == "queue" and _queue_task is task:
                 _queue_task = None
+        if started_tasks or JobQueueClient._registered:
+            try:
+                await JobQueueClient.begin_shutdown()
+                await JobQueueClient.cancel_process_tasks()
+                await JobQueueClient.stop_job_queue()
+            except Exception:
+                Logger.exception(f"Failed to roll back JobQueue peer for {Info.client_name}.")
         if database_attempted:
-            if started_tasks or JobQueueClient._registered:
-                try:
-                    await JobQueueClient.begin_shutdown()
-                    await JobQueueClient.cancel_process_tasks()
-                    await JobQueueClient.stop_job_queue()
-                except Exception:
-                    Logger.exception(f"Failed to roll back JobQueue peer for {Info.client_name}.")
+            _db_initialized_by_client = False
             await close_db()
         raise
 
@@ -111,8 +163,12 @@ async def client_init(
     queue=True,
     load_module_db=False,
     rename_logger: bool = True,
+    needs_db: bool | None = None,
 ) -> None:
-    """初始化平台客户端。"""
+    """初始化平台客户端。
+
+    :param needs_db: 是否初始化本地数据库连接。为 ``None`` 时仅在加载模块表或队列后端为 ``database`` 时启用。
+    """
     global _initialization_task
 
     task = _initialization_task
@@ -126,6 +182,7 @@ async def client_init(
                 queue=queue,
                 load_module_db=load_module_db,
                 rename_logger=rename_logger,
+                needs_db=needs_db,
             ),
             name=f"{Info.client_name}-client-init",
         )
@@ -134,8 +191,8 @@ async def client_init(
 
 
 async def client_cleanup() -> None:
-    """取消客户端初始化和队列任务，并关闭数据库连接。"""
-    global _queue_task, _initialization_task
+    """取消客户端初始化和队列任务，并按需关闭数据库连接。"""
+    global _queue_task, _initialization_task, _db_initialized_by_client
     initialization_task = _initialization_task
     if initialization_task is not None and not initialization_task.done():
         initialization_task.cancel()
@@ -152,8 +209,11 @@ async def client_cleanup() -> None:
         await JobQueueClient.stop_job_queue()
     _initialization_task = None
     _queue_task = None
+    clear_union_snapshot_cache()
     await Bot.cancel_pending_messages()
-    await close_db()
+    if _db_initialized_by_client or is_db_initialized():
+        _db_initialized_by_client = False
+        await close_db()
 
 
 __all__ = ["check_queue", "client_init", "client_cleanup"]

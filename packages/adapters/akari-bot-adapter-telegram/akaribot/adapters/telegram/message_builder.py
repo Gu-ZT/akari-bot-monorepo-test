@@ -8,22 +8,22 @@ from aiogram.types import FSInputFile, InputMediaAudio, InputMediaPhoto
 from attrs import define, field
 
 from akaribot.adapters.telegram.info import client_name
-from akaribot.core.builtins.message.mention import InlineMention, iter_at_code
-from akaribot.core.builtins.message.chain import MessageChain
-from akaribot.core.builtins.message.elements import (
+from akaribot.core.api import (
     ActionTextElement,
+    AudioElement,
     ButtonFrameElement,
     ButtonRows,
     ImageElement,
+    InlineMention,
+    Logger,
     MentionElement,
+    MessageChain,
     PlainElement,
-    AudioElement,
+    SessionInfo,
     VideoElement,
+    iter_at_code,
 )
-from akaribot.core.builtins.session.info import SessionInfo
-from akaribot.core.logger import Logger
-from akaribot.core.utils.image_split import image_split
-from akaribot.core.utils.media import resolve_media_path
+from akaribot.core.api.adapters import image_split, resolve_media_path
 
 
 @define(frozen=True)

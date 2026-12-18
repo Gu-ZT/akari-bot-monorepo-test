@@ -8,7 +8,7 @@ from akaribot.core.component import module
 from akaribot.core.constants import dev_mode, NoReportException
 from akaribot.core.database import fetch_module_db, get_model_fields, get_model_names
 from akaribot.core.utils.func import is_int
-from akaribot.core.utils.image_table import image_table_render, ImageTable
+from akaribot.core.services.image_table import image_table_render, ImageTable
 
 DBDATA_PER_PAGE = 10
 

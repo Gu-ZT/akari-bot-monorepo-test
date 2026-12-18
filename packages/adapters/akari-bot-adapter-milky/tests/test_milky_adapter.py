@@ -20,7 +20,7 @@ from akaribot.core.builtins.message.internal import Audio, Image, Plain
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.i18n import Locale
 from akaribot.testing import Tester, func_case
-from akaribot.core.utils.session import inject_features
+from akaribot.core.services.session import inject_features
 
 
 def _png_file() -> str:
@@ -343,6 +343,71 @@ async def _test_only_self_mention_falls_back_to_help() -> bool:
     return "QQ|12345" not in text and text.strip().endswith("help") and process.await_count == 1
 
 
+async def _test_policy_and_unfriendly_actions_use_server_rpc() -> bool:
+    import akaribot.adapters.milky.bot as bot_module
+
+    fake_client = SimpleNamespace(
+        accept_friend_request=AsyncMock(),
+        reject_friend_request=AsyncMock(),
+        accept_group_invitation=AsyncMock(),
+        reject_group_invitation=AsyncMock(),
+        quit_group=AsyncMock(),
+    )
+    query_policy = AsyncMock(
+        side_effect=[
+            {"target_blocked": False, "sender_blocked": False, "sender_superuser": False, "sender_trusted": True},
+            {"target_blocked": True, "sender_blocked": False, "sender_superuser": False, "sender_trusted": False},
+            {"target_blocked": True, "sender_blocked": False, "sender_superuser": False, "sender_trusted": False},
+        ]
+    )
+    record_action = AsyncMock(
+        side_effect=[
+            {"triggered": False, "muted": False, "sender_superuser": False, "recorded_count": 1, "target_ids": []},
+            {"triggered": True, "muted": True, "sender_superuser": False, "recorded_count": 1, "target_ids": []},
+            {"triggered": True, "muted": False, "sender_superuser": False, "recorded_count": 1, "target_ids": []},
+        ]
+    )
+    tos_report = AsyncMock()
+    send_msg = AsyncMock()
+
+    with (
+        patch.object(bot_module, "milky_bot", new=fake_client),
+        patch.object(bot_module, "milky_account", 12345),
+        patch.object(bot_module, "enable_tos", True),
+        patch.object(bot_module, "client_retired", False),
+        patch.object(bot_module, "_tos_report", new=tos_report),
+        patch.object(bot_module.MilkyContextManager, "send_message", new=send_msg),
+        patch.object(bot_module.MilkyConfig, "qq_allow_approve_group_invite", True),
+        patch.object(bot_module.ServerAPI, "query_union_policy", new=query_policy),
+        patch.object(bot_module.ServerAPI, "record_unfriendly_action", new=record_action),
+    ):
+        await bot_module.friend_request_handler({"data": {"initiator_uid": "u1", "initiator_id": 101}})
+        await bot_module.group_invitation_handler({"data": {"group_id": 202, "invitation_seq": 9, "initiator_id": 102}})
+        await bot_module._enforce_group_blocklist(_session("milky-block"), "group", 202)
+        await bot_module.group_mute_handler(
+            {"data": {"user_id": 12345, "group_id": 202, "operator_id": 103, "duration": 60}}
+        )
+        await bot_module.group_mute_handler(
+            {"data": {"user_id": 12345, "group_id": 202, "operator_id": 103, "duration": 259200}}
+        )
+        await bot_module.group_member_decrease_handler(
+            {"data": {"user_id": 12345, "group_id": 202, "operator_id": 104}}
+        )
+
+    return (
+        fake_client.accept_friend_request.await_count == 1
+        and fake_client.reject_group_invitation.await_count == 1
+        and send_msg.await_count == 1
+        and fake_client.quit_group.await_count == 2
+        and tos_report.await_count == 2
+        and query_policy.await_args_list[2].kwargs
+        == {"target_id": f"{target_group_prefix}|202", "create_target": False}
+        and record_action.await_args_list[0].kwargs["check_mute"] is True
+        and record_action.await_args_list[1].kwargs["check_mute"] is False
+        and record_action.await_args_list[2].kwargs["action"] == "kick"
+    )
+
+
 @func_case
 async def test_milky_adapter(tester: Tester):
     """Milky 适配器的出站消息转换与会话组装。"""
@@ -358,4 +423,5 @@ async def test_milky_adapter(tester: Tester):
     await tester.test(_test_message_dispatch_builds_session, "Milky 消息事件组装会话")
     await tester.test(_test_group_message_ignored_when_not_addressed, "Milky 群聊未 @ 机器人时忽略")
     await tester.test(_test_sdk_message_model_is_supported, "Milky 兼容 SDK 消息模型")
+    await tester.test(_test_policy_and_unfriendly_actions_use_server_rpc, "Milky 策略查询与违规记录通过服务端 RPC 执行")
     return tester

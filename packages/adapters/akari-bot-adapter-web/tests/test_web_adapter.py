@@ -24,7 +24,7 @@ from akaribot.core.builtins.message.elements import (
 from akaribot.core.builtins.message.internal import ActionText, Embed, EmbedField, Markdown
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.builtins.temp import Temp
-from akaribot.core.utils.session import inject_features
+from akaribot.core.services.session import inject_features
 from akaribot.testing import Tester, func_case
 
 
@@ -356,6 +356,32 @@ async def _test_unavailable_media_elements_are_skipped() -> bool:
     )
 
 
+async def _test_web_lifespan_enables_database() -> bool:
+    import akaribot.adapters.web.client as web_client
+
+    fake_sender = AsyncMock()
+    init_mock = AsyncMock()
+    cleanup_mock = AsyncMock()
+
+    async def fake_watch():
+        await asyncio.sleep(60)
+
+    with (
+        patch.object(web_client, "client_init", new=init_mock),
+        patch.object(web_client, "client_cleanup", new=cleanup_mock),
+        patch.object(web_client.SenderUnionInfo, "resolve_union", new=AsyncMock(return_value=fake_sender)),
+        patch.object(web_client, "watch_password_state", new=fake_watch),
+    ):
+        async with web_client.lifespan(web_client.app):
+            pass
+
+    return (
+        init_mock.await_count == 1
+        and init_mock.await_args.kwargs.get("needs_db") is True
+        and cleanup_mock.await_count == 1
+    )
+
+
 @func_case
 async def test_web_adapter(tester: Tester):
     await tester.test(_test_passive_reply_uses_source_websocket, "Web 被动回复使用入站来源 Socket")
@@ -371,4 +397,5 @@ async def test_web_adapter(tester: Tester):
     await tester.test(_test_message_nodes_sends_nodes_type, "Web 消息节点发出 nodes 类型")
     await tester.test(_test_video_element_web_serialization, "Web Video 元素使用临时媒体 URL")
     await tester.test(_test_unavailable_media_elements_are_skipped, "Web 跳过不可用的媒体元素")
+    await tester.test(_test_web_lifespan_enables_database, "Web 适配器初始化时声明启用数据库")
     return tester

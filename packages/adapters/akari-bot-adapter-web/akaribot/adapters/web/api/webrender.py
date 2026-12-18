@@ -3,9 +3,8 @@ from typing import Any
 from fastapi import HTTPException, Request
 
 from akaribot.adapters.web.client import app, limiter, get_client_ip
-from akaribot.core.config import format_url
-from akaribot.core.config.webrender import WebRenderConfig
 from akaribot.core.api import Logger, ServerAPI
+from akaribot.core.api.adapters import WebRenderConfig, format_url
 from .auth import verify_jwt
 
 WEB_RENDER_ACTIONS = ("start", "stop", "restart")

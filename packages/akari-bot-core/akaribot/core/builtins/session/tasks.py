@@ -6,7 +6,6 @@ import uuid
 from typing import Callable, Coroutine, TYPE_CHECKING
 
 from akaribot.core.constants.exceptions import SessionFinished
-from akaribot.core.exports import add_export
 from akaribot.core.logger import Logger
 
 if TYPE_CHECKING:
@@ -525,7 +524,5 @@ class SessionTaskManager:
                 return True
         return False
 
-
-add_export(SessionTaskManager)
 
 __all__ = ["SessionTaskManager"]

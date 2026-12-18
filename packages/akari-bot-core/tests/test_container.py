@@ -1,5 +1,6 @@
 """core.utils.container 的 TokenBucket 与 ExpiringTempDict 纯函数单元测试。"""
 
+import asyncio
 import time
 from unittest.mock import patch
 
@@ -149,6 +150,64 @@ def _test_expiring_dict_serialization():
         return False
 
 
+def _test_expiring_dict_reclaims_nonempty_expired_leaves():
+    now = time.time()
+    root = ExpiringTempDict(exp=86400, ts=now - 10, root=True)
+    for index in range(100):
+        root[f"leaf-{index}"] = ExpiringTempDict(
+            exp=60,
+            ts=now - 120,
+            data={"notified": False, "index": index},
+            root=False,
+        )
+    root["live"] = ExpiringTempDict(exp=60, ts=now - 10, data={"notified": True}, root=False)
+    root.clear_expired(now=now)
+    return len(root) == 1 and "live" in root and root["live"]["notified"] is True
+
+
+def _test_expiring_dict_reclaims_subtrees_after_root_ttl():
+    now = time.time()
+    # 根容器已超过 24 小时有效期，仍必须继续递归清理全部过期子节点。
+    root = ExpiringTempDict(exp=86400, ts=now - 200000.0, root=True)
+    for index in range(100):
+        root[f"expired-{index}"] = ExpiringTempDict(exp=10, ts=now - 1000.0, root=False)
+    root["live"] = ExpiringTempDict(exp=60, ts=now - 5, data={"ok": True}, root=False)
+    root.clear_expired(now=now)
+    return len(root) == 1 and "live" in root and root["live"]["ok"] is True
+
+
+def _test_expiring_dict_nested_preserves_live_grandchild():
+    now = time.time()
+    root = ExpiringTempDict(exp=86400, ts=now - 100000.0, root=True)
+    mid = ExpiringTempDict(exp=86400, ts=now - 100000.0, root=False)
+    mid["expired"] = ExpiringTempDict(exp=10, ts=now - 100000.0, data={"x": 1}, root=False)
+    mid["live"] = ExpiringTempDict(exp=60, ts=now - 10, data={"x": 2}, root=False)
+    root["channel"] = mid
+
+    root.clear_expired(now=now)
+    if "channel" not in root or "expired" in mid.data or "live" not in mid.data:
+        return False
+
+    # 最后一个活跃叶子过期后，空中间层容器也随之回收。
+    root.clear_expired(now=now + 120)
+    return len(root) == 0
+
+
+async def _test_expiring_dict_clear_all_concurrent_event_loop():
+    now = time.time()
+    root = ExpiringTempDict(exp=86400, ts=now - 90000, root=True)
+    for index in range(600):
+        root[f"old-{index}"] = ExpiringTempDict(exp=1, ts=now - 100, data={"v": index}, root=False)
+
+    async def writer():
+        for index in range(50):
+            root[f"fresh-{index}"] = ExpiringTempDict(exp=3600, ts=now, data={"v": index}, root=False)
+            await asyncio.sleep(0)
+
+    await asyncio.gather(ExpiringTempDict.clear_all(now=now), writer())
+    return all(f"old-{i}" not in root.data for i in range(600)) and all(f"fresh-{i}" in root.data for i in range(50))
+
+
 @func_case
 async def test_container(tester: Tester):
     """core.utils.container 的 TokenBucket 与 ExpiringTempDict 测试"""
@@ -161,5 +220,9 @@ async def test_container(tester: Tester):
     await tester.test(_test_expiring_dict_expiry, "ExpiringTempDict 过期测试")
     await tester.test(_test_expiring_dict_nested, "ExpiringTempDict 嵌套测试")
     await tester.test(_test_expiring_dict_serialization, "ExpiringTempDict 序列化测试")
+    await tester.test(_test_expiring_dict_reclaims_nonempty_expired_leaves, "非空过期叶容器回收测试")
+    await tester.test(_test_expiring_dict_reclaims_subtrees_after_root_ttl, "根容器超时后子树仍完整回收测试")
+    await tester.test(_test_expiring_dict_nested_preserves_live_grandchild, "多层嵌套保留活跃叶子并回收空中间层测试")
+    await tester.test(_test_expiring_dict_clear_all_concurrent_event_loop, "clear_all 并发读写安全测试")
 
     return tester

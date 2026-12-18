@@ -344,7 +344,9 @@ def list_docs(
     try:
         config = load_config(target)
         theme = resolve_theme(config)
-        catalog = load_catalog(target, labels=config.labels, locales=[locale.tag for locale in config.locales])
+        catalog = load_catalog(
+            target, labels=config.labels, locales=[locale.tag for locale in config.locales], summary=True
+        )
         toolchain = detect(theme.node_major)
     except DocsError as error:
         _fail(error)
@@ -667,7 +669,9 @@ def status_docs(
     try:
         config = load_config(target)
         theme = resolve_theme(config)
-        catalog = load_catalog(target, labels=config.labels, locales=[locale.tag for locale in config.locales])
+        catalog = load_catalog(
+            target, labels=config.labels, locales=[locale.tag for locale in config.locales], summary=True
+        )
         toolchain = detect(theme.node_major)
     except DocsError as error:
         _fail(error)

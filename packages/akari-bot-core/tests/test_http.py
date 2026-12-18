@@ -186,6 +186,70 @@ async def _test_request_url_private_ip_opt_outs():
         return False
 
 
+async def _test_request_url_follows_dynamic_config_and_offloads_cookies():
+    import asyncio
+
+    import akaribot.core.utils.http as http_module
+    from akaribot.core.config.base import CoreConfig, CoreSecretConfig
+    from akaribot.testing import mock_config
+
+    captured_client: dict = {}
+    captured_cookies: dict = {}
+    offloaded: list[object] = []
+    real_to_thread = asyncio.to_thread
+
+    class FakeResponse:
+        status_code = 200
+        text = "ok"
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured_client.update(kwargs)
+            self.cookies = captured_cookies
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def request(self, **_kwargs):
+            return FakeResponse()
+
+    async def tracked_to_thread(func, *args, **kwargs):
+        offloaded.append(func)
+        return await real_to_thread(func, *args, **kwargs)
+
+    with (
+        mock_config(
+            CoreConfig,
+            repo_url="https://dynamic.example/repo",
+            debug=True,
+            proxy_disable_ssl=False,
+            allow_request_private_ip=True,
+        ),
+        mock_config(CoreSecretConfig, proxy="http://127.0.0.1:7890"),
+        patch.object(http_module, "Info", SimpleNamespace(http_mock_enabled=False)),
+        patch.object(http_module.httpx, "AsyncClient", FakeClient),
+        patch.object(http_module.asyncio, "to_thread", new=tracked_to_thread),
+    ):
+        result = await http_module.request_url(
+            "http://127.0.0.1/dynamic",
+            "GET",
+            attempt=1,
+            cookies="sid=abc; theme=dark",
+        )
+
+    return (
+        result == "ok"
+        and captured_client.get("proxy") == "http://127.0.0.1:7890"
+        and captured_client.get("verify") is False
+        and captured_client.get("headers", {}).get("User-Agent") == "AkariBot/1.0 (+https://dynamic.example/repo)"
+        and captured_cookies == {"sid": "abc", "theme": "dark"}
+        and http_module._parse_cookies in offloaded
+    )
+
+
 @func_case
 async def test_http(tester: Tester):
     """akaribot.core.utils.http 模块的 HTTP 工具纯函数测试"""
@@ -197,4 +261,8 @@ async def test_http(tester: Tester):
     await tester.test(_test_private_ip_check_blocks_empty_dns_results, "private_ip_check 拒绝空 DNS 结果测试")
     await tester.test(_test_request_url_checks_redirect_before_sending, "request_url 重定向逐跳检查测试")
     await tester.test(_test_request_url_private_ip_opt_outs, "request_url 私网放行开关测试")
+    await tester.test(
+        _test_request_url_follows_dynamic_config_and_offloads_cookies,
+        "request_url 动态读取配置并通过 to_thread 解析 cookies 测试",
+    )
     return tester

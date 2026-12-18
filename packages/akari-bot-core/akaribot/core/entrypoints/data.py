@@ -11,6 +11,7 @@ import asyncio
 import datetime as dt
 import json
 import sys
+import threading
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -18,6 +19,7 @@ from uuid import UUID
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 200
+DEFAULT_IDLE_TIMEOUT = 60.0
 
 _INT_FIELDS = frozenset({"IntField", "BigIntField", "SmallIntField"})
 _TRUE_WORDS = frozenset({"true", "1", "yes", "y", "on"})
@@ -33,6 +35,18 @@ _TEXT_LOOKUPS = {"~": "icontains", "!~": "icontains", "^": "istartswith", "$": "
 
 class DataError(RuntimeError):
     """输入参数错误，包括未知表或列、缺少必填字段、主键不存在或值无法按列类型转换。"""
+
+
+def _q_expr():
+    from tortoise.expressions import Q
+
+    return Q
+
+
+def _db_lifecycle():
+    from akaribot.core.database import close_db, init_db
+
+    return init_db, close_db
 
 
 def _registered_tables() -> list[tuple[str, Any]]:
@@ -175,13 +189,13 @@ def _split_condition(raw: str, *, table: str) -> tuple[str, str, str]:
 
 
 def _condition_query(fields: Mapping[str, Any], table: str, raw: str) -> Any:
-    from tortoise.expressions import Q
+    q_expr = _q_expr()
 
     column, operator, value = _split_condition(raw, table=table)
     field = _column_or_fail(fields, table, column)
     kind = type(field).__name__
     if operator in _COMPARISON_LOOKUPS and value.strip().casefold() in _NULL_WORDS:
-        empty = Q(**{f"{column}__isnull": True})
+        empty = q_expr(**{f"{column}__isnull": True})
         return empty if operator == "=" else ~empty
     if operator in _TEXT_LOOKUPS and kind not in _TEXT_FIELDS:
         raise DataError(f"表 {table} 的列 {column} 是 {kind}，不支持包含或前后缀匹配；改用 =、!= 或大小比较。")
@@ -189,12 +203,12 @@ def _condition_query(fields: Mapping[str, Any], table: str, raw: str) -> Any:
     # Tortoise 的等值筛选直接使用列名，跳过拼接 `__exact` 后缀。
     lookup = _COMPARISON_LOOKUPS[operator] if operator in _COMPARISON_LOOKUPS else _TEXT_LOOKUPS[operator]
     key = column if lookup == "exact" else f"{column}__{lookup}"
-    condition = Q(**{key: coerced})
+    condition = q_expr(**{key: coerced})
     return ~condition if operator.startswith("!") else condition
 
 
 def _search_query(fields: Mapping[str, Any], table: str, keyword: str) -> Any:
-    from tortoise.expressions import Q
+    q_expr = _q_expr()
 
     text = keyword.strip()
     if not text:
@@ -202,9 +216,9 @@ def _search_query(fields: Mapping[str, Any], table: str, keyword: str) -> Any:
     names = [name for name, field in fields.items() if type(field).__name__ in _TEXT_FIELDS]
     if not names:
         raise DataError(f"表 {table} 没有可搜索的文本列；请改用 --filter 指定条件。")
-    combined = Q(**{f"{names[0]}__icontains": text})
+    combined = q_expr(**{f"{names[0]}__icontains": text})
     for name in names[1:]:
-        combined |= Q(**{f"{name}__icontains": text})
+        combined |= q_expr(**{f"{name}__icontains": text})
     return combined
 
 
@@ -364,8 +378,174 @@ async def _delete(table_name: str, *, key: str) -> dict[str, Any]:
     return {"table": table, "key": key, "deleted": deleted}
 
 
+def _worker_assignments(req_args: Mapping[str, Any], *, table: str) -> tuple[str, ...]:
+    raw = req_args.get("assignments")
+    if raw is None:
+        raw = req_args.get("set")
+    if raw is not None:
+        if isinstance(raw, str) or not isinstance(raw, Sequence):
+            raise DataError(f"表 {table} 的赋值列表必须是字符串数组。")
+        return tuple(str(item) for item in raw)
+    values = req_args.get("values")
+    if values is not None:
+        if not isinstance(values, Mapping):
+            raise DataError(f"表 {table} 的 values 必须是列名到取值的对象。")
+        return tuple(f"{column}={value}" for column, value in values.items())
+    return ()
+
+
+def _require_str(req_args: Mapping[str, Any], name: str) -> str:
+    value = req_args.get(name)
+    if not isinstance(value, str) or not value:
+        raise DataError(f"参数 {name!r} 必须是非空字符串。")
+    return value
+
+
+def _parse_int_arg(req_args: Mapping[str, Any], name: str, default: int) -> int:
+    value = req_args.get(name, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise DataError(f"参数 {name!r} 必须是整数。")
+    return value
+
+
+async def _handle_worker_op(op: Any, req_args: Mapping[str, Any]) -> Any:
+    if op == "ping":
+        return {"pong": True}
+    if op == "tables":
+        return await _tables()
+    if op == "rows":
+        table = _require_str(req_args, "table")
+        limit = _parse_int_arg(req_args, "limit", DEFAULT_LIMIT)
+        offset = _parse_int_arg(req_args, "offset", 0)
+        if limit < 0 or offset < 0:
+            raise DataError("limit 与 offset 不可为负数。")
+        raw_filters = req_args.get("filters", ())
+        if isinstance(raw_filters, str) or not isinstance(raw_filters, Sequence):
+            raise DataError("参数 'filters' 必须是字符串数组。")
+        order_by = req_args.get("order_by")
+        if order_by is not None and not isinstance(order_by, str):
+            raise DataError("参数 'order_by' 必须是字符串或 null。")
+        search = req_args.get("search", "")
+        if not isinstance(search, str):
+            raise DataError("参数 'search' 必须是字符串。")
+        count = bool(req_args["count"]) if "count" in req_args else not bool(req_args.get("no_count", False))
+        return await _rows(
+            table,
+            limit=min(limit, MAX_LIMIT),
+            offset=offset,
+            order_by=order_by,
+            filters=tuple(str(item) for item in raw_filters),
+            search=search,
+            count=count,
+        )
+    if op == "set":
+        table = _require_str(req_args, "table")
+        key = req_args.get("key")
+        if key is None or str(key) == "":
+            raise DataError("参数 'key' 不能为空。")
+        assignments = _worker_assignments(req_args, table=table)
+        return await _set(table, key=str(key), assignments=assignments)
+    if op == "insert":
+        table = _require_str(req_args, "table")
+        assignments = _worker_assignments(req_args, table=table)
+        return await _insert(table, assignments)
+    if op == "delete":
+        table = _require_str(req_args, "table")
+        key = req_args.get("key")
+        if key is None or str(key) == "":
+            raise DataError("参数 'key' 不能为空。")
+        return await _delete(table, key=str(key))
+    raise DataError(f"不支持的操作 {op!r}。")
+
+
+def _start_stdin_reader(stream: Any, loop: asyncio.AbstractEventLoop, queue: asyncio.Queue[str | None]) -> None:
+    def _push(item: str | None) -> None:
+        try:
+            loop.call_soon_threadsafe(queue.put_nowait, item)
+        except RuntimeError:
+            pass
+
+    def _reader() -> None:
+        try:
+            while True:
+                line = stream.readline()
+                if not line:
+                    _push(None)
+                    return
+                _push(line)
+        except Exception:  # noqa: BLE001 - 输入流异常视为输入结束并触发正常退出。
+            _push(None)
+
+    # 守护线程避免进程在闲置超时退出时阻塞于标准输入读取。
+    thread = threading.Thread(target=_reader, name="data-worker-stdin", daemon=True)
+    thread.start()
+
+
+async def _run_worker(*, idle_timeout: float, stdin: Any = None, stdout: Any = None) -> None:
+    if idle_timeout < 0:
+        raise DataError("idle_timeout 不可为负数。")
+    init_db, close_db = _db_lifecycle()
+
+    in_stream = sys.stdin if stdin is None else stdin
+    out_stream = sys.stdout if stdout is None else stdout
+
+    def _write_line(payload: Any) -> None:
+        json.dump(payload, out_stream, ensure_ascii=False)
+        out_stream.write("\n")
+        out_stream.flush()
+
+    await init_db(generate_schemas=False)
+    try:
+        # 启动阶段预热数据表所属包缓存，避免首次查询额外扫描包清单。
+        _table_owners()
+        _write_line({"type": "ready"})
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[str | None] = asyncio.Queue()
+        _start_stdin_reader(in_stream, loop, queue)
+        timeout = idle_timeout if idle_timeout > 0 else None
+        while True:
+            try:
+                line = await asyncio.wait_for(queue.get(), timeout=timeout)
+            except TimeoutError:
+                break
+            if line is None:
+                break
+            text = line.strip()
+            if not text:
+                continue
+            try:
+                request = json.loads(text)
+            except json.JSONDecodeError as exc:
+                _write_line({"id": None, "ok": False, "error": f"无效的请求 JSON：{exc}", "code": 2})
+                continue
+            if not isinstance(request, Mapping):
+                _write_line({"id": None, "ok": False, "error": "请求必须是 JSON 对象。", "code": 2})
+                continue
+            req_id = request.get("id")
+            op = request.get("op")
+            req_args = request.get("args")
+            if req_args is None:
+                req_args = {}
+            if not isinstance(req_args, Mapping):
+                _write_line({"id": req_id, "ok": False, "error": "args 必须是 JSON 对象。", "code": 2})
+                continue
+            if op == "shutdown":
+                _write_line({"id": req_id, "ok": True, "data": {"shutdown": True}})
+                break
+            try:
+                data_payload = await _handle_worker_op(op, req_args)
+            except DataError as exc:
+                _write_line({"id": req_id, "ok": False, "error": str(exc), "code": 2})
+            except Exception as exc:  # noqa: BLE001 - 单条请求异常不中断常驻进程。
+                _write_line({"id": req_id, "ok": False, "error": f"{type(exc).__name__}: {exc}", "code": 1})
+            else:
+                _write_line({"id": req_id, "ok": True, "data": data_payload})
+    finally:
+        await close_db()
+
+
 async def _dispatch(args: argparse.Namespace) -> Any:
-    from akaribot.core.database import close_db, init_db
+    init_db, close_db = _db_lifecycle()
 
     await init_db(generate_schemas=False)
     try:
@@ -444,12 +624,21 @@ def _build_parser() -> argparse.ArgumentParser:
     delete = sub.add_parser("delete", parents=[common], help="按主键删除数据项")
     delete.add_argument("table", help="表标识")
     delete.add_argument("--key", required=True, help="主键值")
+
+    worker = sub.add_parser("worker", parents=[common], help="启动短驻 NDJSON 工作进程复用数据库连接")
+    worker.add_argument(
+        "--idle-timeout",
+        type=float,
+        default=DEFAULT_IDLE_TIMEOUT,
+        help=f"闲置超时秒数，默认 {DEFAULT_IDLE_TIMEOUT:g}，设为 0 表示不限制",
+    )
     return parser
 
 
 def _emit(payload: Any) -> None:
     json.dump(payload, sys.stdout, ensure_ascii=False)
     sys.stdout.write("\n")
+    sys.stdout.flush()
 
 
 def _fail(message: str, code: int) -> int:
@@ -467,6 +656,14 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = _build_parser()
     args = parser.parse_args(argv)
+    if args.command == "worker":
+        try:
+            asyncio.run(_run_worker(idle_timeout=args.idle_timeout))
+        except DataError as exc:
+            return _fail(str(exc), 2)
+        except Exception as exc:  # noqa: BLE001 - 入口层捕获全部异常，错误信息面向调用方展示。
+            return _fail(f"{type(exc).__name__}: {exc}", 1)
+        return 0
     try:
         payload = asyncio.run(_dispatch(args))
     except DataError as exc:

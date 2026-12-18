@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from packaging.utils import canonicalize_name
 
 from akaribot.core.alive import Alive
+from akaribot.core.builtins.bot.accessor import get_bot
 from akaribot.core.builtins.filter import reload_filter_words as reload_badword_rules
 from akaribot.core.builtins.message.chain import MessageChain, MessageNodes
 from akaribot.core.builtins.message.internal import I18NContext
@@ -21,7 +22,6 @@ from akaribot.core.builtins.utils import command_prefix
 from akaribot.core.constants import Info
 from akaribot.core.constants.path import assets_path
 from akaribot.core.config.base import CoreConfig
-from akaribot.core.exports import exports, add_export
 from akaribot.core.i18n import Locale
 from akaribot.core.loader import ModulesManager
 from akaribot.core.logger import Logger
@@ -62,17 +62,25 @@ class JobQueueServer(JobQueueBase):
         # ServiceRoute 已在入队前从节点注册表选中了 ready 实例，直接复用该结果，避免重复查询。
         if route is not None and target != route.service:
             return
+        resolve_cached = getattr(cls.registry, "resolve_cached", None)
         if route is not None:
-            records = await cls.registry.resolve(
-                PeerSelector(
-                    roles=(route.role,) if route.role else (),
-                    services=(route.service,),
-                )
+            selector = PeerSelector(
+                roles=(route.role,) if route.role else (),
+                services=(route.service,),
             )
+            records = resolve_cached(selector) if resolve_cached is not None else None
+            if records is None:
+                records = await cls.registry.resolve(selector)
         else:
-            records = await cls.registry.resolve(PeerSelector.peer(target))
-            if not records:
-                records = await cls.registry.resolve(PeerSelector.service(target))
+            peer_selector = PeerSelector.peer(target)
+            service_selector = PeerSelector.service(target)
+            records = resolve_cached(peer_selector) if resolve_cached is not None else None
+            if records is None and resolve_cached is not None:
+                records = resolve_cached(service_selector)
+            if records is None:
+                records = await cls.registry.resolve(peer_selector)
+                if not records:
+                    records = await cls.registry.resolve(service_selector)
         if records:
             for record in records:
                 cls._update_peer_cache(record.snapshot())
@@ -103,7 +111,7 @@ async def report_error(method: str, details: str) -> None:
     _recent_reports[fingerprint] = now
 
     async def send_to_report_target(session, _report) -> None:
-        details_chain = await exports["Bot"].Hook.trigger(
+        details_chain = await get_bot().Hook.trigger(
             "parser_errors.format_error_detail",
             session_info=session,
             args={"text": details.strip()},
@@ -126,7 +134,7 @@ async def report_error(method: str, details: str) -> None:
 @ServerAPI.post_next_hop.bind(JobQueueServer)
 async def post_next_hop(next_hops: list[str], message: MessageChain | MessageNodes, module_name: str = "") -> bool:
     """解析备用会话并传递给对应平台。每次转发后候选项减少一项。"""
-    bot = exports["Bot"]
+    bot = get_bot()
     remaining = list(next_hops)
     while remaining:
         target_id = remaining.pop(0)
@@ -150,7 +158,7 @@ async def post_next_hop(next_hops: list[str], message: MessageChain | MessageNod
 
 @ServerAPI.receive_message.bind(JobQueueServer)
 async def receive_message(session_info: SessionInfo) -> None:
-    await parser(await exports["Bot"].MessageSession.from_session_info(session_info))
+    await parser(await get_bot().MessageSession.from_session_info(session_info))
 
 
 @ServerAPI.receive_event.bind(JobQueueServer)
@@ -163,7 +171,7 @@ async def receive_event(event_info: EventInfo) -> None:
 async def trigger_hook(module_or_hook_name: str, session_info: SessionInfo | None = None, **kwargs: Any) -> Any:
     if session_info is not None:
         await session_info.refresh_info()
-    result = await exports["Bot"].Hook.trigger(module_or_hook_name, session_info=session_info, args=kwargs)
+    result = await get_bot().Hook.trigger(module_or_hook_name, session_info=session_info, args=kwargs)
     Logger.trace(f"Trigger hook {module_or_hook_name} with args {kwargs}, result: {result}, type: {type(result)}")
     return result
 
@@ -173,7 +181,7 @@ async def direct_message(
     session_info: SessionInfo, message: MessageChain | MessageNodes, disable_secret_check: bool = True
 ) -> None:
     await session_info.refresh_info()
-    await exports["Bot"].send_direct_message(session_info, message, disable_secret_check=disable_secret_check)
+    await get_bot().send_direct_message(session_info, message, disable_secret_check=disable_secret_check)
 
 
 @ServerAPI.get_bot_version.bind(JobQueueServer)
@@ -523,9 +531,132 @@ async def post_package_remove(dist: str) -> bool:
     return await ModulesManager.remove_package(entry)
 
 
+async def _none_result() -> None:
+    return None
+
+
+def _db_models():
+    from akaribot.core.database import models as db_models
+
+    return db_models
+
+
+@ServerAPI.resolve_session_unions.bind(JobQueueServer)
+async def resolve_session_unions(
+    target_id: str | None = None,
+    sender_id: str | None = None,
+    create: bool = True,
+) -> dict:
+    from akaribot.core.builtins.session.union_snapshot import SenderUnionSnapshot, TargetUnionSnapshot
+
+    models = _db_models()
+    target_union_info, sender_union_info = await asyncio.gather(
+        models.TargetUnionInfo.get_by_target_id(target_id, create) if target_id else _none_result(),
+        models.SenderUnionInfo.get_by_sender_id(sender_id, create) if sender_id else _none_result(),
+    )
+    return {
+        "target": TargetUnionSnapshot.from_orm(target_union_info).to_dict() if target_union_info else None,
+        "sender": SenderUnionSnapshot.from_orm(sender_union_info).to_dict() if sender_union_info else None,
+    }
+
+
+@ServerAPI.query_union_policy.bind(JobQueueServer)
+async def query_union_policy(
+    target_id: str | None = None,
+    sender_id: str | None = None,
+    create_target: bool = True,
+    create_sender: bool = True,
+) -> dict:
+    models = _db_models()
+    target_union_info, sender_union_info = await asyncio.gather(
+        models.TargetUnionInfo.get_by_target_id(target_id, create_target) if target_id else _none_result(),
+        models.SenderUnionInfo.get_by_sender_id(sender_id, create_sender) if sender_id else _none_result(),
+    )
+    return {
+        "target_blocked": bool(target_union_info.blocked) if target_union_info else False,
+        "sender_blocked": bool(sender_union_info.blocked) if sender_union_info else False,
+        "sender_superuser": bool(sender_union_info.superuser) if sender_union_info else False,
+        "sender_trusted": bool(sender_union_info.trusted) if sender_union_info else False,
+    }
+
+
+@ServerAPI.record_unfriendly_action.bind(JobQueueServer)
+async def record_unfriendly_action(
+    sender_id: str,
+    action: str,
+    target_id: str | None = None,
+    target_prefix: str | None = None,
+    reason: str | None = None,
+    check_mute: bool = False,
+    block_target: bool = False,
+    untrust_sender: bool = False,
+) -> dict:
+    models = _db_models()
+
+    target_ids: list[str] = []
+    if target_id:
+        target_ids.append(target_id)
+    if target_prefix:
+        binds = await models.TargetUnionBind.filter(target_id__startswith=target_prefix)
+        for bind in binds:
+            if bind.target_id not in target_ids:
+                target_ids.append(bind.target_id)
+
+    if not target_ids:
+        return {
+            "triggered": False,
+            "muted": False,
+            "sender_superuser": False,
+            "recorded_count": 0,
+            "target_ids": [],
+        }
+
+    sender_union_info = await models.SenderUnionInfo.get_by_sender_id(sender_id)
+    detail = reason or ""
+    target_unions = []
+    for resolved_target_id in target_ids:
+        target_union_info = await models.TargetUnionInfo.get_by_target_id(resolved_target_id)
+        await models.UnfriendlyActionRecords.create(
+            target_id=resolved_target_id,
+            sender_id=sender_id,
+            target_union_id=target_union_info.union_id,
+            sender_union_id=sender_union_info.union_id,
+            action=action,
+            detail=detail,
+        )
+        target_unions.append(target_union_info)
+
+    recorded_count = len(target_unions)
+    muted = False
+    if check_mute:
+        for resolved_target_id in target_ids:
+            if await models.UnfriendlyActionRecords.check_mute(target_id=resolved_target_id):
+                muted = True
+                break
+
+    sender_superuser = bool(sender_union_info.superuser)
+    triggered = (
+        bool(muted and not sender_superuser) if check_mute else bool(recorded_count > 0 and not sender_superuser)
+    )
+    if triggered:
+        if block_target:
+            blocked_unions: set[str] = set()
+            for target_union_info in target_unions:
+                if target_union_info.union_id not in blocked_unions:
+                    await target_union_info.edit_attr("blocked", True)
+                    blocked_unions.add(target_union_info.union_id)
+        if untrust_sender:
+            await sender_union_info.switch_identity(trust=False)
+
+    return {
+        "triggered": triggered,
+        "muted": muted,
+        "sender_superuser": sender_superuser,
+        "recorded_count": recorded_count,
+        "target_ids": target_ids,
+    }
+
+
 @ProcessAPI.resource_usage.bind(JobQueueServer)
 async def resource_usage() -> dict[str, int]:
     return collect_self_usage()
-
-
-add_export(JobQueueServer)

@@ -5,7 +5,7 @@ from unittest.mock import patch
 import akaribot.core.builtins.bot as bot_module
 from akaribot.core.builtins.session.features import Features
 from akaribot.testing import func_case, ContainsAll, Tester
-from akaribot.core.utils.session import inject_features
+from akaribot.core.services.session import inject_features
 
 
 @func_case

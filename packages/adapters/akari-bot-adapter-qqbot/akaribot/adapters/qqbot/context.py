@@ -94,7 +94,7 @@ TYPING_EMOTES = tuple(sorted(TYPING_EMOTE_DIR.glob("*.gif"))) if TYPING_EMOTE_DI
 
 
 def _load_s3_storage():
-    from akaribot.core.utils.s3 import S3Storage
+    from akaribot.core.api.adapters import S3Storage
 
     return S3Storage
 

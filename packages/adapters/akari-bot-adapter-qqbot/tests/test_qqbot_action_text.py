@@ -17,7 +17,7 @@ from akaribot.core.builtins.message.internal import Button
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.i18n import Locale
 from akaribot.testing import func_case, Tester
-from akaribot.core.utils.button_runtime import (
+from akaribot.core.services.button_runtime import (
     BUTTON_TOKEN_PREFIX,
     ButtonConsumeStatus,
     consume_button,

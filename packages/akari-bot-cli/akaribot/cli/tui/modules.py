@@ -25,7 +25,12 @@ from akaribot.cli.tui.client import (
     OperationResult,
     as_string_tuple,
     as_text,
+    fetch_registry_snapshot,
+    invalidate_registry_cache,
+    local_available_payload,
+    package_list_payload,
     pick,
+    run_local_core_json,
     tail_text,
 )
 
@@ -457,6 +462,12 @@ class SubprocessModuleSource:
         """返回当前实例软件源中的可安装模块及安装状态。"""
         self.calls["available"] += 1
         # 适配器由独立页面管理，模块页仅查询模块。
+        if self._client.is_local:
+            try:
+                payload = local_available_payload(self.root, kind="module", timeout=self.timeout)
+            except Exception as error:  # noqa: BLE001 - 本地软件源查询失败统一转换为数据源异常。
+                raise ModuleSourceError(str(error)) from error
+            return normalize_records(payload)
         payload = self._run_json(("module", "available", "--json", "--kind", "module"), "module available --json")
         return normalize_records(payload)
 
@@ -464,13 +475,19 @@ class SubprocessModuleSource:
         """参见 :meth:`ModuleSource.install`。"""
         self.calls["install"] += 1
         name = record.dist or record.name
-        return self._run_cli(("module", "add", name), i18n.t("cli.tui.modules.label_install", name=name))
+        result = self._run_cli(("module", "add", name), i18n.t("cli.tui.modules.label_install", name=name))
+        if result.ok:
+            invalidate_registry_cache(self.root)
+        return result
 
     def uninstall(self, record: ModuleRecord) -> OperationResult:
         """参见 :meth:`ModuleSource.uninstall`。"""
         self.calls["uninstall"] += 1
         name = record.dist or record.name
-        return self._run_cli(("module", "remove", name), i18n.t("cli.tui.modules.label_uninstall", name=name))
+        result = self._run_cli(("module", "remove", name), i18n.t("cli.tui.modules.label_uninstall", name=name))
+        if result.ok:
+            invalidate_registry_cache(self.root)
+        return result
 
     async def stream_operation(
         self,
@@ -508,6 +525,7 @@ class SubprocessModuleSource:
                 i18n.t("cli.tui.common.failed_label", label=label),
                 tail_text(detail) or i18n.t("cli.tui.common.no_output"),
             )
+        invalidate_registry_cache(self.root)
         return OperationResult(True, i18n.t("cli.tui.modules.operation_done", label=label), detail)
 
     @staticmethod
@@ -557,7 +575,13 @@ class SubprocessModuleSource:
     def load_states(self) -> Mapping[str, bool | None]:
         """通过 ``module status --json`` 读取加载状态。实例未运行时仍可读取已有记录。"""
         self.calls["status"] = self.calls.get("status", 0) + 1
-        payload = self._run_json(("module", "status", "--json"), "module status --json")
+        if self._client.is_local:
+            try:
+                payload = run_local_core_json(self.root, "modules", "list", "--json", timeout=self.timeout)
+            except CliClientError as error:
+                raise self._translate_error(error, "module status --json") from error
+        else:
+            payload = self._run_json(("module", "status", "--json"), "module status --json")
         items = payload.get("modules") if isinstance(payload, Mapping) else payload
         if not isinstance(items, Sequence) or isinstance(items, str | bytes):
             raise ModuleSourceError(i18n.t("cli.tui.modules.src_bad_status", label="module status --json"))
@@ -573,6 +597,14 @@ class SubprocessModuleSource:
         return states
 
     def _list_from_cli_json(self) -> list[ModuleRecord]:
+        if self._client.is_local:
+            try:
+                snapshot = fetch_registry_snapshot(self.root, timeout=self.timeout)
+                if snapshot.error is not None:
+                    raise snapshot.error
+            except Exception as error:  # noqa: BLE001 - 本地查询失败统一交由调用方回退或展示。
+                raise ModuleSourceError(str(error)) from error
+            return normalize_records(package_list_payload(snapshot.packages))
         return normalize_records(self._run_json(("module", "list", "--json"), "module list --json"))
 
     def _list_from_instance(self) -> list[ModuleRecord]:
@@ -1928,6 +1960,7 @@ class ModulesPage(compat.Vertical):
 
     def action_refresh(self) -> None:
         """强制重新读取列表的键位动作。"""
+        invalidate_registry_cache()
         self.refresh_records(force=True)
 
     def action_focus_search(self) -> None:

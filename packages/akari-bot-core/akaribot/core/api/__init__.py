@@ -3,39 +3,257 @@
 模块包仅依赖该模块。core 内部模块在重构中可以自由移动，模块端的导入路径保持不变。
 平台适配器另有 :mod:`core.api.adapters` 收录仅适配器使用的工具。
 
-具体导入集中在 :mod:`core.api.base`，该模块仅负责转发。导入阶段不依赖实例配置，
-``core.api.base`` 的导入块在配置缺失时会整体中断。
-
-未绑定的名称由该模块的 ``__getattr__`` 在首次访问时重试，因此 CLI 与发现层可以在配置就绪之前
-安全导入该模块并读取 ``__api_version__``。
+全部公开导出由 ``__getattr__`` 按需解析并缓存，导入该模块时不触发配置加载或重型子系统初始化，
+CLI 与发现层可在配置就绪前读取 ``__api_version__``。
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from akaribot.core.api import base as _base
-from akaribot.core.constants.exceptions import ConfigFileNotFound
-from akaribot.core.registry import CORE_API_VERSION
 
-# 与发现层共用同一常量，registry 的 requires_core_api 校验规则据此检查包兼容性。
-# 依赖方向必须为 core.api 指向 core.registry，避免与 core.component 等导入阶段引用形成循环依赖。
-__api_version__ = CORE_API_VERSION
+if TYPE_CHECKING:
+    from akaribot.core.api.base import (
+        AbuseWarning as AbuseWarning,
+        ActionText as ActionText,
+        ActionTextElement as ActionTextElement,
+        Alive as Alive,
+        AnalyticsData as AnalyticsData,
+        AndTrigger as AndTrigger,
+        ArgumentPattern as ArgumentPattern,
+        Audio as Audio,
+        AudioElement as AudioElement,
+        BaseConfig as BaseConfig,
+        BaseElement as BaseElement,
+        Bind as Bind,
+        Bot as Bot,
+        Button as Button,
+        ButtonElement as ButtonElement,
+        ButtonFrame as ButtonFrame,
+        ButtonFrameElement as ButtonFrameElement,
+        ButtonPayload as ButtonPayload,
+        ButtonPermission as ButtonPermission,
+        ButtonRows as ButtonRows,
+        CFGManager as CFGManager,
+        Card as Card,
+        CardElement as CardElement,
+        Chainable as Chainable,
+        Choice as Choice,
+        CommandMeta as CommandMeta,
+        CommandParser as CommandParser,
+        ConfigValueError as ConfigValueError,
+        CoolDown as CoolDown,
+        CoreConfig as CoreConfig,
+        CoreSecretConfig as CoreSecretConfig,
+        CronTrigger as CronTrigger,
+        DBModel as DBModel,
+        DateTrigger as DateTrigger,
+        ElementScreenshotOptions as ElementScreenshotOptions,
+        Embed as Embed,
+        EmbedElement as EmbedElement,
+        EmbedField as EmbedField,
+        EmbedFieldElement as EmbedFieldElement,
+        EventInfo as EventInfo,
+        ExecutionLockList as ExecutionLockList,
+        ExpiringTempDict as ExpiringTempDict,
+        ExternalException as ExternalException,
+        Features as Features,
+        FetchedMessageSession as FetchedMessageSession,
+        FinishedSession as FinishedSession,
+        FontNotFoundError as FontNotFoundError,
+        FormattedTime as FormattedTime,
+        FormattedTimeElement as FormattedTimeElement,
+        GAME_EXPIRED as GAME_EXPIRED,
+        GlobalURLAllowlist as GlobalURLAllowlist,
+        GlobalURLBlocklist as GlobalURLBlocklist,
+        Handled as Handled,
+        HookPoint as HookPoint,
+        I18NContext as I18NContext,
+        I18NContextElement as I18NContextElement,
+        I18NMessageChain as I18NMessageChain,
+        Image as Image,
+        ImageElement as ImageElement,
+        ImageTable as ImageTable,
+        Info as Info,
+        InlineMention as InlineMention,
+        IntervalTrigger as IntervalTrigger,
+        InvalidHelpDocTypeError as InvalidHelpDocTypeError,
+        JobQueuesTable as JobQueuesTable,
+        LegacyScreenshotOptions as LegacyScreenshotOptions,
+        Locale as Locale,
+        Logger as Logger,
+        MaliciousLoginRecords as MaliciousLoginRecords,
+        Markdown as Markdown,
+        MarkdownElement as MarkdownElement,
+        Mention as Mention,
+        MentionElement as MentionElement,
+        MessageChain as MessageChain,
+        MessageNodes as MessageNodes,
+        MessageSession as MessageSession,
+        MigrationContext as MigrationContext,
+        Module as Module,
+        ModuleRuntimeManager as ModuleRuntimeManager,
+        ModuleStatus as ModuleStatus,
+        ModulesManager as ModulesManager,
+        NoReportException as NoReportException,
+        OrTrigger as OrTrigger,
+        PageScreenshotOptions as PageScreenshotOptions,
+        Param as Param,
+        Plain as Plain,
+        PlainElement as PlainElement,
+        PlatformMessageChain as PlatformMessageChain,
+        PlayState as PlayState,
+        RETIRED_SOURCES as RETIRED_SOURCES,
+        RETIRED_TARGETS as RETIRED_TARGETS,
+        Random as Random,
+        Raw as Raw,
+        RawElement as RawElement,
+        RawOptions as RawOptions,
+        RecoveryProposal as RecoveryProposal,
+        ReplaceElementScreenshotOptions as ReplaceElementScreenshotOptions,
+        RpcError as RpcError,
+        Secret as Secret,
+        SectionScreenshotOptions as SectionScreenshotOptions,
+        SecureRandom as SecureRandom,
+        SendMessageFailed as SendMessageFailed,
+        SenderUnionBind as SenderUnionBind,
+        SenderUnionInfo as SenderUnionInfo,
+        ServerAPI as ServerAPI,
+        SessionContextUnavailable as SessionContextUnavailable,
+        SessionFinished as SessionFinished,
+        SessionInfo as SessionInfo,
+        SourceOptions as SourceOptions,
+        Stop as Stop,
+        StopScope as StopScope,
+        StoredData as StoredData,
+        TargetUnionBind as TargetUnionBind,
+        TargetUnionInfo as TargetUnionInfo,
+        Template as Template,
+        TestException as TestException,
+        TokenBucket as TokenBucket,
+        UNION_SCOPE_SENDER as UNION_SCOPE_SENDER,
+        UNION_SCOPE_TARGET as UNION_SCOPE_TARGET,
+        URLElement as URLElement,
+        URLRule as URLRule,
+        URLRuleError as URLRuleError,
+        UnfriendlyActionRecords as UnfriendlyActionRecords,
+        UnionDeleteBlocked as UnionDeleteBlocked,
+        Url as Url,
+        Video as Video,
+        VideoElement as VideoElement,
+        WaitCancelException as WaitCancelException,
+        arrange_buttons as arrange_buttons,
+        build_button_rows as build_button_rows,
+        cb64imglst as cb64imglst,
+        check as check,
+        check_bool as check_bool,
+        check_web_render_status as check_web_render_status,
+        chunk_list as chunk_list,
+        close_web_render as close_web_render,
+        collect_locale_paths as collect_locale_paths,
+        command_prefix as command_prefix,
+        config_filename as config_filename,
+        confirm_command as confirm_command,
+        confirm_command_default as confirm_command_default,
+        confirm_prompt_key as confirm_prompt_key,
+        converter as converter,
+        cost_petal as cost_petal,
+        delete_url as delete_url,
+        dev_mode as dev_mode,
+        download as download,
+        email_report_enabled as email_report_enabled,
+        enqueue_notice as enqueue_notice,
+        escape_special_char as escape_special_char,
+        escape_table_cell as escape_table_cell,
+        evaluate_url_policy as evaluate_url_policy,
+        fetch_module_db as fetch_module_db,
+        find_brand_asset as find_brand_asset,
+        find_font as find_font,
+        format_table_code as format_table_code,
+        gained_petal as gained_petal,
+        get_available_locales as get_available_locales,
+        get_fontsize as get_fontsize,
+        get_message_chain as get_message_chain,
+        get_model_fields as get_model_fields,
+        get_model_names as get_model_names,
+        get_stored_list as get_stored_list,
+        get_url as get_url,
+        image_table_render as image_table_render,
+        init_web_render as init_web_render,
+        is_float as is_float,
+        is_int as is_int,
+        is_merge_route_allowed as is_merge_route_allowed,
+        is_module_allowed_when_retired as is_module_allowed_when_retired,
+        is_retired_client as is_retired_client,
+        is_retired_target as is_retired_target,
+        iter_at_code as iter_at_code,
+        lang_list as lang_list,
+        lost_petal as lost_petal,
+        markdown_to_plain_text as markdown_to_plain_text,
+        match_kecode as match_kecode,
+        matrix_homeserver_default as matrix_homeserver_default,
+        matrix_user_default as matrix_user_default,
+        module as module,
+        msgchain2image as msgchain2image,
+        normalize_button_click_limit as normalize_button_click_limit,
+        on_bot_config as on_bot_config,
+        on_module_config as on_module_config,
+        patch_url as patch_url,
+        platform_name_of as platform_name_of,
+        post_url as post_url,
+        proxy as proxy,
+        put_url as put_url,
+        qq_host_default as qq_host_default,
+        random_cache_path as random_cache_path,
+        render_at_code as render_at_code,
+        request_url as request_url,
+        reset_petals_if_due as reset_petals_if_due,
+        resolve_table_columns as resolve_table_columns,
+        restart as restart,
+        rickroll as rickroll,
+        run_sys_command as run_sys_command,
+        send_email as send_email,
+        send_report as send_report,
+        should_yield_channel as should_yield_channel,
+        sign_get_petal as sign_get_petal,
+        ssl_verify as ssl_verify,
+        svg_render as svg_render,
+        templates_to_str as templates_to_str,
+        truncate_text as truncate_text,
+        union_mutation as union_mutation,
+        update_stored_list as update_stored_list,
+        url_pattern as url_pattern,
+        web_render as web_render,
+        weblate_lang_codes as weblate_lang_codes,
+        wiki_allowlist_url_default as wiki_allowlist_url_default,
+        wrap_sender_id as wrap_sender_id,
+    )
+    from akaribot.core.registry import CORE_API_VERSION as __api_version__
 
 __all__ = ["__api_version__", *_base.__all__]
 
-try:
-    # 复制 base 已解析的名称。配置缺失时该导入会在中途中断，其余名称留给 __getattr__。
-    from akaribot.core.api.base import *
-except ConfigFileNotFound:
-    pass
-
 
 def __getattr__(name: str) -> Any:
-    """代理至实现模块，使配置缺失时未绑定的名称在首次访问时重试。
+    """按需转发公开接口名称并缓存解析结果。
 
     :param name: 公开接口名称。
     :return: 名称对应的对象。
     :raises AttributeError: 该名称不在公开接口导出的清单中。
     """
-    return getattr(_base, name)
+    if name == "__api_version__":
+        # 与发现层共用同一常量，依赖方向保持为 core.api 指向 core.registry。
+        from akaribot.core.registry import CORE_API_VERSION
+
+        globals()["__api_version__"] = CORE_API_VERSION
+        return CORE_API_VERSION
+    if name not in _base._LAZY_INDEX:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(_base, name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    """返回公开接口导出的全部名称。"""
+    return sorted(__all__)

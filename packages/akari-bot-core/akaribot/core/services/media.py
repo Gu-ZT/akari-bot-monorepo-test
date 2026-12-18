@@ -15,8 +15,10 @@ from akaribot.core.config.base import CoreConfig
 from akaribot.core.logger import Logger
 from akaribot.core.utils.cache import random_cache_path
 
-ffmpeg_path = CoreConfig.ffmpeg_path
-threshold = CoreConfig.media_compression_threshold
+
+def _read_file_base64(path: str) -> str:
+    with open(path, "rb") as file:
+        return base64.b64encode(file.read()).decode("UTF-8")
 
 
 async def resolve_media_path(element: ImageElement | AudioElement | VideoElement) -> str | None:
@@ -53,8 +55,7 @@ async def resolve_media_base64(element: ImageElement | AudioElement | VideoEleme
     if path is None:
         return None
     try:
-        with open(path, "rb") as file:
-            return base64.b64encode(file.read()).decode("UTF-8")
+        return await asyncio.to_thread(_read_file_base64, path)
     except OSError:
         Logger.exception(f"Unable to read media file {path}, skipping this element: ")
         return None
@@ -158,9 +159,11 @@ async def compress_audio_video(element: AudioElement | VideoElement, ffmpeg_path
 
 async def compress_media_chain(chain: MessageChain) -> MessageChain:
     """压缩消息链中的媒体。"""
+    threshold = CoreConfig.media_compression_threshold
     if threshold <= 0:
         return chain
 
+    ffmpeg_path = CoreConfig.ffmpeg_path
     threshold_bytes = int(threshold * 1024 * 1024)
     compressed = deepcopy(chain)
     valid_elements = []
@@ -168,7 +171,7 @@ async def compress_media_chain(chain: MessageChain) -> MessageChain:
 
     for element in compressed.values:
         if isinstance(element, ImageElement):
-            valid_elements.append(compress_image(element, threshold_bytes))
+            valid_elements.append(await asyncio.to_thread(compress_image, element, threshold_bytes))
             continue
         if not isinstance(element, (AudioElement, VideoElement)):
             valid_elements.append(element)

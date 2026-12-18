@@ -342,19 +342,17 @@ async def _test_typo_suggests_close_module():
         msg.session_info.client_name = "TEST"
         msg.check_super_user = lambda: False
 
-        from akaribot.core.exports import exports
+        import sys
+        from unittest.mock import patch
+
+        typo_module = sys.modules[suggest_correction.__module__]
 
         class _Bot:
             base_superuser_list = []
 
-        saved = exports.get("Bot")
-        exports["Bot"] = _Bot()
-        try:
+        with patch.object(typo_module, "Bot", _Bot):
             modules = {"zztestwiki": _Mod()}
             proposal = suggest_correction(msg, modules, "zztestwik")
-        finally:
-            if saved is not None:
-                exports["Bot"] = saved
         return isinstance(proposal, RecoveryProposal) and proposal.command_first_word == "zztestwiki"
     except Exception:
         import traceback
@@ -451,7 +449,6 @@ async def _test_per_subscription_timeout():
 async def _test_named_hook_skips_point_and_disabled():
     try:
         from akaribot.core.builtins.bot import Bot
-        from akaribot.core.loader import ModulesManager
 
         called = []
 
@@ -569,7 +566,6 @@ async def _test_named_hook_timeout_is_enforced():
 async def _test_event_handler_isolation():
     try:
         from akaribot.core.builtins.session.info import EventInfo
-        from akaribot.core.loader import ModulesManager
         from akaribot.core.types.module.component_meta import EventMeta
 
         called = []
@@ -686,7 +682,6 @@ def _test_looks_like_command_detection():
         from unittest.mock import patch
 
         from akaribot.core.builtins.parser.message import _looks_like_command
-        from akaribot.core.loader import ModulesManager
 
         msg = _FakeMsg()
         modules = {"ping": _make_module("ping"), "twenty-four": _make_module("twenty-four")}
@@ -743,7 +738,6 @@ async def _test_session_ready_draft_commit():
 
 async def _test_reload_failure_keeps_old_hooks():
     try:
-        from akaribot.core.loader import ModulesManager
         from akaribot.core.module_runtime import ModuleRuntimeManager
 
         called = []
@@ -831,6 +825,7 @@ async def test_parser_hooks(tester: Tester):
     await tester.test(_test_missing_runtime_generation_skipped, "missing runtime generation skipped")
     await tester.test(_test_disabled_rechecked_between_hooks, "disabled state rechecked between hooks")
     await tester.test(_test_outgoing_commit_failure_isolated, "outgoing commit failure isolated")
+    await tester.test(_test_hook_fast_path_creates_zero_tasks_and_caches_sort, "Hook 快捷路径零任务创建与排序缓存测试")
 
 
 async def _test_cleanup_cancellation_propagates():
@@ -1065,6 +1060,121 @@ async def _test_disabled_rechecked_between_hooks():
         outcome = await ParserHookExecutor(mm).dispatch(HookPoint.FINISHED, _FakeMsg())
         assert called == []
         assert outcome.executed == 1
+        return True
+    except Exception:
+        import traceback
+
+        traceback.print_exc()
+        return False
+
+
+async def _test_hook_fast_path_creates_zero_tasks_and_caches_sort():
+    try:
+        import asyncio
+        from unittest.mock import patch
+
+        from akaribot.core.builtins.parser.hooks import executor as parser_executor_module
+        from akaribot.core.module_runtime import ModuleRuntimeManager
+
+        seen = []
+
+        async def first(ctx):
+            seen.append(("first", ModuleRuntimeManager.current().module_name))
+            return Continue()
+
+        async def second(ctx):
+            seen.append(("second", ModuleRuntimeManager.current().module_name))
+            return Continue()
+
+        async def swallowed_timeout(ctx):
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                return Stop(scope=StopScope.MESSAGE)
+
+        sub_second = build_subscription(
+            "b", HookMeta(function=second, point=HookPoint.MESSAGE_NORMALIZED, priority=20, name="second"), 0
+        )
+        sub_first = build_subscription(
+            "a", HookMeta(function=first, point=HookPoint.MESSAGE_NORMALIZED, priority=10, name="first"), 0
+        )
+        mm = SimpleNamespace(
+            modules={"a": _make_module("a"), "b": _make_module("b")},
+            parser_hook_subscriptions={HookPoint.MESSAGE_NORMALIZED: [sub_second, sub_first]},
+        )
+        executor = ParserHookExecutor(mm)
+
+        created_tasks = 0
+        original_create_task = asyncio.create_task
+        original_ensure_future = asyncio.ensure_future
+
+        def counted_create_task(*args, **kwargs):
+            nonlocal created_tasks
+            created_tasks += 1
+            return original_create_task(*args, **kwargs)
+
+        def counted_ensure_future(*args, **kwargs):
+            nonlocal created_tasks
+            created_tasks += 1
+            return original_ensure_future(*args, **kwargs)
+
+        sort_calls = 0
+        original_sort_key = parser_executor_module.subscription_sort_key
+
+        def counted_sort_key(sub):
+            nonlocal sort_calls
+            sort_calls += 1
+            return original_sort_key(sub)
+
+        with (
+            patch.object(asyncio, "create_task", side_effect=counted_create_task),
+            patch.object(asyncio, "ensure_future", side_effect=counted_ensure_future),
+            patch.object(parser_executor_module, "subscription_sort_key", side_effect=counted_sort_key),
+        ):
+            outcome1 = await executor.dispatch(HookPoint.MESSAGE_NORMALIZED, _FakeMsg())
+            assert created_tasks == 0
+            assert seen == [("first", "a"), ("second", "b")]
+            assert outcome1.executed == 2
+            assert sort_calls == 2
+
+            # 订阅列表未变化时复用已排序缓存，跳过排序键计算。
+            seen.clear()
+            sort_calls = 0
+            outcome2 = await executor.dispatch(HookPoint.MESSAGE_NORMALIZED, _FakeMsg())
+            assert created_tasks == 0
+            assert seen == [("first", "a"), ("second", "b")]
+            assert outcome2.executed == 2
+            assert sort_calls == 0
+
+            # 列表更新后自动失效缓存并按最新顺序执行。
+            mm.parser_hook_subscriptions[HookPoint.MESSAGE_NORMALIZED] = [sub_second]
+            seen.clear()
+            outcome3 = await executor.dispatch(HookPoint.MESSAGE_NORMALIZED, _FakeMsg())
+            assert seen == [("second", "b")]
+            assert outcome3.executed == 1
+            assert sort_calls == 1
+
+        # 超时后即使 Hook 捕获 CancelledError 并返回结果，框架仍丢弃迟到结果。
+        mm_timeout = SimpleNamespace(
+            modules={"a": _make_module("a")},
+            parser_hook_subscriptions={
+                HookPoint.MESSAGE_NORMALIZED: [
+                    build_subscription(
+                        "a",
+                        HookMeta(
+                            function=swallowed_timeout,
+                            point=HookPoint.MESSAGE_NORMALIZED,
+                            name="swallow",
+                            timeout=0.01,
+                        ),
+                        0,
+                    )
+                ]
+            },
+        )
+        outcome_timeout = await ParserHookExecutor(mm_timeout).dispatch(HookPoint.MESSAGE_NORMALIZED, _FakeMsg())
+        assert outcome_timeout.failed == 1
+        assert isinstance(outcome_timeout.result, Continue)
         return True
     except Exception:
         import traceback

@@ -10,6 +10,7 @@ CLI 以子进程调用该模块列出各个包的 ``docs/`` 目录与页面。�
 from __future__ import annotations
 
 import argparse
+import ast
 import atexit
 import importlib.metadata
 import importlib.util
@@ -61,10 +62,35 @@ def _prepare_catalog_sandbox() -> None:
     atexit.register(shutil.rmtree, directory, True)
 
 
-_prepare_catalog_sandbox()
+_DEFAULT_CONSTANTS_FILE = Path(__file__).resolve().parents[1] / "constants" / "default.py"
+_LANGUAGES_CACHE: dict[str, str] | None = None
 
-from akaribot.core.constants.default import lang_list  # noqa: E402 - 必须在确定配置目录之后导入。
-from akaribot.core.entrypoints.doc_facts import collect_package_facts  # noqa: E402 - 必须在确定配置目录之后导入。
+
+def _core_languages() -> dict[str, str]:
+    # 通过静态语法树读取语言表，避免导入 constants 包时触发路径常量固定。
+    global _LANGUAGES_CACHE
+    if _LANGUAGES_CACHE is not None:
+        return dict(_LANGUAGES_CACHE)
+    loaded = sys.modules.get("akaribot.core.constants.default")
+    if loaded is not None and isinstance(getattr(loaded, "lang_list", None), Mapping):
+        _LANGUAGES_CACHE = {str(k): str(v) for k, v in loaded.lang_list.items()}
+        return dict(_LANGUAGES_CACHE)
+    try:
+        tree = ast.parse(_DEFAULT_CONSTANTS_FILE.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id == "lang_list":
+                        raw = ast.literal_eval(node.value)
+                        if isinstance(raw, Mapping):
+                            _LANGUAGES_CACHE = {str(k): str(v) for k, v in raw.items()}
+                            return dict(_LANGUAGES_CACHE)
+    except (OSError, SyntaxError, ValueError):
+        pass
+    from akaribot.core.constants.default import lang_list
+
+    _LANGUAGES_CACHE = {str(k): str(v) for k, v in lang_list.items()}
+    return dict(_LANGUAGES_CACHE)
 
 
 DOCS_GROUP = "akaribot.docs"
@@ -572,6 +598,7 @@ def _class_payload(name: str, cls: type) -> dict[str, Any]:
 
 
 def _api_catalog(warnings: list[str]) -> dict[str, Any]:
+    _prepare_catalog_sandbox()
     try:
         from akaribot.core import api
         from akaribot.core.api import adapters
@@ -622,6 +649,7 @@ def _build_package(
     editable: bool,
     find_spec: Callable[[str], Any],
     warnings: list[str],
+    summary_only: bool = False,
 ) -> dict[str, Any] | None:
     try:
         doc_dir = _locate_doc_dir(import_path, find_spec)
@@ -640,6 +668,13 @@ def _build_package(
         field: _doc_asset(doc_dir, meta, field, key, warnings) if meta else None
         for field in ("logo", "logo_dark", "avatar", "character", "credits", "pixel_runtime", "pixel_worker")
     }
+    api_catalog = {} if summary_only or key != "core" else _api_catalog(warnings)
+    if summary_only:
+        facts: dict[str, Any] = {}
+    else:
+        from akaribot.core.entrypoints.doc_facts import collect_package_facts
+
+        facts = collect_package_facts(doc_dir.parent, warnings)
     return {
         "key": key,
         "dist": dist_name,
@@ -647,8 +682,8 @@ def _build_package(
         "group": _as_text(meta.get("kind")) or _group_of(key),
         "version": version,
         "dependencies": list(dependencies),
-        "languages": dict(lang_list) if key == "core" else {},
-        "api_catalog": _api_catalog(warnings) if key == "core" else {},
+        "languages": _core_languages() if key == "core" else {},
+        "api_catalog": api_catalog,
         "title": _as_text(meta.get("title")) or name,
         "summary": _as_text(meta.get("summary")) or summary,
         "order": _as_order(meta.get("order", DEFAULT_ORDER), key, warnings),
@@ -660,12 +695,16 @@ def _build_package(
         "editable": editable,
         "overview": meta.get("overview", True) is not False,
         "pages": pages,
-        "facts": collect_package_facts(doc_dir.parent, warnings),
+        "facts": facts,
     }
 
 
 def _package_from_entry_point(
-    entry_point: Any, find_spec: Callable[[str], Any], warnings: list[str]
+    entry_point: Any,
+    find_spec: Callable[[str], Any],
+    warnings: list[str],
+    *,
+    summary_only: bool = False,
 ) -> dict[str, Any] | None:
     key = str(getattr(entry_point, "name", "") or "")
     value = str(getattr(entry_point, "value", "") or "")
@@ -684,6 +723,7 @@ def _package_from_entry_point(
         editable=_is_editable(dist),
         find_spec=find_spec,
         warnings=warnings,
+        summary_only=summary_only,
     )
 
 
@@ -767,6 +807,8 @@ def collect(
     entry_points: Callable[[], Iterable[Any]] | None = None,
     find_spec: Callable[[str], Any] | None = None,
     stale_entries: Callable[[], Iterable[Any]] | None = None,
+    *,
+    summary: bool = False,
 ) -> dict[str, Any]:
     """收集各个包的文档清单。
 
@@ -774,6 +816,7 @@ def collect(
     :param find_spec: 按导入路径定位包的可调用对象。默认使用 :func:`importlib.util.find_spec`。
     :param stale_entries: 返回“源码已声明、可编辑安装元数据未记录”条目的可调用对象。默认在读取
         已安装元数据时扫描可编辑安装，注入 ``entry_points`` 时不扫描。
+    :param summary: 为 ``True`` 时仅收集包清单与页面元数据，跳过 API 目录与结构化数据采集。
     :return: ``{"schema": 1, "packages": [...], "warnings": [...]}``。
     """
     locate = find_spec or importlib.util.find_spec
@@ -789,7 +832,7 @@ def collect(
     seen: set[str] = set()
     if discovered:
         for entry_point in discovered:
-            item = _package_from_entry_point(entry_point, locate, warnings)
+            item = _package_from_entry_point(entry_point, locate, warnings, summary_only=summary)
             if item is None:
                 continue
             if item["key"] in seen:
@@ -801,7 +844,7 @@ def collect(
         for entry_point in stale() if stale is not None else ():
             if entry_point.name in seen:
                 continue
-            item = _package_from_entry_point(entry_point, locate, warnings)
+            item = _package_from_entry_point(entry_point, locate, warnings, summary_only=summary)
             if item is None:
                 continue
             seen.add(item["key"])
@@ -824,6 +867,7 @@ def collect(
                 editable=True,
                 find_spec=locate,
                 warnings=warnings,
+                summary_only=summary,
             )
             if item is not None:
                 packages.append(item)
@@ -838,6 +882,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("command", nargs="?", default="list", choices=("list",), help="子命令，目前只有 list")
     parser.add_argument("--json", action="store_true", help="以 JSON 输出，供 CLI 解析")
+    parser.add_argument("--summary", action="store_true", help="仅输出包清单与页面元数据，跳过 API 目录与结构化数据")
     return parser
 
 
@@ -848,7 +893,7 @@ def main(argv: list[str] | None = None) -> int:
     :return: 进程退出码，0 表示成功，2 表示参数错误。
     """
     args = _build_parser().parse_args(argv)
-    data = collect()
+    data = collect(summary=args.summary)
     if args.json:
         json.dump(data, sys.stdout, ensure_ascii=False)
         sys.stdout.write("\n")

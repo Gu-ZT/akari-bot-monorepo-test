@@ -62,8 +62,6 @@ async def _make_held_session(
 
 async def _test_features_inject_action_text():
     try:
-        from akaribot.core.builtins.session.info import SessionInfo
-
         session_info = await SessionInfo.assign(
             target_id="TEST|Group|action_text",
             target_from="TEST|Group",
@@ -1304,7 +1302,6 @@ async def _test_send_message_binds_button_callback_reply_id():
     from akaribot.core.builtins.message.chain import MessageChain
     from akaribot.core.builtins.message.elements import ButtonFrameElement
     from akaribot.core.builtins.message.internal import Button
-    from akaribot.core.builtins.session.info import SessionInfo
     from akaribot.core.builtins.session.internal import MessageSession
     from akaribot.core.i18n import Locale
 
@@ -1361,7 +1358,6 @@ async def _test_button_callback_registered_before_send_returns():
     from akaribot.core.builtins.message.chain import MessageChain
     from akaribot.core.builtins.message.elements import ButtonFrameElement
     from akaribot.core.builtins.message.internal import Button
-    from akaribot.core.builtins.session.info import SessionInfo
     from akaribot.core.builtins.session.internal import MessageSession
     from akaribot.core.i18n import Locale
 
@@ -1421,7 +1417,6 @@ async def _test_button_callback_registered_before_send_returns():
 async def _test_send_failure_does_not_leave_callback():
     from akaribot.core.builtins.message.chain import MessageChain
     from akaribot.core.builtins.message.internal import Button
-    from akaribot.core.builtins.session.info import SessionInfo
     from akaribot.core.builtins.session.internal import MessageSession
     from akaribot.core.i18n import Locale
 
@@ -1691,8 +1686,6 @@ async def _test_callback_ignores_missing_reply_id():
 
 
 async def _test_callback_is_scoped_by_message_channel():
-    from akaribot.core.builtins.session.info import SessionInfo
-
     SessionTaskManager._callback_list.clear()
     called = []
 
@@ -2047,7 +2040,6 @@ async def _test_parser_runs_command_during_fallthrough_wait():
     from akaribot.core.loader import ModulesManager
     from akaribot.core.types import Module
     from akaribot.core.types.module.component_meta import CommandMeta
-    from akaribot.testing.mock.session import MockMessageSession
 
     called = []
 
@@ -2143,7 +2135,6 @@ async def _test_reply_task_normalizes_integer_reply_id():
 
 
 async def _test_wait_next_message_registers_before_fast_reply():
-    from akaribot.core.builtins.session.info import SessionInfo
     from akaribot.core.builtins.session.internal import MessageSession
     from akaribot.core.constants import WaitCancelException
 
@@ -2178,7 +2169,6 @@ async def _test_wait_next_message_preserves_choice_rows():
     from akaribot.core.builtins.message.chain import MessageChain
     from akaribot.core.builtins.message.elements import ButtonFrameElement
     from akaribot.core.builtins.message.internal import ButtonFrame
-    from akaribot.core.builtins.session.info import SessionInfo
     from akaribot.core.builtins.session.internal import MessageSession
     from akaribot.core.utils.button import build_button_rows
 
@@ -3287,6 +3277,87 @@ async def _test_mock_strict_confirm_rejects_other_reply():
     return result is False
 
 
+async def _test_parser_hot_path_sql_compression():
+    from tortoise import connections
+
+    from akaribot.core.builtins.converter import converter
+    from akaribot.core.builtins.message.chain import MessageChain
+    from akaribot.core.builtins.parser.message import parser
+    from akaribot.core.builtins.session.internal import MessageSession
+    from akaribot.core.database.models import UNION_SCOPE_SENDER, clear_union_cache
+
+    target_id = "TEST|Group|hotpath-sql-compress"
+    normal_sender_id = "TEST|hotpath-sql-normal"
+    blocked_sender_id = "TEST|hotpath-sql-blocked"
+    conn = connections.get("default")
+
+    async def count_queries(coro):
+        queries = []
+        orig_exec = conn.execute_query
+        orig_dict = conn.execute_query_dict
+
+        async def _exec(sql, values=None):
+            queries.append(sql)
+            return await orig_exec(sql, values)
+
+        async def _dict(sql, values=None):
+            queries.append(sql)
+            return await orig_dict(sql, values)
+
+        with (
+            patch.object(conn, "execute_query", side_effect=_exec),
+            patch.object(conn, "execute_query_dict", side_effect=_dict),
+        ):
+            await coro
+        return queries
+
+    target = await TargetUnionInfo.resolve_union(target_id)
+    normal_sender = await SenderUnionInfo.resolve_union(normal_sender_id)
+    blocked_sender = await SenderUnionInfo.resolve_union(blocked_sender_id)
+    await blocked_sender.edit_attr("blocked", True)
+    try:
+        # 进程内刚构建的会话在处理常规群聊消息时跳过刷新查询。
+        fresh_info = await SessionInfo.assign(
+            target_id=target_id,
+            target_from="TEST|Group",
+            client_name="TEST",
+            sender_id=normal_sender_id,
+            messages=MessageChain.assign("just chatting here"),
+        )
+        fresh_queries = await count_queries(parser(MessageSession(fresh_info)))
+        if fresh_queries:
+            return False
+
+        # 跨进程反序列化的常规群聊消息在场景缓存命中时延后加载用户 Union，不触发数据库查询。
+        ipc_payload = converter.unstructure(fresh_info)
+        ipc_info = converter.structure(ipc_payload, SessionInfo)
+        clear_union_cache(UNION_SCOPE_SENDER)
+        ipc_chat_queries = await count_queries(parser(MessageSession(ipc_info)))
+        if ipc_chat_queries:
+            return False
+
+        # 跨进程反序列化的被封禁用户发送命令时，按需加载用户 Union 并由入口策略拦截。
+        blocked_info = await SessionInfo.assign(
+            target_id=target_id,
+            target_from="TEST|Group",
+            client_name="TEST",
+            sender_id=blocked_sender_id,
+            messages=MessageChain.assign("~coin"),
+        )
+        blocked_ipc = converter.structure(converter.unstructure(blocked_info), SessionInfo)
+        clear_union_cache(UNION_SCOPE_SENDER)
+        sent = []
+        with patch.object(
+            PlatformAPI, "send_message", new=AsyncMock(side_effect=lambda *a, **k: sent.append(a) or ["1"])
+        ):
+            await parser(MessageSession(blocked_ipc))
+        return len(sent) == 0 and isinstance(blocked_ipc.sender_union_info, SenderUnionInfo)
+    finally:
+        await blocked_sender.delete_union()
+        await normal_sender.delete_union()
+        await target.delete_union()
+
+
 @func_case
 async def test_features(tester: Tester):
     """akaribot.core.builtins.session.features 模块 Features 测试"""
@@ -3296,8 +3367,79 @@ async def test_features(tester: Tester):
     await tester.test(_test_hold_normalizes_remote_context_unavailable, "跨进程 hold 上下文缺失归一化测试")
     await tester.test(_test_session_refresh_updates_derived_union_state, "SessionInfo 刷新派生状态测试")
     await tester.test(_test_session_refresh_does_not_recreate_deleted_unions, "SessionInfo 刷新不复活已删除 Union")
+    await tester.test(_test_parser_hot_path_sql_compression, "parser 常规群聊零查询与命令按需加载用户 Union 测试")
 
     return tester
+
+
+async def _test_unrelated_lock_release_causes_zero_false_wakeups():
+    ExecutionLockList._list.clear()
+    ExecutionLockList._acquired_at.clear()
+    ExecutionLockList._reservations.clear()
+    ExecutionLockList._key_waiters.clear()
+    owners = []
+    contenders = []
+    wait_tasks = []
+    other_owner = None
+    try:
+        for index in range(20):
+            owner, contender = await _make_lock_contenders(f"TEST|lock-isolation-{index}")
+            if not await ExecutionLockList.acquire(owner):
+                return False
+            owners.append(owner)
+            contenders.append(contender)
+        other_owner, _ = await _make_lock_contenders("TEST|lock-isolation-unrelated")
+
+        for contender in contenders:
+            wait_tasks.append(asyncio.create_task(ExecutionLockList.acquire(contender, wait=True)))
+        if not await _wait_until(
+            lambda: all(f"TEST|lock-isolation-{index}" in ExecutionLockList._key_waiters for index in range(20))
+        ):
+            return False
+
+        watched_senders = {f"TEST|lock-isolation-{index}" for index in range(20)}
+        woken_senders: list[str] = []
+        original_current_keys = ExecutionLockList._current_keys
+
+        async def tracked_current_keys(msg):
+            sender_id = ExecutionLockList._subject(msg).session_info.sender_id
+            if sender_id in watched_senders:
+                woken_senders.append(sender_id)
+            return await original_current_keys(msg)
+
+        with patch.object(ExecutionLockList, "_current_keys", side_effect=tracked_current_keys):
+            for _ in range(3):
+                if not await ExecutionLockList.acquire(other_owner):
+                    return False
+                ExecutionLockList.remove(other_owner)
+            await asyncio.sleep(0.02)
+            # 释放无关身份的租约时，20 个等待中的竞争者均保持休眠，0 次误唤醒。
+            if woken_senders or any(task.done() for task in wait_tasks):
+                return False
+
+            ExecutionLockList.remove(owners[0])
+            acquired = await asyncio.wait_for(wait_tasks[0], timeout=1 * TIME_SCALE)
+            await asyncio.sleep(0.02)
+            # 释放匹配租约后仅唤醒对应的竞争者，其余 19 个等待者仍无误唤醒。
+            if not acquired or set(woken_senders) != {"TEST|lock-isolation-0"}:
+                return False
+            if any(task.done() for task in wait_tasks[1:]):
+                return False
+        return True
+    finally:
+        for task in wait_tasks:
+            if not task.done():
+                task.cancel()
+        if wait_tasks:
+            await asyncio.gather(*wait_tasks, return_exceptions=True)
+        for msg in (*owners, *contenders):
+            ExecutionLockList.remove(msg)
+        if other_owner is not None:
+            ExecutionLockList.remove(other_owner)
+        ExecutionLockList._list.clear()
+        ExecutionLockList._acquired_at.clear()
+        ExecutionLockList._reservations.clear()
+        ExecutionLockList._key_waiters.clear()
 
 
 @func_case
@@ -3306,6 +3448,7 @@ async def test_execution_lock(tester: Tester):
     await tester.test(_test_lock_add_remove, "ExecutionLockList 添加和移除测试")
     await tester.test(_test_lock_expires_after_timeout, "ExecutionLockList 持有超时自动解除测试")
     await tester.test(_test_waiting_acquire_wakes_on_lease_expiry, "等待中的命令在锁超时后解除阻塞测试")
+    await tester.test(_test_unrelated_lock_release_causes_zero_false_wakeups, "释放无关执行锁零误唤醒测试")
     await tester.test(_test_lock_shared_by_bound_identities, "ExecutionLockList 绑定身份共享测试")
     await tester.test(_test_lock_non_owner_cannot_release, "ExecutionLockList 非所有者不能释放测试")
     await tester.test(_test_old_owner_cannot_release_reacquired_lock, "ExecutionLockList 旧所有者幂等释放测试")

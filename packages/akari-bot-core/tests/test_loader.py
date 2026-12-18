@@ -1294,6 +1294,44 @@ async def _test_unload_drains_queue_before_stopping_runtime():
         _restore_module_manager(snapshot)
 
 
+def _test_alias_first_word_index_sync_and_patch_compat():
+    module_name = "__test_loader_alias_idx"
+    try:
+        test_module = Module.assign(
+            module_name=module_name,
+            alias={
+                "__idx": module_name,
+                "__idx sub": f"{module_name} sub",
+                "__idx sub deep": f"{module_name} deep",
+            },
+            recommend_modules=None,
+            developers=None,
+        )
+        ModulesManager.add_module(test_module, "test.py")
+        ModulesManager.refresh_modules_aliases()
+
+        entries = ModulesManager.get_aliases_for_first_word("__idx")
+        if [item[0] for item in entries] != ["__idx sub deep", "__idx sub", "__idx"]:
+            return False
+        if ModulesManager.get_aliases_for_first_word("__idx_missing") != ():
+            return False
+
+        # 直接通过 patch.object 替换 modules_aliases 时，首词索引自动同步重建并在退出后恢复。
+        with patch.object(ModulesManager, "modules_aliases", {"__patched": module_name}):
+            patched_entries = ModulesManager.get_aliases_for_first_word("__patched")
+            if len(patched_entries) != 1 or patched_entries[0][3] != module_name:
+                return False
+            if ModulesManager.get_aliases_for_first_word("__idx") != ():
+                return False
+
+        restored = ModulesManager.get_aliases_for_first_word("__idx")
+        return [item[0] for item in restored] == ["__idx sub deep", "__idx sub", "__idx"]
+    finally:
+        ModulesManager.modules.pop(module_name, None)
+        ModulesManager.modules_origin.pop(module_name, None)
+        ModulesManager.refresh_modules_aliases()
+
+
 @func_case
 async def test_loader(tester: Tester):
     """core.loader 模块加载器测试"""
@@ -1313,6 +1351,7 @@ async def _run_loader_cases(tester: Tester):
         _test_get_module_and_alias_first_words,
         "ModulesManager.get_module_and_alias_first_words 测试",
     )
+    await tester.test(_test_alias_first_word_index_sync_and_patch_compat, "模块别名首词索引同步与替换兼容测试")
     await tester.test(_test_renamed_modules_keep_legacy_aliases, "模块主名连字符迁移别名测试")
     await tester.test(_test_module_status_alias_migration, "ModuleStatus 旧主名加载状态迁移测试")
     await tester.test(_test_reload_preserves_mixed_status_and_rebuilds_registries, "模块重载保留混合状态与注册表")

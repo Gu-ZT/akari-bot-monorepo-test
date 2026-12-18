@@ -5,13 +5,13 @@ from dataclasses import replace
 from datetime import datetime, timedelta, UTC
 from unittest.mock import AsyncMock, patch
 
+from akaribot.core.builtins.bot import Bot
 from akaribot.core.database.models import JobQueuesTable
 from akaribot.core.queue.base import JobQueueBase
 from akaribot.core.queue.codec import decode
 from akaribot.core.queue.contracts import ServerAPI
 from akaribot.core.queue.server import JobQueueServer
 from akaribot.core.queue.transport import PROTOCOL_VERSION, RpcResponse
-from akaribot.core.exports import exports
 from akaribot.testing import func_case, Tester
 from akaribot.testing.timing import TIME_SCALE
 
@@ -189,7 +189,7 @@ async def _test_trigger_hook_result_is_not_overwritten():
     (received,) = await JobQueueServer.transport.receive(["QUEUE-HOOK-AUDIT"])
     expected = {"hook": "value"}
 
-    with patch.object(exports["Bot"].Hook, "trigger", new=AsyncMock(return_value=expected)):
+    with patch.object(Bot.Hook, "trigger", new=AsyncMock(return_value=expected)):
         await JobQueueServer._process_task(received)
 
     (response,) = await QueueAuditRuntime.transport.consume_responses([request.task_id])

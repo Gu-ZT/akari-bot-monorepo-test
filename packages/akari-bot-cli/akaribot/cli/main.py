@@ -4,31 +4,42 @@
 实例操作一律通过 :class:`akaribot.cli.instance.Instance` 执行。
 """
 
+from collections.abc import Callable, Iterator, Mapping, MutableMapping
+import importlib
 from importlib import metadata
 from pathlib import Path
+from typing import Any
 
 import typer
+from typer.core import TyperCommand, TyperGroup
+from typer.main import get_group_from_info
+from typer.models import TyperInfo
 
 from akaribot.cli import __version__, i18n
-from akaribot.cli.commands import (
-    adapter,
-    config,
-    db,
-    docs,
-    doctor,
-    init,
-    instance,
-    logs,
-    migrate,
-    module,
-    new,
-    run,
-    service,
-    test,
-    tui,
-    venv,
-    workspace,
+
+# 子命令按展示顺序声明，仅在命中命令或文档采集遍历命令映射时按需导入模块。
+_LAZY_SUBCOMMANDS: tuple[tuple[str, str, str | None, str], ...] = (
+    ("init", "akaribot.cli.commands.init", "cli.init.help", ""),
+    ("run", "akaribot.cli.commands.run", "cli.run.help", ""),
+    ("service", "akaribot.cli.commands.service", "cli.service.help", ""),
+    ("test", "akaribot.cli.commands.test", "cli.test.help", ""),
+    ("module", "akaribot.cli.commands.module", "cli.module.help", ""),
+    ("config", "akaribot.cli.commands.config", "cli.config.help", ""),
+    ("db", "akaribot.cli.commands.db", "cli.db.help", ""),
+    ("instance", "akaribot.cli.commands.instance", "cli.instance_cmd.help", ""),
+    ("adapter", "akaribot.cli.commands.adapter", "cli.adapter.help", ""),
+    ("venv", "akaribot.cli.commands.venv", "cli.venv.help", ""),
+    ("workspace", "akaribot.cli.commands.workspace", "cli.workspace.help", ""),
+    ("doctor", "akaribot.cli.commands.doctor", "cli.doctor.help", ""),
+    ("docs", "akaribot.cli.commands.docs", "cli.docs.help", ""),
+    ("new", "akaribot.cli.commands.new", None, "脚手架"),
+    ("tui", "akaribot.cli.commands.tui", "cli.tui_cmd.help", ""),
+    ("logs", "akaribot.cli.commands.logs", "cli.logs.help", ""),
+    ("migrate", "akaribot.cli.commands.migrate", "cli.migrate.help", ""),
 )
+_LAZY_SPEC_BY_NAME: dict[str, tuple[str, str | None, str]] = {
+    name: (module_path, help_key, literal_help) for name, module_path, help_key, literal_help in _LAZY_SUBCOMMANDS
+}
 
 DIST_NAME = "akari-bot-cli"
 # 无子命令时的退出码。click 8.2 及以上版本将 no_args_is_help 实现为 NoArgsIsHelpError，表示参数不足。
@@ -61,35 +72,93 @@ def _version_callback(value: bool) -> None:
         raise typer.Exit()
 
 
+class _LazyCommandMap(MutableMapping[str, Any]):
+    def __init__(self, loader: Callable[[str], Any], initial: Mapping[str, Any] | None = None) -> None:
+        self._loader = loader
+        self._loaded: dict[str, Any] = dict(initial or {})
+        self._order: list[str] = list(dict.fromkeys((*_LAZY_SPEC_BY_NAME, *self._loaded)))
+
+    def is_loaded(self, name: str) -> bool:
+        return name in self._loaded
+
+    def __getitem__(self, key: str) -> Any:
+        if key in self._loaded:
+            return self._loaded[key]
+        if key in _LAZY_SPEC_BY_NAME:
+            command = self._loader(key)
+            self._loaded[key] = command
+            return command
+        raise KeyError(key)
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        if key not in self._order:
+            self._order.append(key)
+        self._loaded[key] = value
+
+    def __delitem__(self, key: str) -> None:
+        if key not in self._order:
+            raise KeyError(key)
+        self._order.remove(key)
+        self._loaded.pop(key, None)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._order)
+
+    def __len__(self) -> int:
+        return len(self._order)
+
+    def __contains__(self, key: object) -> bool:
+        return isinstance(key, str) and key in self._order
+
+
+class _LazyTyperGroup(TyperGroup):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._formatting_help = False
+        self._lazy_commands = _LazyCommandMap(self._load_subcommand, self.commands)
+        self.commands = self._lazy_commands
+
+    def _load_subcommand(self, cmd_name: str) -> Any:
+        module_path, _, _ = _LAZY_SPEC_BY_NAME[cmd_name]
+        module = importlib.import_module(module_path)
+        return get_group_from_info(
+            TyperInfo(module.app, name=cmd_name),
+            pretty_exceptions_short=app.pretty_exceptions_short,
+            suggest_commands=self.suggest_commands,
+            rich_markup_mode=self.rich_markup_mode,
+        )
+
+    def _help_stub(self, cmd_name: str) -> TyperCommand:
+        _, help_key, literal_help = _LAZY_SPEC_BY_NAME[cmd_name]
+        help_text = i18n.t(help_key) if help_key else literal_help
+        return TyperCommand(name=cmd_name, help=help_text, rich_markup_mode=self.rich_markup_mode)
+
+    def list_commands(self, ctx: Any) -> list[str]:
+        # 仅返回有序命令名称，避免基类遍历 commands.items() 触发全量导入。
+        return list(self._lazy_commands)
+
+    def get_command(self, ctx: Any, cmd_name: str) -> Any:
+        if self._formatting_help and cmd_name in _LAZY_SPEC_BY_NAME and not self._lazy_commands.is_loaded(cmd_name):
+            return self._help_stub(cmd_name)
+        return self._lazy_commands.get(cmd_name)
+
+    def format_help(self, ctx: Any, formatter: Any) -> None:
+        self._formatting_help = True
+        try:
+            super().format_help(ctx, formatter)
+        finally:
+            self._formatting_help = False
+
+
 app = typer.Typer(
     name="akaribot",
+    cls=_LazyTyperGroup,
     help="AkariBot 实例管理工具。",
     # 禁用 click 的 no_args_is_help，避免 click 8.2 及以上版本通过异常面板输出帮助文本。
     # 无参数调用由下方回调直接输出帮助，确保输出通道与退出码可控。
     no_args_is_help=False,
     add_completion=False,
 )
-
-for sub in (
-    init,
-    run,
-    service,
-    test,
-    module,
-    config,
-    db,
-    instance,
-    adapter,
-    venv,
-    workspace,
-    doctor,
-    docs,
-    new,
-    tui,
-    logs,
-    migrate,
-):
-    app.add_typer(sub.app, name=sub.__name__.rsplit(".", 1)[-1])
 
 
 @app.callback(invoke_without_command=True)

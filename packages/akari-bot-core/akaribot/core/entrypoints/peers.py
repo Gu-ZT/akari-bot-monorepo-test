@@ -20,7 +20,7 @@ async def _snapshot() -> dict:
         from akaribot.core.database import close_db, init_db
         from akaribot.core.database.models import JobQueuePeersTable
 
-        await init_db(generate_schemas=False)
+        await init_db(load_module_db=False, generate_schemas=False)
     except Exception as exc:  # noqa: BLE001 - 数据库不可用属于回退状态。
         return {"peers": [], "available": False, "note": f"数据库不可用：{exc}"}
 

@@ -1,16 +1,21 @@
 """数据库页，提供已注册数据表与数据项的浏览功能，并通过模态框确认写入操作。
 
-数据读取与写入均通过 ``akaribot db`` 子命令执行。
-内容区不足 :data:`SIDE_BY_SIDE_MIN_WIDTH` 列时，表清单、数据项与编辑区分为 2 行显示。
+本地默认运行时按需启动短驻 core ``data worker`` 子进程复用数据库连接，自定义执行器或外部 CLI 覆盖时通过
+``akaribot db`` 子进程执行。内容区不足 :data:`SIDE_BY_SIDE_MIN_WIDTH` 列时，表清单、数据项与编辑区分为 2 行显示。
 """
 
 from __future__ import annotations
 
 import asyncio
+import atexit
 import json
+import queue
 import re
 import subprocess
+import threading
 import time
+import weakref
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -19,10 +24,21 @@ from typing import Any, Protocol, runtime_checkable
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
 from akaribot.cli.tui import layout_tree
-from akaribot.cli.tui.client import CliClient, CliClientError, extract_json, tail_text
+from akaribot.cli.tui.client import (
+    CliClient,
+    CliClientError,
+    extract_json,
+    open_local_instance,
+    run_local_core,
+    tail_text,
+)
 
 # 仅加载当前页，避免一次读取大量数据。分页与总数由 core 计算。
 PAGE_LIMIT = 50
+# 短驻数据工作进程空闲 60 秒后自动退出，释放数据库连接与内存。
+WORKER_IDLE_TIMEOUT_SECONDS = 60
+# 优雅停机等待上限，超时后由终止信号收尾，防止界面退出阻塞。
+WORKER_STOP_SECONDS = 2.0
 # 3 栏并排所需的最小内容宽度为表清单 26 列、数据项 32 列（4 个翻页按钮的自然宽度）与编辑区 34 列。
 # 窄屏幕终端采用 2 行布局，为数据项和编辑区保留可读宽度。
 SIDE_BY_SIDE_MIN_WIDTH = 92
@@ -505,11 +521,278 @@ class StaticDatabaseSource:
         return self._delete_result
 
 
+class _WorkerUnsupportedError(RuntimeError):
+    pass
+
+
+class _WorkerBrokenError(RuntimeError):
+    def __init__(self, returncode: int | None, detail: str) -> None:
+        super().__init__(detail)
+        self.returncode = returncode
+        self.detail = detail
+
+
+def _pump_stdout_lines(stream: Any, out_queue: queue.Queue[str | None]) -> None:
+    try:
+        for line in stream:
+            out_queue.put(line)
+    except Exception:  # noqa: BLE001 - 管道结束或读取异常时放入结束标记，唤醒等待线程。
+        pass
+    finally:
+        out_queue.put(None)
+
+
+def _drain_stderr_lines(stream: Any, tail: deque[str]) -> None:
+    try:
+        for line in stream:
+            stripped = line.rstrip()
+            if stripped:
+                tail.append(stripped)
+    except Exception:  # noqa: BLE001 - 后台日志管道结束时静默退出。
+        pass
+
+
+class _DataWorkerClient:
+    def __init__(self, *, idle_timeout: float = WORKER_IDLE_TIMEOUT_SECONDS) -> None:
+        self._idle_timeout = max(1, int(idle_timeout))
+        self._lock = threading.Lock()
+        self._proc: subprocess.Popen[str] | None = None
+        self._queue: queue.Queue[str | None] | None = None
+        self._stderr_tail: deque[str] = deque(maxlen=40)
+        self._root: Path | None = None
+        self._seq = 0
+
+    @property
+    def running(self) -> bool:
+        proc = self._proc
+        return proc is not None and proc.poll() is None
+
+    def close(self, *, graceful: bool = True) -> None:
+        with self._lock:
+            self._close_locked(graceful=graceful)
+
+    def _close_locked(self, *, graceful: bool) -> None:
+        proc = self._proc
+        self._proc = None
+        self._queue = None
+        self._root = None
+        if proc is None:
+            return
+        try:
+            if graceful and proc.poll() is None and proc.stdin is not None:
+                try:
+                    proc.stdin.write(json.dumps({"id": "shutdown", "op": "shutdown", "args": {}}) + "\n")
+                    proc.stdin.flush()
+                    proc.stdin.close()
+                except OSError:
+                    pass
+                try:
+                    proc.wait(timeout=WORKER_STOP_SECONDS)
+                except subprocess.TimeoutExpired:
+                    pass
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    try:
+                        proc.wait(timeout=1.0)
+                    except subprocess.TimeoutExpired:
+                        pass
+        finally:
+            for stream in (proc.stdin, proc.stdout, proc.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+
+    def _stderr_text(self) -> str:
+        return tail_text("\n".join(self._stderr_tail), STATUS_TAIL_LIMIT)
+
+    def _start_locked(self, root: Path, *, cmd: str, timeout: float) -> None:
+        from akaribot.cli.instance import CliError
+
+        try:
+            target = open_local_instance(root)
+        except CliError as error:
+            raise DatabaseSourceError(
+                i18n.t("cli.tui.common.error_separator").join(
+                    [i18n.t("cli.tui.database.err_exit", cmd=cmd, code=1), str(error)]
+                )
+            ) from error
+        argv = target.core_argv("data", "worker", "--idle-timeout", str(self._idle_timeout))
+        if not target.python_exists:
+            raise DatabaseSourceError(i18n.t("cli.tui.database.err_exec", cmd=cmd, error=target.python))
+        try:
+            proc = subprocess.Popen(  # noqa: S603
+                argv,
+                cwd=str(target.root),
+                env=target.core_env(),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+            )
+        except OSError as error:
+            raise DatabaseSourceError(i18n.t("cli.tui.database.err_exec", cmd=cmd, error=error)) from error
+        out_queue: queue.Queue[str | None] = queue.Queue()
+        stderr_tail: deque[str] = deque(maxlen=40)
+        self._proc = proc
+        self._queue = out_queue
+        self._stderr_tail = stderr_tail
+        self._root = target.root
+        threading.Thread(target=_pump_stdout_lines, args=(proc.stdout, out_queue), daemon=True).start()
+        threading.Thread(target=_drain_stderr_lines, args=(proc.stderr, stderr_tail), daemon=True).start()
+
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self._close_locked(graceful=False)
+                raise DatabaseSourceError(i18n.t("cli.tui.database.err_timeout", cmd=cmd, seconds=f"{timeout:g}"))
+            try:
+                line = out_queue.get(timeout=remaining)
+            except queue.Empty:
+                self._close_locked(graceful=False)
+                raise DatabaseSourceError(
+                    i18n.t("cli.tui.database.err_timeout", cmd=cmd, seconds=f"{timeout:g}")
+                ) from None
+            if line is None:
+                try:
+                    code = proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    code = proc.poll()
+                detail = self._stderr_text()
+                self._close_locked(graceful=False)
+                # 旧版 core 不识别 worker 子命令时以退出码 2 结束，调用方据此回退单次子进程。
+                if code == 2:
+                    raise _WorkerUnsupportedError(detail or "worker subcommand unsupported")
+                raise _WorkerBrokenError(code, detail)
+            text = line.strip()
+            if not text.startswith("{"):
+                continue
+            try:
+                frame = json.loads(text)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(frame, Mapping) and frame.get("type") == "ready":
+                return
+
+    def request(
+        self,
+        root: Path,
+        op: str,
+        args: Mapping[str, Any],
+        *,
+        cmd: str,
+        timeout: float,
+    ) -> Any:
+        resolved = Path(root).expanduser().resolve()
+        with self._lock:
+            if self._proc is not None and self._root is not None and self._root != resolved:
+                self._close_locked(graceful=True)
+            for attempt in range(2):
+                reused = self._proc is not None and self._proc.poll() is None
+                if not reused:
+                    if self._proc is not None:
+                        self._close_locked(graceful=False)
+                    try:
+                        self._start_locked(resolved, cmd=cmd, timeout=timeout)
+                    except _WorkerBrokenError as broken:
+                        raise DatabaseSourceError(
+                            i18n.t("cli.tui.common.error_separator").join(
+                                [
+                                    i18n.t("cli.tui.database.err_exit", cmd=cmd, code=broken.returncode or 1),
+                                    broken.detail or i18n.t("cli.tui.common.no_output"),
+                                ]
+                            )
+                        ) from broken
+                proc = self._proc
+                out_queue = self._queue
+                assert proc is not None and out_queue is not None and proc.stdin is not None
+                self._seq += 1
+                req_id = str(self._seq)
+                payload_line = json.dumps({"id": req_id, "op": op, "args": dict(args)}, ensure_ascii=False) + "\n"
+                try:
+                    proc.stdin.write(payload_line)
+                    proc.stdin.flush()
+                except OSError as error:
+                    self._close_locked(graceful=False)
+                    if reused and attempt == 0:
+                        continue
+                    raise DatabaseSourceError(i18n.t("cli.tui.database.err_exec", cmd=cmd, error=error)) from error
+
+                deadline = time.monotonic() + timeout
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        self._close_locked(graceful=False)
+                        raise DatabaseSourceError(
+                            i18n.t("cli.tui.database.err_timeout", cmd=cmd, seconds=f"{timeout:g}")
+                        )
+                    try:
+                        line = out_queue.get(timeout=remaining)
+                    except queue.Empty:
+                        self._close_locked(graceful=False)
+                        raise DatabaseSourceError(
+                            i18n.t("cli.tui.database.err_timeout", cmd=cmd, seconds=f"{timeout:g}")
+                        ) from None
+                    if line is None:
+                        code = proc.poll()
+                        detail = self._stderr_text()
+                        self._close_locked(graceful=False)
+                        if reused and attempt == 0:
+                            break
+                        raise DatabaseSourceError(
+                            i18n.t("cli.tui.common.error_separator").join(
+                                [
+                                    i18n.t("cli.tui.database.err_exit", cmd=cmd, code=code or 1),
+                                    detail or i18n.t("cli.tui.common.no_output"),
+                                ]
+                            )
+                        )
+                    text = line.strip()
+                    if not text.startswith("{"):
+                        continue
+                    try:
+                        frame = json.loads(text)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(frame, Mapping) or str(frame.get("id") or "") != req_id:
+                        continue
+                    if frame.get("ok") is True:
+                        return frame.get("data")
+                    code = int(frame.get("code") or 1)
+                    detail = str(frame.get("error") or "") or self._stderr_text()
+                    raise DatabaseSourceError(
+                        i18n.t("cli.tui.common.error_separator").join(
+                            [i18n.t("cli.tui.database.err_exit", cmd=cmd, code=code), detail]
+                        )
+                    )
+        raise DatabaseSourceError(i18n.t("cli.tui.database.err_exec", cmd=cmd, error="worker retry exhausted"))
+
+
+_ACTIVE_DB_SOURCES: weakref.WeakSet[SubprocessDatabaseSource] = weakref.WeakSet()
+_DB_ATEXIT_REGISTERED = False
+
+
+def close_database_workers() -> None:
+    """优雅停止当前进程内所有活跃的数据库短驻工作进程。"""
+    for source in list(_ACTIVE_DB_SOURCES):
+        source.close()
+
+
 class SubprocessDatabaseSource:
-    """默认数据源，一律通过 ``akaribot db`` 子进程执行，CLI 进程内不导入 core。
+    """通过短驻 NDJSON core 工作进程或 CLI 子进程访问实例数据库，CLI 进程内不导入 core。
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
-    :param timeout: 单个子进程的超时秒数。
+    :param timeout: 单次查询或写入的超时秒数。
+    :param idle_timeout: 短驻工作进程空闲自动退出的秒数上限。
     :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
     """
 
@@ -518,21 +801,41 @@ class SubprocessDatabaseSource:
         *,
         root: Path | str | None = None,
         timeout: float = QUERY_TIMEOUT_SECONDS,
+        idle_timeout: float = WORKER_IDLE_TIMEOUT_SECONDS,
         runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     ) -> None:
         self.timeout = timeout
         self.calls = {"tables": 0, "rows": 0, "set": 0, "insert": 0, "delete": 0}
         self._client = CliClient(root=root, timeout=timeout, runner=runner)
+        self._worker = _DataWorkerClient(idle_timeout=idle_timeout)
+        self._worker_unsupported = False
+        self._register_exit_hook()
+
+    def _register_exit_hook(self) -> None:
+        global _DB_ATEXIT_REGISTERED
+        _ACTIVE_DB_SOURCES.add(self)
+        if not _DB_ATEXIT_REGISTERED:
+            atexit.register(close_database_workers)
+            _DB_ATEXIT_REGISTERED = True
 
     @property
     def root(self) -> Path:
         """返回实例根目录路径，明确指定的路径优先，其次为界面当前选中的实例，最后自动定位。"""
         return self._client.root
 
+    @property
+    def worker_running(self) -> bool:
+        """返回当前短驻数据工作进程是否处于运行状态。"""
+        return self._worker.running
+
+    def close(self) -> None:
+        """优雅停止当前实例持有的短驻数据工作进程。"""
+        self._worker.close(graceful=True)
+
     def tables(self) -> Sequence[TableInfo]:
         """参见 :meth:`DatabaseSource.tables`。"""
         self.calls["tables"] += 1
-        return normalize_tables(self._invoke("tables"))
+        return normalize_tables(self._call("tables", {}, ("tables",)))
 
     def rows(
         self, table: str, *, limit: int, offset: int, query: RowQuery | None = None, count: bool = True
@@ -549,28 +852,68 @@ class SubprocessDatabaseSource:
             args += ["--order-by", condition.order_by]
         if not count:
             args += ["--no-count"]
-        return normalize_page(self._invoke(*args), table)
+        worker_args = {
+            "table": table,
+            "limit": limit,
+            "offset": offset,
+            "order_by": condition.order_by,
+            "filters": list(condition.filters),
+            "search": condition.search,
+            "count": count,
+        }
+        return normalize_page(self._call("rows", worker_args, args), table)
 
     def set_values(self, table: str, key: str, values: Mapping[str, str]) -> WriteResult:
-        """参见 :meth:`DatabaseSource.set_values`，每行执行一次 CLI 调用，各列通过重复的 ``--set`` 传递。"""
+        """参见 :meth:`DatabaseSource.set_values`，每行执行一次写入调用，各列通过重复的 ``--set`` 传递。"""
         self.calls["set"] += 1
+        assignments = [f"{column}={value}" for column, value in values.items()]
         args = ["set", table, "--key", key]
-        for column, value in values.items():
-            args.extend(["--set", f"{column}={value}"])
-        return self._write(*args)
+        for assignment in assignments:
+            args.extend(["--set", assignment])
+        return self._write_call("set", {"table": table, "key": key, "assignments": assignments}, args)
 
     def insert_row(self, table: str, values: Mapping[str, str]) -> WriteResult:
         """参见 :meth:`DatabaseSource.insert_row`。"""
         self.calls["insert"] += 1
+        assignments = [f"{column}={value}" for column, value in values.items()]
         args = ["insert", table]
-        for column, value in values.items():
-            args.extend(["--set", f"{column}={value}"])
-        return self._write(*args)
+        for assignment in assignments:
+            args.extend(["--set", assignment])
+        return self._write_call("insert", {"table": table, "assignments": assignments}, args)
 
     def delete_row(self, table: str, key: str) -> WriteResult:
         """删除指定数据项，使用 ``--yes`` 传递界面的确认结果。"""
         self.calls["delete"] += 1
-        return self._write("delete", table, "--key", key, "--yes")
+        return self._write_call("delete", {"table": table, "key": key}, ("delete", table, "--key", key, "--yes"))
+
+    def _call(self, op: str, worker_args: Mapping[str, Any], cli_args: Sequence[str]) -> Any:
+        if self._client.is_local and not self._worker_unsupported:
+            try:
+                return self._worker.request(
+                    self.root,
+                    op,
+                    worker_args,
+                    cmd=" ".join(cli_args),
+                    timeout=self.timeout,
+                )
+            except _WorkerUnsupportedError:
+                self._worker_unsupported = True
+        return self._invoke(*cli_args)
+
+    def _write_call(self, op: str, worker_args: Mapping[str, Any], cli_args: Sequence[str]) -> WriteResult:
+        # 分别返回执行失败与输出解析失败，便于定位错误。
+        try:
+            payload = self._call(op, worker_args, cli_args)
+        except DatabaseSourceError as error:
+            return WriteResult(False, str(error), "")
+        if not isinstance(payload, Mapping):
+            return WriteResult(
+                False, i18n.t("cli.tui.database.err_bad_payload"), tail_text(str(payload), STATUS_TAIL_LIMIT)
+            )
+        message = str(payload.get("error") or "")
+        if message:
+            return WriteResult(False, message, "")
+        return WriteResult(True, i18n.t("cli.tui.database.write_ok", table=str(payload.get("table") or "")), "")
 
     def _write(self, *args: str) -> WriteResult:
         # 分别返回执行失败与输出解析失败，便于定位错误。
@@ -590,7 +933,12 @@ class SubprocessDatabaseSource:
     def _invoke(self, *args: str) -> Any:
         cmd = " ".join(args)
         try:
-            completed = self._client.run(("db", *args, "--json"), timeout=self.timeout)
+            if self._client.is_local:
+                # CLI 的 db delete 子命令处理 --yes 开关，core 的 data 入口不接受该选项。
+                core_args = tuple(item for item in args if item != "--yes") if args and args[0] == "delete" else args
+                _, completed = run_local_core(self.root, "data", *core_args, "--json", timeout=self.timeout)
+            else:
+                completed = self._client.run(("db", *args, "--json"), timeout=self.timeout)
         except CliClientError as error:
             if error.kind == "timeout":
                 raise DatabaseSourceError(
@@ -984,6 +1332,12 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         self._sync_compact(self.size.height)
         # 数据加载前禁用不可用的分页操作，避免首帧渲染无效按钮。
         self._sync_pager()
+
+    def on_unmount(self) -> None:
+        """页面卸载时停止数据源持有的短驻工作进程。"""
+        close = getattr(self.source, "close", None)
+        if callable(close):
+            close()
 
     def _sync_layout(self, width: int) -> None:
         # 切换的是容器上的类，3 栏的构成与控件 id 均保持不变。并排所需宽度参见 SIDE_BY_SIDE_MIN_WIDTH。

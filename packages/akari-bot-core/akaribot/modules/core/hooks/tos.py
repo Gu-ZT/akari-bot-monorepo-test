@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 from functools import wraps
@@ -22,6 +23,17 @@ if TYPE_CHECKING:
     from akaribot.core.builtins.bot import Bot
 
 _I18N_KEY_RE = re.compile(r"^\{I18N:([^}]+)}$")
+# 同类命令频率限制键的最大原始字符数，超过上限后转换为固定长度的 SHA-256 摘要。
+_MAX_BUCKET_KEY_LENGTH = 64
+# 单个发送者在同类命令频率限制容器内保留的最大键数量。
+_MAX_SAME_BUCKETS_PER_SENDER = 256
+
+
+def _bucket_command_key(command: str) -> str:
+    text = str(command)
+    if len(text) <= _MAX_BUCKET_KEY_LENGTH:
+        return text
+    return f"sha256:{hashlib.sha256(text.encode('utf-8', errors='replace')).hexdigest()}"
 
 
 def _enable_tos() -> bool:
@@ -206,9 +218,17 @@ async def _msg_counter(msg, command: str, *, candidate_scope: bool = False):
 
     scope = StopScope.CANDIDATE if candidate_scope else StopScope.MESSAGE
     sender_key = sender_scope_key(msg)
+    command_key = _bucket_command_key(command)
     reason = None
 
-    bucket_same = _buckets_same[sender_key][command]
+    sender_buckets = _buckets_same[sender_key]
+    if command_key not in sender_buckets.data and len(sender_buckets.data) >= _MAX_SAME_BUCKETS_PER_SENDER:
+        sender_buckets.clear_expired()
+        while len(sender_buckets.data) >= _MAX_SAME_BUCKETS_PER_SENDER:
+            oldest_key = next(iter(sender_buckets.data))
+            sender_buckets.pop(oldest_key, None)
+
+    bucket_same = sender_buckets[command_key]
     if "bucket" not in bucket_same:
         bucket_same["bucket"] = TokenBucket(10, 300)
     if not bucket_same["bucket"].consume():
@@ -256,7 +276,13 @@ async def _apply_abuse(msg, reason: str):
         return
     if _warning_counts() >= 1 and not msg.check_super_user():
         await abuse_warn_target(msg, reason)
-        temp_ban_counter[sender_scope_key(msg)] = {"count": 1, "ts": time.time()}
+        scope_key = sender_scope_key(msg)
+        if scope_key:
+            temp_ban_counter[scope_key] = ExpiringTempDict(
+                exp=_temp_ban_time(),
+                data={"count": 1},
+                root=False,
+            )
         return
     await _send_generic_abuse_error(msg, reason)
 

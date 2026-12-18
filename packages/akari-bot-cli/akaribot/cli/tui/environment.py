@@ -11,7 +11,13 @@ from typing import Any, Protocol, runtime_checkable
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
 from akaribot.cli.tui import layout_tree
-from akaribot.cli.tui.client import CliClient, CliClientError, OperationResult
+from akaribot.cli.tui.client import (
+    CliClient,
+    CliClientError,
+    OperationResult,
+    invalidate_registry_cache,
+    open_local_instance,
+)
 
 # 虚拟环境操作包含依赖解析与安装过程，超时上限高于状态查询。
 ACTION_TIMEOUT_SECONDS = 1800.0
@@ -352,6 +358,8 @@ class SubprocessEnvironmentSource:
     def state(self) -> EnvironmentState:
         """参见 :meth:`EnvironmentSource.state`。"""
         self.calls["state"] += 1
+        if self._client.is_local:
+            return self._local_state()
         payload = self._invoke(("venv", "status", "--json"), timeout=self.query_timeout)
         packages = payload.get("installed")
         parsed: tuple[EnvironmentPackage, ...] | None = None
@@ -382,9 +390,50 @@ class SubprocessEnvironmentSource:
             requirements=tuple(str(spec) for spec in requirements) if isinstance(requirements, list) else (),
         )
 
+    def _local_state(self) -> EnvironmentState:
+        from akaribot.cli import venv as engine
+
+        try:
+            target = open_local_instance(self.root)
+            state = engine.venv_status(target)
+        except Exception as error:  # noqa: BLE001 - 本地环境探测失败统一转换为数据源异常。
+            raise EnvironmentSourceError(str(error)) from error
+        recorded = engine.requirement_names(state.requirements)
+        parsed: tuple[EnvironmentPackage, ...] | None = None
+        if state.installed is not None:
+            parsed = tuple(
+                EnvironmentPackage(
+                    dist=info.dist,
+                    version=info.version,
+                    editable=info.editable,
+                    recorded=info.dist in recorded,
+                    akari=engine.is_akari_dist(info),
+                    groups=tuple(sorted({key.split("|", 1)[0] for key in info.entry_points})),
+                    requires=tuple(info.requires),
+                    url=info.url,
+                )
+                for info in sorted(state.installed.values(), key=lambda item: item.dist)
+                if info.dist
+            )
+        return EnvironmentState(
+            mode=state.mode,
+            python=str(state.python),
+            venv_dir=str(state.venv_dir),
+            ready=state.exists,
+            packages=parsed,
+            core_version=state.core_version,
+            error=state.error,
+            requirements=tuple(state.requirements),
+        )
+
     def running(self) -> bool | None:
         """通过锁文件读取实例运行状态。"""
         self.calls["running"] = self.calls.get("running", 0) + 1
+        if self._client.is_local:
+            try:
+                return bool(open_local_instance(self.root).is_running())
+            except Exception:  # noqa: BLE001 - 探测异常按未知状态返回空值。
+                return None
         try:
             payload = self._invoke(("run", "--status", "--json"), timeout=self.query_timeout)
         except EnvironmentSourceError:
@@ -398,7 +447,10 @@ class SubprocessEnvironmentSource:
         args = ["venv", kind, "--yes"]
         if dry_run:
             args.insert(2, "--dry-run")
-        return self._run(args, label=label)
+        result = self._run(args, label=label)
+        if result.ok and not dry_run:
+            invalidate_registry_cache(self.root)
+        return result
 
     def add_package(self, spec: str, *, save: bool, upgrade: bool = False) -> OperationResult:
         """参见 :meth:`EnvironmentSource.add_package`。"""
@@ -407,13 +459,19 @@ class SubprocessEnvironmentSource:
         args = ["venv", "add", spec, "--save" if save else "--no-save"]
         if upgrade:
             args.append("--upgrade")
-        return self._run(args, label=label)
+        result = self._run(args, label=label)
+        if result.ok:
+            invalidate_registry_cache(self.root)
+        return result
 
     def remove_package(self, dist: str, *, save: bool) -> OperationResult:
         """参见 :meth:`EnvironmentSource.remove_package`。"""
         self.calls["package"] = self.calls.get("package", 0) + 1
         label = i18n.t("cli.tui.environment.label_remove_package", dist=dist)
-        return self._run(("venv", "remove", dist, "--save" if save else "--no-save"), label=label)
+        result = self._run(("venv", "remove", dist, "--save" if save else "--no-save"), label=label)
+        if result.ok:
+            invalidate_registry_cache(self.root)
+        return result
 
     def _run(self, args: Sequence[str], *, label: str) -> OperationResult:
         return self._client.run_operation(

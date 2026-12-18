@@ -725,7 +725,13 @@ async def _test_low_frequency_bindings_stay_out_of_footer():
     async def body(app, page, pilot, source):
         footer = app.query_one(compat.Footer)
         actions = {"start", "stop", "restart", "more", "refresh"}
-        keys = [child for child in footer.children if getattr(child, "action", "") in actions]
+        keys = []
+        # 高并发下页脚依赖刷新后重建子控件，先等待目标键位挂载完成再核对数量与宽度。
+        for _ in range(20):
+            keys = [child for child in footer.children if getattr(child, "action", "") in actions]
+            if len(keys) >= 3 and all(compat.widget_cells(child)[0] > 0 for child in keys):
+                break
+            await pilot.pause(0.05)
         width = sum(compat.widget_cells(child)[0] for child in keys)
         await pilot.press("q")
         return len(keys), width

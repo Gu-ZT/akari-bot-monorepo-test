@@ -1,8 +1,12 @@
 """JobQueue 后端初始化与通用传输接口约定测试。"""
 
+import asyncio
 import time
+import uuid
+from unittest.mock import patch
 
 from akaribot.core.config.jobqueue import JobQueueConfig, JobQueueSecretConfig
+from akaribot.core.database.models import JobQueuesTable
 from akaribot.core.queue.backend import create_jobqueue_backend
 from akaribot.core.queue.base import JobQueueBase
 from akaribot.core.queue.database import DatabaseJobQueueBackend, DatabaseMessageTransport, DatabasePeerRegistry
@@ -144,6 +148,104 @@ def _test_websocket_diagnostics_fit_small_frames():
     return len(_encode_frame(request_frame, 2048)) <= 2048 and len(_encode_frame(response_frame, 2048)) <= 2048
 
 
+async def _test_database_receive_batch_claim_sql_count():
+    transport = DatabaseMessageTransport()
+    target = f"BATCH-SQL-{uuid.uuid4().hex[:8]}"
+    requests = [RpcRequest(str(uuid.uuid4()), target, "batch.ping", {"i": i}, time.time() + 30) for i in range(20)]
+    task_ids = [request.task_id for request in requests]
+    await transport.send_many(requests)
+
+    db = JobQueuesTable._meta.db
+    sql_count = 0
+    orig_execute_query = db.execute_query
+    orig_execute_query_dict = db.execute_query_dict
+
+    async def counted_execute_query(*args, **kwargs):
+        nonlocal sql_count
+        sql_count += 1
+        return await orig_execute_query(*args, **kwargs)
+
+    async def counted_execute_query_dict(*args, **kwargs):
+        nonlocal sql_count
+        sql_count += 1
+        return await orig_execute_query_dict(*args, **kwargs)
+
+    try:
+        with (
+            patch.object(db, "execute_query", side_effect=counted_execute_query),
+            patch.object(db, "execute_query_dict", side_effect=counted_execute_query_dict),
+        ):
+            claimed = await transport.receive([target], peer_id="BATCH-PEER-1")
+        claimed_ids = [req.task_id for req in claimed]
+        rows = await JobQueuesTable.filter(task_id__in=task_ids).all()
+        return (
+            len(claimed) == 20
+            and set(claimed_ids) == set(task_ids)
+            and sql_count <= 3
+            and len(rows) == 20
+            and all(row.status == "processing" and row.claimed_by == "BATCH-PEER-1" for row in rows)
+        )
+    finally:
+        await JobQueuesTable.filter(task_id__in=task_ids).delete()
+
+
+async def _test_database_receive_concurrent_peers_disjoint_claims():
+    transport = DatabaseMessageTransport()
+    target = f"BATCH-RACE-{uuid.uuid4().hex[:8]}"
+    race_requests = [RpcRequest(str(uuid.uuid4()), target, "batch.race", {"i": i}, time.time() + 30) for i in range(20)]
+    race_ids = [request.task_id for request in race_requests]
+    partial_requests = [
+        RpcRequest(str(uuid.uuid4()), target, "batch.partial", {"i": i}, time.time() + 30) for i in range(10)
+    ]
+    partial_ids = [request.task_id for request in partial_requests]
+    all_ids = race_ids + partial_ids
+
+    try:
+        await transport.send_many(race_requests)
+        orig_get_all = JobQueuesTable.get_all
+        fetched = 0
+        both_fetched = asyncio.Event()
+
+        async def synchronized_get_all(targets, limit=None):
+            nonlocal fetched
+            rows = await orig_get_all(targets, limit=limit)
+            fetched += 1
+            if fetched >= 2:
+                both_fetched.set()
+            await asyncio.wait_for(both_fetched.wait(), timeout=5)
+            return rows
+
+        # 同步 2 个节点的候选快照，强制双方携带相同任务列表并发进入批量认领。
+        with patch.object(JobQueuesTable, "get_all", side_effect=synchronized_get_all):
+            claimed_a, claimed_b = await asyncio.gather(
+                transport.receive([target], peer_id="RACE-PEER-A"),
+                transport.receive([target], peer_id="RACE-PEER-B"),
+            )
+
+        ids_a = {req.task_id for req in claimed_a}
+        ids_b = {req.task_id for req in claimed_b}
+        if ids_a & ids_b or (ids_a | ids_b) != set(race_ids):
+            return False
+
+        race_rows = await JobQueuesTable.filter(task_id__in=race_ids).all()
+        for row in race_rows:
+            expected_owner = "RACE-PEER-A" if str(row.task_id) in ids_a else "RACE-PEER-B"
+            if row.status != "processing" or row.claimed_by != expected_owner:
+                return False
+
+        # 验证混合批次仅认领 pending 状态任务，保持其他节点已持有记录不变。
+        await transport.send_many(partial_requests)
+        mixed_claimed = await JobQueuesTable.claim_batch(all_ids, peer_id="RACE-PEER-C")
+        mixed_ids = {str(row.task_id) for row in mixed_claimed}
+        if mixed_ids != set(partial_ids):
+            return False
+
+        rechecked_race_rows = await JobQueuesTable.filter(task_id__in=race_ids).all()
+        return all(row.claimed_by in {"RACE-PEER-A", "RACE-PEER-B"} for row in rechecked_race_rows)
+    finally:
+        await JobQueuesTable.filter(task_id__in=all_ids).delete()
+
+
 @func_case
 async def test_jobqueue_backend(tester: Tester):
     await tester.test(_test_database_backend_is_a_complete_isolated_bundle, "数据库后端完整装配且实例隔离")
@@ -151,4 +253,6 @@ async def test_jobqueue_backend(tester: Tester):
     await tester.test(_test_partial_backend_start_is_closed_transactionally, "后端部分启动失败后执行关闭回滚")
     await tester.test(_test_batch_result_must_cover_every_request_once, "批量投递结果完整且互斥")
     await tester.test(_test_websocket_diagnostics_fit_small_frames, "WebSocket 小帧仍可传递错误诊断")
+    await tester.test(_test_database_receive_batch_claim_sql_count, "数据库后端批量认领维持常数次 SQL 查询")
+    await tester.test(_test_database_receive_concurrent_peers_disjoint_claims, "双节点并发批量认领互斥且不覆盖")
     return tester

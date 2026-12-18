@@ -1,28 +1,128 @@
+from __future__ import annotations
+
 import asyncio
 import importlib
 import inspect
+import sys
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass
-from typing import Any
-
-from tortoise import Tortoise
-from tortoise.context import TortoiseContext
+from typing import TYPE_CHECKING, Any
 
 from akaribot.core.builtins.temp import Temp
 from akaribot.core.logger import Logger
-from .compat import install_tortoise_transaction_compat
+from akaribot.core.runtime import LoopLocalLock
 from .link import get_db_link, prepare_db_link
-from .local import DB_LINK
-from .migration import run_startup_migrations
-from .models import DBModel
+from .state import is_db_initialized as is_db_initialized, set_db_initialized
 
-install_tortoise_transaction_compat()
+if TYPE_CHECKING:
+    from tortoise import Tortoise as Tortoise
+    from tortoise.context import TortoiseContext as TortoiseContext
 
-_reload_lock = asyncio.Lock()
+    from .local import DB_LINK as DB_LINK
+    from .migration import run_startup_migrations as run_startup_migrations
+    from .models import DBModel as DBModel, clear_union_cache as clear_union_cache
+
+_reload_lock = LoopLocalLock()
+_reload_maintenance_windows: list[Callable[[], AbstractAsyncContextManager[Any]]] = []
+
+
+def _ensure_tortoise_compat() -> None:
+    from .compat import install_tortoise_transaction_compat
+
+    install_tortoise_transaction_compat()
+
+
+if "tortoise" in sys.modules:
+    _ensure_tortoise_compat()
+
+
+def _get_tortoise():
+    if "Tortoise" in globals():
+        return globals()["Tortoise"]
+    from tortoise import Tortoise as _Tortoise
+
+    globals()["Tortoise"] = _Tortoise
+    return _Tortoise
+
+
+def _get_tortoise_context_cls():
+    if "TortoiseContext" in globals():
+        return globals()["TortoiseContext"]
+    from tortoise.context import TortoiseContext as _TortoiseContext
+
+    globals()["TortoiseContext"] = _TortoiseContext
+    return _TortoiseContext
+
+
+def _get_tortoise_context_module():
+    from tortoise import context as _tortoise_context
+
+    return _tortoise_context
+
+
+def _get_local_db_link() -> str:
+    if "DB_LINK" in globals():
+        return globals()["DB_LINK"]
+    from . import local
+
+    return local.DB_LINK
+
+
+def _get_db_model_cls():
+    if "DBModel" in globals():
+        return globals()["DBModel"]
+    from .models import DBModel as _DBModel
+
+    globals()["DBModel"] = _DBModel
+    return _DBModel
+
+
+def _get_clear_union_cache():
+    if "clear_union_cache" in globals():
+        return globals()["clear_union_cache"]
+    from .models import clear_union_cache as _clear_union_cache_fn
+
+    globals()["clear_union_cache"] = _clear_union_cache_fn
+    return _clear_union_cache_fn
+
+
+def _get_run_startup_migrations():
+    if "run_startup_migrations" in globals():
+        return globals()["run_startup_migrations"]
+    from .migration import run_startup_migrations as _run_startup_migrations
+
+    globals()["run_startup_migrations"] = _run_startup_migrations
+    return _run_startup_migrations
+
+
+def _clear_union_cache() -> None:
+    if "akaribot.core.database.models" not in sys.modules and "akaribot.core.database.union_cache" not in sys.modules:
+        return
+    _get_clear_union_cache()()
+
+
+def register_reload_maintenance_window(factory: Callable[[], AbstractAsyncContextManager[Any]]) -> None:
+    """注册数据库热重载期间使用的维护窗口工厂。
+
+    :param factory: 返回异步上下文管理器的无参数可调用对象。
+    """
+    if factory not in _reload_maintenance_windows:
+        _reload_maintenance_windows.append(factory)
+
+
+def unregister_reload_maintenance_window(factory: Callable[[], AbstractAsyncContextManager[Any]]) -> None:
+    """注销已注册的数据库热重载维护窗口工厂。
+
+    :param factory: 待注销的维护窗口工厂。
+    """
+    if factory in _reload_maintenance_windows:
+        _reload_maintenance_windows.remove(factory)
 
 
 @dataclass(slots=True)
 class PreparedDatabaseReload:
-    """A fully initialized database context waiting for atomic activation."""
+    """已完成初始化、等待原子切换的数据库上下文。"""
 
     context: TortoiseContext
     previous_context: TortoiseContext | None
@@ -32,6 +132,8 @@ class PreparedDatabaseReload:
 
 def fetch_module_db():
     """获取各模块包的数据库模型模块路径列表。"""
+    if "tortoise" in sys.modules:
+        _ensure_tortoise_compat()
     from akaribot.core.registry import PackageRegistry
 
     database_list = PackageRegistry.db_model_paths()
@@ -42,11 +144,13 @@ def fetch_module_db():
 
 def get_model_names(models_path: list[str]) -> list[str]:
     """返回指定模型模块中全部数据表名。"""
+    db_model = _get_db_model_cls()
+
     table_names = []
     for p in models_path:
         m = importlib.import_module(p)
         for _, obj in inspect.getmembers(m, inspect.isclass):
-            if issubclass(obj, DBModel) and obj is not DBModel:
+            if issubclass(obj, db_model) and obj is not db_model:
                 meta = getattr(obj, "Meta", None)
                 if meta and hasattr(meta, "table"):
                     table_names.append(meta.table)
@@ -56,10 +160,12 @@ def get_model_names(models_path: list[str]) -> list[str]:
 
 def get_model_fields(models_path: list[str], table_name: str) -> list[dict[str, Any]]:
     """返回模型字段。"""
+    db_model = _get_db_model_cls()
+
     for p in models_path:
         m = importlib.import_module(p)
         for _, obj in inspect.getmembers(m, inspect.isclass):
-            if issubclass(obj, DBModel) and obj is not DBModel:
+            if issubclass(obj, db_model) and obj is not db_model:
                 meta = getattr(obj, "Meta", None)
                 if meta and getattr(meta, "table", None) == table_name:
                     field_info = []
@@ -80,15 +186,18 @@ async def init_db(
     db_models: list[str] | None = None,
     generate_schemas: bool = False,
 ) -> bool:
+    _ensure_tortoise_compat()
+    tortoise = _get_tortoise()
+    tortoise_context_cls = _get_tortoise_context_cls()
     context = None
     try:
         database_list = fetch_module_db() if load_module_db else []
         database_list += db_models if db_models else []
-        context = await Tortoise.init(
+        context = await tortoise.init(
             config={
                 "connections": {
                     "default": get_db_link(),
-                    "local": prepare_db_link(DB_LINK),
+                    "local": prepare_db_link(_get_local_db_link()),
                 },
                 "apps": {
                     "models": {
@@ -105,17 +214,20 @@ async def init_db(
         )
 
         if generate_schemas:
-            await Tortoise.generate_schemas(safe=True)
+            await tortoise.generate_schemas(safe=True)
             # 迁移仅在创建数据表的写入进程中执行，读取进程以只读方式访问表结构。
-            await run_startup_migrations()
+            await _get_run_startup_migrations()()
 
+        _clear_union_cache()
         Temp.data["modules_db_list"] = database_list
+        set_db_initialized(True)
         return True
     except asyncio.CancelledError:
         # 初始化流程可能在部分连接建立后被取消。清理完成后保留取消语义，
         # 确保上层生命周期控制逻辑能够正常停止。
+        set_db_initialized(False)
         try:
-            await asyncio.shield(Tortoise.close_connections())
+            await asyncio.shield(tortoise.close_connections())
         except Exception:
             Logger.exception("Failed to clean up cancelled database initialization.")
         raise
@@ -124,8 +236,9 @@ async def init_db(
         # Tortoise.init() 可能在部分连接建立后失败。若将未完成初始化的
         # 全局状态残留给调用方，后续重试将复用或覆盖不完整的连接注册表。
         # init_db() 对外以 False 表示失败，因此在返回前必须完成自身状态回滚。
+        set_db_initialized(False)
         try:
-            await Tortoise.close_connections()
+            await tortoise.close_connections()
         except Exception:
             Logger.exception("Failed to clean up partial database initialization.")
         return False
@@ -133,7 +246,7 @@ async def init_db(
         # Tortoise.init() 在无当前上下文时会将初始化上下文写入当前任务。
         # 该上下文会被复制给队列轮询等后续任务，在重载替换全局上下文后，这些任务
         # 仍会持有旧对象。初始化完成后应恢复为仅使用全局回退状态。
-        if isinstance(context, TortoiseContext):
+        if isinstance(context, tortoise_context_cls):
             context.__exit__(None, None, None)
 
 
@@ -144,7 +257,7 @@ def _database_config(load_module_db: bool, db_models: list[str] | None) -> tuple
         {
             "connections": {
                 "default": get_db_link(),
-                "local": prepare_db_link(DB_LINK),
+                "local": prepare_db_link(_get_local_db_link()),
             },
             "apps": {
                 "models": {
@@ -162,12 +275,14 @@ def _database_config(load_module_db: bool, db_models: list[str] | None) -> tuple
 
 
 async def prepare_db_reload(db_models: list[str] | None = None) -> PreparedDatabaseReload | None:
-    """Build a replacement context while the old one remains active."""
-    from tortoise import context as tortoise_context
+    """在旧上下文保持运行期间初始化新的数据库上下文。"""
+    _ensure_tortoise_compat()
+    tortoise_context = _get_tortoise_context_module()
 
+    tortoise_context_cls = _get_tortoise_context_cls()
     previous_context = tortoise_context.get_current_context()
     config, database_list = _database_config(True, db_models)
-    context = TortoiseContext()
+    context = tortoise_context_cls()
     token = tortoise_context._current_context.set(context)
     try:
         await context.init(config=config, _enable_global_fallback=False)
@@ -190,10 +305,10 @@ async def prepare_db_reload(db_models: list[str] | None = None) -> PreparedDatab
 
 
 def activate_db_reload(prepared: PreparedDatabaseReload) -> None:
-    """Atomically publish a prepared context to all tasks using the global fallback."""
+    """将已就绪的新上下文原子发布给使用全局回退状态的任务。"""
     if prepared.activated:
         return
-    from tortoise import context as tortoise_context
+    tortoise_context = _get_tortoise_context_module()
 
     # Tortoise 仅提供 set_global_context，但缺少可替换现有 global 的公开 API。
     # 在切换前新上下文已完全初始化，此处以原子方式替换全局上下文。
@@ -203,11 +318,13 @@ def activate_db_reload(prepared: PreparedDatabaseReload) -> None:
         # 在下一次重载替换全局上下文时将导致旧上下文泄漏。
         tortoise_context._current_context.set(None)
     Temp.data["modules_db_list"] = list(prepared.database_list)
+    _clear_union_cache()
+    set_db_initialized(True)
     prepared.activated = True
 
 
 async def close_prepared_db_reload(prepared: PreparedDatabaseReload) -> None:
-    """Discard a prepared context that was not activated."""
+    """关闭未激活的预备数据库上下文。"""
     if prepared.activated:
         return
     try:
@@ -217,7 +334,7 @@ async def close_prepared_db_reload(prepared: PreparedDatabaseReload) -> None:
 
 
 async def close_previous_db_context(prepared: PreparedDatabaseReload) -> None:
-    """Close the context replaced by an activated database reload."""
+    """关闭热重载切换后被替换的旧数据库上下文。"""
     if not prepared.activated or prepared.previous_context is None:
         return
     if prepared.previous_context is prepared.context:
@@ -230,12 +347,10 @@ async def close_previous_db_context(prepared: PreparedDatabaseReload) -> None:
 
 async def reload_db(db_models: list[str] | None = None):
     async with _reload_lock:
-        from akaribot.core.queue.server import JobQueueServer
-        from akaribot.core.scheduler import SchedulerLifecycle
-
-        # 先等待队列处理器处理完既有任务，再停止接收新任务并取消运行中的任务。新上下文
-        # 构建期间不访问旧连接，准备就绪后才激活新上下文并关闭旧上下文。
-        async with JobQueueServer.maintenance_window(exclusive=True), SchedulerLifecycle.maintenance_window():
+        # 依次进入已注册的维护窗口以等待既有任务结束并暂停新任务，未注册时直接重载。
+        async with AsyncExitStack() as stack:
+            for factory in tuple(_reload_maintenance_windows):
+                await stack.enter_async_context(factory())
             prepared = await prepare_db_reload(db_models)
             if prepared is None:
                 return False
@@ -253,14 +368,36 @@ async def reload_db(db_models: list[str] | None = None):
 
 
 async def close_db():
+    if "tortoise" not in sys.modules:
+        set_db_initialized(False)
+        return
+    tortoise = _get_tortoise()
     try:
-        await Tortoise.close_connections()
+        await tortoise.close_connections()
     except Exception:
         pass
     finally:
+        _clear_union_cache()
+        set_db_initialized(False)
         # close_connections 仅关闭连接，会保留 Tortoise 的全局回退上下文。
         # 清理任务级与全局上下文，允许后续 init_db() 真正重新初始化。
-        from tortoise import context as tortoise_context
+        tortoise_context = _get_tortoise_context_module()
 
         tortoise_context._global_context = None
         tortoise_context._current_context.set(None)
+
+
+def __getattr__(name: str):
+    if name == "Tortoise":
+        return _get_tortoise()
+    if name == "TortoiseContext":
+        return _get_tortoise_context_cls()
+    if name == "DB_LINK":
+        return _get_local_db_link()
+    if name == "DBModel":
+        return _get_db_model_cls()
+    if name == "clear_union_cache":
+        return _get_clear_union_cache()
+    if name == "run_startup_migrations":
+        return _get_run_startup_migrations()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

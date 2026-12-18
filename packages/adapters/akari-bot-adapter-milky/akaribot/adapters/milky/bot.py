@@ -13,9 +13,6 @@ from akaribot.core.api import (
     BaseConfig,
     CoreConfig,
     confirm_command_default,
-    SenderUnionInfo,
-    TargetUnionInfo,
-    UnfriendlyActionRecords,
     Locale,
     Logger,
     ServerAPI,
@@ -147,8 +144,8 @@ async def _enforce_group_blocklist(session: SessionInfo, context: str, peer_id) 
     if not enable_tos or context != "group":
         return
     target_id = f"{target_group_prefix}|{peer_id}"
-    target_union_info = await TargetUnionInfo.get_by_target_id(target_id, create=False)
-    if not (target_union_info and target_union_info.blocked):
+    policy = await ServerAPI.query_union_policy(target_id=target_id, create_target=False)
+    if not policy["target_blocked"]:
         return
     res = Locale(default_locale).t("tos.message.in_group_blocklist")
     if issue_url := CoreConfig.issue_url:
@@ -222,11 +219,11 @@ async def friend_request_handler(event: dict) -> None:
         return
     is_filtered = bool(message_field(message, "is_filtered", False))
     sender_id = f"{sender_prefix}|{message_field(message, 'initiator_id')}"
-    sender_union_info = await SenderUnionInfo.get_by_sender_id(sender_id)
-    if sender_union_info.superuser or sender_union_info.trusted:
+    policy = await ServerAPI.query_union_policy(sender_id=sender_id)
+    if policy["sender_superuser"] or policy["sender_trusted"]:
         await milky_bot.accept_friend_request(initiator_uid, is_filtered=is_filtered)
         return
-    if MilkyConfig.qq_allow_approve_friend and not sender_union_info.blocked:
+    if MilkyConfig.qq_allow_approve_friend and not policy["sender_blocked"]:
         await milky_bot.accept_friend_request(initiator_uid, is_filtered=is_filtered)
         return
     await milky_bot.reject_friend_request(initiator_uid, is_filtered=is_filtered)
@@ -239,16 +236,18 @@ async def group_invitation_handler(event: dict) -> None:
     if group_id is None or invitation_seq is None:
         return
     sender_id = f"{sender_prefix}|{message_field(message, 'initiator_id')}"
-    sender_union_info = await SenderUnionInfo.get_by_sender_id(sender_id)
-    if sender_union_info.superuser or sender_union_info.trusted:
+    allow_invite = MilkyConfig.qq_allow_approve_group_invite
+    policy = await ServerAPI.query_union_policy(
+        target_id=f"{target_group_prefix}|{group_id}" if allow_invite else None,
+        sender_id=sender_id,
+    )
+    if policy["sender_superuser"] or policy["sender_trusted"]:
         await milky_bot.accept_group_invitation(group_id=group_id, invitation_seq=invitation_seq)
         return
-    if not MilkyConfig.qq_allow_approve_group_invite:
+    if not allow_invite:
         # 未启用自动同意时保持请求待处理，交由管理员处理。
         return
-    target_id = f"{target_group_prefix}|{group_id}"
-    target_union_info = await TargetUnionInfo.get_by_target_id(target_id)
-    if target_union_info.blocked:
+    if policy["target_blocked"]:
         await milky_bot.reject_group_invitation(group_id=group_id, invitation_seq=invitation_seq)
         return
     await milky_bot.accept_group_invitation(group_id=group_id, invitation_seq=invitation_seq)
@@ -292,29 +291,23 @@ async def group_mute_handler(event: dict) -> None:
         return
     group_id = message_field(message, "group_id")
     sender_id = f"{sender_prefix}|{message_field(message, 'operator_id')}"
-    sender_union_info = await SenderUnionInfo.get_by_sender_id(sender_id)
     target_id = f"{target_group_prefix}|{group_id}"
-    target_union_info = await TargetUnionInfo.get_by_target_id(target_id)
-    await UnfriendlyActionRecords.create(
-        target_id=target_id,
+    result = await ServerAPI.record_unfriendly_action(
         sender_id=sender_id,
-        target_union_id=target_union_info.union_id,
-        sender_union_id=sender_union_info.union_id,
         action="restrict",
-        detail=str(duration),
+        target_id=target_id,
+        reason=str(duration),
+        check_mute=duration < 259200,
+        block_target=True,
+        untrust_sender=True,
     )
     Logger.info(f"Unfriendly action detected: restrict ({duration})")
-    result = await UnfriendlyActionRecords.check_mute(target_id=target_id)
-    if duration >= 259200:  # 3 days
-        result = True
-    if result and not sender_union_info.superuser:
+    if result["triggered"]:
         Logger.info(f"Ban {sender_id} ({target_id}) by ToS: restrict")
         Logger.info(f"Block {target_id} by ToS: restrict")
         reason = Locale(default_locale).t("tos.message.reason.restrict")
         await _tos_report(sender_id, target_id, reason, banned=True)
-        await target_union_info.edit_attr("blocked", True)
         await milky_bot.quit_group(group_id=int(group_id))
-        await sender_union_info.switch_identity(trust=False)
         # Milky SDK 未提供删除好友接口，无法像 OneBot 一样同时解除好友关系。
 
 
@@ -330,25 +323,22 @@ async def group_member_decrease_handler(event: dict) -> None:
         return
     group_id = message_field(message, "group_id")
     sender_id = f"{sender_prefix}|{operator_id}"
-    sender_union_info = await SenderUnionInfo.get_by_sender_id(sender_id)
     target_id = f"{target_group_prefix}|{group_id}"
-    target_union_info = await TargetUnionInfo.get_by_target_id(target_id)
-    await UnfriendlyActionRecords.create(
-        target_id=target_id,
+    result = await ServerAPI.record_unfriendly_action(
         sender_id=sender_id,
-        target_union_id=target_union_info.union_id,
-        sender_union_id=sender_union_info.union_id,
         action="kick",
-        detail="",
+        target_id=target_id,
+        reason="",
+        check_mute=False,
+        block_target=True,
+        untrust_sender=True,
     )
     Logger.info("Unfriendly action detected: kick")
-    if not sender_union_info.superuser:
+    if result["triggered"]:
         Logger.info(f"Ban {sender_id} ({target_id}) by ToS: kick")
         Logger.info(f"Block {target_id} by ToS: kick")
         reason = Locale(default_locale).t("tos.message.reason.kick")
         await _tos_report(sender_id, target_id, reason, banned=True)
-        await target_union_info.edit_attr("blocked", True)
-        await sender_union_info.switch_identity(trust=False)
 
 
 async def bot_offline_handler(event: dict) -> None:

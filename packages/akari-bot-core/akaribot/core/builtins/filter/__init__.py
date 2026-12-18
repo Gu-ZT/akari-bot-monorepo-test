@@ -2,8 +2,10 @@ import os
 import re
 import tempfile
 import threading
+from collections import deque
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from akaribot.core.builtins.filter.protect import get_protected_intervals, is_protected
 from akaribot.core.builtins.message.internal import I18NContext
@@ -21,6 +23,103 @@ MAX_FILTER_FILE_BYTES = 1024 * 1024
 _CATEGORY_NAME_PATTERN = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 
 _write_lock = threading.Lock()
+_matcher_lock = threading.Lock()
+
+
+class _BadwordMatcher:
+    __slots__ = ("_transitions", "_fail", "_outputs")
+
+    def __init__(self, entries: list[tuple[str, str]]):
+        transitions: list[dict[str, int]] = [{}]
+        fail: list[int] = [0]
+        outputs: dict[int, list[tuple[int, int, str]]] = {}
+
+        for rank, (word, label) in enumerate(entries):
+            node = 0
+            for ch in word:
+                nxt = transitions[node].get(ch)
+                if nxt is None:
+                    nxt = len(transitions)
+                    transitions[node][ch] = nxt
+                    transitions.append({})
+                    fail.append(0)
+                node = nxt
+            outputs.setdefault(node, []).append((len(word), rank, label))
+
+        queue: deque[int] = deque(transitions[0].values())
+        while queue:
+            state = queue.popleft()
+            for ch, next_state in transitions[state].items():
+                queue.append(next_state)
+                fallback = fail[state]
+                while fallback and ch not in transitions[fallback]:
+                    fallback = fail[fallback]
+                fail_state = transitions[fallback].get(ch, 0)
+                fail[next_state] = fail_state
+                if fail_state in outputs:
+                    outputs.setdefault(next_state, []).extend(outputs[fail_state])
+
+        self._transitions = transitions
+        self._fail = fail
+        self._outputs = {state: tuple(items) for state, items in outputs.items()}
+
+    def find_all(self, content: str) -> list[tuple[int, int, int, int, str]]:
+        hits: list[tuple[int, int, int, int, str]] = []
+        transitions = self._transitions
+        root_transitions = transitions[0]
+        fail = self._fail
+        outputs = self._outputs
+        state = 0
+
+        for index, ch in enumerate(content):
+            if state == 0:
+                state = root_transitions.get(ch, 0)
+            else:
+                while state and ch not in transitions[state]:
+                    state = fail[state]
+                state = transitions[state].get(ch, 0)
+            if state in outputs:
+                end = index + 1
+                for word_len, rank, label in outputs[state]:
+                    hits.append((end - word_len, end, word_len, rank, label))
+        return hits
+
+
+_cached_rules_signature: tuple[tuple[str, tuple[Any, ...]], ...] | None = None
+_cached_matcher: _BadwordMatcher | None = None
+
+
+def _invalidate_matcher_cache() -> None:
+    global _cached_rules_signature, _cached_matcher
+    with _matcher_lock:
+        _cached_rules_signature = None
+        _cached_matcher = None
+
+
+def _get_badword_matcher() -> _BadwordMatcher | None:
+    global _cached_rules_signature, _cached_matcher
+    if not badword_rules:
+        return None
+    signature = tuple((label, tuple(words)) for label, words in badword_rules.items())
+    with _matcher_lock:
+        if _cached_rules_signature == signature:
+            return _cached_matcher
+
+    entries: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for label, words in signature:
+        for raw_word in words:
+            word = str(raw_word).strip()
+            if not word or word in seen:
+                continue
+            seen.add(word)
+            entries.append((word, label))
+
+    matcher = _BadwordMatcher(entries) if entries else None
+    with _matcher_lock:
+        _cached_rules_signature = signature
+        _cached_matcher = matcher
+    return matcher
 
 
 class FilterWordError(ValueError):
@@ -69,6 +168,7 @@ def reload_filter_words() -> dict[str, list[str]]:
     rules = _load_badword_rules()
     badword_rules.clear()
     badword_rules.update(rules)
+    _invalidate_matcher_cache()
     return badword_rules
 
 
@@ -189,45 +289,38 @@ def delete_filter_category(category: str) -> bool:
 
 
 def _find_badword_matches(content: str) -> list[tuple[int, int, str]]:
-    replace_tasks: list[tuple[str, str]] = []
-    seen: set[str] = set()
+    if not content:
+        return []
+    matcher = _get_badword_matcher()
+    if matcher is None:
+        return []
 
-    for label, words in badword_rules.items():
-        for word in words:
-            word = str(word).strip()
-
-            if not word or word in seen:
-                continue
-
-            seen.add(word)
-            replace_tasks.append((word, label))
-
-    # 按长度降序排列，避免短关键词提前占用长关键词的匹配区间。
-    replace_tasks.sort(key=lambda item: len(item[0]), reverse=True)
+    raw_hits = matcher.find_all(content)
+    if not raw_hits:
+        return []
 
     protected_intervals = get_protected_intervals(content)
+    # 按词长降序、词库声明顺序与起始位置排序，保持长关键词优先占用匹配区间。
+    candidates = [hit for hit in raw_hits if not is_protected(protected_intervals, hit[0], hit[1])]
+    if not candidates:
+        return []
+    candidates.sort(key=lambda item: (-item[2], item[3], item[0]))
 
     matches: list[tuple[int, int, str]] = []
     replaced_intervals: list[tuple[int, int]] = []
+    reason_cache: dict[str, str] = {}
 
-    for word, label in replace_tasks:
-        reason = str(I18NContext("check.redacted", reason=label))
+    for start, end, _word_len, _rank, label in candidates:
+        # 跳过已被更长关键词占用的区间。
+        if any(start < replaced_end and end > replaced_start for replaced_start, replaced_end in replaced_intervals):
+            continue
 
-        for match in re.finditer(re.escape(word), content):
-            start, end = match.start(), match.end()
-
-            # 位于 AT / I18N / KE 保护区间内时跳过。
-            if is_protected(protected_intervals, start, end):
-                continue
-
-            # 跳过已被更长关键词占用的区间。
-            if any(
-                start < replaced_end and end > replaced_start for replaced_start, replaced_end in replaced_intervals
-            ):
-                continue
-
-            matches.append((start, end, reason))
-            replaced_intervals.append((start, end))
+        reason = reason_cache.get(label)
+        if reason is None:
+            reason = str(I18NContext("check.redacted", reason=label))
+            reason_cache[label] = reason
+        matches.append((start, end, reason))
+        replaced_intervals.append((start, end))
 
     return matches
 

@@ -8,7 +8,7 @@ import urllib.parse
 import uuid
 from http.cookies import SimpleCookie
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import filetype as ft
 import httpx
@@ -16,14 +16,48 @@ from aiofile import async_open
 from tenacity import retry, wait_fixed, stop_after_attempt
 
 from akaribot.core.config.base import CoreConfig
-from akaribot.core.config.network import proxy, ssl_verify
+from akaribot.core.config.network import get_proxy, get_ssl_verify
 from akaribot.core.constants.exceptions import ExternalException
 from akaribot.core.constants.path import cache_path
 from akaribot.core.constants.info import Info
 from akaribot.core.logger import Logger
 
-debug = CoreConfig.debug
-repo_url = CoreConfig.repo_url
+if TYPE_CHECKING:
+    proxy: str | None
+    ssl_verify: bool
+    debug: bool
+    repo_url: str
+
+
+def _get_proxy() -> str | None:
+    if "proxy" in globals():
+        return globals()["proxy"]
+    return get_proxy()
+
+
+def _get_ssl_verify() -> bool:
+    if "ssl_verify" in globals():
+        return bool(globals()["ssl_verify"])
+    return get_ssl_verify()
+
+
+def _get_debug() -> bool:
+    if "debug" in globals():
+        return bool(globals()["debug"])
+    return bool(getattr(CoreConfig, "debug", False))
+
+
+def _get_repo_url() -> str:
+    if "repo_url" in globals():
+        return str(globals()["repo_url"])
+    return str(getattr(CoreConfig, "repo_url", ""))
+
+
+def _parse_cookies(raw_cookies: Any) -> dict[str, str]:
+    ck = SimpleCookie()
+    ck.load(raw_cookies)
+    return {key: morsel.value for key, morsel in ck.items()}
+
 
 url_pattern = re.compile(
     r"\b(?:http[s]?:\/\/)?(?:[a-zA-Z0-9\-\:_@]+\.)+[a-zA-Z]{2,}(?:\/[a-zA-Z0-9-._~:\/?#[\]@!$&\'()*+,;=%]*)?\b"
@@ -109,7 +143,7 @@ async def request_url(
     if not headers:
         headers = {}
     if "User-Agent" not in headers:
-        headers["User-Agent"] = f"AkariBot/1.0 (+{repo_url})"
+        headers["User-Agent"] = f"AkariBot/1.0 (+{_get_repo_url()})"
 
     # 启用 HTTPMock 时优先返回录制的模拟响应，跳过真实网络请求。
     if Info.http_mock_enabled:
@@ -144,12 +178,10 @@ async def request_url(
             event_hooks = {"request": [_validate_public_request]}
 
         async with httpx.AsyncClient(
-            headers=headers, proxy=proxy, verify=ssl_verify and not debug, event_hooks=event_hooks
+            headers=headers, proxy=_get_proxy(), verify=_get_ssl_verify() and not _get_debug(), event_hooks=event_hooks
         ) as client:
             if cookies:
-                ck = SimpleCookie()
-                ck.load(cookies)
-                cookies_dict = {key: morsel.value for key, morsel in ck.items()}
+                cookies_dict = await asyncio.to_thread(_parse_cookies, cookies)
                 client.cookies.update(cookies_dict)
                 Logger.debug(f"Using cookies: {cookies_dict}")
             try:
@@ -469,6 +501,18 @@ async def download(
             return path
     else:
         return None
+
+
+def __getattr__(name: str):
+    if name == "proxy":
+        return get_proxy()
+    if name == "ssl_verify":
+        return get_ssl_verify()
+    if name == "debug":
+        return bool(getattr(CoreConfig, "debug", False))
+    if name == "repo_url":
+        return str(getattr(CoreConfig, "repo_url", ""))
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = ["get_url", "post_url", "patch_url", "put_url", "delete_url", "download", "url_pattern"]

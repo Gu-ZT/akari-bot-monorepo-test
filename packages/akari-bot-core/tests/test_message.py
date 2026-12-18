@@ -580,12 +580,62 @@ def _test_standalone_buttons_are_auto_arranged():
         return False
 
 
+def _test_elements_import_skips_heavy_media_deps():
+    import subprocess
+    import sys
+
+    code = (
+        "import sys\n"
+        "import akaribot.core.builtins.message.elements\n"
+        "heavy = [m for m in ('httpx', 'PIL', 'filetype', 'tenacity') if m in sys.modules]\n"
+        "assert not heavy, heavy\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    return proc.returncode == 0
+
+
+async def _test_image_element_lazy_media_io_methods():
+    from pathlib import Path
+
+    from PIL import Image as PILImage
+
+    elem = ImageElement.assign(PILImage.new("RGB", (60, 60), "blue"))
+    noisy = None
+    try:
+        width, height = await elem.get_wh()
+        b64_mime = await elem.get_base64(mime=True)
+        noisy = await elem.add_random_noise()
+        noisy_wh = await noisy.get_wh()
+        return (
+            (width, height) == (60, 60)
+            and b64_mime.startswith("data:image/png;base64,")
+            and noisy_wh == (60, 60)
+            and Path(noisy.path).is_file()
+        )
+    finally:
+        Path(elem.path).unlink(missing_ok=True)
+        if noisy is not None:
+            Path(noisy.path).unlink(missing_ok=True)
+
+
+def _test_message_chain_follows_dynamic_default_locale():
+    from akaribot.core.config.base import BaseConfig
+    from akaribot.testing import mock_config
+
+    with mock_config(BaseConfig, default_locale="en_us"):
+        en_text = MessageChain.assign(I18NContext("message.success")).as_sendable().to_str()
+    with mock_config(BaseConfig, default_locale="zh_cn"):
+        zh_text = MessageChain.assign(I18NContext("message.success")).as_sendable().to_str()
+    return en_text != zh_text and bool(en_text) and bool(zh_text)
+
+
 @func_case
 async def test_message_chain_operations(tester: Tester):
     """MessageChain 运算符与高级操作测试"""
     await tester.test(_test_chain_add, "MessageChain + 运算符")
     await tester.test(_test_chain_radd, "list + MessageChain 运算符")
     await tester.test(_test_chain_copy, "MessageChain copy 方法")
+    await tester.test(_test_message_chain_follows_dynamic_default_locale, "MessageChain 动态跟随 default_locale 配置")
     return tester
 
 
@@ -602,4 +652,8 @@ async def test_message_elements_extended(tester: Tester):
     await tester.test(_test_card_element_roundtrip, "Card 构造及序列化往返")
     await tester.test(_test_card_element_follows_platform_capability, "Card 按平台能力保留或降级")
     await tester.test(_test_standalone_buttons_are_auto_arranged, "单个 Button 自动按 10 × 5 规整")
+    await tester.test(
+        _test_elements_import_skips_heavy_media_deps, "elements 冷导入不加载 httpx、PIL、filetype 与 tenacity"
+    )
+    await tester.test(_test_image_element_lazy_media_io_methods, "ImageElement 按需媒体 I/O 方法正常")
     return tester

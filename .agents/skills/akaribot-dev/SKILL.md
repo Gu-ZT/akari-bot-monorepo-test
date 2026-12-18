@@ -36,7 +36,7 @@ description: AkariBot 开发指南。用于修改核心框架、消息与会话�
 
 - 面向用户的固定文案一律使用 `I18NContext("key", **参数)`，且仅在所属包的 `locales/zh_cn.json` 中创建条目。其他语言由 Weblate 自动提交，禁止手动改动或补充翻译。
 - 新增配置字段必须在模板类中声明，并在 `config.comments.<表名>.<字段名>` 中补充注释。
-- 模块与适配器仅导入 `akaribot.core.api`（适配器额外导入 `akaribot.core.api.adapters`）。核心内部出现循环依赖时通过 `akaribot.core.exports` 处理。
+- 模块与适配器仅导入 `akaribot.core.api`（适配器额外导入 `akaribot.core.api.adapters`）。核心内部出现循环依赖时，在函数内延迟导入或通过专用访问器获取。
 - Union 数据按 `union_id` 分组，模型必须声明 `union_scope`。跨表写入同一 Union 时使用 `union_mutation()` 与 `select_for_update()` 包裹事务。
 - `Features(...)` 仅在 `features.py` 中创建实例（通过独立实例声明，而非在 `ContextManager` 中子类化）。
 - `SessionInfo` 必须可序列化，仅包含基础类型。构造时传入 `ctx_slot`、`message_id`、`reply_id` 等字段。

@@ -16,7 +16,7 @@ from akaribot.core.builtins.message.internal import Audio, Image, Plain
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.i18n import Locale
 from akaribot.testing import Tester, func_case
-from akaribot.core.utils.session import inject_features
+from akaribot.core.services.session import inject_features
 
 
 def _session(session_id: str) -> SessionInfo:

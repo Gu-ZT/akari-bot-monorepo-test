@@ -38,6 +38,30 @@ def _bootstrap() -> None:
     bootstrap_config()
 
 
+def _cfg_manager():
+    from akaribot.core.builtins.config import CFGManager
+
+    return CFGManager
+
+
+def _package_registry():
+    from akaribot.core.registry import PackageRegistry
+
+    return PackageRegistry
+
+
+def _locale_cls():
+    from akaribot.core.i18n import Locale
+
+    return Locale
+
+
+def _paths_cls():
+    from akaribot.core.paths import Paths
+
+    return Paths
+
+
 def _base_table(table: str) -> tuple[str, bool]:
     if table == "secret":
         return "config", True
@@ -47,10 +71,9 @@ def _base_table(table: str) -> tuple[str, bool]:
 
 
 def _entry_for_dist(dist: str):
-    from akaribot.core.registry import PackageRegistry
-
-    PackageRegistry.discover()
-    for entries in (PackageRegistry.modules(), PackageRegistry.adapters()):
+    registry = _package_registry()
+    registry.discover()
+    for entries in (registry.modules(), registry.adapters()):
         for entry in entries.values():
             if entry.dist_name == dist:
                 return entry
@@ -58,22 +81,17 @@ def _entry_for_dist(dist: str):
 
 
 def _table_document(table: str) -> dict[str, Any]:
-    from akaribot.core.builtins.config import CFGManager
-
     base, _ = _base_table(table)
-    document = CFGManager.document(base)
+    document = _cfg_manager().document(base)
     if document is None:
         raise KeyError(table)
     return dict(document)
 
 
 def _localized_comment(table: str, key: str, secret: bool) -> str | None:
-    from akaribot.core.builtins.config import CFGManager
-    from akaribot.core.i18n import Locale
-
     _connect_locale()
-    locale_name = (CFGManager.document("config") or {}).get("default_locale") or "zh_cn"
-    locale = Locale(locale_name)
+    locale_name = (_cfg_manager().document("config") or {}).get("default_locale") or "zh_cn"
+    locale = _locale_cls()(locale_name)
     table, _ = _base_table(table)
     if table.startswith("bot_"):
         table = table.partition("-")[0]
@@ -152,17 +170,13 @@ def _read_table_file(table: str) -> Any:
     # 单张表损坏会阻断 `CFGManager.load()` 的整体加载，此处按表逐个读取并单独记录失败项。
     from tomlkit import parse as toml_parser
 
-    from akaribot.core.paths import Paths
-
-    with open(Paths.config / f"{table}.toml", "r", encoding="utf-8") as handle:
+    with open(_paths_cls().config / f"{table}.toml", "r", encoding="utf-8") as handle:
         return toml_parser(handle.read())
 
 
 def _placeholder_report(tables: str | None) -> dict[str, Any]:
-    from akaribot.core.paths import Paths
-
     if tables is None:
-        requested = sorted(path.stem for path in Paths.config.glob("*.toml"))
+        requested = sorted(path.stem for path in _paths_cls().config.glob("*.toml"))
     else:
         requested = [name.strip() for name in tables.split(",") if name.strip()]
 
@@ -192,19 +206,19 @@ def _placeholder_report(tables: str | None) -> dict[str, Any]:
 
 
 def _declared_defaults(table: str) -> dict[str, dict]:
-    from akaribot.core.builtins.config import CFGManager
-    from akaribot.core.registry import PackageRegistry
+    cfg_manager = _cfg_manager()
+    registry = _package_registry()
 
     base, only_secret = _base_table(table)
     result: dict[str, dict] = {}
     modules = ["akaribot.core.config.base"]
-    for entry in PackageRegistry.all().values():
+    for entry in registry.all().values():
         declared_table = entry.manifest.config_table or f"{'bot' if entry.kind == 'adapter' else 'module'}_{entry.name}"
         if declared_table == base or (entry.kind == "adapter" and base.startswith(f"{declared_table}-")):
             if (entry.root / "config.py").is_file():
                 modules.append(f"{entry.import_path}.config")
-    previous_readonly = CFGManager.readonly
-    CFGManager.readonly = True
+    previous_readonly = cfg_manager.readonly
+    cfg_manager.readonly = True
     try:
         for module_name in modules:
             module = importlib.import_module(module_name)
@@ -232,7 +246,7 @@ def _declared_defaults(table: str) -> dict[str, dict]:
                         },
                     )
     finally:
-        CFGManager.readonly = previous_readonly
+        cfg_manager.readonly = previous_readonly
     return result
 
 
@@ -289,10 +303,8 @@ def _coerce_type(cfg_type: type, value: str) -> Any:
 
 
 def _resolve_table(table: str) -> str:
-    from akaribot.core.builtins.config import CFGManager
-
     base, secret = _base_table(table.lower())
-    resolved = CFGManager._resolve_table(base, fallback=False)
+    resolved = _cfg_manager()._resolve_table(base, fallback=False)
     return ("secret" if resolved == "config" else f"{resolved}_secret") if secret else resolved
 
 
@@ -323,8 +335,10 @@ def main(argv: list[str] | None = None) -> int:
     set_.add_argument("--table", required=True)
     set_.add_argument("--json", action="store_true")
 
-    sync = sub.add_parser("sync", help="导入某包的配置模板并补全实例配置")
-    sync.add_argument("--package", required=True)
+    sync = sub.add_parser("sync", help="导入分发包的配置模板并补全实例配置")
+    sync_target = sync.add_mutually_exclusive_group(required=True)
+    sync_target.add_argument("--package", help="同步单个分发包的配置模板")
+    sync_target.add_argument("--packages", nargs="+", metavar="PACKAGE", help="批量同步多个分发包的配置模板")
     sync.add_argument("--json", action="store_true")
 
     placeholders = sub.add_parser("placeholders", help="统计各表的待填写占位符")
@@ -364,11 +378,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "get":
-            from akaribot.core.builtins.config import CFGManager
-
             table = _resolve_table(args.table)
             meta = _declared_defaults(table).get(args.key, {})
-            value = CFGManager.get(
+            value = _cfg_manager().get(
                 args.key,
                 secret=bool(meta.get("secret")),
                 table_name=None if meta and meta.get("table_name") is None else table,
@@ -381,12 +393,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "set":
-            from akaribot.core.builtins.config import CFGManager
-
             table = _resolve_table(args.table)
             value = _coerce(table, args.key, args.value)
             meta = _declared_defaults(table).get(args.key, {})
-            CFGManager.edit_write(
+            _cfg_manager().edit_write(
                 args.key,
                 value,
                 secret=bool(meta.get("secret")),
@@ -397,64 +407,71 @@ def main(argv: list[str] | None = None) -> int:
                 sys.stdout.write("\n")
             return 0
 
-        entry = _entry_for_dist(args.package)
-        if entry is None:
-            print(f"未安装分发包 {args.package!r}。", file=sys.stderr)
-            return 2
-        from akaribot.core.builtins.config import CFGManager
+        batch_mode = args.packages is not None
+        requested = list(dict.fromkeys(args.packages)) if batch_mode else [args.package]
+        resolved_entries: list[tuple[str, Any]] = []
+        for package_name in requested:
+            entry = _entry_for_dist(package_name)
+            if entry is None:
+                print(f"未安装分发包 {package_name!r}。", file=sys.stderr)
+                return 2
+            resolved_entries.append((package_name, entry))
+        cfg_manager = _cfg_manager()
 
         # 连接多语言快照后导入模板，使新写入的配置项附带已翻译的注释。
         _connect_locale()
-        if args.package == "akari-bot-core":
-            importlib.import_module("akaribot.core.config.base")
-            from akaribot.core.config.jobqueue import bootstrap_jobqueue_config
+        synced: list[tuple[str, str | None, bool]] = []
+        for package_name, entry in resolved_entries:
+            if package_name == "akari-bot-core":
+                importlib.import_module("akaribot.core.config.base")
+                from akaribot.core.config.jobqueue import bootstrap_jobqueue_config
 
-            bootstrap_jobqueue_config()
-            CFGManager.repair_i18n_comments()
-            CFGManager.save()
-            CFGManager.load()
-            table = "config"
-        else:
+                bootstrap_jobqueue_config()
+                synced.append((package_name, "config", True))
+                continue
             module_name = f"{entry.import_path}.config"
             try:
                 importlib.import_module(module_name)
-                # 补齐遗留多语言注释标记并保存后，再重新加载以读取模板直接写入磁盘的配置表。
-                CFGManager.repair_i18n_comments()
-                CFGManager.save()
-                CFGManager.load()
             except ModuleNotFoundError as exc:
                 # 包未提供模块配置模板时属于正常状态，例如无专属配置表的内置模块。
                 if exc.name != module_name:
                     raise
-                CFGManager.repair_i18n_comments()
-                CFGManager.save()
-                print(f"{args.package} 没有模块配置模板，无需补写。", file=sys.stderr)
-                if args.json:
-                    json.dump(
-                        {"package": args.package, "table": None, "keys": 0, "placeholders": []},
-                        sys.stdout,
-                        ensure_ascii=False,
-                    )
-                    sys.stdout.write("\n")
-                return 0
-            table = entry.manifest.config_table
-        items = _schema(table) if table else []
-        placeholders = [item["key"] for item in items if item["is_placeholder"]]
-        result = {"package": args.package, "table": table, "keys": len(items), "placeholders": placeholders}
+                print(f"{package_name} 没有模块配置模板，无需补写。", file=sys.stderr)
+                synced.append((package_name, None, False))
+                continue
+            synced.append((package_name, entry.manifest.config_table, True))
+
+        # 补齐遗留多语言注释标记并保存后，再重新加载以读取模板直接写入磁盘的配置表。
+        cfg_manager.repair_i18n_comments()
+        cfg_manager.save()
+        if any(has_template for _, _, has_template in synced):
+            cfg_manager.load()
+
+        results: list[dict[str, Any]] = []
+        for package_name, table, has_template in synced:
+            if not has_template:
+                results.append({"package": package_name, "table": None, "keys": 0, "placeholders": []})
+                continue
+            items = _schema(table) if table else []
+            placeholders = [item["key"] for item in items if item["is_placeholder"]]
+            results.append({"package": package_name, "table": table, "keys": len(items), "placeholders": placeholders})
+
         if args.json:
-            json.dump(result, sys.stdout, ensure_ascii=False)
+            payload: dict[str, Any] = {"results": results} if batch_mode else results[0]
+            json.dump(payload, sys.stdout, ensure_ascii=False)
             sys.stdout.write("\n")
         else:
-            print(f"{args.package}\t表 {table}\t共 {len(items)} 项\t占位 {len(placeholders)} 项")
-            for key in placeholders:
-                print(f"  待填写：{key}")
+            for (package_name, table, has_template), item in zip(synced, results, strict=True):
+                if not has_template:
+                    continue
+                placeholders = item["placeholders"]
+                print(f"{package_name}\t表 {table}\t共 {item['keys']} 项\t占位 {len(placeholders)} 项")
+                for key in placeholders:
+                    print(f"  待填写：{key}")
         return 0
     except ConfigInputError as exc:
-        from akaribot.core.builtins.config import CFGManager
-        from akaribot.core.i18n import Locale
-
         _connect_locale()
-        locale = Locale((CFGManager.document("config") or {}).get("default_locale") or "zh_cn")
+        locale = _locale_cls()((_cfg_manager().document("config") or {}).get("default_locale") or "zh_cn")
         message_key = "config.error.unknown_field" if exc.unknown else "config.error.invalid_value"
         print(locale.t(message_key, field=exc.field), file=sys.stderr)
         return 2

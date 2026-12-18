@@ -673,6 +673,99 @@ def _test_api_catalog_without_instance_config():
     )
 
 
+def _test_summary_mode_skips_catalog_and_facts():
+    with TemporaryDirectory() as raw:
+        root = Path(raw)
+        spec = _make_package(root, "akaribot.core", {"docs/index.md": "# 核心\n", "config.py": "VALUE = 1\n"})
+        eps = [_EntryPoint("core", "akaribot.core", _Dist("akari-bot-core", "1.0.0"))]
+        locate = _locator({"akaribot.core": spec})
+
+        def fail_if_called(*args, **kwargs):
+            raise AssertionError("summary 模式下不应执行该采集步骤")
+
+        with patch.object(docs, "_api_catalog", side_effect=fail_if_called):
+            data = docs.collect(entry_points=lambda: eps, find_spec=locate, summary=True)
+
+        seen_summary: list[bool] = []
+
+        def fake_collect(*, summary: bool = False):
+            seen_summary.append(summary)
+            return data
+
+        out = io.StringIO()
+        with patch.object(docs, "collect", side_effect=fake_collect), redirect_stdout(out):
+            code = docs.main(["list", "--json", "--summary"])
+
+    core = data["packages"][0]
+    return (
+        code == 0
+        and seen_summary == [True]
+        and json.loads(out.getvalue()) == data
+        and core["api_catalog"] == {}
+        and core["facts"] == {}
+        and bool(core["languages"])
+        and len(core["pages"]) == 1
+    )
+
+
+def _test_import_and_summary_do_not_prepare_sandbox():
+    code = (
+        "import json, os, sys, tempfile\n"
+        "from pathlib import Path\n"
+        'with tempfile.TemporaryDirectory(prefix="akari_docs_summary_") as raw:\n'
+        "    root = Path(raw)\n"
+        "    cfg = str(root / 'config')\n"
+        '    os.environ["AKARI_INSTANCE_DIR"] = str(root)\n'
+        '    os.environ["AKARI_CONFIG_PATH"] = cfg\n'
+        "    from akaribot.core.entrypoints import docs\n"
+        '    cfg_after_import = os.environ["AKARI_CONFIG_PATH"]\n'
+        "    data = docs.collect(summary=True)\n"
+        '    cfg_after_summary = os.environ["AKARI_CONFIG_PATH"]\n'
+        '    core = next(item for item in data["packages"] if item["key"] == "core")\n'
+        "    print(json.dumps({\n"
+        '        "unchanged_import": cfg_after_import == cfg,\n'
+        '        "unchanged_summary": cfg_after_summary == cfg,\n'
+        '        "has_api": "akaribot.core.api" in sys.modules,\n'
+        '        "has_tortoise": "tortoise" in sys.modules,\n'
+        '        "written": sorted(path.name for path in root.iterdir()),\n'
+        '        "has_languages": bool(core["languages"]),\n'
+        '        "empty_catalog": core["api_catalog"] == {},\n'
+        '        "empty_facts": all(item["facts"] == {} for item in data["packages"]),\n'
+        "    }))\n"
+    )
+    try:
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=False)
+        payload = json.loads(result.stdout)
+    except Exception:
+        return False
+    return (
+        result.returncode == 0
+        and payload["unchanged_import"]
+        and payload["unchanged_summary"]
+        and not payload["has_api"]
+        and not payload["has_tortoise"]
+        and payload["written"] == []
+        and payload["has_languages"]
+        and payload["empty_catalog"]
+        and payload["empty_facts"]
+    )
+
+
+def _test_brand_catalog_degrades_gracefully_when_brand_package_missing():
+    from akaribot.core.entrypoints import doc_facts
+
+    with TemporaryDirectory() as raw:
+        brand_dir = Path(raw) / "assets" / "brand"
+        (brand_dir / "pixel" / "characters" / "akari").mkdir(parents=True)
+        (brand_dir / "pixel" / "characters" / "akari" / "features.py").write_text(
+            'EXPRESSIONS = {"smile": object()}\n', encoding="utf-8"
+        )
+        warnings: list[str] = []
+        with patch.object(doc_facts.importlib, "import_module", side_effect=ModuleNotFoundError("brand")):
+            facts = doc_facts.collect_package_facts(brand_dir, warnings)
+    return "brand_catalog" not in facts and warnings == []
+
+
 @func_case
 async def test_docs_entrypoint(tester: Tester):
     """core.entrypoints.docs 包文档清单入口测试"""
@@ -690,4 +783,9 @@ async def test_docs_entrypoint(tester: Tester):
     await tester.test(_test_main_output_contract, "命令行 JSON、人类可读输出与参数错误")
     await tester.test(_test_api_catalog_covers_public_exports, "自动 API 目录覆盖全部公开导出")
     await tester.test(_test_api_catalog_without_instance_config, "实例缺少配置文件时 API 目录仍完整，且不写入实例")
+    await tester.test(_test_summary_mode_skips_catalog_and_facts, "summary 模式跳过 API 目录与结构化数据采集")
+    await tester.test(_test_import_and_summary_do_not_prepare_sandbox, "导入阶段与 summary 模式不创建沙箱且不加载 ORM")
+    await tester.test(
+        _test_brand_catalog_degrades_gracefully_when_brand_package_missing, "缺少品牌包时品牌目录采集降级为空"
+    )
     return tester

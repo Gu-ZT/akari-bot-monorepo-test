@@ -21,9 +21,6 @@ from akaribot.core.api import (
     BaseConfig,
     CoreConfig,
     confirm_command_default,
-    SenderUnionInfo,
-    TargetUnionInfo,
-    UnfriendlyActionRecords,
     Locale,
     Logger,
     ServerAPI,
@@ -265,95 +262,86 @@ async def _(event: Event):
 
 
 @aiocqhttp_bot.on("request.friend")
-async def _(event: Event):
+async def _friend_request_handler(event: Event):
     sender_id = f"{sender_prefix}|{event.user_id}"
-    sender_union_info = await SenderUnionInfo.get_by_sender_id(sender_id)
-    if sender_union_info.superuser or sender_union_info.trusted:
+    policy = await ServerAPI.query_union_policy(sender_id=sender_id)
+    if policy["sender_superuser"] or policy["sender_trusted"]:
         return {"approve": True}
     if AiocqhttpConfig.qq_allow_approve_friend:
-        if sender_union_info.blocked:
+        if policy["sender_blocked"]:
             return {"approve": False}
         return {"approve": True}
     return {"approve": False}
 
 
 @aiocqhttp_bot.on("request.group.invite")
-async def _(event: Event):
+async def _group_invite_handler(event: Event):
     sender_id = f"{sender_prefix}|{event.user_id}"
-    sender_union_info = await SenderUnionInfo.get_by_sender_id(sender_id)
     target_id = f"{target_group_prefix}|{event.group_id}"
-    target_union_info = await TargetUnionInfo.get_by_target_id(target_id)
-    if sender_union_info.superuser or sender_union_info.trusted:
+    policy = await ServerAPI.query_union_policy(target_id=target_id, sender_id=sender_id)
+    if policy["sender_superuser"] or policy["sender_trusted"]:
         return {"approve": True}
     if AiocqhttpConfig.qq_allow_approve_group_invite:
-        if target_union_info.blocked:
+        if policy["target_blocked"]:
             return {"approve": False}
         return {"approve": True}
 
 
 @aiocqhttp_bot.on_notice("group_ban")
-async def _(event: Event):
+async def _group_ban_handler(event: Event):
     if enable_tos and not client_retired and event.sub_type == "ban" and event.user_id == int(event.self_id):
+        if event.duration <= 0:
+            return
         sender_id = f"{sender_prefix}|{event.operator_id}"
-        sender_union_info = await SenderUnionInfo.get_by_sender_id(sender_id)
         target_id = f"{target_group_prefix}|{event.group_id}"
-        target_union_info = await TargetUnionInfo.get_by_target_id(target_id)
-        if event.duration > 0:
-            await UnfriendlyActionRecords.create(
-                target_id=target_id,
-                sender_id=sender_id,
-                target_union_id=target_union_info.union_id,
-                sender_union_id=sender_union_info.union_id,
-                action="restrict",
-                detail=str(event.duration),
-            )
-            Logger.info(f"Unfriendly action detected: restrict ({event.duration})")
-        result = await UnfriendlyActionRecords.check_mute(target_id=target_id)
-        if event.duration >= 259200:  # 3 days
-            result = True
-        if result and not sender_union_info.superuser:
+        result = await ServerAPI.record_unfriendly_action(
+            sender_id=sender_id,
+            action="restrict",
+            target_id=target_id,
+            reason=str(event.duration),
+            check_mute=event.duration < 259200,
+            block_target=True,
+            untrust_sender=True,
+        )
+        Logger.info(f"Unfriendly action detected: restrict ({event.duration})")
+        if result["triggered"]:
             Logger.info(f"Ban {sender_id} ({target_id}) by ToS: restrict")
             Logger.info(f"Block {target_id} by ToS: restrict")
             reason = Locale(default_locale).t("tos.message.reason.restrict")
             await _tos_report(sender_id, target_id, reason, banned=True)
-            await target_union_info.edit_attr("blocked", True)
             await aiocqhttp_bot.call_action("set_group_leave", group_id=event.group_id)
-            await sender_union_info.switch_identity(trust=False)
             await aiocqhttp_bot.call_action("delete_friend", friend_id=event.operator_id)
 
 
 @aiocqhttp_bot.on_notice("group_decrease")
-async def _(event: Event):
+async def _group_decrease_handler(event: Event):
     if enable_tos and not client_retired and event.sub_type == "kick_me":
         sender_id = f"{sender_prefix}|{event.operator_id}"
-        sender_union_info = await SenderUnionInfo.get_by_sender_id(sender_id)
         target_id = f"{target_group_prefix}|{event.group_id}"
-        target_union_info = await TargetUnionInfo.get_by_target_id(target_id)
-        await UnfriendlyActionRecords.create(
-            target_id=target_id,
+        result = await ServerAPI.record_unfriendly_action(
             sender_id=sender_id,
-            target_union_id=target_union_info.union_id,
-            sender_union_id=sender_union_info.union_id,
             action="kick",
-            detail="",
+            target_id=target_id,
+            reason="",
+            check_mute=False,
+            block_target=True,
+            untrust_sender=True,
         )
         Logger.info("Unfriendly action detected: kick")
-        if not sender_union_info.superuser:
+        if result["triggered"]:
             Logger.info(f"Ban {sender_id} ({target_id}) by ToS: kick")
             Logger.info(f"Block {target_id} by ToS: kick")
             reason = Locale(default_locale).t("tos.message.reason.kick")
             await _tos_report(sender_id, target_id, reason, banned=True)
-            await target_union_info.edit_attr("blocked", True)
-            await sender_union_info.switch_identity(trust=False)
             await aiocqhttp_bot.call_action("delete_friend", friend_id=event.operator_id)
 
 
 @aiocqhttp_bot.on_message("group")
-async def _(event: Event):
+async def _group_blocklist_handler(event: Event):
     if enable_tos:
         target_id = f"{target_group_prefix}|{event.group_id}"
-        target_union_info = await TargetUnionInfo.get_by_target_id(target_id, create=False)
-        if target_union_info and target_union_info.blocked:
+        policy = await ServerAPI.query_union_policy(target_id=target_id, create_target=False)
+        if policy["target_blocked"]:
             res = Locale(default_locale).t("tos.message.in_group_blocklist")
             if issue_url := CoreConfig.issue_url:
                 res += "\n" + Locale(default_locale).t("tos.message.appeal", issue_url=issue_url)

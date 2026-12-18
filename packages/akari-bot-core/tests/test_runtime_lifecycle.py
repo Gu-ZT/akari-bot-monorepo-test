@@ -1,12 +1,19 @@
 """Server、客户端与消息入口的后台任务生命周期测试。"""
 
 import asyncio
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import akaribot.core.builtins.bot as bot_module
 import akaribot.core.client.init as client_init_module
+import akaribot.core.module_runtime as module_runtime_module
 import akaribot.core.server.background_tasks as background_tasks
 import akaribot.core.server.init as server_init
 import akaribot.core.server.lifecycle as server_lifecycle
@@ -15,8 +22,9 @@ import akaribot.core.server.terminate as server_terminate
 import akaribot.core.utils.web_render as web_render_module
 from akaribot.core.builtins.session.features import Features
 from akaribot.core.builtins.session.info import SessionInfo
+from akaribot.core.config.webrender import WebRenderConfig
 from akaribot.core.queue.contracts import ServerAPI
-from akaribot.testing import Tester, func_case
+from akaribot.testing import Tester, func_case, mock_config
 
 
 async def _test_server_init_failure_still_cleans_up() -> bool:
@@ -616,6 +624,129 @@ async def _test_shutdown_runs_registered_cleanup_before_queue_stop() -> bool:
     ]
 
 
+def _test_server_run_import_does_not_register_sigint() -> bool:
+    code = (
+        "import signal\n"
+        "def sentinel(sig, frame): pass\n"
+        "signal.signal(signal.SIGINT, sentinel)\n"
+        "import akaribot.core.server.run\n"
+        "assert signal.getsignal(signal.SIGINT) is sentinel\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    return proc.returncode == 0
+
+
+def _test_register_signal_handlers_ignores_non_main_thread() -> bool:
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            server_run.register_signal_handlers()
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    thread.join(timeout=5)
+    return not thread.is_alive() and not errors and signal.getsignal(signal.SIGINT) is not None
+
+
+async def _test_web_render_lazy_instantiation_and_dynamic_config() -> bool:
+    # 独立子进程导入 web_render 模块时不实例化 WebRender 单例。
+    code = (
+        "import akaribot.core.utils.web_render as wr\n"
+        "assert object.__getattribute__(wr.web_render, '_instance') is None\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        return False
+
+    remote_status = AsyncMock(return_value={"browser_initialized": True})
+    with mock_config(WebRenderConfig, enable=False):
+        disabled_init = await web_render_module.init_web_render()
+        disabled_status = await web_render_module.check_web_render_status()
+        disabled_close = await web_render_module.close_web_render()
+
+    with (
+        mock_config(WebRenderConfig, enable=True, remote_only=True),
+        patch.object(web_render_module.web_render, "status", new=remote_status),
+    ):
+        enabled_init = await web_render_module.init_web_render()
+        enabled_close = await web_render_module.close_web_render()
+
+    return (
+        disabled_init is False
+        and disabled_status is False
+        and disabled_close is False
+        and enabled_init is True
+        and enabled_close is True
+        and remote_status.await_count == 1
+    )
+
+
+def _test_lazy_web_render_patch_object_restores_overrides_and_underlying() -> bool:
+    proxy = web_render_module.LazyWebRender()
+    sentinel_source = AsyncMock(return_value="sentinel")
+    temporary_source = AsyncMock(return_value="temporary")
+    temporary_status = AsyncMock(return_value={"browser_initialized": True})
+
+    proxy.source = sentinel_source
+    uninstantiated_after_override = proxy._instance is None
+    with patch.object(proxy, "source", new=temporary_source):
+        patched_source = proxy.source
+    restored_source = proxy.source
+
+    original_status = proxy.status
+    with patch.object(proxy, "status", new=temporary_status):
+        patched_status = proxy.status
+    restored_status = proxy.status
+
+    return (
+        uninstantiated_after_override
+        and patched_source is temporary_source
+        and restored_source is sentinel_source
+        and patched_status is temporary_status
+        and restored_status == original_status
+        and "status" not in proxy.__dict__
+        and hasattr(proxy._instance, "status")
+    )
+
+
+async def _test_module_runtime_commit_reload_offloads_rmtree_to_thread() -> bool:
+    manager = module_runtime_module.ModuleRuntimeManager
+    old_current = dict(manager._current)
+    old_staging = dict(manager._staging)
+    old_created = set(manager._reload_created)
+    old_flag = manager._reload_in_progress
+
+    tmp = Path(tempfile.mkdtemp(prefix="akari_rt_rmtree_"))
+    offloaded: list[tuple[object, tuple[object, ...]]] = []
+    real_to_thread = asyncio.to_thread
+
+    async def tracked_to_thread(func, *args, **kwargs):
+        offloaded.append((func, args))
+        return await real_to_thread(func, *args, **kwargs)
+
+    try:
+        old_runtime = module_runtime_module.ModuleRuntime("demo_mod", generation=1)
+        old_runtime.cache_paths["cache"] = tmp
+        new_runtime = module_runtime_module.ModuleRuntime("demo_mod", generation=2)
+        manager._current = {"demo_mod": old_runtime}
+        manager._staging = {"demo_mod": new_runtime}
+        manager._reload_in_progress = True
+        with patch.object(module_runtime_module.asyncio, "to_thread", new=tracked_to_thread):
+            await manager.commit_reload({"demo_mod": old_runtime}, {"demo_mod"}, {"demo_mod"}, {"demo_mod"})
+        return not tmp.exists() and any(
+            func is module_runtime_module.shutil.rmtree and args == (tmp,) for func, args in offloaded
+        )
+    finally:
+        manager._current = old_current
+        manager._staging = old_staging
+        manager._reload_created = old_created
+        manager._reload_in_progress = old_flag
+        module_runtime_module.shutil.rmtree(tmp, ignore_errors=True)
+
+
 @func_case
 async def test_runtime_lifecycle(tester: Tester):
     """启动、队列、后台初始化与消息任务的失败与关闭路径。"""
@@ -639,5 +770,16 @@ async def test_runtime_lifecycle(tester: Tester):
     await tester.test(
         _test_shutdown_runs_registered_cleanup_before_queue_stop,
         "关闭时执行注册后台清理再停止队列",
+    )
+    await tester.test(_test_server_run_import_does_not_register_sigint, "导入 server.run 不注册 SIGINT 信号处理器")
+    await tester.test(_test_register_signal_handlers_ignores_non_main_thread, "非主线程调用信号注册跳过 ValueError")
+    await tester.test(_test_web_render_lazy_instantiation_and_dynamic_config, "WebRender 按需实例化与动态配置生效")
+    await tester.test(
+        _test_lazy_web_render_patch_object_restores_overrides_and_underlying,
+        "LazyWebRender 替换属性退出后完整还原覆盖项与底层方法",
+    )
+    await tester.test(
+        _test_module_runtime_commit_reload_offloads_rmtree_to_thread,
+        "模块重载清理旧缓存目录通过 to_thread 执行",
     )
     return tester

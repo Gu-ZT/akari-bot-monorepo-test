@@ -134,6 +134,89 @@ def _test_readonly_template_registers_without_writing():
         return fields_registered and no_new_file and unchanged
 
 
+def _test_mock_config_updates_unfrozen_runtime_values():
+    from types import SimpleNamespace
+
+    from akaribot.core import smtp
+    from akaribot.core.builtins.bot import Bot
+    from akaribot.core.builtins.session.info import SessionInfo
+    from akaribot.core.builtins.session.internal import confirm_prompt_key
+    from akaribot.core.builtins.utils import command_prefix, confirm_command
+    from akaribot.core.config import network
+    from akaribot.core.config.base import BaseConfig, CoreConfig, CoreSecretConfig
+    from akaribot.core.config.s3 import S3Config, S3SecretConfig
+    from akaribot.core.database import link as db_link_module
+    from akaribot.core.utils import s3 as s3_module
+    from akaribot.core.utils.random import Random, SecureRandom, _RandomBackend, _SecretsBackend
+    from akaribot.testing import mock_config
+
+    with (
+        mock_config(
+            BaseConfig,
+            default_locale="en_us",
+        ),
+        mock_config(
+            CoreConfig,
+            command_prefix=["!", "！"],
+            confirm_command=["ok"],
+            base_superuser="QQ|42",
+            quick_confirm=False,
+            use_secrets_random=True,
+            proxy_disable_ssl=True,
+        ),
+        mock_config(
+            CoreSecretConfig,
+            proxy="http://127.0.0.1:7890",
+            db_path="sqlite://:memory:",
+        ),
+        mock_config(S3Config, s3_endpoint_url="", s3_bucket=""),
+        mock_config(S3SecretConfig, s3_access_key="", s3_secret_key=""),
+    ):
+        prefix_ok = command_prefix[0] == "!" and list(command_prefix) == ["!", "！"]
+        confirm_ok = "ok" in confirm_command and "⭕" in confirm_command
+        su_ok = Bot.base_superuser_list == ["QQ|42"]
+        rand_secrets_ok = Random.use_secrets is True and isinstance(Random._backend, _SecretsBackend)
+        net_ok = (
+            network.get_proxy() == "http://127.0.0.1:7890"
+            and network.proxy == "http://127.0.0.1:7890"
+            and network.get_ssl_verify() is False
+            and network.ssl_verify is False
+        )
+        db_ok = db_link_module.db_type == "sqlite" and db_link_module.get_db_link().startswith("sqlite://:memory:?")
+        session_locale_ok = (
+            SessionInfo(target_id="TEST|1", target_from="TEST", client_name="TEST").locale.locale == "en_us"
+        )
+        quick_ok = (
+            confirm_prompt_key(SimpleNamespace(support_button=False, support_reaction=True, client_name="QQ"))
+            == "message.wait.confirm.prompt"
+        )
+        smtp_ok = smtp._default_locale().locale == "en_us"
+        s3_ok = s3_module.get_default_storage() is None
+
+    with mock_config(CoreConfig, use_secrets_random=False):
+        rand_std_ok = (
+            Random.use_secrets is False
+            and isinstance(Random._backend, _RandomBackend)
+            and SecureRandom.use_secrets is True
+        )
+
+    return all(
+        (
+            prefix_ok,
+            confirm_ok,
+            su_ok,
+            rand_secrets_ok,
+            rand_std_ok,
+            net_ok,
+            db_ok,
+            session_locale_ok,
+            quick_ok,
+            smtp_ok,
+            s3_ok,
+        )
+    )
+
+
 @func_case
 async def test_config_readonly(tester: Tester):
     """core.config 配置只读语义测试"""
@@ -150,5 +233,6 @@ async def test_config_readonly(tester: Tester):
     await tester.test(_test_writable_scope_restores_readonly, "授权作用域退出后恢复只读测试")
     await tester.test(_test_writable_process_can_write, "非只读进程写入正常测试")
     await tester.test(_test_readonly_template_registers_without_writing, "只读时模板注册不写入配置文件测试")
+    await tester.test(_test_mock_config_updates_unfrozen_runtime_values, "mock_config 动态覆盖全部已解冻配置项测试")
 
     return tester

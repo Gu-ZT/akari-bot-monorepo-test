@@ -13,12 +13,16 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import tomlkit
 
 from akaribot.cli import i18n
 from akaribot.cli.instance import INSTANCE_ID_PATTERN
+
+if TYPE_CHECKING:
+    RENAME_NOTE: str
+    NOT_AN_INSTANCE_HINT: str
 
 INSTANCE_ENV = "AKARI_INSTANCE_DIR"
 CONFIG_ENV = "AKARI_CONFIG_PATH"
@@ -44,9 +48,27 @@ LISTEN_FIELD_EXACT = ("host", "port", "listen", "listen_host", "listen_port", "b
 WILDCARD_HOSTS = frozenset({"", "*", "0.0.0.0", "::", "[::]", "::0"})
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
 
-RENAME_NOTE = i18n.t("cli.adapter.instance.rename_note")
+_LAZY_TEXT_KEYS: dict[str, str] = {
+    "RENAME_NOTE": "cli.adapter.instance.rename_note",
+    "NOT_AN_INSTANCE_HINT": "cli.adapter.not_instance_hint",
+}
 
-NOT_AN_INSTANCE_HINT = i18n.t("cli.adapter.not_instance_hint")
+
+def rename_note() -> str:
+    """返回多实例重命名说明文案。"""
+    return i18n.t(_LAZY_TEXT_KEYS["RENAME_NOTE"])
+
+
+def not_an_instance_hint() -> str:
+    """返回非实例目录时的操作提示文案。"""
+    return i18n.t(_LAZY_TEXT_KEYS["NOT_AN_INSTANCE_HINT"])
+
+
+def __getattr__(name: str) -> Any:
+    key = _LAZY_TEXT_KEYS.get(name)
+    if key is not None:
+        return i18n.t(key)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class NotAnInstanceError(RuntimeError):

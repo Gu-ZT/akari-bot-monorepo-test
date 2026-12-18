@@ -5,8 +5,8 @@ import time
 import uuid
 from typing import TYPE_CHECKING
 
-from akaribot.core.exports import add_export
 from akaribot.core.logger import Logger
+from akaribot.core.runtime import LoopLocalEvent
 
 if TYPE_CHECKING:
     from akaribot.core.builtins.session.internal import MessageSession
@@ -45,7 +45,8 @@ class ExecutionLockList:
     # 正在扩展身份域的合并预留范围。单独记录令牌以区分常规命令与同样在扩域的合并命令，
     # 避免 2 个合并命令互相等待。
     _reservations: set[str] = set()
-    _changed = asyncio.Event()
+    # 身份键 -> 等待该键释放的事件集合，释放租约时仅唤醒监听键相交的等待者。
+    _key_waiters: dict[str, set[LoopLocalEvent]] = {}
 
     @staticmethod
     def state(msg: "MessageSession") -> ExecutionState:
@@ -79,7 +80,7 @@ class ExecutionLockList:
         sender_id = msg.session_info.sender_id
         keys = {sender_id} if sender_id else set()
         union_info = getattr(msg.session_info, "sender_union_info", None)
-        if union_info is not None and sender_id:
+        if union_info is not None and not isinstance(union_info, type) and sender_id:
             # SessionInfo 是入队时快照，等待期间 merge / unbind 可能使其 Union 记录失效，
             # 必须按物理 ID 重新解析，以免遗漏新组成员或错误锁定已分离账号。
             current_union = await type(union_info).get_by_sender_id(sender_id, create=False)
@@ -101,12 +102,13 @@ class ExecutionLockList:
 
     @classmethod
     def _drop(cls, token: str) -> bool:
-        removed = cls._list.pop(token, None) is not None
+        removed_keys = cls._list.pop(token, None)
         cls._acquired_at.pop(token, None)
         cls._reservations.discard(token)
-        if removed:
-            cls._notify_changed()
-        return removed
+        if removed_keys is not None:
+            cls._notify_keys(removed_keys)
+            return True
+        return False
 
     @classmethod
     def _sweep(cls) -> None:
@@ -125,23 +127,50 @@ class ExecutionLockList:
             cls._drop(token)
 
     @classmethod
-    def _next_expiry_delay(cls) -> float | None:
+    def _next_expiry_delay(cls, keys: frozenset[str] | set[str]) -> float | None:
         if not cls._acquired_at:
             return None
         now = time.monotonic()
-        return max(0.0, min(LOCK_TIMEOUT - (now - acquired_at) for acquired_at in cls._acquired_at.values()))
+        min_remaining: float | None = None
+        for token, lease_keys in cls._list.items():
+            if not keys.intersection(lease_keys):
+                continue
+            acquired_at = cls._acquired_at.get(token)
+            if acquired_at is None:
+                continue
+            remaining = max(0.0, LOCK_TIMEOUT - (now - acquired_at))
+            if min_remaining is None or remaining < min_remaining:
+                min_remaining = remaining
+        return min_remaining
 
     @classmethod
-    async def _wait_for_change(cls) -> None:
-        changed = cls._changed
-        delay = cls._next_expiry_delay()
-        if delay is None:
-            await changed.wait()
+    async def _wait_for_keys(cls, keys: frozenset[str] | set[str]) -> None:
+        if not keys:
             return
+        event = LoopLocalEvent()
+        watched = tuple(keys)
+        for key in watched:
+            waiters = cls._key_waiters.get(key)
+            if waiters is None:
+                cls._key_waiters[key] = {event}
+            else:
+                waiters.add(event)
         try:
-            await asyncio.wait_for(changed.wait(), timeout=delay)
-        except TimeoutError:
-            pass
+            delay = cls._next_expiry_delay(keys)
+            if delay is None:
+                await event.wait()
+                return
+            try:
+                await asyncio.wait_for(event.wait(), timeout=delay)
+            except TimeoutError:
+                pass
+        finally:
+            for key in watched:
+                waiters = cls._key_waiters.get(key)
+                if waiters is not None:
+                    waiters.discard(event)
+                    if not waiters:
+                        cls._key_waiters.pop(key, None)
 
     @classmethod
     def _install(cls, msg: "MessageSession", keys: set[str]) -> None:
@@ -178,10 +207,16 @@ class ExecutionLockList:
             cls._drop(token)
 
     @classmethod
-    def _notify_changed(cls) -> None:
-        changed = cls._changed
-        cls._changed = asyncio.Event()
-        changed.set()
+    def _notify_keys(cls, keys: frozenset[str] | set[str]) -> None:
+        if not keys or not cls._key_waiters:
+            return
+        events: set[LoopLocalEvent] = set()
+        for key in keys:
+            waiters = cls._key_waiters.get(key)
+            if waiters:
+                events.update(waiters)
+        for event in events:
+            event.set()
 
     @classmethod
     async def acquire(cls, msg: "MessageSession", *, wait: bool = False) -> bool:
@@ -218,7 +253,7 @@ class ExecutionLockList:
             if not wait:
                 return False
 
-            await cls._wait_for_change()
+            await cls._wait_for_keys(keys)
 
     @classmethod
     async def is_locked(cls, msg: "MessageSession") -> bool:
@@ -259,7 +294,7 @@ class ExecutionLockList:
                 other_token != token and reservation.intersection(other) for other_token, other in cls._list.items()
             ):
                 return True
-            await cls._wait_for_change()
+            await cls._wait_for_keys(reservation)
 
     @classmethod
     async def refresh(cls, msg: "MessageSession") -> bool:
@@ -270,9 +305,11 @@ class ExecutionLockList:
         keys = await cls._current_keys(msg)
         if token is None or not keys or token not in cls._list:
             return False
-        cls._list[token] = frozenset(keys)
+        old_keys = cls._list[token]
+        new_keys = frozenset(keys)
+        cls._list[token] = new_keys
         cls._reservations.discard(token)
-        cls._notify_changed()
+        cls._notify_keys(old_keys | new_keys)
         return True
 
     @classmethod
@@ -352,7 +389,5 @@ class ExecutionLockList:
         excluded_token = getattr(exclude, "_execution_lock_token", None) if exclude is not None else None
         return sum(token != excluded_token for token in cls._list)
 
-
-add_export(ExecutionLockList)
 
 __all__ = ["ExecutionLockList", "ExecutionState"]

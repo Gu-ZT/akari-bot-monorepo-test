@@ -5,6 +5,8 @@ from akaribot.core.builtins.config.decorator import on_config
 
 @on_config("webrender")
 class WebRenderConfig:
+    """WebRender 运行配置模板。"""
+
     enable: bool = False
     browser_type: str = "chrome"
     browser_executable_path: str = ""

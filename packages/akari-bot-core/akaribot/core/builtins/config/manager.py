@@ -13,7 +13,7 @@ from loguru import logger
 from tomlkit.items import Table
 
 from akaribot.core.builtins.config.generator import repair_i18n_comments, resolve_generated_value, write_missing_key
-from akaribot.core.builtins.config.interface import ALLOWED_TYPES
+from akaribot.core.builtins.config.interface import ALLOWED_TYPES, register_default_source
 from akaribot.core.builtins.config.store import TomlStore
 from akaribot.core.constants.exceptions import ConfigNotInitializedError, ConfigOperationError
 from akaribot.core.constants.path import CONFIG_READONLY_ENV, config_path as default_config_path
@@ -512,5 +512,6 @@ class ConfigManager:
 
 
 CFGManager = ConfigManager
+register_default_source(CFGManager)
 
 __all__ = ["CFGManager", "ConfigManager", "normalize_table"]

@@ -1,15 +1,36 @@
 import asyncio
 from datetime import datetime, UTC
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from akaribot.core.builtins.message.internal import ActionText, I18NContext, Plain
 from akaribot.core.config.base import CoreConfig
 from akaribot.core.constants.path import retired_path
-from akaribot.core.database.models import StoredData, TargetUnionBind
-from akaribot.core.exports import exports
 from akaribot.core.logger import Logger
 from akaribot.core.server.lifecycle import BackgroundTaskLifecycle
 from akaribot.core.utils.random import Random
+
+if TYPE_CHECKING:
+    from akaribot.core.database.models import StoredData as StoredData, TargetUnionBind as TargetUnionBind
+
+
+def _stored_data_model():
+    if "StoredData" in globals():
+        return globals()["StoredData"]
+    from akaribot.core.database.models import StoredData as _StoredData
+
+    globals()["StoredData"] = _StoredData
+    return _StoredData
+
+
+def _target_union_bind_model():
+    if "TargetUnionBind" in globals():
+        return globals()["TargetUnionBind"]
+    from akaribot.core.database.models import TargetUnionBind as _TargetUnionBind
+
+    globals()["TargetUnionBind"] = _TargetUnionBind
+    return _TargetUnionBind
+
 
 # 公告文案的基础语言。当前语言缺失时优先回退至该语言。
 NOTICE_FALLBACK_LOCALE = "zh_cn"
@@ -176,7 +197,7 @@ def should_yield_channel(target_id: str, channels: dict[str, int], channel_id: i
 async def is_yielding_retired_session(target_id: str, union_id: str, channel_id: int) -> bool:
     if not is_retired_target(target_id) or not union_id:
         return False
-    channels = await TargetUnionBind.list_channels(union_id)
+    channels = await _target_union_bind_model().list_channels(union_id)
     return should_yield_channel(target_id, channels, channel_id)
 
 
@@ -190,7 +211,7 @@ async def _load_notified() -> dict[str, str]:
         if _notified is not None:
             return _notified
 
-        stored = await StoredData.get_or_none(stored_key=NOTIFIED_STORED_KEY)
+        stored = await _stored_data_model().get_or_none(stored_key=NOTIFIED_STORED_KEY)
         records = stored.value if stored and isinstance(stored.value, list) else []
         _notified = {
             r["target_id"]: r.get("timestamp", "") for r in records if isinstance(r, dict) and r.get("target_id")
@@ -225,7 +246,7 @@ async def mark_notified(target_id: str) -> None:
         notified[target_id] = datetime.now(UTC).isoformat()
 
         try:
-            stored, _ = await StoredData.get_or_create(stored_key=NOTIFIED_STORED_KEY, defaults={"value": []})
+            stored, _ = await _stored_data_model().get_or_create(stored_key=NOTIFIED_STORED_KEY, defaults={"value": []})
             stored.value = [{"target_id": tid, "timestamp": ts} for tid, ts in notified.items()]
             await stored.save()
         except BaseException:
@@ -309,7 +330,9 @@ async def _deliver_notice(session_info, delay: int) -> None:
     try:
         await asyncio.sleep(delay)
 
-        bot = exports["Bot"]
+        from akaribot.core.builtins.bot.accessor import get_bot
+
+        bot = get_bot()
         message = build_notice(
             session_info.client_name,
             session_info.locale.locale,
@@ -386,3 +409,11 @@ BackgroundTaskLifecycle.register_cleanup(
     cancel_retired_notice_tasks,
     label="retired notice background tasks",
 )
+
+
+def __getattr__(name: str):
+    if name == "StoredData":
+        return _stored_data_model()
+    if name == "TargetUnionBind":
+        return _target_union_bind_model()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

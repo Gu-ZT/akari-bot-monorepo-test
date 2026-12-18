@@ -9,12 +9,12 @@
 - B5（error）：适配器包导入 akaribot.modules.*（适配器不依赖具体模块）。
 - B6（error）：模块包导入其他模块包，但未在自身 pyproject.toml 的 dependencies 中声明该分发名。
 - B7（error）：包含 akaribot/{,modules/,adapters/}__init__.py（命名空间污染）。
-- B8（warn）：模块包导入的 akaribot.core 深路径符号未收录至 akaribot.core.api。
+- B8（warn）：模块包或适配器包导入的 akaribot.core 深路径符号未收录至 akaribot.core.api（包含 akaribot.core.api.adapters）。
 - B9（error）：适配器 entry point 名称包含 '-'（会与多实例分隔符冲突）。
 - B10（error）：官方模块包（packages/modules/*）导入其他模块包（官方模块包之间不建立依赖）。
 - B11（error）：CLI 包内使用 sys.executable 启动实例进程（仅允许 invocation.py 与 instance.py）。
 - B12（error）：CLI 非 TUI 模块（除 commands/tui.py）导入 akaribot.cli.tui.*。
-- B13（error）：TUI 模块（除 _compat.py）直接导入 textual、rich、typer 或 akaribot.core.*。
+- B13（error）：TUI 模块（除 _compat.py 与 _compat/）直接导入 textual、rich、typer，或任一 TUI 模块导入 akaribot.core.*。
 - B14（error）：CLI 非入口模块导入 akaribot.cli.commands.*（跨命令复用必须提取至独立模块）。
 
 B7 与 B9 不是 import 规则，前者检查文件是否存在，后者读取 pyproject.toml。命中位置分别是 __init__.py 的
@@ -94,7 +94,8 @@ CORE_API_ALL_SOURCES = ("__init__.py", "base.py", "adapters.py")
 CLI_SOURCE_PREFIX = "packages/akari-bot-cli/akaribot/cli/"
 CLI_TUI_ROOT = "akaribot.cli.tui"
 CLI_COMMANDS_ROOT = "akaribot.cli.commands"
-CLI_TUI_FORBIDDEN_ROOTS = ("textual", "rich", "typer", CORE_ROOT)
+CLI_TUI_UI_FRAMEWORK_ROOTS = ("textual", "rich", "typer")
+CLI_TUI_FORBIDDEN_ROOTS = (*CLI_TUI_UI_FRAMEWORK_ROOTS, CORE_ROOT)
 
 LEVEL_ERROR = "error"
 LEVEL_WARN = "warn"
@@ -107,12 +108,12 @@ RULE_DESCRIPTIONS = {
     "B5": f"适配器包 import {MODULES_ROOT}.*（T4.6 背景约束）",
     "B6": "模块包 import 其它模块包，但未在自身 pyproject 的 dependencies 里声明该分发（T4.6 #1）",
     "B7": f"包含 {NAMESPACE_ROOT}/{{,modules/,adapters/}}__init__.py，污染命名空间（T4.6 #4）",
-    "B8": f"模块包的 {CORE_ROOT} 深路径 import 取了未收录进 {CORE_API_ROOT} 的符号（T4.6 #5）",
+    "B8": f"模块包或适配器包通过 {CORE_ROOT} 深路径导入了未收录至 {CORE_API_ROOT} 的符号",
     "B9": "适配器 entry point 名含 '-'，与多实例分隔符冲突（T4.6 #6）",
     "B10": "官方模块包（packages/modules/*）import 了其它模块包（T4.6 #7）",
     "B11": "CLI 包内用 sys.executable 启动实例进程（T6.5：冻结后它指向二进制自身）",
     "B12": f"CLI 非 TUI 模块导入 {CLI_TUI_ROOT}.*（除 commands/tui.py）",
-    "B13": f"TUI 模块（除 _compat.py）直接导入 textual、rich、typer 或 {CORE_ROOT}.*",
+    "B13": f"TUI 模块（除 _compat.py 与 _compat/）直接导入 textual、rich、typer，或任一 TUI 模块导入 {CORE_ROOT}.*",
     "B14": f"CLI 非入口模块导入 {CLI_COMMANDS_ROOT}.*（跨命令复用必须提取至独立领域模块）",
 }
 
@@ -514,7 +515,7 @@ def check_declared_dependency(
 
 
 def check_core_symbol(location: Location, ref: ImportRef, workspace: Workspace) -> list[Violation]:
-    """规则 B8，检查深路径导入的符号是否在 akaribot.core.api 公开接口集合内。
+    """规则 B8，检查模块包或适配器包深路径导入的符号是否在 akaribot.core.api 公开接口集合内。
 
     按符号而非模块路径判定，深路径导入公开接口已导出的名称视为尚未迁移的写法，跳过报告。导出符号集合为空
     （core api 缺失或解析失败）时整条规则不生效，避免所有深路径导入均触发告警日志。
@@ -551,6 +552,17 @@ def check_module_import(location: Location, ref: ImportRef, workspace: Workspace
     return found
 
 
+def check_adapter_import(location: Location, ref: ImportRef, workspace: Workspace) -> list[Violation]:
+    """规则 B5、B8，定义适配器包的导入限制。"""
+    found: list[Violation] = []
+    target, line = ref.target, ref.line
+    if under(target, MODULES_ROOT):
+        found.append(Violation(location.relative, line, "B5", target, LEVEL_ERROR))
+    if target != CORE_ROOT and under(target, CORE_ROOT) and not under(target, CORE_API_ROOT):
+        found.extend(check_core_symbol(location, ref, workspace))
+    return found
+
+
 def check_cli_import(location: Location, ref: ImportRef) -> list[Violation]:
     """规则 B12、B13、B14，检查 CLI 与 TUI 之间的单向依赖、框架隔离与命令层隔离。"""
     if not location.relative.startswith(CLI_SOURCE_PREFIX):
@@ -559,8 +571,10 @@ def check_cli_import(location: Location, ref: ImportRef) -> list[Violation]:
     found: list[Violation] = []
     if not subpath.startswith("tui/") and subpath != "commands/tui.py" and under(ref.target, CLI_TUI_ROOT):
         found.append(Violation(location.relative, ref.line, "B12", ref.target, LEVEL_ERROR))
-    if subpath.startswith("tui/") and subpath != "tui/_compat.py":
-        for forbidden in CLI_TUI_FORBIDDEN_ROOTS:
+    if subpath.startswith("tui/"):
+        is_compat = subpath == "tui/_compat.py" or subpath.startswith("tui/_compat/")
+        forbidden_roots = (CORE_ROOT,) if is_compat else CLI_TUI_FORBIDDEN_ROOTS
+        for forbidden in forbidden_roots:
             if under(ref.target, forbidden):
                 found.append(Violation(location.relative, ref.line, "B13", ref.target, LEVEL_ERROR))
     if subpath != "main.py" and under(ref.target, CLI_COMMANDS_ROOT):
@@ -578,8 +592,8 @@ def check_import(location: Location, ref: ImportRef, workspace: Workspace) -> li
         return check_module_import(location, ref, workspace)
     if location.layer == LAYER_CORE and (under(ref.target, MODULES_ROOT) or under(ref.target, ADAPTERS_ROOT)):
         return [Violation(location.relative, ref.line, "B4", ref.target, LEVEL_ERROR)]
-    if location.layer == LAYER_ADAPTERS and under(ref.target, MODULES_ROOT):
-        return [Violation(location.relative, ref.line, "B5", ref.target, LEVEL_ERROR)]
+    if location.layer == LAYER_ADAPTERS:
+        return check_adapter_import(location, ref, workspace)
     return []
 
 
@@ -645,11 +659,10 @@ def check_file(path: Path, workspace: Workspace) -> tuple[list[Violation], bool,
     deep_core = 0
     for ref in resolve_imports(tree, location.package):
         found.extend(check_import(location, ref, workspace))
-        # core 内置的模块在路径上也属于模块层，但其随 core 同版本发布并与 core 内部同步
-        # 重构，归入核心包自身变更而非“模块包绑定 core 内部目录”。计入后会导致观察值持续偏高。
-        if location.layer != LAYER_MODULES or location.dist_relative == CORE_DIST_RELATIVE:
+        # core 内置的模块随 core 同步发布与维护，计入观察值会导致统计结果偏高。
+        if location.layer not in (LAYER_MODULES, LAYER_ADAPTERS) or location.dist_relative == CORE_DIST_RELATIVE:
             continue
-        if under(ref.target, CORE_ROOT) and not under(ref.target, CORE_API_ROOT):
+        if ref.target != CORE_ROOT and under(ref.target, CORE_ROOT) and not under(ref.target, CORE_API_ROOT):
             deep_core += 1
     return found, True, deep_core
 
@@ -874,8 +887,8 @@ def main() -> int:
         f"检查文件 {len(files)} 个{scope_note}{unparsed_note}："
         f"error {len(errors)}，warn {len(warns)}，基线豁免 {baselined}。"
     )
-    print(f"观察（不属于任何规则）：B8 的口径下模块包仍有 {deep_core} 处 core 深路径 import 未走门面。")
-    print("warn 是否使检查失败：否。B1 对第三方包、B8 对门面尚未收录的符号保留 warn，既有命中由基线豁免。")
+    print(f"观察（不属于任何规则）：按 B8 标准，模块包与适配器包仍有 {deep_core} 处 core 深路径导入未通过公开接口。")
+    print("warn 是否使检查失败：否。B1 对第三方包、B8 对公开接口尚未收录的符号保留 warn，既有命中由基线豁免。")
     return 1 if errors else 0
 
 

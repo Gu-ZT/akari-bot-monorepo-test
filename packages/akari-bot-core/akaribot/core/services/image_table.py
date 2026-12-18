@@ -1,5 +1,7 @@
+import asyncio
 import re
 from html import escape
+from pathlib import Path
 from typing import Any
 
 from PIL import Image as PILImage
@@ -9,7 +11,7 @@ from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.utils.joke import shuffle_joke as joke
 from akaribot.core.logger import Logger
 from akaribot.core.utils.cache import random_cache_path
-from akaribot.core.utils.image import cb64imglst
+from akaribot.core.services.image import cb64imglst
 from akaribot.core.utils.web_render import web_render, LegacyScreenshotOptions
 
 
@@ -97,8 +99,7 @@ async def image_table_render(
             }</style>"""
         if save_source:
             fname = f"{random_cache_path()}.html"
-            with open(fname, "w", encoding="utf-8") as fi:
-                fi.write(tblst + css)
+            await asyncio.to_thread(Path(fname).write_text, tblst + css, encoding="utf-8")
         image_list = await web_render.legacy_screenshot(
             LegacyScreenshotOptions(content=tblst + css, width=w, mw=False, counttime=False, dark_mode=dark_mode)
         )

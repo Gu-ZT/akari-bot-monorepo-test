@@ -26,7 +26,14 @@ from akaribot.cli import config_files, i18n
 from akaribot.cli.config_files import editor_argv, editor_setting
 from akaribot.cli.tui import _compat as compat
 from akaribot.cli.tui import layout_tree
-from akaribot.cli.tui.client import CliClient, CliClientError, tail_text
+from akaribot.cli.tui.client import (
+    CliClient,
+    CliClientError,
+    open_local_instance,
+    run_local_core,
+    run_local_core_json,
+    tail_text,
+)
 
 KIND_BOOL = "bool"
 KIND_INT = "int"
@@ -669,6 +676,14 @@ class SubprocessConfigSource:
     def schema(self, table: str) -> Sequence[ConfigField]:
         """参见 :meth:`ConfigSource.schema`。"""
         self.calls["schema"] += 1
+        if self._client.is_local:
+            try:
+                payload = run_local_core_json(
+                    self.root, "config", "schema", "--table", table, "--json", timeout=self.timeout
+                )
+            except CliClientError as error:
+                raise self._translate_error(error, "config schema --json") from error
+            return normalize_schema(payload, table)
         return normalize_schema(
             self._run_json(("config", "schema", "--table", table, "--json"), "config schema --json"), table
         )
@@ -691,7 +706,14 @@ class SubprocessConfigSource:
         """参见 :meth:`ConfigSource.set_value`。"""
         self.calls["set"] += 1
         try:
-            completed = self._client.run((), raw_argv=self.cli_argv("config", "set", key, value, "--table", section))
+            if self._client.is_local:
+                _, completed = run_local_core(
+                    self.root, "config", "set", key, value, "--table", section, timeout=self.timeout
+                )
+            else:
+                completed = self._client.run(
+                    (), raw_argv=self.cli_argv("config", "set", key, value, "--table", section)
+                )
         except Exception as error:  # noqa: BLE001 - 对端实现未知，统一转换为可展示的结果。
             raise ConfigSourceError(
                 i18n.t(
@@ -732,6 +754,14 @@ class SubprocessConfigSource:
         return config_files.config_file(root, table)
 
     def _tables_from_cli(self) -> list[str]:
+        if self._client.is_local:
+            try:
+                target = open_local_instance(self.root)
+                config_dir = target.root / "config"
+                tables = sorted(path.stem for path in config_dir.rglob("*.toml")) if config_dir.is_dir() else []
+            except Exception as error:  # noqa: BLE001 - 本地配置目录读取失败由调用方回退或展示。
+                raise ConfigSourceError(str(error)) from error
+            return normalize_tables(tables)
         return normalize_tables(self._run_json(("config", "list", "--json"), "config list --json"))
 
     def _tables_from_directory(self) -> list[str]:

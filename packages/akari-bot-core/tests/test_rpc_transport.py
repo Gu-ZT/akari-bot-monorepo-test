@@ -4,6 +4,7 @@ import asyncio
 import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from enum import IntEnum, StrEnum
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -20,7 +21,13 @@ from akaribot.core.queue.errors import (
     RpcTimeoutError,
     RpcUnavailableError,
 )
-from akaribot.core.queue.transport import MAX_RPC_TRACEBACK_LENGTH, PROTOCOL_VERSION, RpcRequest, RpcResponse
+from akaribot.core.queue.transport import (
+    MAX_RPC_TRACEBACK_LENGTH,
+    PROTOCOL_VERSION,
+    RpcRequest,
+    RpcResponse,
+    validate_json_value,
+)
 from akaribot.testing import func_case, Tester
 from akaribot.testing.timing import TIME_SCALE
 
@@ -555,8 +562,40 @@ async def _test_maintenance_drain_timeout_names_blocking_handlers():
             await asyncio.gather(call, return_exceptions=True)
 
 
+def _test_json_payload_validation_rejects_invalid_values():
+    class Color(StrEnum):
+        RED = "red"
+
+    class Level(IntEnum):
+        ONE = 1
+
+    shared = [1, {"nested": Color.RED, "level": Level.ONE}]
+    validate_json_value({"dag": [shared, shared], "empty": [], "tuple": (None, True, 0, 1.5, "")})
+
+    cycle: list = []
+    cycle.append(cycle)
+    for bad_value in (float("nan"), float("inf"), float("-inf"), [1.0, float("nan")], {"x": float("inf")}, cycle):
+        try:
+            validate_json_value(bad_value)
+            return False
+        except ValueError:
+            pass
+
+    for bad_type in (object(), b"raw", {1, 2}, {1: "non-string-key"}, {"nested": object()}):
+        try:
+            validate_json_value(bad_type)
+            return False
+        except TypeError:
+            pass
+
+    return True
+
+
 @func_case
 async def test_rpc_transport(tester: Tester):
+    await tester.test(
+        _test_json_payload_validation_rejects_invalid_values, "JSON 载荷校验拒绝非有限浮点、循环与非法类型"
+    )
     await tester.test(_test_roundtrip_preserves_json_and_registry_isolation, "RPC 空值与 peer 状态隔离")
     await tester.test(_test_bidirectional_nested_calls, "双向嵌套 RPC 并发响应")
     await tester.test(_test_remote_errors_and_invalid_method_are_distinct, "远端异常与未知方法独立错误")

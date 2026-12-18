@@ -7,11 +7,16 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import importlib
 import importlib.util
 import io
 import json
+import os
+import sys
 import tokenize
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -117,72 +122,236 @@ _PARSER_ERROR_FEEDBACK: dict[str, str] = {
     "InvalidHelpDocTypeError": "记录异常日志并提示模块帮助文档类型无效",
 }
 
-_BRAND_EXPRESSION_GROUPS: dict[str, str] = {
-    "EXPRESSIONS": "基础",
-    "EXPRESSIONS_COMEDY": "搞笑",
-    "EXPRESSIONS_ACTIVE": "动作",
-    "EXPRESSIONS_KINETIC": "动感",
-    "EXPRESSIONS_CREATIVE": "创意",
-}
+_BRAND_CATALOG_FILENAME = "catalog.py"
+_BRAND_CATALOG_MODULE = "akaribot.assets.brand.catalog"
+_BRAND_CATALOG_FUNC = "collect_brand_catalog"
 
-_BRAND_STORY_GROUPS: dict[str, str] = {
-    "STORIES": "基础情景",
-    "ENTRANCE_STORIES": "入场与退场演出",
-    "PLAYFUL_STORIES": "日常与互动",
-    "COMEDY_STORIES": "日常与互动",
-    "POETIC_STORIES": "魔书与奇幻",
-    "PORTAL_STORIES": "入场与退场演出",
-}
-
-_BRAND_STORY_TITLES: dict[str, str] = {
-    "water": "浇花",
-    "mirror_in": "进入魔镜",
-    "mirror_out": "跃出魔镜",
-    "swing": "紫藤秋千",
-    "summon": "魔书传送",
-    "sip_tea": "喝茶",
-    "cheer": "花瓣应援",
-    "reminisce": "记忆沙漏",
-    "book_portal_in": "魔书传送降临",
-    "petal_drop_in": "花瓣化形登场",
-    "clockwork_in": "发条齿轮显现",
-    "parasol_rain": "洋伞花雨荡入",
-    "bag_rummage": "翻找菱形小包",
-    "butterfly_play": "鼻尖停蝴蝶",
-    "windup_reboot": "发条上弦重启",
-    "paper_plane": "魔书折纸飞机",
-    "book_avalanche": "魔书叠叠乐",
-    "mirror_prank": "魔镜恶作剧",
-    "fishing_portal": "虚空垂钓",
-    "snack_summon": "召唤布丁塔",
-    "magnifier_hunt": "侦探放大镜",
-    "music_box": "八音盒人偶",
-    "starlight_lantern": "星愿折纸灯",
-    "flower_crown": "花环停彩蝶",
-    "dandelion_wish": "蒲公英许愿",
-    "ghost_sheet": "白布小幽灵",
-    "bubble_float_in": "泡泡飘落入场",
-    "book_portal_out": "跃入魔书退场",
-    "puddle_melt_out": "水珠消散退场",
-}
-
-_BRAND_SLOTS: tuple[tuple[str, str, str], ...] = (
-    ("logo", "日间标志，用于顶栏、侧边栏、页脚与首页", "使用内置的日间标志"),
-    ("logo_dark", "夜间标志，用于深色模式的同一组位置", "使用内置的夜间标志"),
-    ("avatar", "命令对话示例的机器人头像", "使用内置的日间标志"),
-    ("character", "角色立绘", "使用内置的占位图片"),
-    ("credits", "制作人员文本", "为空"),
-)
+_CACHE_SCHEMA = 1
+_CACHE_DIR_ENV = "AKARI_DOC_FACTS_CACHE_DIR"
+_CACHE_PATH_ENV = "AKARI_CACHE_PATH"
+_INSTANCE_DIR_ENV = "AKARI_INSTANCE_DIR"
+_CACHE_DISABLED_VALUES = frozenset({"", "0", "false", "off", "none"})
+_SELF_FILE = Path(__file__).resolve()
+_STDLIB_IMPORT_MODULE = importlib.import_module
 
 
-def collect_package_facts(package_dir: Path, warnings: list[str]) -> dict[str, Any]:
-    """采集配置表、适配器能力、包清单、别名及专用静态数据集。
+def _resolve_cache_dir() -> Path | None:
+    override = os.environ.get(_CACHE_DIR_ENV)
+    if override is not None:
+        cleaned = override.strip()
+        if cleaned.lower() in _CACHE_DISABLED_VALUES:
+            return None
+        return Path(cleaned).expanduser()
+    cache_override = os.environ.get(_CACHE_PATH_ENV)
+    if cache_override and cache_override.strip():
+        return Path(cache_override.strip()).expanduser() / "doc_facts"
+    instance = Path(os.environ.get(_INSTANCE_DIR_ENV) or ".").expanduser().resolve()
+    cache_root = instance / "cache"
+    # 未初始化的临时目录不自动创建缓存目录，避免向该目录写入无关文件。
+    if cache_root.is_dir() or (instance / "config" / "config.toml").is_file() or (instance / "akaribot.toml").is_file():
+        return cache_root / "doc_facts"
+    return None
 
-    :param package_dir: 包的导入目录，配置、清单与能力文件位于该目录下。
-    :param warnings: 用于追加采集过程中的失败说明。
-    :return: 包含 ``config`` 与 ``features`` 的字典，按需附带 ``features_dynamic``、
-        ``manifest``、``aliases``、``core_enums``、``brand_catalog`` 或 ``color_catalog``。
-    """
+
+def _is_brand_candidate(package_dir: Path) -> bool:
+    return (
+        (package_dir / _BRAND_CATALOG_FILENAME).is_file()
+        or (package_dir / "pixel" / "characters").is_dir()
+        or (package_dir / "docs" / "config" / "global" / "docs.global.toml").is_file()
+    )
+
+
+def _stat_pair(path: Path) -> tuple[int, int]:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return -1, -1
+    return st.st_mtime_ns, st.st_size
+
+
+def _collect_fingerprint(package_dir: Path) -> tuple[list[list[Any]], list[list[Any]], list[list[Any]]]:
+    files_map: dict[str, tuple[int, int]] = {}
+    dirs_map: dict[str, int] = {}
+    external_map: dict[str, tuple[int, int]] = {}
+
+    def _record_file(path: Path) -> None:
+        try:
+            st = os.stat(path)
+        except OSError:
+            return
+        rel = path.relative_to(package_dir).as_posix()
+        files_map[rel] = (st.st_mtime_ns, st.st_size)
+
+    def _record_dir(path: Path) -> None:
+        try:
+            st = os.stat(path)
+        except OSError:
+            return
+        rel = "." if path == package_dir else path.relative_to(package_dir).as_posix()
+        dirs_map[rel] = st.st_mtime_ns
+
+    def _walk(current: Path) -> None:
+        _record_dir(current)
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    name = entry.name
+                    if entry.is_dir(follow_symlinks=False):
+                        if name in _SKIP_SCAN_DIRS:
+                            continue
+                        _walk(Path(entry.path))
+                    elif name.endswith(".py") and entry.is_file(follow_symlinks=False):
+                        try:
+                            st = entry.stat(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        rel = Path(entry.path).relative_to(package_dir).as_posix()
+                        files_map[rel] = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return
+
+    _walk(package_dir)
+
+    for rel_dir in ("locales", "assets", "docs/config/global"):
+        sub_dir = package_dir / rel_dir
+        if sub_dir.is_dir():
+            _record_dir(sub_dir)
+    for rel_file in (
+        "locales/zh_cn.json",
+        _MANIFEST_FILE,
+        "assets/material_colors.json",
+        "docs/config/global/docs.global.toml",
+    ):
+        sub_file = package_dir / rel_file
+        if sub_file.is_file():
+            _record_file(sub_file)
+
+    external_map[str(_SELF_FILE)] = _stat_pair(_SELF_FILE)
+    external_map[str(_CORE_LOCALES_FILE)] = _stat_pair(_CORE_LOCALES_FILE)
+    if package_dir.name == "core" and (package_dir / "builtins").is_dir():
+        for sibling in (
+            package_dir.parent / "modules" / "core" / _MANIFEST_FILE,
+            package_dir.parent / "modules" / "core" / "hooks" / "errors.py",
+        ):
+            external_map[str(sibling)] = _stat_pair(sibling)
+    if (package_dir / "assets" / "material_colors.json").is_file():
+        spec = importlib.util.find_spec("webcolors")
+        if spec is not None and spec.submodule_search_locations:
+            defs_path = Path(next(iter(spec.submodule_search_locations))) / "_definitions.py"
+            external_map[str(defs_path)] = _stat_pair(defs_path)
+    if _is_brand_candidate(package_dir) and not (package_dir / _BRAND_CATALOG_FILENAME).is_file():
+        spec = importlib.util.find_spec(_BRAND_CATALOG_MODULE)
+        if spec is not None and spec.origin:
+            brand_file = Path(spec.origin).resolve()
+            external_map[str(brand_file)] = _stat_pair(brand_file)
+
+    files = [[rel, mtime_ns, size] for rel, (mtime_ns, size) in sorted(files_map.items())]
+    dirs = [[rel, mtime_ns] for rel, mtime_ns in sorted(dirs_map.items())]
+    external_files = [[path, mtime_ns, size] for path, (mtime_ns, size) in sorted(external_map.items())]
+    return files, dirs, external_files
+
+
+def _cache_file_for(cache_dir: Path, resolved_dir: Path) -> Path:
+    digest = hashlib.sha256(str(resolved_dir).encode("utf-8")).hexdigest()[:24]
+    return cache_dir / f"{digest}.json"
+
+
+def _read_cached_facts(cache_file: Path, resolved_dir: Path) -> tuple[dict[str, Any], list[str]] | None:
+    try:
+        payload = json.loads(cache_file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("schema") != _CACHE_SCHEMA or payload.get("package_dir") != str(resolved_dir):
+        return None
+    facts = payload.get("facts")
+    cached_warnings = payload.get("warnings")
+    files = payload.get("files")
+    dirs = payload.get("dirs")
+    external_files = payload.get("external_files")
+    if (
+        not isinstance(facts, dict)
+        or not isinstance(cached_warnings, list)
+        or not all(isinstance(item, str) for item in cached_warnings)
+        or not isinstance(files, list)
+        or not isinstance(dirs, list)
+        or not isinstance(external_files, list)
+    ):
+        return None
+
+    base = str(resolved_dir)
+    for entry in files:
+        if not isinstance(entry, list) or len(entry) != 3:
+            return None
+        rel_path, mtime_ns, size = entry
+        if not isinstance(rel_path, str):
+            return None
+        try:
+            st = os.stat(os.path.join(base, rel_path))
+        except OSError:
+            return None
+        if st.st_mtime_ns != mtime_ns or st.st_size != size:
+            return None
+
+    for entry in dirs:
+        if not isinstance(entry, list) or len(entry) != 2:
+            return None
+        rel_dir, mtime_ns = entry
+        if not isinstance(rel_dir, str):
+            return None
+        target = base if rel_dir == "." else os.path.join(base, rel_dir)
+        try:
+            st = os.stat(target)
+        except OSError:
+            return None
+        if st.st_mtime_ns != mtime_ns:
+            return None
+
+    for entry in external_files:
+        if not isinstance(entry, list) or len(entry) != 3:
+            return None
+        abs_path, mtime_ns, size = entry
+        if not isinstance(abs_path, str):
+            return None
+        try:
+            st = os.stat(abs_path)
+        except OSError:
+            if mtime_ns != -1 or size != -1:
+                return None
+        else:
+            if st.st_mtime_ns != mtime_ns or st.st_size != size:
+                return None
+
+    return facts, list(cached_warnings)
+
+
+def _write_cached_facts(
+    cache_file: Path,
+    resolved_dir: Path,
+    facts: dict[str, Any],
+    local_warnings: list[str],
+) -> None:
+    try:
+        files, dirs, external_files = _collect_fingerprint(resolved_dir)
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "schema": _CACHE_SCHEMA,
+            "package_dir": str(resolved_dir),
+            "files": files,
+            "dirs": dirs,
+            "external_files": external_files,
+            "facts": facts,
+            "warnings": local_warnings,
+        }
+        tmp_file = cache_file.parent / f".{cache_file.name}.{os.getpid()}.tmp"
+        tmp_file.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        os.replace(tmp_file, cache_file)
+    except OSError:
+        return
+
+
+def _collect_package_facts_uncached(package_dir: Path, warnings: list[str]) -> dict[str, Any]:
     try:
         config = _collect_config(package_dir, warnings)
     except Exception:  # noqa: BLE001 - 单个包采集失败不得中断整个文档构建。
@@ -232,6 +401,37 @@ def collect_package_facts(package_dir: Path, warnings: list[str]) -> dict[str, A
         color_catalog = None
     if color_catalog:
         facts["color_catalog"] = color_catalog
+    return facts
+
+
+def collect_package_facts(package_dir: Path, warnings: list[str]) -> dict[str, Any]:
+    """采集配置表、适配器能力、包清单、别名及专用静态数据集。
+
+    :param package_dir: 包的导入目录，配置、清单与能力文件位于该目录下。
+    :param warnings: 用于追加采集过程中的失败说明。
+    :return: 包含 ``config`` 与 ``features`` 的字典，按需附带 ``features_dynamic``、
+        ``manifest``、``aliases``、``core_enums``、``brand_catalog`` 或 ``color_catalog``。
+    """
+    if not package_dir.is_dir():
+        return {"config": [], "features": {}}
+    # 品牌目录依赖动态导入，测试补丁替换 import_module 时跳过磁盘缓存以反映当前环境。
+    use_cache = importlib.import_module is _STDLIB_IMPORT_MODULE
+    cache_dir = _resolve_cache_dir() if use_cache else None
+    cache_file: Path | None = None
+    resolved_dir: Path | None = None
+    if cache_dir is not None:
+        resolved_dir = package_dir.resolve()
+        cache_file = _cache_file_for(cache_dir, resolved_dir)
+        cached = _read_cached_facts(cache_file, resolved_dir)
+        if cached is not None:
+            cached_facts, cached_warnings = cached
+            warnings.extend(cached_warnings)
+            return cached_facts
+    local_warnings: list[str] = []
+    facts = _collect_package_facts_uncached(package_dir, local_warnings)
+    warnings.extend(local_warnings)
+    if cache_file is not None and resolved_dir is not None:
+        _write_cached_facts(cache_file, resolved_dir, facts, local_warnings)
     return facts
 
 
@@ -986,123 +1186,38 @@ def _dict_items_and_spreads(tree: ast.Module, var_name: str) -> tuple[list[tuple
     return items, spreads
 
 
-def _relative_imports(tree: ast.Module) -> dict[str, tuple[str, str]]:
-    mapping: dict[str, tuple[str, str]] = {}
-    for node in tree.body:
-        if isinstance(node, ast.ImportFrom) and node.level >= 1 and node.module:
-            for alias in node.names:
-                mapping[alias.asname or alias.name] = (f"{node.module}.py", alias.name)
-    return mapping
-
-
-def _resolve_grouped_dict(
-    directory: Path,
-    entry_file: str,
-    var_name: str,
-    package_dir: Path,
-    warnings: list[str],
-) -> list[tuple[str, str, ast.expr]]:
-    tree = _parse_module(directory / entry_file, package_dir, warnings)
-    if tree is None:
-        return []
-    imports = _relative_imports(tree)
-    direct, spreads = _dict_items_and_spreads(tree, var_name)
-    entries: list[tuple[str, str, ast.expr]] = [(key, var_name, val) for key, val in direct]
-    for spread in spreads:
-        target = imports.get(spread)
-        if target is None:
-            continue
-        sub_tree = _parse_module(directory / target[0], package_dir, warnings)
-        if sub_tree is None:
-            continue
-        sub_items, _ = _dict_items_and_spreads(sub_tree, target[1])
-        entries.extend((key, target[1], val) for key, val in sub_items)
-    return entries
+def _load_brand_catalog_collector(package_dir: Path) -> Callable[[Path, list[str]], dict[str, Any] | None] | None:
+    local_path = package_dir / _BRAND_CATALOG_FILENAME
+    loaded = sys.modules.get(_BRAND_CATALOG_MODULE)
+    if local_path.is_file():
+        loaded_file = getattr(loaded, "__file__", None)
+        if loaded is not None and loaded_file and Path(loaded_file).resolve() == local_path.resolve():
+            collector = getattr(loaded, _BRAND_CATALOG_FUNC, None)
+            if callable(collector):
+                return collector
+        spec = importlib.util.spec_from_file_location("_akaribot_brand_catalog_local", local_path)
+        if spec is not None and spec.loader is not None:
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            collector = getattr(module, _BRAND_CATALOG_FUNC, None)
+            if callable(collector):
+                return collector
+    try:
+        module = importlib.import_module(_BRAND_CATALOG_MODULE)
+    except ModuleNotFoundError:
+        return None
+    collector = getattr(module, _BRAND_CATALOG_FUNC, None)
+    return collector if callable(collector) else None
 
 
 def _collect_brand_catalog(package_dir: Path, warnings: list[str]) -> dict[str, dict[str, Any]] | None:
-    akari_dir = package_dir / "pixel" / "characters" / "akari"
-    docs_meta_path = package_dir / "docs" / "config" / "global" / "docs.global.toml"
-    if not akari_dir.is_dir() and not docs_meta_path.is_file():
+    # 仅在目录存在品牌目录入口、像素角色目录或全局文档元数据时尝试采集，避免常规包触发额外加载。
+    if not _is_brand_candidate(package_dir):
         return None
-    catalog: dict[str, dict[str, Any]] = {}
-    if (akari_dir / "features.py").is_file():
-        durations_raw = _resolve_grouped_dict(akari_dir, "features.py", "FACE_DURATIONS", package_dir, warnings)
-        durations: dict[str, str] = {}
-        for key, _, val in durations_raw:
-            if isinstance(val, ast.Constant) and isinstance(val.value, (int, float)):
-                durations[key] = str(val.value)
-        expr_entries = _resolve_grouped_dict(akari_dir, "features.py", "EXPRESSIONS", package_dir, warnings)
-        if expr_entries:
-            expr_rows = [
-                {
-                    "name": key,
-                    "group": _BRAND_EXPRESSION_GROUPS.get(source_var, source_var),
-                    "duration_ms": durations.get(key, "—"),
-                }
-                for key, source_var, _ in expr_entries
-            ]
-            catalog["expressions"] = _dataset(
-                [
-                    {"key": "name", "label": "表情标识", "code": True},
-                    {"key": "group", "label": "分类"},
-                    {"key": "duration_ms", "label": "默认时长（ms）"},
-                ],
-                expr_rows,
-                label_key="name",
-                code_label=True,
-            )
-    if (akari_dir / "stories.py").is_file():
-        story_entries = _resolve_grouped_dict(akari_dir, "stories.py", "STORIES", package_dir, warnings)
-        if story_entries:
-            story_rows = [
-                {
-                    "name": key,
-                    "title": _BRAND_STORY_TITLES.get(key, key),
-                    "group": _BRAND_STORY_GROUPS.get(source_var, source_var),
-                }
-                for key, source_var, _ in story_entries
-            ]
-            catalog["scenes"] = _dataset(
-                [
-                    {"key": "name", "label": "场景标识", "code": True},
-                    {"key": "title", "label": "场景名称"},
-                    {"key": "group", "label": "分类"},
-                ],
-                story_rows,
-                label_key="title",
-                code_label=False,
-            )
-    if docs_meta_path.is_file():
-        try:
-            meta = tomllib.loads(docs_meta_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-            warnings.append(f"{package_dir.name}: 解析 docs.global.toml 失败（{exc}），已跳过。")
-            meta = {}
-        if isinstance(meta, dict) and meta.get("brand") is True:
-            slot_rows = [
-                {
-                    "slot": slot_name,
-                    "file": str(meta.get(slot_name) or ""),
-                    "purpose": purpose,
-                    "fallback": fallback,
-                }
-                for slot_name, purpose, fallback in _BRAND_SLOTS
-                if slot_name in meta
-            ]
-            if slot_rows:
-                catalog["slots"] = _dataset(
-                    [
-                        {"key": "slot", "label": "插槽", "code": True},
-                        {"key": "file", "label": "默认文件", "code": True},
-                        {"key": "purpose", "label": "用途"},
-                        {"key": "fallback", "label": "未提供时"},
-                    ],
-                    slot_rows,
-                    label_key="slot",
-                    code_label=True,
-                )
-    return catalog or None
+    collector = _load_brand_catalog_collector(package_dir)
+    if collector is None:
+        return None
+    return collector(package_dir, warnings)
 
 
 def _read_webcolors_css3_ast(package_dir: Path, warnings: list[str]) -> dict[str, str]:

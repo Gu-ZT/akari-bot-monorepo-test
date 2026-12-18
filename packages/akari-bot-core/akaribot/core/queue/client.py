@@ -3,10 +3,10 @@
 import asyncio
 from typing import Any
 
+from akaribot.core.builtins.bot.accessor import get_bot
 from akaribot.core.builtins.message.chain import MessageChain, MessageNodes
 from akaribot.core.builtins.session.context import ContextManager
 from akaribot.core.builtins.session.info import SessionInfo
-from akaribot.core.exports import exports, add_export
 from akaribot.core.logger import Logger
 from .base import JobQueueBase
 from .contracts import PlatformAPI, ProcessAPI, ServerAPI
@@ -25,7 +25,7 @@ class JobQueueClient(JobQueueBase):
 
 async def resolve_context(session_info: SessionInfo) -> type[ContextManager]:
     await session_info.refresh_info()
-    bot = exports["Bot"]
+    bot = get_bot()
     slot = bot.fetched_session_ctx_slot if session_info.fetch else session_info.ctx_slot
     return bot.ContextSlots[slot]
 
@@ -89,6 +89,3 @@ async def call_onebot_api(session_info: SessionInfo, api_name: str, **kwargs: An
 @ProcessAPI.resource_usage.bind(JobQueueClient)
 async def resource_usage() -> dict[str, int]:
     return collect_self_usage()
-
-
-add_export(JobQueueClient)

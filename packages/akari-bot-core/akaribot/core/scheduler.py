@@ -21,6 +21,7 @@ from apscheduler.triggers.interval import IntervalTrigger as APSchedulerInterval
 
 from akaribot.core.config.base import CoreConfig
 from akaribot.core.module_runtime import ModuleRuntimeManager
+from akaribot.core.runtime import LoopLocalEvent, LoopLocalLock
 from akaribot.core.utils.timezone import core_tz
 
 if TYPE_CHECKING:
@@ -102,8 +103,8 @@ class SchedulerLifecycle:
     _job_specs: dict[str, ScheduledJobSpec] = {}
     _module_job_ids: dict[str, set[str]] = {}
     _active_tasks: dict[asyncio.Task, str] = {}
-    _launch_lock = asyncio.Lock()
-    _maintenance_lock = asyncio.Lock()
+    _launch_lock = LoopLocalLock()
+    _maintenance_lock = LoopLocalLock()
     _maintenance_owner: asyncio.Task | None = None
     _accepting_jobs = True
     _shutting_down = False
@@ -343,7 +344,7 @@ class SchedulerLifecycle:
             await cls._cancel_active_tasks()
 
             if Scheduler.running:
-                stopped = asyncio.Event()
+                stopped = LoopLocalEvent()
 
                 def on_shutdown(_event):
                     stopped.set()

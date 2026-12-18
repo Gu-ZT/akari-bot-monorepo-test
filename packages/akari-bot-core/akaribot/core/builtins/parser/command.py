@@ -1,12 +1,15 @@
 """命令解析模块，解析和处理用户命令。"""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import re
 import traceback
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+import weakref
 
+from akaribot.core.builtins.bot.accessor import get_bot
 from akaribot.core.config.base import BaseConfig, CoreConfig
 from akaribot.core.constants.exceptions import InvalidCommandFormatError
-from akaribot.core.exports import exports
 from akaribot.core.i18n import Locale
 from akaribot.core.logger import Logger
 from akaribot.core.types import Module
@@ -23,11 +26,123 @@ from .args import (
 if TYPE_CHECKING:
     from akaribot.core.builtins.bot import Bot
 
-default_locale = BaseConfig.default_locale
-
 _CN_QUOTE_PATTERN = re.compile(r"[“”]")
 
 _QUOTE_CHARS = ('"', "'")
+
+# 按模块命令集合缓存静态模板表，避免每次构造 CommandParser 都重建字典与去重选项。
+_template_table_cache: dict[int, tuple[weakref.ref, tuple, dict[tuple, tuple[dict, dict, list]]]] = {}
+# 单条消息处理周期内的命令解析结果缓存，由 parser() 建立并在退出时重置。
+_message_parse_cache: ContextVar[dict[tuple, tuple[bool, Any, tuple[str, ...]]] | None] = ContextVar(
+    "command_message_parse_cache", default=None
+)
+
+
+def _command_set_signature(command_set) -> tuple:
+    return tuple(
+        (
+            id(meta),
+            meta.load,
+            meta.priority,
+            meta.required_superuser,
+            meta.required_base_superuser,
+            meta.required_admin,
+            len(meta.command_template) if meta.command_template else 0,
+            tuple(meta.available_for),
+            tuple(meta.exclude_from),
+            len(meta.options_desc) if meta.options_desc else 0,
+        )
+        for meta in command_set
+    )
+
+
+def _build_template_table(matches) -> tuple[dict, dict, list]:
+    command_templates = {}
+    raw_options_desc = {}
+    for match in matches:
+        if match.command_template:
+            for m in match.command_template:
+                command_templates[m] = {"priority": match.priority, "meta": match}
+                if not any(
+                    isinstance(arg, ArgumentPattern) or (isinstance(arg, ChoicePattern) and not arg.optional)
+                    for arg in m.args
+                ) and not command_templates.get("", False):
+                    command_templates[""] = {"priority": match.priority, "meta": match}
+        else:
+            command_templates[""] = {"priority": match.priority, "meta": match}
+
+        if match.options_desc:
+            for m in match.options_desc:
+                raw_options_desc[m] = match.options_desc[m]
+
+    seen_values = set()
+    deduped_options_desc = {}
+    for k, v in raw_options_desc.items():
+        if v not in seen_values:
+            deduped_options_desc[k] = v
+            seen_values.add(v)
+
+    # 预计算过滤后的 args 列表（排除空字符串占位符），避免每次 parse 重建。
+    filtered_args = [a for a in command_templates if a != ""]
+    return command_templates, deduped_options_desc, filtered_args
+
+
+def _evict_template_table(owner_ref: weakref.ref, key_id: int) -> None:
+    current = _template_table_cache.get(key_id)
+    if current is not None and current[0] is owner_ref:
+        _template_table_cache.pop(key_id, None)
+
+
+def _resolve_template_table(
+    args: Module,
+    *,
+    has_msg: bool,
+    target_from: str | None,
+    show_required_superuser: bool,
+    show_required_base_superuser: bool,
+    show_required_admin: bool,
+) -> tuple[dict, dict, list]:
+    command_list = args.command_list
+    signature = _command_set_signature(command_list.set)
+    variant_key = (
+        has_msg,
+        target_from,
+        show_required_superuser,
+        show_required_base_superuser,
+        show_required_admin,
+    )
+    key_id = id(command_list)
+    entry = _template_table_cache.get(key_id)
+    if entry is not None and entry[0]() is command_list and entry[1] == signature:
+        cached = entry[2].get(variant_key)
+        if cached is not None:
+            return cached
+        variants = entry[2]
+        can_cache = True
+    else:
+        variants = {}
+        try:
+            owner_ref = weakref.ref(command_list, lambda ref, k=key_id: _evict_template_table(ref, k))
+        except TypeError:
+            can_cache = False
+        else:
+            _template_table_cache[key_id] = (owner_ref, signature, variants)
+            can_cache = True
+
+    matches = (
+        command_list.set
+        if not has_msg
+        else command_list.get(
+            target_from,
+            show_required_superuser=show_required_superuser,
+            show_required_base_superuser=show_required_base_superuser,
+            show_required_admin=show_required_admin,
+        )
+    )
+    table = _build_template_table(matches)
+    if can_cache:
+        variants[variant_key] = table
+    return table
 
 
 def _split_command(command: str) -> list[CommandToken]:
@@ -121,65 +236,36 @@ class CommandParser:
 
         self.msg: "Bot.MessageSession | None" = msg
 
-        self.options_desc = {}
-
-        self.lang = self.msg.session_info.locale if self.msg else Locale(default_locale)
-
-        command_templates = {}
-
-        if is_superuser is None:
-            is_superuser = self.msg.check_super_user() if self.msg else False
-
-        is_base_superuser = (
-            (self.msg.session_info.sender_id in exports["Bot"].base_superuser_list) if self.msg else False
-        )
+        if self.msg:
+            self.lang = self.msg.session_info.locale
+        else:
+            default_locale = BaseConfig.default_locale
+            self.lang = Locale(default_locale)
 
         if include_restricted:
             show_required_superuser = True
             show_required_base_superuser = True
             show_required_admin = True
         else:
+            if is_superuser is None:
+                is_superuser = self.msg.check_super_user() if self.msg else False
+
+            is_base_superuser = (
+                (self.msg.session_info.sender_id in get_bot().base_superuser_list) if self.msg else False
+            )
             show_required_superuser = is_superuser
             show_required_base_superuser = is_base_superuser
             show_required_admin = True if is_admin is None else (is_admin or is_superuser)
 
-        for match in (
-            args.command_list.set
-            if not self.msg
-            else args.command_list.get(
-                self.msg.session_info.target_from,
-                show_required_superuser=show_required_superuser,
-                show_required_base_superuser=show_required_base_superuser,
-                show_required_admin=show_required_admin,
-            )
-        ):
-            if match.command_template:
-                for m in match.command_template:
-                    command_templates[m] = {"priority": match.priority, "meta": match}
-                    if not any(
-                        isinstance(arg, ArgumentPattern) or (isinstance(arg, ChoicePattern) and not arg.optional)
-                        for arg in m.args
-                    ) and not command_templates.get("", False):
-                        command_templates[""] = {"priority": match.priority, "meta": match}
-            else:
-                command_templates[""] = {"priority": match.priority, "meta": match}
-
-            if match.options_desc:
-                for m in match.options_desc:
-                    self.options_desc[m] = match.options_desc[m]
-
-        self.args: dict[Template, dict] = command_templates
-
-        seen_values = set()
-        deduped_options_desc = {}
-        for k, v in self.options_desc.items():
-            if v not in seen_values:
-                deduped_options_desc[k] = v
-                seen_values.add(v)
-        self.options_desc = deduped_options_desc
-
-        # 预计算过滤后的 args 列表（排除空字符串占位符），避免每次 parse 重建。
-        self._filtered_args = [a for a in self.args if a != ""]
+        self.args: dict[Template, dict]
+        self.args, self.options_desc, self._filtered_args = _resolve_template_table(
+            args,
+            has_msg=bool(self.msg),
+            target_from=self.msg.session_info.target_from if self.msg else None,
+            show_required_superuser=show_required_superuser,
+            show_required_base_superuser=show_required_base_superuser,
+            show_required_admin=show_required_admin,
+        )
 
     def return_formatted_help_doc(self, locale=None) -> str:
         """生成格式化的帮助文档字符串。"""
@@ -334,16 +420,86 @@ class CommandParser:
             raise InvalidCommandFormatError
 
 
-def _parsed_command_meta(msg: "Bot.MessageSession", module: Module, command_first_word: str):
-    parser = CommandParser(
+@contextmanager
+def command_parse_cache_scope():
+    """在单条消息处理周期内启用命令解析缓存，退出时自动清理。"""
+    token = _message_parse_cache.set({})
+    try:
+        yield
+    finally:
+        _message_parse_cache.reset(token)
+
+
+def _clone_parse_result(parsed):
+    if not parsed:
+        return parsed
+    meta, parsed_args = parsed
+    if isinstance(parsed_args, dict):
+        cloned_args = {
+            key: dict(val) if isinstance(val, dict) else (list(val) if isinstance(val, list) else val)
+            for key, val in parsed_args.items()
+        }
+        return meta, cloned_args
+    return meta, parsed_args
+
+
+def parse_command_for_message(
+    msg: "Bot.MessageSession",
+    module: Module,
+    command_first_word: str,
+    *,
+    include_restricted: bool = True,
+):
+    """解析当前消息匹配的命令模板，在单条消息处理周期内复用解析结果。"""
+    cache = _message_parse_cache.get()
+    cache_key = None
+    if cache is not None:
+        if include_restricted:
+            perm_key = (True, True)
+        else:
+            is_superuser = msg.check_super_user()
+            is_base_superuser = msg.session_info.sender_id in get_bot().base_superuser_list
+            perm_key = (bool(is_superuser), bool(is_base_superuser))
+        cache_key = (
+            id(msg),
+            id(module),
+            command_first_word,
+            msg.trigger_msg,
+            include_restricted,
+            msg.session_info.target_from,
+            perm_key,
+            _command_set_signature(module.command_list.set),
+        )
+        cached = cache.get(cache_key)
+        if cached is not None:
+            ok, parsed, choices = cached
+            msg.parsed_choices = list(choices)
+            if not ok:
+                raise InvalidCommandFormatError
+            return _clone_parse_result(parsed)
+
+    command_parser = CommandParser(
         module,
         msg=msg,
         module_name=command_first_word,
         command_prefixes=msg.session_info.prefixes,
-        include_restricted=True,
+        include_restricted=include_restricted,
     )
     try:
-        parsed = parser.parse(msg.trigger_msg)
+        parsed = command_parser.parse(msg.trigger_msg)
+    except InvalidCommandFormatError:
+        if cache is not None and cache_key is not None:
+            cache[cache_key] = (False, None, ())
+        raise
+    if cache is not None and cache_key is not None:
+        choices = tuple(getattr(msg, "parsed_choices", None) or ())
+        cache[cache_key] = (True, _clone_parse_result(parsed), choices)
+    return parsed
+
+
+def _parsed_command_meta(msg: "Bot.MessageSession", module: Module, command_first_word: str):
+    try:
+        parsed = parse_command_for_message(msg, module, command_first_word, include_restricted=True)
     except InvalidCommandFormatError:
         return None
     if not parsed or not parsed[0]:

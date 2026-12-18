@@ -197,3 +197,39 @@ class ServerAPI:
     async def post_next_hop(
         next_hops: list[str], message: MessageChain | MessageNodes, module_name: str = ""
     ) -> bool: ...
+
+    @staticmethod
+    @remote("server.resolve_session_unions", timeout=30)
+    async def resolve_session_unions(
+        target_id: str | None = None,
+        sender_id: str | None = None,
+        create: bool = True,
+    ) -> dict:
+        """在服务端解析场景与用户 Union，并返回轻量快照字典。"""
+        ...
+
+    @staticmethod
+    @remote("server.query_union_policy", timeout=30)
+    async def query_union_policy(
+        target_id: str | None = None,
+        sender_id: str | None = None,
+        create_target: bool = True,
+        create_sender: bool = True,
+    ) -> dict:
+        """在服务端查询场景与用户的封禁、超级用户及信任策略状态。"""
+        ...
+
+    @staticmethod
+    @remote("server.record_unfriendly_action", timeout=30)
+    async def record_unfriendly_action(
+        sender_id: str,
+        action: str,
+        target_id: str | None = None,
+        target_prefix: str | None = None,
+        reason: str | None = None,
+        check_mute: bool = False,
+        block_target: bool = False,
+        untrust_sender: bool = False,
+    ) -> dict:
+        """在服务端记录不友好行为并按策略执行场景封禁或取消信任。"""
+        ...

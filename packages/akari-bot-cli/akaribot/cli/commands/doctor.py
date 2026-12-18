@@ -27,7 +27,6 @@ from akaribot.cli.adapter_store import (
     AdapterInstanceConfig,
     AdapterRegistry,
     AdapterScan,
-    CoreCallError,
     InstalledAdapter,
     InstanceLike,
     ListenEndpoint,
@@ -38,15 +37,11 @@ from akaribot.cli.adapter_store import (
     is_placeholder,
     listen_endpoints,
     scan_adapter_instances,
-    spawn_core,
 )
 from akaribot.cli.ui import emit_json, open_adapter_instance as open_instance
 
-CONFLICT_KINDS = frozenset({"port", "credential", "orphan", "config"})
-DEFAULT_LEVELS = {"port": "error", "credential": "error", "orphan": "warning", "config": "error"}
 # 参与登录信息比对时排除的配置键，这些键不属于账号登录信息，多实例取值相同属于正常情况。
 CREDENTIAL_EXCLUDED_KEYS = frozenset({"enable"})
-CORE_CONFLICTS_ARGS = ("config", "conflicts", "--json")
 
 
 @dataclass(frozen=True)
@@ -59,7 +54,7 @@ class Conflict:
     :param platform: 相关平台名称。跨平台时为多个平台。
     :param instances: 相关配置表名。
     :param detail: 结构化细节，供 ``--json`` 输出。
-    :param render_key: 报告展示用的文案键。空字符串表示直接使用 ``message``（如 core 入口返回的结论）。
+    :param render_key: 报告展示用的文案键。空字符串表示直接使用 ``message``。
     :param render_params: 渲染 ``render_key`` 的插值参数。
     """
 
@@ -239,45 +234,6 @@ def local_conflicts(scan: AdapterScan, registry: AdapterRegistry) -> list[Confli
     return sorted(conflicts, key=lambda item: (item.kind, item.instances))
 
 
-def fetch_core_conflicts(instance: InstanceLike) -> list[Conflict] | None:
-    """调用 core 的 ``config conflicts`` 入口。
-
-    :param instance: 目标实例。
-    :return: 结论列表。入口不可用、退出码非零或输出结构不符时返回 ``None``，由调用方回退至 CLI 内置检查实现。
-    """
-    try:
-        call = spawn_core(instance, *CORE_CONFLICTS_ARGS)
-    except CoreCallError:
-        return None
-    if call.returncode != 0:
-        return None
-    try:
-        payload = call.json()
-    except CoreCallError:
-        return None
-    raw_entries = payload.get("conflicts") if isinstance(payload, Mapping) else payload
-    if not isinstance(raw_entries, Sequence) or isinstance(raw_entries, (str, bytes)):
-        return None
-    conflicts: list[Conflict] = []
-    for entry in raw_entries:
-        if not isinstance(entry, Mapping):
-            return None
-        kind = str(entry.get("kind") or "").strip().lower()
-        if kind not in CONFLICT_KINDS:
-            return None
-        conflicts.append(
-            Conflict(
-                kind=kind,
-                level=str(entry.get("level") or DEFAULT_LEVELS[kind]).strip().lower(),
-                message=str(entry.get("message") or "").strip() or f"{kind} 冲突",
-                platform=str(entry.get("platform") or ""),
-                instances=tuple(str(item) for item in entry.get("instances") or ()),
-                detail=entry.get("detail") if isinstance(entry.get("detail"), Mapping) else {},
-            )
-        )
-    return conflicts
-
-
 app = typer.Typer(help=i18n.t("cli.doctor.help"), no_args_is_help=False)
 
 
@@ -288,16 +244,13 @@ def run_checks(
 ) -> None:
     """检查多实例部署的 3 类冲突，包括端口冲突、登录信息重复与孤立配置。
 
-    检查优先调用 core 的 ``config conflicts`` 入口，入口不可用时回退至该模块的 CLI 内置实现，并在输出中标注实际
-    使用的实现。存在 error 级结论时以非零退出码退出。
+    存在 error 级结论时以非零退出码退出。指定 ``--strict`` 时，warning 级结论同样以非零退出码退出。
     """
     instance = open_instance()
     scan = scan_adapter_instances(instance)
     registry = fetch_adapters(instance)
-    conflicts = fetch_core_conflicts(instance)
-    implementation = "core（config conflicts）" if conflicts is not None else "CLI 本地（core 入口不可用）"
-    if conflicts is None:
-        conflicts = local_conflicts(scan, registry)
+    implementation = "CLI 本地"
+    conflicts = local_conflicts(scan, registry)
     conflicts.extend(
         Conflict(
             kind="config",
@@ -371,5 +324,3 @@ def _print_report(
         console.print(f"[{style}]{escape(item.render())}[/{style}]")
     console.print(i18n.t("cli.doctor.report.summary", total=len(conflicts), errors=len(errors), warnings=len(warnings)))
     console.print(i18n.t("cli.doctor.report.implementation", implementation=escape(implementation)))
-    if implementation.startswith("CLI"):
-        console.print(i18n.t("cli.doctor.report.note"))

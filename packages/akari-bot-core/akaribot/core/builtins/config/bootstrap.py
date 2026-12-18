@@ -3,7 +3,11 @@
 配置的加载与迁移仅在明确调用时执行。
 """
 
+from akaribot.core.builtins.config.interface import get_source
 from akaribot.core.builtins.config.manager import CFGManager
+
+# 已补充过缺失键的模板。同一模板在进程内仅处理一次，避免重复扫描全部字段。
+_ensured: set[type] = set()
 
 
 def bootstrap_config() -> None:
@@ -18,15 +22,34 @@ def bootstrap_config() -> None:
     CFGManager.load()
 
 
-def bootstrap_writable_config() -> list[str]:
-    """迁移、加载并补全缺失的配置项。
+def ensure_fields(cls: type) -> None:
+    """为模板类补充配置文件中缺失的键。
 
-    :return: 加载失败的配置模板模块名称，空列表表示全部成功。
+    :param cls: 由配置装饰器处理过的模板类。
     """
-    from akaribot.core.builtins.config.scan import scan_config_templates
-
+    source = get_source()
+    if source.readonly:
+        return
+    if cls in _ensured:
+        return
+    # 模板类在导入阶段即补充缺失键，导入方未必已完成初始化（如单独导入某个包的 config 模块）。
     bootstrap_config()
-    return scan_config_templates()
+    for field in cls.__config_fields__.values():
+        if source.has(field["q"], field["secret"], field["table_name"]):
+            continue
+        default = field["default"]
+        source.get(
+            field["q"],
+            default if default != "" else None,
+            field["cfg_type"],
+            field["secret"],
+            field["table_name"],
+            _generate=True,
+            standalone_comment_keys=field["standalone_comment_keys"],
+        )
+        # 逐个字段写入磁盘，因为写入过程会触发 watch() 热重载，整批结束再保存会丢失中途重载前的改动。
+        source.save()
+    _ensured.add(cls)
 
 
-__all__ = ["bootstrap_config", "bootstrap_writable_config"]
+__all__ = ["bootstrap_config", "ensure_fields"]

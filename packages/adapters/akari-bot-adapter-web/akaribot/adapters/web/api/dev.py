@@ -13,7 +13,7 @@ from tortoise.exceptions import OperationalError
 
 from akaribot.adapters.web.client import app, limiter, get_client_ip
 from akaribot.core.api import dev_mode, fetch_module_db, get_model_fields, get_model_names, Logger
-from akaribot.core.paths import Paths
+from akaribot.core.api.adapters import Paths
 from .auth import verify_jwt
 
 # 开发模式文件浏览器以实例目录为根目录（源码运行时为仓库根目录，独立部署时为实例根目录）。

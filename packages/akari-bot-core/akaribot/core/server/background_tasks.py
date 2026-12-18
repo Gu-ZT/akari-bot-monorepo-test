@@ -8,7 +8,7 @@ from akaribot.core.database.models import JobQueuesTable
 from akaribot.core.logger import Logger
 from akaribot.core.utils.container import ExpiringTempDict
 from akaribot.core.utils.http import get_url
-from akaribot.core.utils.petal import reset_petals_if_due
+from akaribot.core.services.petal import reset_petals_if_due
 from akaribot.core.utils.web_render import check_web_render_status, init_web_render
 
 

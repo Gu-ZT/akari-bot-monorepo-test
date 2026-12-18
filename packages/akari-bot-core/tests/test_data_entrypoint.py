@@ -10,6 +10,8 @@
 import asyncio
 import io
 import json
+import os
+import time
 from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -401,6 +403,146 @@ async def _test_plain_output_is_json():
     return plain_code == 0 and json_code == 0 and plain == as_json
 
 
+async def _test_worker_multi_round_crud_and_error_recovery():
+    with _temp_instance():
+        await _create_schema()
+        in_r, in_w = os.pipe()
+        out_r, out_w = os.pipe()
+        reader_in = os.fdopen(in_r, "r", encoding="utf-8")
+        writer_in = os.fdopen(in_w, "w", encoding="utf-8")
+        reader_out = os.fdopen(out_r, "r", encoding="utf-8")
+        writer_out = os.fdopen(out_w, "w", encoding="utf-8")
+
+        async def _readline() -> dict:
+            raw = await asyncio.to_thread(reader_out.readline)
+            return json.loads(raw)
+
+        async def _send(line: str) -> dict:
+            writer_in.write(line + "\n")
+            writer_in.flush()
+            return await _readline()
+
+        worker_task = asyncio.create_task(data._run_worker(idle_timeout=5.0, stdin=reader_in, stdout=writer_out))
+        try:
+            ready = await _readline()
+            ping = await _send(json.dumps({"id": "1", "op": "ping"}))
+            tables = await _send(json.dumps({"id": "2", "op": "tables"}))
+            inserted = await _send(
+                json.dumps(
+                    {
+                        "id": "3",
+                        "op": "insert",
+                        "args": {"table": TABLE, "assignments": [f"module_name={PROBE_KEY}", "load=yes"]},
+                    }
+                )
+            )
+            page = await _send(
+                json.dumps(
+                    {
+                        "id": "4",
+                        "op": "rows",
+                        "args": {"table": TABLE, "filters": [f"module_name={PROBE_KEY}"], "count": True},
+                    }
+                )
+            )
+            updated = await _send(
+                json.dumps(
+                    {
+                        "id": "5",
+                        "op": "set",
+                        "args": {"table": TABLE, "key": PROBE_KEY, "values": {"load": "false"}},
+                    }
+                )
+            )
+            after = await _send(
+                json.dumps(
+                    {
+                        "id": "6",
+                        "op": "rows",
+                        "args": {"table": TABLE, "filters": [f"module_name={PROBE_KEY}"], "count": False},
+                    }
+                )
+            )
+            bad_json = await _send("{not-json")
+            bad_table = await _send(json.dumps({"id": "7", "op": "rows", "args": {"table": "no_such_table"}}))
+            bad_op = await _send(json.dumps({"id": "8", "op": "unknown_op"}))
+            deleted = await _send(json.dumps({"id": "9", "op": "delete", "args": {"table": TABLE, "key": PROBE_KEY}}))
+            alive = await _send(json.dumps({"id": "10", "op": "ping"}))
+            shut = await _send(json.dumps({"id": "11", "op": "shutdown"}))
+            await asyncio.wait_for(worker_task, timeout=5.0)
+        finally:
+            if not worker_task.done():
+                worker_task.cancel()
+            for handle in (writer_in, reader_in, writer_out, reader_out):
+                handle.close()
+
+    return (
+        ready == {"type": "ready"}
+        and ping == {"id": "1", "ok": True, "data": {"pong": True}}
+        and tables["ok"] is True
+        and any(item.get("table") == TABLE for item in tables["data"])
+        and inserted == {"id": "3", "ok": True, "data": {"table": TABLE, "inserted": 1, "key": PROBE_KEY}}
+        and page["ok"] is True
+        and page["data"]["total"] == 1
+        and page["data"]["rows"] == [{"module_name": PROBE_KEY, "load": True}]
+        and updated["ok"] is True
+        and updated["data"]["updated"] == 1
+        and after["ok"] is True
+        and after["data"]["total"] is None
+        and after["data"]["rows"] == [{"module_name": PROBE_KEY, "load": False}]
+        and bad_json["ok"] is False
+        and bad_json["code"] == 2
+        and bad_table["id"] == "7"
+        and bad_table["ok"] is False
+        and "no_such_table" in bad_table["error"]
+        and bad_op["id"] == "8"
+        and bad_op["ok"] is False
+        and deleted == {"id": "9", "ok": True, "data": {"table": TABLE, "key": PROBE_KEY, "deleted": 1}}
+        and alive == {"id": "10", "ok": True, "data": {"pong": True}}
+        and shut == {"id": "11", "ok": True, "data": {"shutdown": True}}
+    )
+
+
+async def _test_worker_exits_on_eof_and_idle_timeout():
+    with _temp_instance():
+        await _create_schema()
+
+        # 验证输入流到达末尾（EOF）时正常退出。
+        eof_out = io.StringIO()
+        await asyncio.wait_for(
+            data._run_worker(idle_timeout=5.0, stdin=io.StringIO('{"id":"1","op":"ping"}\n'), stdout=eof_out),
+            timeout=5.0,
+        )
+        eof_lines = [json.loads(line) for line in eof_out.getvalue().splitlines() if line.strip()]
+
+        # 验证闲置超时自动退出且不阻塞。
+        in_r, in_w = os.pipe()
+        reader_in = os.fdopen(in_r, "r", encoding="utf-8")
+        writer_in = os.fdopen(in_w, "w", encoding="utf-8")
+        idle_out = io.StringIO()
+        t0 = time.perf_counter()
+        try:
+            await asyncio.wait_for(
+                data._run_worker(idle_timeout=0.05, stdin=reader_in, stdout=idle_out),
+                timeout=3.0,
+            )
+            idle_elapsed = time.perf_counter() - t0
+        finally:
+            writer_in.close()
+            reader_in.close()
+        idle_lines = [json.loads(line) for line in idle_out.getvalue().splitlines() if line.strip()]
+
+        neg_code, neg_payload = await _call("worker", "--idle-timeout", "-1")
+
+    return (
+        eof_lines == [{"type": "ready"}, {"id": "1", "ok": True, "data": {"pong": True}}]
+        and idle_lines == [{"type": "ready"}]
+        and idle_elapsed < 2.0
+        and neg_code == 2
+        and "idle_timeout" in _error(neg_payload)
+    )
+
+
 @func_case
 async def test_data_entrypoint(tester: Tester):
     """core.entrypoints.data 数据浏览与写入入口测试"""
@@ -423,4 +565,6 @@ async def test_data_entrypoint(tester: Tester):
     await tester.test(_test_tables_payload_shape, "表清单载荷形状")
     await tester.test(_test_values_are_json_safe, "时间值以 ISO 文本回传")
     await tester.test(_test_plain_output_is_json, "默认输出与 --json 一致")
+    await tester.test(_test_worker_multi_round_crud_and_error_recovery, "worker 多轮读写复用与异常恢复")
+    await tester.test(_test_worker_exits_on_eof_and_idle_timeout, "worker 遇 EOF 与闲置超时优雅退出")
     return tester

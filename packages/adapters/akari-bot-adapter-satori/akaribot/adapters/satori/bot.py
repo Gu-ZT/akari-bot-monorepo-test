@@ -23,25 +23,21 @@ from akaribot.adapters.satori.utils import (
     build_sender_id,
     parse_inbound,
 )
-from akaribot.core.builtins.bot import Bot
-from akaribot.core.builtins.message.chain import MessageChain
-from akaribot.core.builtins.message.elements import PlainElement
-from akaribot.core.builtins.message.internal import Plain
-from akaribot.core.builtins.session.info import SessionInfo
-from akaribot.core.builtins.temp import Temp
-from akaribot.core.builtins.utils import command_prefix
-from akaribot.core.client.init import client_cleanup, client_init
-from akaribot.core.config.base import BaseConfig, CoreConfig
-from akaribot.core.database.models import (
-    SenderUnionInfo,
-    TargetUnionBind,
-    TargetUnionInfo,
-    UnfriendlyActionRecords,
+from akaribot.core.api import (
+    BaseConfig,
+    Bot,
+    CoreConfig,
+    Locale,
+    Logger,
+    MessageChain,
+    Plain,
+    PlainElement,
+    ServerAPI,
+    SessionInfo,
+    command_prefix,
+    is_retired_client,
 )
-from akaribot.core.i18n import Locale
-from akaribot.core.logger import Logger
-from akaribot.core.queue.contracts import ServerAPI
-from akaribot.core.utils.retired import is_retired_client
+from akaribot.core.api.adapters import Temp, client_cleanup, client_init
 
 Bot.register_bot(client_name=client_name)
 ctx_id = Bot.register_context_manager(SatoriContextManager)
@@ -212,34 +208,25 @@ async def guild_member_removed_handler(account: Account, event: Event) -> None:
 
     platform = event.platform or account.platform or "satori"
     prefix = f"{target_channel_prefix}|{platform}|{event.guild.id}|"
-    binds = await TargetUnionBind.filter(target_id__startswith=prefix)
-    if not binds:
+    sender_id = build_sender_id(platform, operator.id)
+    result = await ServerAPI.record_unfriendly_action(
+        sender_id=sender_id,
+        action="kick",
+        target_prefix=prefix,
+        reason="",
+        check_mute=False,
+        block_target=True,
+        untrust_sender=True,
+    )
+    if result["recorded_count"] == 0:
         Logger.warning(f"Received kick event from unknown Satori guild {event.guild.id}, dropped.")
         return
 
-    sender_id = build_sender_id(platform, operator.id)
-    sender_union_info = await SenderUnionInfo.get_by_sender_id(sender_id)
-    blocked_targets: list[str] = []
-    for bind in binds:
-        target_union_info = await TargetUnionInfo.get_by_target_id(bind.target_id)
-        await UnfriendlyActionRecords.create(
-            target_id=bind.target_id,
-            sender_id=sender_id,
-            target_union_id=target_union_info.union_id,
-            sender_union_id=sender_union_info.union_id,
-            action="kick",
-            detail="",
-        )
-        if sender_union_info.superuser:
-            continue
-        await target_union_info.edit_attr("blocked", True)
-        blocked_targets.append(bind.target_id)
-
     Logger.info(f"Unfriendly action detected: kick ({event.guild.id})")
-    if blocked_targets and not sender_union_info.superuser:
+    target_ids = result.get("target_ids") or []
+    if result["triggered"] and target_ids:
         reason = Locale(default_locale).t("tos.message.reason.kick")
-        await _tos_report(sender_id, blocked_targets[0], reason, banned=True)
-        await sender_union_info.switch_identity(trust=False)
+        await _tos_report(sender_id, target_ids[0], reason, banned=True)
 
 
 async def dispatch_event(account: Account, event: Event) -> None:

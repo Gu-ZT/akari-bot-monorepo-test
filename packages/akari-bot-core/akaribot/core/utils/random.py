@@ -5,7 +5,8 @@
 import base64
 import random as pyrandom
 import secrets
-from typing import MutableSequence, Sequence, TypeVar
+from collections.abc import Callable, MutableSequence, Sequence
+from typing import Any, TypeVar
 
 from akaribot.core.config.base import CoreConfig
 
@@ -132,11 +133,27 @@ class _SecretsBackend:
         return secrets.token_urlsafe(nbytes)
 
 
+class _ClassProperty:
+    def __init__(self, getter: Callable[[type], Any]) -> None:
+        self._getter = getter
+
+    def __get__(self, _instance: Any, owner: type | None = None) -> Any:
+        return self._getter(owner)
+
+
 class Random:
     """随机生成工具。"""
 
-    use_secrets = CoreConfig.use_secrets_random
-    _backend = _SecretsBackend() if use_secrets else _RandomBackend()
+    _random_backend = _RandomBackend()
+    _secrets_backend = _SecretsBackend()
+
+    @_ClassProperty
+    def use_secrets(cls) -> bool:
+        return bool(CoreConfig.use_secrets_random)
+
+    @_ClassProperty
+    def _backend(cls):
+        return cls._secrets_backend if cls.use_secrets else cls._random_backend
 
     @classmethod
     def random(cls) -> float:

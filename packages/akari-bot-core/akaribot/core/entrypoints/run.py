@@ -25,6 +25,7 @@ import signal
 import sys
 import time
 import traceback
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -172,13 +173,49 @@ class RestartBot(Exception):
     pass
 
 
+def _cfg_manager():
+    from akaribot.core.builtins.config import CFGManager
+
+    return CFGManager
+
+
+def _bootstrap_config():
+    from akaribot.core.builtins.config.bootstrap import bootstrap_config
+
+    return bootstrap_config
+
+
+def _core_config():
+    from akaribot.core.config.core import CoreConfig
+
+    return CoreConfig
+
+
+def _info_cls():
+    from akaribot.core.constants import Info
+
+    return Info
+
+
+def _child_logger():
+    from akaribot.core.logger import Logger as _ChildLogger
+
+    return _ChildLogger
+
+
 failed_to_start_attempts = {}
 disabled_bots = []
 processes: list[multiprocessing.Process] = []
 server_stop_event = None
 jobqueue_hub_stop_event = None
+adapters_host_stop_event = None
 # 实例级锁文件对象。锁随文件对象关闭而释放，该引用必须在进程存活期间一直保持。
 _lock_file = None
+
+# 共享宿主子进程的固定名称，用于进程监控与有序停机。
+SHARED_ADAPTER_HOST_PROCESS_NAME = "adapters-host"
+# 始终保持独立进程运行的重型或直接连接数据库的适配器类型。
+ALWAYS_ISOLATED_ADAPTERS = frozenset({"web"})
 
 
 def warn_if_database_jobqueue_uses_sqlite(jobqueue_backend: object, database_type: object) -> bool:
@@ -212,6 +249,54 @@ class AdapterInstance:
     client_name: str
     table: str
     replicas: int = 1
+
+
+@dataclass(frozen=True)
+class AdapterProcessPlan:
+    """守护进程的适配器进程分组计划。
+
+    :param isolated: 各自独立进程启动的适配器实例。
+    :param shared: 合并至共享宿主进程共同运行的轻量化适配器实例。
+    """
+
+    isolated: tuple[AdapterInstance, ...]
+    shared: tuple[AdapterInstance, ...]
+
+
+def plan_adapter_processes(
+    instances: Sequence[AdapterInstance],
+    *,
+    shared_host: bool,
+    isolated_adapters: Iterable[str] = (),
+) -> AdapterProcessPlan:
+    """按共享宿主开关与隔离清单将已启用适配器划分为独立进程与共享宿主进程。
+
+    当 ``shared_host`` 为 False 或可共享的轻量化适配器数量不足 2 个时，所有适配器保持独立进程运行。
+    ``web`` 适配器与 ``isolated_adapters`` 指定的适配器始终保持独立进程运行。
+
+    :param instances: 已启用的适配器实例序列。
+    :param shared_host: 是否启用轻量化多适配器同进程宿主模式。
+    :param isolated_adapters: 必须保持独立进程运行的适配器名称集合。
+    :return: 包含独立进程与共享宿主分组结果的 :class:`AdapterProcessPlan`。
+    """
+    ordered = tuple(instances)
+    if not shared_host:
+        return AdapterProcessPlan(isolated=ordered, shared=())
+
+    isolated_names = ALWAYS_ISOLATED_ADAPTERS | {
+        str(name).strip().lower() for name in isolated_adapters if str(name).strip()
+    }
+    isolated: list[AdapterInstance] = []
+    candidates: list[AdapterInstance] = []
+    for instance in ordered:
+        if instance.platform.strip().lower() in isolated_names:
+            isolated.append(instance)
+        else:
+            candidates.append(instance)
+
+    if len(candidates) < 2:
+        return AdapterProcessPlan(isolated=ordered, shared=())
+    return AdapterProcessPlan(isolated=tuple(isolated), shared=tuple(candidates))
 
 
 def adapter_platform_name(platform: str) -> str:
@@ -252,12 +337,12 @@ def discover_adapter_instances() -> list[AdapterInstance]:
 
     :return: 已启用的实例，按 ``(适配器, 实例 ID)`` 排序。
     """
-    from akaribot.core.builtins.config import CFGManager
-    from akaribot.core.constants import Info
+    cfg_manager = _cfg_manager()
+    info_cls = _info_cls()
 
     adapters = PackageRegistry.adapters()
     enabled: list[AdapterInstance] = []
-    for table in sorted(CFGManager.iter_tables()):
+    for table in sorted(cfg_manager.iter_tables()):
         if not table.startswith("bot_") or table.endswith("_secret"):
             continue
         name = table[4:]
@@ -265,7 +350,7 @@ def discover_adapter_instances() -> list[AdapterInstance]:
         if not platform:
             Logger.warning(f'Config table "{table}" has an empty adapter name, skip to launch.')
             continue
-        if instance_id and not Info.INSTANCE_ID_PATTERN.fullmatch(instance_id):
+        if instance_id and not info_cls.INSTANCE_ID_PATTERN.fullmatch(instance_id):
             Logger.warning(
                 f'Config table "{table}" has an invalid instance id "{instance_id}": '
                 "it must match [a-z0-9_]{1,24}, skip to launch."
@@ -278,11 +363,11 @@ def discover_adapter_instances() -> list[AdapterInstance]:
         if not platform_name:
             Logger.warning(f"Adapter {platform} does not declare a platform name, skip to launch.")
             continue
-        if not CFGManager.has("enable", table_name=table):
+        if not cfg_manager.has("enable", table_name=table):
             Logger.warning(f'Bot {name} cannot found config "enable".')
             disabled_bots.append(name)
             continue
-        if not CFGManager.get("enable", table_name=table, _fallback=False):
+        if not cfg_manager.get("enable", table_name=table, _fallback=False):
             Logger.warning(f"Bot {name} is disabled in config, skip to launch.")
             disabled_bots.append(name)
             continue
@@ -290,7 +375,7 @@ def discover_adapter_instances() -> list[AdapterInstance]:
             AdapterInstance(
                 platform=platform,
                 instance_id=instance_id,
-                client_name=Info.resolve_client_name(platform_name, instance_id),
+                client_name=info_cls.resolve_client_name(platform_name, instance_id),
                 table=table,
             )
         )
@@ -341,17 +426,17 @@ def _hosts_conflict(left: str, right: str) -> bool:
 
 def _listen_resources(instance: AdapterInstance) -> list[tuple[str, int, str]]:
     # Milky 的 qq_host 指向远端服务地址，仅需检查本机监听端口时跳过该字段。
-    from akaribot.core.builtins.config import CFGManager
+    cfg_manager = _cfg_manager()
 
     resources: list[tuple[str, int, str]] = []
-    web = _split_host_port(CFGManager.get("web_port", table_name=instance.table))
+    web = _split_host_port(cfg_manager.get("web_port", table_name=instance.table))
     if web is not None:
         host, port = web
         if not host:
-            host = str(CFGManager.get("web_host", table_name=instance.table) or DEFAULT_WEB_HOST).lower()
+            host = str(cfg_manager.get("web_host", table_name=instance.table) or DEFAULT_WEB_HOST).lower()
         resources.append((host, port, "web_port"))
     qq = (
-        _split_host_port(CFGManager.get("qq_host", table_name=instance.table))
+        _split_host_port(cfg_manager.get("qq_host", table_name=instance.table))
         if instance.platform == "onebot"
         else None
     )
@@ -364,10 +449,10 @@ def _listen_resources(instance: AdapterInstance) -> list[tuple[str, int, str]]:
 def _read_credential(instance: AdapterInstance, field: str) -> object:
     # 登录信息多数保存在密钥表，也有保存在常规配置表的（如 `qq_bot_appid`），2 处均尝试读取一次。
     # 未填写的占位符由 `CFGManager.get` 规范化为 None，避免被误判定为重复项。
-    from akaribot.core.builtins.config import CFGManager
+    cfg_manager = _cfg_manager()
 
     for secret in (True, False):
-        value = CFGManager.get(field, secret=secret, table_name=instance.table)
+        value = cfg_manager.get(field, secret=secret, table_name=instance.table)
         if value:
             return value
     return None
@@ -440,7 +525,6 @@ def pre_init():
 
     from akaribot.core.constants import PrivateData, cache_path, dev_mode, lang_list
     from akaribot.core.i18n import build_locale_snapshot, collect_locale_paths, connect_locale_snapshot
-    from akaribot.core.paths import Paths
 
     if dev_mode:
         Logger.warning("Developer mode is enabled. Some features may pose a risk to your server.")
@@ -462,12 +546,11 @@ def pre_init():
 
     # `multiprocessing` 以 `spawn` 或 `forkserver` 启动子进程时会以 `__mp_main__` 重新导入主模块。
     # 将配置导入留在函数内执行，避免每个子进程重复触发配置模板生成。
-    from akaribot.core.builtins.config.bootstrap import bootstrap_config
     from akaribot.core.builtins.config.scan import scan_config_templates
 
-    bootstrap_config()
+    _bootstrap_config()()
 
-    from akaribot.core.config.core import CoreConfig
+    core_config = _core_config()
     from akaribot.core.config.jobqueue import bootstrap_jobqueue_config, JobQueueConfig
     from akaribot.core.constants.version import database_version
     from akaribot.core.database import close_db, init_db
@@ -486,7 +569,7 @@ def pre_init():
 
     warn_if_database_jobqueue_uses_sqlite(JobQueueConfig.jobqueue_backend, db_type)
 
-    if CoreConfig.debug:
+    if core_config.debug:
         Logger.debug("Debug mode is enabled.")
 
     async def update_db():
@@ -517,7 +600,7 @@ def pre_init():
         Logger.success("Database check completed successfully!")
 
         Logger.info("Granting base superuser permission...")
-        base_superuser = CoreConfig.base_superuser
+        base_superuser = core_config.base_superuser
         if base_superuser:
             if isinstance(base_superuser, str):
                 base_superuser = [base_superuser]
@@ -560,38 +643,85 @@ def bootstrap_readonly_child() -> None:
     此处在导入任何配置模板之前明确设置，避免子进程改写配置文件。
     """
     os.environ[CONFIG_READONLY_ENV] = "1"
-    from akaribot.core.builtins.config import CFGManager
-    from akaribot.core.builtins.config.bootstrap import bootstrap_config
-
-    CFGManager.readonly = True
-    bootstrap_config()
+    _cfg_manager().readonly = True
+    _bootstrap_config()()
 
 
 def go(bot_name: str, subprocess: bool = False, binary_mode: bool = False, instance_id: str = ""):
     bootstrap_readonly_child()
-    from akaribot.core.constants import Info
-    from akaribot.core.logger import Logger
+    info_cls = _info_cls()
+    child_logger = _child_logger()
 
     # instance_id 必须在导入适配器之前设置，因为 akaribot.adapters.<x>.info 在导入阶段依据该标识生成 client_name。
-    Info.instance_id = instance_id
-    Info.subprocess = subprocess
-    Info.binary_mode = binary_mode
+    info_cls.instance_id = instance_id
+    info_cls.subprocess = subprocess
+    info_cls.binary_mode = binary_mode
 
     platform_name = adapter_platform_name(bot_name)
     if not platform_name:
-        Logger.critical(f"[{bot_name}] ???, adapter info not found.")
+        child_logger.critical(f"[{bot_name}] ???, adapter info not found.")
         sys.exit(1)
     # 平台展示名称供会话构造使用，多实例下 client_name 包含实例后缀，平台名称不包含。
-    Info.platform_name = platform_name
-    client_name = Info.resolve_client_name(platform_name)
-    Logger.info(f"[{client_name}] Here we go!")
+    info_cls.platform_name = platform_name
+    client_name = info_cls.resolve_client_name(platform_name)
+    child_logger.info(f"[{client_name}] Here we go!")
 
     try:
         importlib.import_module(f"akaribot.adapters.{bot_name}.bot")
     except ModuleNotFoundError:
         # 退出码 78（EX_CONFIG）表示无需重启，入口缺失属于部署配置问题。
-        Logger.error(f"[{client_name}] ???, entry not found.")
+        child_logger.error(f"[{client_name}] ???, entry not found.")
         sys.exit(78)
+
+
+def adapters_host_go(
+    instances: Sequence[AdapterInstance],
+    stop_event=None,
+    subprocess: bool = False,
+    binary_mode: bool = False,
+) -> None:
+    """在单个子进程内并发托管多个轻量化适配器实例。
+
+    :param instances: 合并运行的轻量化适配器实例列表。
+    :param stop_event: 守护进程传入的停机事件。
+    :param subprocess: 是否为守护进程启动的子进程。
+    :param binary_mode: 是否处于 Nuitka 打包运行环境。
+    """
+    bootstrap_readonly_child()
+    from akaribot.core.client.host import HostedAdapterSpec, SharedAdapterHost
+
+    info_cls = _info_cls()
+    child_logger = _child_logger()
+
+    info_cls.subprocess = subprocess
+    info_cls.binary_mode = binary_mode
+
+    specs: list[HostedAdapterSpec] = []
+    for instance in instances:
+        platform_name = adapter_platform_name(instance.platform)
+        if not platform_name:
+            child_logger.critical(f"[{instance.platform}] ???, adapter info not found.")
+            continue
+        specs.append(
+            HostedAdapterSpec(
+                platform=instance.platform,
+                instance_id=instance.instance_id,
+                platform_name=platform_name,
+                client_name=instance.client_name,
+            )
+        )
+    if not specs:
+        sys.exit(78)
+
+    host = SharedAdapterHost(specs, stop_event=stop_event)
+    try:
+        states = asyncio.run(host.run())
+    except KeyboardInterrupt:
+        return
+    if host.restart_requested:
+        sys.exit(33)
+    if states and all(state.status == "failed" for state in states.values()):
+        sys.exit(1)
 
 
 def server_go(
@@ -621,20 +751,18 @@ binary_mode = not sys.argv[0].endswith(".py")
 
 
 async def run_bot():
-    global server_stop_event, jobqueue_hub_stop_event
+    global server_stop_event, jobqueue_hub_stop_event, adapters_host_stop_event
 
     # 从此处起通过 `spawn` 启动的子进程一律为只读模式，配置的生成已在 `pre_init` 中完成。
     # 必须在任何 mp.Process 之前设置，子进程会继承环境变量。restart_bot_process() 后续重启子进程时同样适用。
     os.environ[CONFIG_READONLY_ENV] = "1"
     os.environ["AKARI_BOT_I18N_CACHE_DIR"] = AKARI_BOT_I18N_CACHE_DIR
 
-    from akaribot.core.builtins.config import CFGManager
-    from akaribot.core.builtins.config.bootstrap import bootstrap_config
-
-    CFGManager.readonly = True
-    bootstrap_config()
+    _cfg_manager().readonly = True
+    _bootstrap_config()()
 
     # CONFIG_READONLY_ENV 必须先于 core.config 的首次导入设置。后者会在导入阶段执行配置版本迁移。
+    core_config = _core_config()
     from akaribot.core.config.jobqueue import JobQueueConfig
 
     mp = multiprocessing.get_context("spawn" if sys.platform in ["win32", "darwin"] else "forkserver")
@@ -702,13 +830,41 @@ async def run_bot():
         p.start()
         processes.append(p)
 
+    def restart_shared_host_process(shared_instances: tuple[AdapterInstance, ...]):
+        global adapters_host_stop_event
+        key = SHARED_ADAPTER_HOST_PROCESS_NAME
+        if key not in failed_to_start_attempts or time.time() - failed_to_start_attempts[key]["timestamp"] > 60:
+            failed_to_start_attempts[key] = {"count": 0, "timestamp": time.time()}
+        failed_to_start_attempts[key]["count"] += 1
+        failed_to_start_attempts[key]["timestamp"] = time.time()
+        if failed_to_start_attempts[key]["count"] >= 3:
+            Logger.error(f"Shared adapter host {key} failed to start 3 times, abort to restart, please check the log.")
+            return
+
+        Logger.warning(f"Restarting shared adapter host ({len(shared_instances)} adapters)...")
+        adapters_host_stop_event = mp.Event()
+        host_process = mp.Process(
+            target=adapters_host_go,
+            args=(list(shared_instances), adapters_host_stop_event, True, binary_mode),
+            name=SHARED_ADAPTER_HOST_PROCESS_NAME,
+            daemon=True,
+        )
+        host_process.akari_shared_instances = shared_instances
+        host_process.start()
+        processes.append(host_process)
+
     disabled_bots.clear()
     instances = discover_adapter_instances()
     # 配置错误的实例必须在任何适配器进程启动之前拦截。否则 2 个进程争用同一端口或账号时，
     # 会表现为随机的消息丢失与重复，且无法通过日志回溯配置问题。
     check_instance_conflicts(instances)
+    plan = plan_adapter_processes(
+        instances,
+        shared_host=bool(core_config.shared_adapter_host),
+        isolated_adapters=core_config.isolated_adapters or (),
+    )
 
-    for instance in instances:
+    for instance in plan.isolated:
         p = mp.Process(
             target=go,
             args=(instance.platform, True, binary_mode, instance.instance_id),
@@ -719,6 +875,18 @@ async def run_bot():
         p.akari_instance = instance
         p.start()
         processes.append(p)
+
+    if plan.shared:
+        adapters_host_stop_event = mp.Event()
+        host_process = mp.Process(
+            target=adapters_host_go,
+            args=(list(plan.shared), adapters_host_stop_event, True, binary_mode),
+            name=SHARED_ADAPTER_HOST_PROCESS_NAME,
+            daemon=True,
+        )
+        host_process.akari_shared_instances = plan.shared
+        host_process.start()
+        processes.append(host_process)
 
     server_stop_event = mp.Event()
     server_process = mp.Process(
@@ -762,7 +930,11 @@ async def run_bot():
             processes.remove(p)
             # terminate_process() 会关闭进程对象，关闭后读取属性会抛出异常，因此提前获取实例记录。
             instance = getattr(p, "akari_instance", None)
+            shared_instances = getattr(p, "akari_shared_instances", None)
             terminate_process(p)
+            if shared_instances:
+                restart_shared_host_process(shared_instances)
+                break
             if instance is None:
                 Logger.error(f"Process {p.pid} ({p.name}) has no adapter instance record, skip to restart.")
                 break
@@ -794,7 +966,7 @@ def terminate_process(
 
 
 def cleanup_processes():
-    global server_stop_event, jobqueue_hub_stop_event
+    global server_stop_event, jobqueue_hub_stop_event, adapters_host_stop_event
     # 先停止平台入口，再停止 Server。WebSocket Hub 最后退出，以便其他进程完成关闭信号与响应。
     shutdown_order = {"server": 1, "jobqueue-hub": 2}
     ordered_processes = sorted(processes, key=lambda ps: shutdown_order.get(ps.name, 0))
@@ -804,7 +976,13 @@ def cleanup_processes():
         Logger.warning(f"Terminating process {pid} ({name})...")
         try:
             graceful_event = (
-                server_stop_event if name == "server" else jobqueue_hub_stop_event if name == "jobqueue-hub" else None
+                server_stop_event
+                if name == "server"
+                else jobqueue_hub_stop_event
+                if name == "jobqueue-hub"
+                else adapters_host_stop_event
+                if name == SHARED_ADAPTER_HOST_PROCESS_NAME
+                else None
             )
             terminate_process(ps, graceful_event)
         except Exception:
@@ -812,6 +990,7 @@ def cleanup_processes():
     processes.clear()
     server_stop_event = None
     jobqueue_hub_stop_event = None
+    adapters_host_stop_event = None
 
 
 async def main_async():

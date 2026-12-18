@@ -204,6 +204,8 @@ async def test_tos(tester: Tester):
     await tester.test(_test_penalty_cancellation_propagates, "ToS 通知保留取消与进程退出信号测试")
     await tester.test(_test_enforcement_failure_stops_execution, "ToS 检查故障拒绝执行并保留退出信号测试")
     await tester.test(_test_slow_penalty_keeps_rejection, "ToS 处罚不受默认 hook 超时策略放行测试")
+    await tester.test(_test_apply_abuse_records_expiring_temp_ban, "_apply_abuse 写入 ExpiringTempDict 临时封禁测试")
+    await tester.test(_test_same_bucket_keys_are_bounded, "同类命令频率限制键长度与容量有界测试")
     return tester
 
 
@@ -328,6 +330,77 @@ async def _test_slow_penalty_keeps_rejection():
                 )
         assert outcome.failed == 0 and outcome.executed == 1
         return isinstance(outcome.result, Stop)
+    finally:
+        _buckets_same.clear()
+        _buckets_all.clear()
+
+
+async def _test_apply_abuse_records_expiring_temp_ban():
+    from akaribot.core.builtins.parser.hooks import Stop
+    from akaribot.modules.core.hooks.tos import (
+        _apply_abuse,
+        _temp_ban_check,
+        check_temp_ban,
+        sender_scope_key,
+        temp_ban_counter,
+    )
+
+    first, _ = await _bound_sessions("apply-abuse-type")
+    scope_key = sender_scope_key(first)
+    temp_ban_counter.clear()
+    try:
+        with (
+            patch("akaribot.modules.core.hooks.tos._enable_tos", return_value=True),
+            patch("akaribot.modules.core.hooks.tos._warning_counts", return_value=2),
+            patch("akaribot.modules.core.hooks.tos.abuse_warn_target", new=AsyncMock()),
+            patch.object(MockMessageSession, "check_super_user", lambda self: False),
+        ):
+            await _apply_abuse(first, "abuse")
+            entry = temp_ban_counter.get(scope_key)
+            remaining = await check_temp_ban(scope_key)
+            stopped = await _temp_ban_check(first)
+        return (
+            isinstance(entry, ExpiringTempDict)
+            and isinstance(remaining, int)
+            and remaining > 0
+            and isinstance(stopped, Stop)
+        )
+    finally:
+        temp_ban_counter.clear()
+
+
+async def _test_same_bucket_keys_are_bounded():
+    from akaribot.core.builtins.parser.hooks import Stop
+    from akaribot.modules.core.hooks.tos import (
+        _MAX_SAME_BUCKETS_PER_SENDER,
+        _buckets_all,
+        _buckets_same,
+        _msg_counter,
+        sender_scope_key,
+    )
+
+    first, _ = await _bound_sessions("bounded-keys")
+    sender_key = sender_scope_key(first)
+    _buckets_same.clear()
+    _buckets_all.clear()
+    try:
+        long_cmd = "cmd " + ("x" * 4096)
+        with (
+            patch("akaribot.modules.core.hooks.tos._enable_tos", return_value=True),
+            patch("akaribot.modules.core.hooks.tos._apply_abuse_safely", new=AsyncMock()),
+        ):
+            for _ in range(10):
+                assert await _msg_counter(first, long_cmd) is None
+            over_limit = await _msg_counter(first, long_cmd)
+            long_keys = list(_buckets_same[sender_key].data.keys())
+            if not isinstance(over_limit, Stop) or len(long_keys) != 1 or len(long_keys[0]) > 71:
+                return False
+
+            # 即使反复传入不同的长命令，单个发送者的键数量与单键长度也保持有界。
+            for index in range(_MAX_SAME_BUCKETS_PER_SENDER + 50):
+                await _msg_counter(first, f"unique-{index}-" + ("y" * 200))
+            all_keys = list(_buckets_same[sender_key].data.keys())
+            return len(all_keys) <= _MAX_SAME_BUCKETS_PER_SENDER and all(len(key) <= 71 for key in all_keys)
     finally:
         _buckets_same.clear()
         _buckets_all.clear()

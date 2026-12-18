@@ -1318,6 +1318,158 @@ async def _test_wikilog_mutations_use_fresh_nested_data():
     )
 
 
+async def _count_sql(coro):
+    from tortoise import connections
+
+    conn = connections.get("default")
+    queries = []
+    original_exec = conn.execute_query
+    original_exec_dict = conn.execute_query_dict
+
+    async def tracked_exec(sql, values=None):
+        queries.append(sql)
+        return await original_exec(sql, values)
+
+    async def tracked_exec_dict(sql, values=None):
+        queries.append(sql)
+        return await original_exec_dict(sql, values)
+
+    with (
+        patch.object(conn, "execute_query", side_effect=tracked_exec),
+        patch.object(conn, "execute_query_dict", side_effect=tracked_exec_dict),
+    ):
+        result = await coro
+    return result, queries
+
+
+async def _test_module_alias_resolver_decoupled_registration():
+    import akaribot.core.database.models as db_models
+
+    previous = db_models._module_alias_resolver
+    try:
+        db_models.register_module_alias_resolver(None)
+        if db_models._get_module_and_alias_first_words("alpha") != ["alpha"]:
+            return False
+
+        db_models.register_module_alias_resolver(lambda name: [name, f"{name}_alias"])
+        return db_models._get_module_and_alias_first_words(["alpha", "beta"]) == [
+            "alpha",
+            "alpha_alias",
+            "beta",
+            "beta_alias",
+        ]
+    finally:
+        db_models.register_module_alias_resolver(previous)
+
+
+async def _test_union_cache_hits_and_write_invalidations():
+    from akaribot.core.database.models import clear_union_cache, get_union_cache_generation
+
+    target_id = "UNIONTEST|Group|cache-coherence"
+    sender_id = "UNIONTEST|cache-coherence"
+    clear_union_cache()
+
+    target = await TargetUnionInfo.resolve_union(target_id)
+    sender = await SenderUnionInfo.resolve_union(sender_id)
+    try:
+        # 首次读取后短缓存命中，重复查询不执行 SQL。
+        _, q_target_hit = await _count_sql(TargetUnionInfo.get_by_target_id(target_id, create=False))
+        _, q_sender_hit = await _count_sql(SenderUnionInfo.get_by_sender_id(sender_id, create=False))
+        if q_target_hit or q_sender_hit:
+            return False
+
+        # 通道列表与绑定账号列表首次查询后命中缓存。
+        await TargetUnionBind.list_channels(target.union_id)
+        await sender.list_bound_ids()
+        _, q_channels_hit = await _count_sql(TargetUnionBind.list_channels(target.union_id))
+        _, q_bound_hit = await _count_sql(sender.list_bound_ids())
+        if q_channels_hit or q_bound_hit:
+            return False
+
+        # 缓存快照独立于返回实例的内存字典，局部修改不会影响后续读取。
+        cached_sender = await SenderUnionInfo.get_by_sender_id(sender_id, create=False)
+        cached_sender.sender_data["local_only"] = True
+        again_sender = await SenderUnionInfo.get_by_sender_id(sender_id, create=False)
+        if "local_only" in again_sender.sender_data:
+            return False
+
+        # 通过 save、QuerySet.update 与 edit_attr 写入均立即清除缓存并推进代数。
+        gen_before = get_union_cache_generation()
+        target.locale = "en_us"
+        await target.save(update_fields=["locale"])
+        if get_union_cache_generation() <= gen_before:
+            return False
+        fresh_target = await TargetUnionInfo.get_by_target_id(target_id, create=False)
+        if fresh_target.locale != "en_us":
+            return False
+
+        await TargetUnionBind.filter(target_id=target_id).update(channel_id=9)
+        fresh_channels = await TargetUnionBind.list_channels(target.union_id)
+        if fresh_channels.get(target_id) != 9:
+            return False
+
+        await sender.edit_attr("petal", 123)
+        fresh_sender = await SenderUnionInfo.get_by_sender_id(sender_id, create=False)
+        return fresh_sender.petal == 123
+    finally:
+        await sender.delete_union()
+        await target.delete_union()
+
+
+async def _test_policies_authorized_batch_in_query():
+    from akaribot.core.database.models import clear_union_cache
+    from akaribot.modules.core.hooks.policies import _check_superuser_or_authorized
+
+    target_id = "UNIONTEST|Group|auth-batch"
+    caller_id = "UNIONTEST|auth-batch-caller"
+    authorizer_ids = [f"UNIONTEST|auth-batch-su-{i}" for i in range(8)]
+    created_unions = []
+    try:
+        for index, sid in enumerate(authorizer_ids):
+            union = await SenderUnionInfo.resolve_union(sid)
+            created_unions.append(union)
+            if index == 7:
+                await union.edit_attr("superuser", True)
+
+        caller_union = await SenderUnionInfo.resolve_union(caller_id)
+        created_unions.append(caller_union)
+        await caller_union.edit_sender_data(
+            "module_auth",
+            [{"module": "batch_mod", "authorized_by": sid} for sid in authorizer_ids],
+        )
+
+        msg = type(
+            "_Msg",
+            (),
+            {
+                "check_super_user": lambda self: False,
+                "session_info": await SessionInfo.assign(
+                    target_id=target_id,
+                    target_from="UNIONTEST|Group",
+                    client_name="UNIONTEST",
+                    sender_id=caller_id,
+                ),
+            },
+        )()
+
+        # 清空缓存后批量校验 8 个授权人，仅产生不超过 2 条 IN 查询而非 N+1 遍历查询。
+        clear_union_cache()
+        allowed_cold, cold_sql = await _count_sql(_check_superuser_or_authorized(msg, "batch_mod"))
+        allowed_warm, warm_sql = await _count_sql(_check_superuser_or_authorized(msg, "batch_mod"))
+        if not allowed_cold or len(cold_sql) > 2 or not allowed_warm or len(warm_sql) != 0:
+            return False
+
+        # 撤销超级用户权限后缓存立即失效，权限校验同步返回 False。
+        await created_unions[7].edit_attr("superuser", False)
+        return await _check_superuser_or_authorized(msg, "batch_mod") is False
+    finally:
+        for union in created_unions:
+            await union.delete_union()
+        target = await TargetUnionInfo.resolve_union(target_id, create=False)
+        if target:
+            await target.delete_union()
+
+
 @func_case
 async def test_union(tester: Tester):
     """core.database.models 的 Union 绑定测试"""
@@ -1375,4 +1527,7 @@ async def test_union(tester: Tester):
     await tester.test(_test_bind_models_reject_deleted_union, "模块绑定拒绝已删除 Union 测试")
     await tester.test(_test_wiki_mutations_use_fresh_row, "Wiki 旧实例定向更新测试")
     await tester.test(_test_wikilog_mutations_use_fresh_nested_data, "Wikilog 旧实例嵌套更新测试")
+    await tester.test(_test_module_alias_resolver_decoupled_registration, "模块别名解析回调注册与默认行为测试")
+    await tester.test(_test_union_cache_hits_and_write_invalidations, "Union 短缓存命中与写路径失效测试")
+    await tester.test(_test_policies_authorized_batch_in_query, "授权校验批量 IN 查询消除 N+1 测试")
     return tester

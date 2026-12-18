@@ -1,5 +1,5 @@
-from akaribot.core.builtins.session.features import Features
-from akaribot.core.config.base import CoreConfig
+from akaribot.core.api import CoreConfig
+from akaribot.core.api.adapters import Features
 
 features = Features(
     support_image=True,

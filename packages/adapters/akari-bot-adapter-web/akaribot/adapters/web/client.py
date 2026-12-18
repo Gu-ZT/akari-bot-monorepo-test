@@ -13,8 +13,7 @@ from akaribot.adapters.web.config import WebConfig, WebSecretConfig
 from akaribot.adapters.web.info import *
 from akaribot.adapters.web.password_state import watch_password_state
 from akaribot.core.api import CFGManager, SenderUnionInfo, Logger, SecureRandom
-from akaribot.core.api.adapters import client_cleanup, client_init
-from akaribot.core.constants.path import assets_path, data_path
+from akaribot.core.api.adapters import assets_path, client_cleanup, client_init, data_path
 
 webui_path = data_path / "webui"
 if (webui_path / "dist").exists():
@@ -114,7 +113,7 @@ def _webui_message():
 async def lifespan(app: FastAPI):
     password_watch_task = None
     try:
-        await client_init(target_prefix_list, sender_prefix_list)
+        await client_init(target_prefix_list, sender_prefix_list, needs_db=True)
         sender_union_info = await SenderUnionInfo.resolve_union(f"{sender_prefix}|0")
         await sender_union_info.edit_attr("superuser", True)
         password_watch_task = asyncio.create_task(watch_password_state())

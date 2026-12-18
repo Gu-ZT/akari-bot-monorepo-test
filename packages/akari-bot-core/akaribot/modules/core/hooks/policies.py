@@ -17,7 +17,7 @@ from akaribot.core.database.models import SenderUnionInfo
 from akaribot.core.loader import ModulesManager
 from akaribot.core.logger import Logger
 from akaribot.core.utils.container import ExpiringTempDict
-from akaribot.core.utils.cooldown import get_command_cooldown
+from akaribot.core.services.cooldown import get_command_cooldown
 from akaribot.core.utils.platform_scope import scope_allows, scope_of
 
 if TYPE_CHECKING:
@@ -37,6 +37,12 @@ target_cooldown_counter = policies.state(
 
 def _sender_scope_key(msg) -> str | None:
     return msg.session_info.sender_union_id or msg.session_info.sender_id
+
+
+def _bot_cls() -> type[Bot]:
+    from akaribot.core.builtins.bot import Bot as _Bot
+
+    return _Bot
 
 
 @policies.hook(point=HookPoint.SESSION_READY, priority=10, name="inbound_gate", server_scope=True)
@@ -131,15 +137,20 @@ async def _outgoing_muted(ctx: "Bot.ParserHookContext"):
 async def _check_superuser_or_authorized(msg, module_name: str) -> bool:
     if msg.check_super_user():
         return True
-    related_module_names = ModulesManager.get_module_and_alias_first_words(module_name) or [module_name]
+    related_module_names = set(ModulesManager.get_module_and_alias_first_words(module_name) or [module_name])
     sender_info = msg.session_info.sender_union_info
     auth_list = sender_info.sender_data.get("module_auth", []) if sender_info else []
-    for entry in auth_list:
-        if entry.get("module") in related_module_names:
-            authorizer = await SenderUnionInfo.get_by_sender_id(entry["authorized_by"], create=False)
-            if authorizer and authorizer.superuser:
-                return True
-    return False
+    authorizer_ids = list(
+        dict.fromkeys(
+            entry["authorized_by"]
+            for entry in auth_list
+            if entry.get("module") in related_module_names and entry.get("authorized_by")
+        )
+    )
+    if not authorizer_ids:
+        return False
+    authorizers = await SenderUnionInfo.get_many_by_sender_ids(authorizer_ids)
+    return any(authorizer.superuser for authorizer in authorizers.values())
 
 
 @policies.hook(point=HookPoint.COMMAND_PREPARE, priority=30, name="module_route", server_scope=True, timeout=0)
@@ -166,9 +177,7 @@ async def _module_route(ctx: "Bot.ParserHookContext"):
             )
         return ctx.Stop(message=MessageChain.assign(desc))
 
-    from akaribot.core.builtins.bot import Bot
-
-    bot = Bot
+    bot = _bot_cls()
     if module.required_base_superuser and msg.session_info.sender_id not in bot.base_superuser_list:
         return ctx.Stop(message=I18NContext("parser.superuser.permission.denied"))
     if module.required_superuser and not await _check_superuser_or_authorized(msg, module_name):
@@ -205,9 +214,7 @@ async def _command_authorize(ctx: "Bot.ParserHookContext"):
         return None
     msg = ctx.msg
     module_name = ctx.module_name or ctx.command_first_word or ""
-    from akaribot.core.builtins.bot import Bot
-
-    bot = Bot
+    bot = _bot_cls()
     if command.required_base_superuser and msg.session_info.sender_id not in bot.base_superuser_list:
         return ctx.Stop(message=I18NContext("parser.superuser.permission.denied"))
     if command.required_superuser and not await _check_superuser_or_authorized(msg, module_name):
@@ -250,9 +257,7 @@ async def _regex_permission(ctx: "Bot.ParserHookContext"):
     module_name = ctx.module_name or ""
     if rfunc is None:
         return None
-    from akaribot.core.builtins.bot import Bot
-
-    bot = Bot
+    bot = _bot_cls()
     if rfunc.required_base_superuser and ctx.msg.session_info.sender_id not in bot.base_superuser_list:
         return ctx.Stop()
     if rfunc.required_superuser and not await _check_superuser_or_authorized(ctx.msg, module_name):

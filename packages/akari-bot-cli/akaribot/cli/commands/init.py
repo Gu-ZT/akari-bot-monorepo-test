@@ -281,8 +281,7 @@ def init(
         warn(i18n.t("cli.init.config_sync_skipped"))
     else:
         try:
-            for target in targets:
-                engine.config_sync(instance, target.dist)
+            engine.config_sync_many(instance, [target.dist for target in targets])
         except CliError as exc:
             warn(f"{exc}")
             warn(i18n.t("cli.init.config_sync_failed"))

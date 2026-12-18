@@ -1,5 +1,6 @@
 """core.registry 发现层单元测试。"""
 
+import importlib.metadata
 import tempfile
 from contextlib import contextmanager
 from dataclasses import replace
@@ -412,6 +413,47 @@ def _test_has_package_docs():
     )
 
 
+def _test_discover_uses_single_snapshot_and_avoids_redundant_work():
+    real_distributions = importlib.metadata.distributions
+    dist_calls = 0
+
+    def counting_distributions():
+        nonlocal dist_calls
+        dist_calls += 1
+        return real_distributions()
+
+    dep_calls = 0
+    real_dependencies = PackageRegistry.dependencies
+
+    def counting_dependencies(entry):
+        nonlocal dep_calls
+        dep_calls += 1
+        return real_dependencies(entry)
+
+    scanned_paths: list[str] = []
+    real_from_dir = PackageRegistry._entry_from_directory
+
+    def recording_from_dir(kind, package_name, root):
+        scanned_paths.append(f"{package_name}.{root.name}")
+        return real_from_dir(kind, package_name, root)
+
+    with (
+        patch.object(importlib.metadata, "distributions", side_effect=counting_distributions),
+        patch.object(PackageRegistry, "dependencies", side_effect=counting_dependencies),
+        patch.object(PackageRegistry, "_entry_from_directory", side_effect=recording_from_dir),
+    ):
+        PackageRegistry.discover(force=True)
+
+    ep_paths = {entry.import_path for entry in PackageRegistry._entries.values() if entry.dist_name}
+    expected_dep_calls = len(PackageRegistry._entries) + len(PackageRegistry._dependency_rejected)
+    return (
+        dist_calls == 1
+        and dep_calls == expected_dep_calls
+        and not (ep_paths & set(scanned_paths))
+        and PackageRegistry._active_snapshot is None
+    )
+
+
 @func_case
 async def test_registry(tester: Tester):
     """core.registry 发现层测试"""
@@ -439,4 +481,7 @@ async def test_registry(tester: Tester):
     await tester.test(_test_reject_incompatible_rebuilds_index_with_same_rule, "API 门槛补做后按同规则重建索引")
     await tester.test(_test_locales_paths_are_order_independent, "locale 搜索路径与条目顺序无关")
     await tester.test(_test_has_package_docs, "has_package_docs 按 docs/index.md 文件判定")
+    await tester.test(
+        _test_discover_uses_single_snapshot_and_avoids_redundant_work, "discover 复用单次快照并跳过重复扫描"
+    )
     return tester

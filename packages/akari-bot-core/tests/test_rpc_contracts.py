@@ -188,7 +188,7 @@ async def _test_submission_and_signature_drift():
 
 
 async def _test_error_reporting_deduplicates_delivery_failures():
-    from akaribot.core.exports import exports
+    from akaribot.core import smtp
     from akaribot.core.queue import reporting, server
     from akaribot.core.builtins.message.internal import Plain
     from akaribot.modules.core.hooks.errors import format_error_detail
@@ -214,7 +214,8 @@ async def _test_error_reporting_deduplicates_delivery_failures():
     server._recent_reports.clear()
     try:
         with (
-            patch.dict(exports, {"Bot": bot}),
+            patch.object(server, "get_bot", return_value=bot),
+            patch.object(smtp, "get_bot", return_value=bot),
             patch.object(server, "CoreConfig", SimpleNamespace(report_targets=["report-union"])),
             patch.object(ServerAPI.direct_message, "submit", send),
         ):

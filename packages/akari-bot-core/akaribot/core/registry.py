@@ -18,7 +18,7 @@ import importlib.util
 import sys
 import tomllib
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, fields as dataclass_fields
 from pathlib import Path
 from typing import Any, Literal
@@ -71,6 +71,12 @@ def _canonicalize(name: str) -> str:
     from packaging.utils import canonicalize_name
 
     return canonicalize_name(name)
+
+
+def _packaging_version():
+    from packaging.version import InvalidVersion, Version
+
+    return Version, InvalidVersion
 
 
 PYPROJECT_FILENAME = "pyproject.toml"
@@ -260,6 +266,63 @@ class PackageDependency:
     installed_version: str | None
 
 
+_STDLIB_DISTRIBUTION = importlib.metadata.distribution
+_STDLIB_VERSION = importlib.metadata.version
+_STDLIB_ENTRY_POINTS = importlib.metadata.entry_points
+
+
+class _DistributionSnapshot:
+    def __init__(self, distributions: Iterable[Any]) -> None:
+        self._dists: dict[str, Any] = {}
+        self._metadata: dict[str, Any] = {}
+        self._entry_points: dict[str, list[Any]] = {group: [] for group in ENTRY_POINT_GROUPS.values()}
+        groups = frozenset(ENTRY_POINT_GROUPS.values())
+        for dist in distributions:
+            key = self._key_of(dist)
+            if not key or key in self._dists:
+                continue
+            self._dists[key] = dist
+            for entry_point in dist.entry_points:
+                if entry_point.group in groups:
+                    self._entry_points[entry_point.group].append(entry_point)
+
+    @staticmethod
+    def _key_of(dist: Any) -> str:
+        normalized = getattr(dist, "_normalized_name", None)
+        if isinstance(normalized, str) and normalized:
+            return _canonicalize(normalized)
+        name = getattr(dist, "name", None)
+        if isinstance(name, str) and name:
+            return _canonicalize(name)
+        raw_name = dist.metadata["Name"]
+        return _canonicalize(raw_name) if raw_name else ""
+
+    def entry_points(self, group: str) -> tuple[Any, ...]:
+        return tuple(self._entry_points.get(group, ()))
+
+    def distribution(self, dist_name: str) -> Any | None:
+        return self._dists.get(_canonicalize(dist_name))
+
+    def has_distribution(self, dist_name: str) -> bool:
+        return _canonicalize(dist_name) in self._dists
+
+    def metadata_of(self, dist: Any) -> Any:
+        key = self._key_of(dist)
+        cached = self._metadata.get(key)
+        if cached is not None:
+            return cached
+        metadata = dist.metadata
+        if key:
+            self._metadata[key] = metadata
+        return metadata
+
+    def version(self, dist_name: str) -> str | None:
+        dist = self.distribution(dist_name)
+        if dist is None:
+            return None
+        return self.metadata_of(dist)["Version"]
+
+
 class PackageRegistry:
     """模块与适配器的发现结果缓存。
 
@@ -274,6 +337,16 @@ class PackageRegistry:
     # 同一批包的规范化包名到原因的映射，供依赖校验将“依赖因 API 校验被拒绝的包”判定为不可用。
     _api_refused: dict[str, str] = {}
     _dependency_rejected: dict[str, str] = {}
+    # 仅在单次 discover() 期间存活的已安装包元数据快照，避免重复扫描环境。
+    _active_snapshot: _DistributionSnapshot | None = None
+
+    @staticmethod
+    def _can_use_snapshot() -> bool:
+        return (
+            importlib.metadata.distribution is _STDLIB_DISTRIBUTION
+            and importlib.metadata.version is _STDLIB_VERSION
+            and importlib.metadata.entry_points is _STDLIB_ENTRY_POINTS
+        )
 
     @classmethod
     def discover(cls, *, force: bool = False) -> None:
@@ -290,29 +363,35 @@ class PackageRegistry:
         if cls._discovered and not force:
             return
 
-        entries: dict[str, PackageEntry] = {}
-        frozen = cls._load_frozen()
-        if frozen is not None:
-            entries = frozen
-        else:
-            for kind, group in ENTRY_POINT_GROUPS.items():
-                for entry in cls._from_entry_points(kind, group):
-                    cls._insert(entries, entry, source="entry point")
-            known = {entry.import_path for entry in entries.values()}
-            for entry in cls._from_directory_scan():
-                # 目录扫描作为备用路径，跳过 entry point 已提供的包。
-                if entry.import_path in known:
-                    continue
-                cls._insert(entries, entry, source="directory scan")
+        snapshot = _DistributionSnapshot(importlib.metadata.distributions()) if cls._can_use_snapshot() else None
+        cls._active_snapshot = snapshot
+        try:
+            entries: dict[str, PackageEntry] = {}
+            frozen = cls._load_frozen()
+            if frozen is not None:
+                entries = frozen
+            else:
+                for kind, group in ENTRY_POINT_GROUPS.items():
+                    for entry in cls._from_entry_points(kind, group):
+                        cls._insert(entries, entry, source="entry point")
+                known = {entry.import_path for entry in entries.values()}
+                scanned = cls._from_directory_scan(skip_import_paths=known) if known else cls._from_directory_scan()
+                for entry in scanned:
+                    # 目录扫描作为备用路径，跳过 entry point 已提供的包。
+                    if entry.import_path in known:
+                        continue
+                    cls._insert(entries, entry, source="directory scan")
 
-        entries, api_rejected, api_refused = cls._reject_core_api_incompatible(entries)
-        entries, rejected = cls._reject_unsatisfied_dependencies(entries, refused=api_refused)
-        cls._entries = entries
-        cls._incompatible = api_rejected
-        cls._api_refused = api_refused
-        cls._dependency_rejected = rejected
-        cls._rebuild_import_index(entries)
-        cls._discovered = True
+            entries, api_rejected, api_refused = cls._reject_core_api_incompatible(entries)
+            entries, rejected = cls._reject_unsatisfied_dependencies(entries, refused=api_refused)
+            cls._entries = entries
+            cls._incompatible = api_rejected
+            cls._api_refused = api_refused
+            cls._dependency_rejected = rejected
+            cls._rebuild_import_index(entries)
+            cls._discovered = True
+        finally:
+            cls._active_snapshot = None
 
     @staticmethod
     def _is_more_specific(candidate: PackageEntry, current: PackageEntry) -> bool:
@@ -399,7 +478,8 @@ class PackageRegistry:
         # 规范化包名与原因映射供依赖校验将“依赖已被拒绝包的条目”判定为不可用。
         # 该方法不修改类状态，由调用方确定如何记录。
         from packaging.specifiers import InvalidSpecifier, SpecifierSet
-        from packaging.version import InvalidVersion, Version
+
+        version_cls, invalid_version = _packaging_version()
 
         rejected: dict[str, str] = {}
         refused: dict[str, str] = {}
@@ -407,8 +487,8 @@ class PackageRegistry:
         for key, entry in entries.items():
             specifier = entry.manifest.requires_core_api
             try:
-                satisfied = Version(str(CORE_API_VERSION)) in SpecifierSet(specifier)
-            except (InvalidSpecifier, InvalidVersion):
+                satisfied = version_cls(str(CORE_API_VERSION)) in SpecifierSet(specifier)
+            except (InvalidSpecifier, invalid_version):
                 reason = f"declares an unparsable requires_core_api {specifier!r}"
                 satisfied = False
             else:
@@ -440,10 +520,13 @@ class PackageRegistry:
 
     @classmethod
     def _from_entry_points(cls, kind: str, group: str) -> list[PackageEntry]:
-        try:
-            discovered = importlib.metadata.entry_points(group=group)
-        except TypeError:
-            discovered = importlib.metadata.entry_points().get(group, ())
+        if cls._active_snapshot is not None:
+            discovered: Iterable[Any] = cls._active_snapshot.entry_points(group)
+        else:
+            try:
+                discovered = importlib.metadata.entry_points(group=group)
+            except TypeError:
+                discovered = importlib.metadata.entry_points().get(group, ())
         entries: list[PackageEntry] = []
         for entry_point in discovered:
             try:
@@ -453,18 +536,39 @@ class PackageRegistry:
         return entries
 
     @classmethod
+    def _metadata_of(cls, distribution: Any) -> Any:
+        if cls._active_snapshot is not None:
+            return cls._active_snapshot.metadata_of(distribution)
+        return distribution.metadata
+
+    @classmethod
+    def _lookup_distribution(cls, dist_name: str) -> Any | None:
+        if cls._active_snapshot is not None:
+            return cls._active_snapshot.distribution(dist_name)
+        try:
+            return importlib.metadata.distribution(dist_name)
+        except importlib.metadata.PackageNotFoundError:
+            return None
+
+    @classmethod
     def _entry_from_entry_point(cls, kind: str, entry_point: Any) -> PackageEntry:
         # 仅按 spec 定位包目录，无需导入目标包。导入会执行包内 config.py，
         # 使配置模板在 i18n 快照初始化之前写入磁盘，新实例生成的配置注释会全部为空。
         import_path = entry_point.value
         root = cls._root_of(import_path)
-        distribution = importlib.metadata.distribution(entry_point.dist.name) if entry_point.dist else None
-        version = distribution.version if distribution else "0+local"
+        distribution = entry_point.dist
+        if distribution is not None:
+            metadata = cls._metadata_of(distribution)
+            version = metadata["Version"] or "0+local"
+            dist_name = metadata["Name"] or ""
+        else:
+            version = "0+local"
+            dist_name = ""
         manifest = cls._read_manifest(import_path, root)
         return PackageEntry(
             kind=kind,
             name=entry_point.name,
-            dist_name=distribution.metadata["Name"] if distribution else "",
+            dist_name=dist_name,
             version=version,
             import_path=import_path,
             root=root,
@@ -500,7 +604,7 @@ class PackageRegistry:
         return bool(payload.get("dir_info", {}).get("editable"))
 
     @classmethod
-    def _from_directory_scan(cls) -> list[PackageEntry]:
+    def _from_directory_scan(cls, *, skip_import_paths: set[str] | frozenset[str] = frozenset()) -> list[PackageEntry]:
         # 未安装包的克隆源码仓库依赖该路径，因此直接扫描存在的包目录。
         entries: list[PackageEntry] = []
         for kind, package_name in (("module", "akaribot.modules"), ("adapter", "akaribot.adapters")):
@@ -511,6 +615,8 @@ class PackageRegistry:
             for root in getattr(package, "__path__", ()):
                 for child in sorted(Path(root).iterdir()):
                     if not child.is_dir() or child.name.startswith((".", "_")):
+                        continue
+                    if f"{package_name}.{child.name}" in skip_import_paths:
                         continue
                     if not (child / "__init__.py").is_file():
                         continue
@@ -784,16 +890,16 @@ class PackageRegistry:
         """
         if not entry.dist_name:
             return ()
-        try:
-            distribution = importlib.metadata.distribution(entry.dist_name)
-        except importlib.metadata.PackageNotFoundError:
+        distribution = cls._lookup_distribution(entry.dist_name)
+        if distribution is None:
             return ()
         try:
-            requirements = cls._parsed_requirements(distribution, entry.dist_name)
+            metadata = cls._metadata_of(distribution)
+            requirements = cls._parsed_requirements(metadata, entry.dist_name)
         except Exception:
             _logger().exception(f"Failed to read dependency metadata of {entry.dist_name!r}.")
             return ()
-        extras = cls._installed_extras(distribution, requirements)
+        extras = cls._installed_extras(metadata, requirements)
         found: dict[str, PackageDependency] = {}
         for requirement in requirements:
             name = _canonicalize(requirement.name)
@@ -906,15 +1012,16 @@ class PackageRegistry:
         cls, entries: dict[str, PackageEntry], *, refused: dict[str, str] | None = None
     ) -> tuple[dict[str, PackageEntry], dict[str, str]]:
         refused = dict(refused or {})
+        declared_all = {key: cls.dependencies(entry) for key, entry in entries.items()}
         kept: dict[str, PackageEntry] = {}
         rejected: dict[str, str] = {}
         for key, entry in entries.items():
-            reason = cls._dependency_reason(entry, refused)
+            reason = cls._dependency_reason(entry, refused, dependencies=declared_all[key])
             if reason is None:
                 kept[key] = entry
                 continue
             cls._record_rejection(entry, reason, rejected, refused)
-        edges = cls._edges_of(kept)
+        edges = cls._edges_of(kept, dependencies_by_key=declared_all)
         for cycle in cls._cycles(edges):
             path = cls._cycle_path(cycle, edges)
             labels = " -> ".join(cls._package_label(kept[key]) for key in path)
@@ -925,7 +1032,7 @@ class PackageRegistry:
 
         # 依赖已拒绝包的成员在导入阶段同样会失败，仅按元数据判断会使其残留。
         # 此处循环剔除受影响的依赖方，直至集合不再变化。
-        declared = {key: cls.dependencies(entry) for key, entry in kept.items()}
+        declared = {key: declared_all[key] for key in kept}
         while True:
             cascade: list[tuple[str, PackageEntry, str]] = []
             for key, dependencies in declared.items():
@@ -946,11 +1053,17 @@ class PackageRegistry:
         return kept, rejected
 
     @classmethod
-    def _dependency_reason(cls, entry: PackageEntry, refused: dict[str, str] | None = None) -> str | None:
+    def _dependency_reason(
+        cls,
+        entry: PackageEntry,
+        refused: dict[str, str] | None = None,
+        *,
+        dependencies: tuple[PackageDependency, ...] | None = None,
+    ) -> str | None:
         # 被拒绝的依赖包可能仍安装在环境中，实际未完成注册，需要一并检查。
         refused = refused or {}
         reasons = []
-        for dependency in cls.dependencies(entry):
+        for dependency in cls.dependencies(entry) if dependencies is None else dependencies:
             refusal = refused.get(_canonicalize(dependency.dist_name))
             if refusal is not None:
                 reasons.append(f"depends on {dependency.dist_name}, which was refused: {refusal}")
@@ -969,32 +1082,39 @@ class PackageRegistry:
             return (entry.dist_name,)
         return (f"akari-bot-{entry.kind}-{entry.name}",)
 
-    @staticmethod
-    def _installed_version(dist_name: str) -> str | None:
+    @classmethod
+    def _installed_version(cls, dist_name: str) -> str | None:
+        if cls._active_snapshot is not None:
+            return cls._active_snapshot.version(dist_name)
         try:
             return importlib.metadata.version(dist_name)
         except importlib.metadata.PackageNotFoundError:
             return None
 
+    @classmethod
+    def _is_installed(cls, dist_name: str) -> bool:
+        if cls._active_snapshot is not None:
+            return cls._active_snapshot.has_distribution(dist_name)
+        return cls._installed_version(dist_name) is not None
+
     @staticmethod
     def _requirement_satisfied(installed: str | None, requirement: Any, dist_name: str) -> bool:
-        from packaging.version import InvalidVersion, Version
-
         if installed is None:
             return False
+        version_cls, invalid_version = _packaging_version()
         try:
-            return Version(installed) in requirement.specifier
-        except InvalidVersion:
+            return version_cls(installed) in requirement.specifier
+        except invalid_version:
             _logger().warning(f"Installed {dist_name} has unparsable version {installed!r}.")
             return False
 
     @staticmethod
-    def _parsed_requirements(distribution: Any, dist_name: str) -> tuple[Any, ...]:
+    def _parsed_requirements(metadata: Any, dist_name: str) -> tuple[Any, ...]:
         # 跳过无法解析的单行依赖声明，避免单条格式错误导致整个包无法注册。
         from packaging.requirements import InvalidRequirement, Requirement
 
         parsed = []
-        for line in distribution.metadata.get_all("Requires-Dist") or []:
+        for line in metadata.get_all("Requires-Dist") or []:
             try:
                 parsed.append(Requirement(line))
             except InvalidRequirement:
@@ -1002,14 +1122,14 @@ class PackageRegistry:
         return tuple(parsed)
 
     @classmethod
-    def _installed_extras(cls, distribution: Any, requirements: tuple[Any, ...]) -> frozenset[str]:
+    def _installed_extras(cls, metadata: Any, requirements: tuple[Any, ...]) -> frozenset[str]:
         # 包 metadata 不记录安装时选中的 extra，因此按启发式判定，
         # 选取所属依赖均已安装的 extra。
-        declared = {_canonicalize(name) for name in distribution.metadata.get_all("Provides-Extra") or []}
+        declared = {_canonicalize(name) for name in metadata.get_all("Provides-Extra") or []}
         installed = set()
         for extra in declared:
             guarded = [item for item in requirements if cls._marker_applies(item.marker, (extra,))]
-            if guarded and all(cls._installed_version(item.name) is not None for item in guarded):
+            if guarded and all(cls._is_installed(item.name) for item in guarded):
                 installed.add(extra)
         return frozenset(installed)
 
@@ -1028,7 +1148,12 @@ class PackageRegistry:
             return True
 
     @classmethod
-    def _edges_of(cls, entries: dict[str, PackageEntry]) -> dict[str, tuple[str, ...]]:
+    def _edges_of(
+        cls,
+        entries: dict[str, PackageEntry],
+        *,
+        dependencies_by_key: dict[str, tuple[PackageDependency, ...]] | None = None,
+    ) -> dict[str, tuple[str, ...]]:
         index = {
             _canonicalize(name): key
             for key, candidate in entries.items()
@@ -1037,7 +1162,12 @@ class PackageRegistry:
         edges: dict[str, tuple[str, ...]] = {}
         for key, entry in entries.items():
             targets = set()
-            for dependency in cls.dependencies(entry):
+            declared = (
+                dependencies_by_key[key]
+                if dependencies_by_key is not None and key in dependencies_by_key
+                else cls.dependencies(entry)
+            )
+            for dependency in declared:
                 target = index.get(_canonicalize(dependency.dist_name))
                 if target is not None and target != key:
                     targets.add(target)

@@ -1,122 +1,60 @@
-"""消息会话内部模块，提供消息会话的核心实现与方法。"""
+"""消息会话内部模块，组合各能力 Mixin 并提供核心消息会话类型。"""
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from datetime import datetime, UTC
-from decimal import Decimal, ROUND_HALF_UP
-from typing import Any, Callable, Coroutine, Match, NoReturn, cast
+from typing import TYPE_CHECKING, Any, Match
 
-from akari_bot_i18n.i18n import Locale, safe_strftime
+from akari_bot_i18n.i18n import Locale
 from attrs import define, field
 from deprecated import deprecated
 
 from akaribot.core.builtins.filter import filter_badwords
-from akaribot.core.builtins.message.chain import MessageChain, get_message_chain, Chainable, MessageNodes
-from akaribot.core.builtins.message.internal import Button, CardElement, I18NContext, I18NContextElement, PlainElement
-from akaribot.core.builtins.session.info import SessionInfo, FetchedSessionInfo
-from akaribot.core.builtins.session.bot_state import BotState
+from akaribot.core.builtins.message.chain import MessageChain
+from akaribot.core.builtins.message.internal import I18NContext
+from akaribot.core.builtins.session.formatting import SessionFormattingMixin
+from akaribot.core.builtins.session.info import FetchedSessionInfo, SessionInfo
 from akaribot.core.builtins.session.lock import ExecutionLockList, ExecutionState
-from akaribot.core.builtins.session.tasks import SessionTaskManager
-from akaribot.core.builtins.types import MessageElement
-from akaribot.core.builtins.utils import confirm_command
+from akaribot.core.builtins.session.messaging import (
+    FinishedSession,
+    SessionMessagingMixin,
+    _filter_message_chain_badwords,
+    _is_remote_context_unavailable,
+    _outgoing_chain_fingerprint,
+    _snapshot_chain_value,
+    normalize_outgoing_chain,
+)
+from akaribot.core.builtins.session.moderation import SessionModerationMixin
+from akaribot.core.builtins.session.waiting import (
+    SessionWaitingMixin,
+    _is_confirm_token,
+    _is_confirmation_message,
+    _quick_confirm,
+    confirm_prompt_key,
+    normalize_confirm_token,
+)
 from akaribot.core.config.base import BaseConfig, CoreConfig
-from akaribot.core.constants import SessionContextUnavailable, SessionFinished, WaitCancelException
-from akaribot.core.exports import add_export
 from akaribot.core.logger import Logger
-from akaribot.core.utils.button import bind_callback_reply_ids, public_button_reply_ids
-from akaribot.core.utils.func import is_int
-from akaribot.core.utils.media import compress_media_chain
+from akaribot.core.services.media import compress_media_chain
 
-from akaribot.core.queue.contracts import PlatformAPI
-from akaribot.core.queue.errors import RpcRemoteError
-from akaribot.core.utils.platform_scope import platform_name_of
-
-# 会话相关配置在导入阶段获取一次快照，避免每次获取文案都读取配置。
-default_locale = BaseConfig.default_locale
-quick_confirm = CoreConfig.quick_confirm
+if TYPE_CHECKING:
+    default_locale: str
+    quick_confirm: bool
 
 
-def _is_confirmation_message(msg: MessageSession) -> bool:
-    value = msg.as_display(text_only=True).strip()
-    return value in confirm_command or value == "no"
-
-
-def _is_remote_context_unavailable(exc: RpcRemoteError) -> bool:
-    # 平台进程可能仅返回 ValueError 文本，此时按消息内容回退。
-    if exc.remote_type == SessionContextUnavailable.__name__:
-        return True
-    return exc.remote_type == ValueError.__name__ and str(exc) == "Session not found in context"
-
-
-def normalize_confirm_token(session_info: SessionInfo, confirm_token: str | I18NContextElement) -> str:
-    """将严格确认的口令规范化为待比对文本，I18N 模板按会话语言解析其占位符。"""
-    if isinstance(confirm_token, I18NContextElement):
-        return session_info.locale.t(confirm_token.key, **confirm_token.kwargs).strip()
-    return confirm_token.strip()
-
-
-def _is_confirm_token(token: str) -> Callable[[MessageSession], bool]:
-    def matcher(msg: MessageSession) -> bool:
-        return msg.as_display(text_only=True).strip() == token
-
-    return matcher
-
-
-def confirm_prompt_key(session_info: SessionInfo) -> str:
-    """获取确认提示的文案键，按会话实际具备的快速确认途径选择。
-
-    :param session_info: 会话信息。
-    :return: 提示文案的多语言键。
-    """
-    if session_info.support_button:
-        return "message.wait.confirm.prompt.button"
-    if session_info.support_reaction and quick_confirm:
-        if platform_name_of(session_info) == "QQ":
-            return "message.wait.confirm.prompt.qq"
-        return "message.wait.confirm.prompt.reaction"
-    return "message.wait.confirm.prompt"
-
-
-def _filter_message_chain_badwords(
-    chain: MessageChain | MessageNodes, session_info: SessionInfo
-) -> MessageChain | MessageNodes:
-    if isinstance(chain, MessageNodes):
-        chain.values = [cast(MessageChain, _filter_message_chain_badwords(node, session_info)) for node in chain.values]
-        return chain
-
-    for element in chain.values:
-        if isinstance(element, PlainElement):
-            element.text = session_info.locale.t_str(filter_badwords(element.text))
-        elif isinstance(element, CardElement):
-            for attribute in ("title", "description"):
-                if text := getattr(element, attribute):
-                    setattr(element, attribute, session_info.locale.t_str(filter_badwords(text)))
-    return chain
-
-
-async def normalize_outgoing_chain(session_info: SessionInfo, chain: Any, disable_secret_check: bool):
-    """规范化 Hook 改写后的最终出站消息链。"""
-    if not isinstance(chain, (MessageChain, MessageNodes)):
-        chain = get_message_chain(session_info, chain=chain)
-    chain = _filter_message_chain_badwords(chain, session_info)
-    if isinstance(chain, MessageNodes) and not session_info.support_handle_message_nodes:
-        from akaribot.core.utils.image import msgnode2image
-
-        chain = MessageChain.assign(await msgnode2image(chain, session=session_info))
-    if isinstance(chain, MessageChain):
-        chain = await compress_media_chain(chain)
-        if chain is None:
-            return None
-    if not chain.is_safe and not disable_secret_check:
-        chain = MessageChain.assign(I18NContext("error.message.chain.unsafe"))
-    return chain
+def _default_locale() -> str:
+    if "default_locale" in globals():
+        return str(globals()["default_locale"])
+    return BaseConfig.default_locale
 
 
 @define
-class MessageSession:
+class MessageSession(
+    SessionMessagingMixin,
+    SessionModerationMixin,
+    SessionWaitingMixin,
+    SessionFormattingMixin,
+):
     """消息会话类，提供发送消息、接收回复与等待输入等交互接口。
 
     每个消息会话对应某个平台中的一条消息。
@@ -154,11 +92,11 @@ class MessageSession:
     # 必须通过该令牌区分当前会话获取的租约与共享状态中其他会话的租约，避免误释放其他会话的执行锁。
     _execution_lock_token: str | None = field(default=None, repr=False, eq=False)
 
-    def _share_execution_state(self, result: "MessageSession") -> None:
+    def _share_execution_state(self, result: MessageSession) -> None:
         result._execution_state = ExecutionLockList.state(self)
         result._execution_state_owner = False
 
-    def _adopt_wait_result(self, result: "MessageSession") -> None:
+    def _adopt_wait_result(self, result: MessageSession) -> None:
         self._share_execution_state(result)
         ExecutionLockList.state(self).held_contexts.append(result)
 
@@ -201,11 +139,10 @@ class MessageSession:
 
     @classmethod
     async def from_session_info(cls, session: SessionInfo):
-        """
-        从会话信息创建消息会话实例。
+        """从会话信息创建消息会话实例。
 
-        :param session: 会话信息对象
-        :return: 消息会话实例
+        :param session: 会话信息对象。
+        :return: 消息会话实例。
         """
         return cls(session_info=session)
 
@@ -215,6 +152,7 @@ class MessageSession:
         if self.session_info:
             return self.session_info.locale.t
         Logger.warning("SessionInfo is not available, returning default language for translation function.")
+        default_locale = _default_locale()
         return Locale(default_locale).t
 
     @property
@@ -223,885 +161,21 @@ class MessageSession:
         if self.session_info:
             return self.session_info.locale.t_str
         Logger.warning("SessionInfo is not available, returning default language for translation function.")
+        default_locale = _default_locale()
         return Locale(default_locale).t_str
 
-    async def send_message(
-        self,
-        message_chain: Chainable,
-        quote: bool = True,
-        disable_secret_check: bool = False,
-        callback: Any | None = None,
-        callback_id: str | None = None,
-        callback_timeout: float | None = SessionTaskManager.CALLBACK_TTL,
-        callback_once: bool = False,
-    ) -> FinishedSession:
-        """用于向消息用户返回消息。
-
-        :param message_chain: 消息链，若传入 str 则自动创建一条带有 PlainElement 的消息链
-        :param quote: 是否引用原始消息（默认为 True）
-        :param disable_secret_check: 是否禁用消息安全检查（默认为 False）
-        :param callback: 回调函数，在消息发送完成后执行（可选）
-        :param callback_id: 按钮交互使用的虚拟回复 ID，通常由框架自动生成（可选）
-        :param callback_timeout: 回调有效秒数，默认为 1800 秒（30 分钟），None 表示不自动过期
-        :param callback_once: 是否在首次触发后立即失效，默认为 False
-        :return: FinishedSession 对象，包含消息 ID，可用于后续操作
-
-        :raises SessionFinished: 如果发送过程中抛出异常
-        """
-
-        chain = get_message_chain(self.session_info, chain=message_chain)
-        chain = _filter_message_chain_badwords(chain, self.session_info)
-
-        if isinstance(chain, MessageNodes) and not self.session_info.support_handle_message_nodes:
-            from akaribot.core.utils.image import msgnode2image
-
-            chain = MessageChain.assign(await msgnode2image(chain, session=self.session_info))
-
-        if isinstance(chain, MessageChain):
-            chain = await compress_media_chain(chain)
-            if chain is None:
-                return cast(FinishedSession, None)
-
-        if not chain.is_safe and not disable_secret_check:
-            chain = MessageChain.assign(I18NContext("error.message.chain.unsafe"))
-
-        # 在回调注册之前执行，避免任务取消时残留待处理的注册记录。
-        from akaribot.core.builtins.parser.hooks import (
-            OutgoingPayload,
-            Stop,
-            dispatch_outgoing_before_send,
-            dispatch_outgoing_result,
-        )
-
-        outgoing_payload = OutgoingPayload(chain=chain, quote=quote)
-        stop_send = await dispatch_outgoing_before_send(self, outgoing_payload)
-        if isinstance(stop_send, Stop):
-            return cast(FinishedSession, FinishedSession(self.session_info, []))
-        chain = outgoing_payload.chain
-        quote = outgoing_payload.quote
-
-        # 改写后的最终消息必须重新经过完整发送规范化（包含 MessageNodes 节点校验与平台转换）。
-        chain = await normalize_outgoing_chain(self.session_info, chain, disable_secret_check)
-        if chain is None:
-            return cast(FinishedSession, None)
-        outgoing_payload.chain = chain
-
-        callback_reply_ids = bind_callback_reply_ids(chain, callback_id) if callback else []
-
-        # 在平台发送前为每个回调创建独立注册记录。
-        callback_handle = None
-        if callback:
-            callback_handle = SessionTaskManager.add_callback(
-                self,
-                list(callback_reply_ids),
-                callback,
-                fallback_ids=self.session_info.bot_id,
-                timeout=callback_timeout,
-                once=callback_once,
-                allow_all_reply_ids=public_button_reply_ids(chain),
-            )
-
-        try:
-            return_val = await PlatformAPI.send_message(
-                self.session_info,
-                chain,
-                quote=quote,
-            )
-        except (asyncio.CancelledError, SystemExit, KeyboardInterrupt):
-            SessionTaskManager.remove_callback(callback_handle)
-            raise
-        except RpcRemoteError as exc:
-            SessionTaskManager.remove_callback(callback_handle)
-            await dispatch_outgoing_result(self, outgoing_payload, ok=False)
-            if _is_remote_context_unavailable(exc):
-                # 会话上下文不可用时，交由调用方按可恢复的会话失效处理，避免将
-                # 跨进程错误直接抛出至模块层。
-                raise SessionContextUnavailable(str(exc)) from exc
-            raise
-        except BaseException:
-            SessionTaskManager.remove_callback(callback_handle)
-            await dispatch_outgoing_result(self, outgoing_payload, ok=False)
-            raise
-
-        if return_val:
-            if callback:
-                message_ids = return_val
-                if isinstance(message_ids, (str, int)):
-                    message_ids = [message_ids]
-                callback_targets = [str(message_id) for message_id in message_ids]
-
-                if callback_targets:
-                    if callback_handle is not None:
-                        # 回调在发送响应前可能已撤销、过期，或因一次性回调已触发而移除。
-                        # 此时 extend 返回 None，直接跳过重新注册。
-                        callback_handle = SessionTaskManager.extend_callback(callback_handle, callback_targets)
-                    else:
-                        callback_targets.extend(
-                            reply_id for reply_id in callback_reply_ids if reply_id not in callback_targets
-                        )
-                        callback_handle = SessionTaskManager.add_callback(
-                            self,
-                            callback_targets,
-                            callback,
-                            fallback_ids=self.session_info.bot_id,
-                            timeout=callback_timeout,
-                            once=callback_once,
-                            allow_all_reply_ids=public_button_reply_ids(chain),
-                        )
-                else:
-                    # 空 ID 表示平台发送失败，必须移除回调以避免为无效消息保留注册。
-                    SessionTaskManager.remove_callback(callback_handle)
-
-            # 观察快照携带真实消息 ID 与最终发送内容。耗时较长的观察者不会延长回调未绑定窗口。
-            await dispatch_outgoing_result(self, outgoing_payload, ok=True, message_ids=return_val)
-            return FinishedSession(self.session_info, return_val)
-        SessionTaskManager.remove_callback(callback_handle)
-        await dispatch_outgoing_result(self, outgoing_payload, ok=False, message_ids=[])
-        return FinishedSession(self.session_info, [])
-
-    async def finish(
-        self,
-        message_chain: Chainable | None = None,
-        quote: bool = True,
-        disable_secret_check: bool = False,
-        callback: Coroutine | None = None,
-        callback_id: str | None = None,
-        callback_timeout: float | None = SessionTaskManager.CALLBACK_TTL,
-        callback_once: bool = False,
-    ) -> NoReturn:
-        """向会话返回消息并结束当前会话，模块后续代码跳过执行。
-
-        :param message_chain: 消息链，传入 str 时自动创建包含 PlainElement 的消息链，可不填。
-        :param quote: 是否引用原始消息，默认为 True。
-        :param disable_secret_check: 是否禁用消息安全检查，默认为 False。
-        :param callback: 可选的回调函数，在消息发送完成后注册。
-        :param callback_id: 按钮交互使用的虚拟回复 ID，通常由框架自动生成。
-        :param callback_timeout: 回调有效秒数，默认为 1800 秒（30 分钟），None 表示不自动过期。
-        :param callback_once: 是否在首次触发后立即失效，默认为 False。
-        :raises SessionFinished: 始终抛出此异常以终止会话处理。
-        """
-        f = None
-        if message_chain:
-            f = await self.send_message(
-                message_chain,
-                disable_secret_check=disable_secret_check,
-                quote=quote,
-                callback=callback,
-                callback_id=callback_id,
-                callback_timeout=callback_timeout,
-                callback_once=callback_once,
-            )
-        raise SessionFinished(f)
-
-    async def send_direct_message(
-        self,
-        message_chain: Chainable,
-        disable_secret_check: bool = False,
-    ):
-        """用于直接向消息用户发送消息。
-
-        :param message_chain: 消息链，若传入 str 则自动创建一条带有 PlainElement 的消息链
-        :param disable_secret_check: 是否禁用消息安全检查（默认为 False）
-        """
-
-        chain = get_message_chain(session=self.session_info, chain=message_chain)
-        chain = _filter_message_chain_badwords(chain, self.session_info)
-        if isinstance(chain, MessageNodes):
-            from akaribot.core.utils.image import msgnode2image
-
-            chain = MessageChain.assign(await msgnode2image(chain, session=self.session_info))
-        if not chain.is_safe and not disable_secret_check:
-            chain = MessageChain.assign(I18NContext("error.message.chain.unsafe"))
-        chain = await compress_media_chain(chain)
-        if chain is None:
-            return None
-
-        from akaribot.core.builtins.parser.hooks import (
-            OutgoingPayload,
-            Stop,
-            dispatch_outgoing_before_send,
-            dispatch_outgoing_result,
-        )
-
-        outgoing_payload = OutgoingPayload(chain=chain)
-        stop_send = await dispatch_outgoing_before_send(self, outgoing_payload)
-        if isinstance(stop_send, Stop):
-            return None
-        chain = outgoing_payload.chain
-        chain = await normalize_outgoing_chain(self.session_info, chain, disable_secret_check)
-        if chain is None:
-            return None
-        outgoing_payload.chain = chain
-
-        try:
-            await PlatformAPI.send_message.submit(self.session_info, chain, quote=outgoing_payload.quote)
-        except (asyncio.CancelledError, SystemExit, KeyboardInterrupt):
-            raise
-        except BaseException:
-            await dispatch_outgoing_result(self, outgoing_payload, ok=False)
-            raise
-        # submit 仅代表已接受投递，实际送达后才发布 sent 事件。
-
-    async def send_private_message(
-        self,
-        message_chain: Chainable,
-        user_id: str | None = None,
-        disable_secret_check: bool = False,
-    ) -> list[str]:
-        """向指定用户单独发送私聊消息。
-
-        :param message_chain: 消息链，传入 str 时自动创建包含 PlainElement 的消息链。
-        :param user_id: 带平台前缀的目标用户 ID，未传入时默认发送给触发当前会话的发送者。
-        :param disable_secret_check: 是否禁用消息安全检查，默认为 False。
-        :return: 消息 ID 列表，为空表示发送失败（如平台不支持私聊、对方未与机器人建立私聊等）。
-        """
-        user_id = user_id or self.session_info.sender_id
-        if not user_id:
-            return []
-
-        # 平台不支持私聊时无需经过队列，直接返回失败结果。
-        if not self.session_info.support_private_msg:
-            return []
-
-        chain = get_message_chain(self.session_info, chain=message_chain)
-        chain = _filter_message_chain_badwords(chain, self.session_info)
-        if isinstance(chain, MessageNodes):
-            from akaribot.core.utils.image import msgnode2image
-
-            chain = MessageChain.assign(await msgnode2image(chain, session=self.session_info))
-        if not chain.is_safe and not disable_secret_check:
-            chain = MessageChain.assign(I18NContext("error.message.chain.unsafe"))
-
-        chain = await compress_media_chain(chain)
-        if chain is None:
-            return []
-
-        from akaribot.core.builtins.parser.hooks import (
-            OutgoingPayload,
-            Stop,
-            dispatch_outgoing_before_send,
-            dispatch_outgoing_result,
-        )
-
-        outgoing_payload = OutgoingPayload(chain=chain, quote=False)
-        stop_send = await dispatch_outgoing_before_send(self, outgoing_payload)
-        if isinstance(stop_send, Stop):
-            return []
-        chain = outgoing_payload.chain
-        chain = await normalize_outgoing_chain(self.session_info, chain, disable_secret_check)
-        if chain is None:
-            return []
-        outgoing_payload.chain = chain
-        # 私聊接口不包含引用参数，观察内容始终反映实际的无引用发送状态。
-        outgoing_payload.quote = False
-
-        try:
-            return_val = await PlatformAPI.send_private_msg(
-                self.session_info,
-                user_id,
-                chain,
-            )
-        except (asyncio.CancelledError, SystemExit, KeyboardInterrupt):
-            raise
-        except BaseException:
-            await dispatch_outgoing_result(self, outgoing_payload, ok=False)
-            raise
-        # 观察入口仅获取快照，正式返回值保持不变。
-        await dispatch_outgoing_result(self, outgoing_payload, ok=bool(return_val), message_ids=return_val or [])
-        return return_val
-
-    def as_display(
-        self, text_only: bool = False, element_filter: tuple[MessageElement, ...] | None = None, connector: str = "\n"
-    ) -> str:
-        """将消息转换为一般文本格式。
-
-        :param text_only: 是否仅保留纯文本，默认为 False。
-        :param element_filter: 元素过滤器，用于过滤消息链中的元素，默认为 None。
-        :param connector: 元素之间的连接符，默认为换行符。
-        :return: 转换后的字符串。
-        """
-        return self.session_info.messages.to_str(text_only, element_filter=element_filter, connector=connector)
-
-    async def delete(self, reason: str | None = None):
-        """
-        删除该消息。
-
-        :param reason: 删除原因（可选）
-        """
-        await PlatformAPI.delete_message.submit(self.session_info, self.session_info.message_id, reason)
-
-    async def restrict_member(
-        self,
-        user_id: str | list[str],
-        duration: int | None = None,
-        reason: str | None = None,
-        wait: bool = False,
-    ):
-        """禁止场景内成员发言，可能需要该场景的管理员权限。
-
-        :param user_id: 用户 ID 或 ID 列表。
-        :param duration: 禁止发言时长（单位为秒），为 None 时表示永久禁止发言。
-        :param reason: 可选的原因说明。
-        """
-        operation = PlatformAPI.restrict_member if wait else PlatformAPI.restrict_member.submit
-        return await operation(self.session_info, user_id, duration, reason)
-
-    async def unrestrict_member(self, user_id: str | list[str], wait: bool = False):
-        """解除场景成员的禁止发言状态，可能需要该场景的管理员权限。
-
-        :param user_id: 用户 ID 或 ID 列表。
-        """
-        operation = PlatformAPI.unrestrict_member if wait else PlatformAPI.unrestrict_member.submit
-        return await operation(self.session_info, user_id)
-
-    async def kick_member(self, user_id: str | list[str], reason: str | None = None, wait: bool = False):
-        """
-        踢出场景成员，可能需要该场景的管理员权限。
-
-        :param user_id: 用户 ID 或 ID 列表。
-        :param reason: 踢出原因（可选）。
-        :param wait: 是否等待平台返回执行结果。
-        """
-        operation = PlatformAPI.kick_member if wait else PlatformAPI.kick_member.submit
-        return await operation(self.session_info, user_id, reason)
-
-    async def ban_member(self, user_id: str | list[str], reason: str | None = None):
-        """
-        封禁场景成员，可能需要该场景的管理员权限。
-
-        :param user_id: 用户 ID 或 ID 列表
-        :param reason: 封禁原因（可选）
-        """
-        await PlatformAPI.ban_member.submit(self.session_info, user_id, reason)
-
-    async def unban_member(self, user_id: str | list[str]):
-        """
-        解除场景成员的封禁状态，可能需要该场景的管理员权限。
-
-        :param user_id: 用户 ID 或 ID 列表
-        """
-        await PlatformAPI.unban_member.submit(self.session_info, user_id)
-
-    async def grant_permission_group(
-        self,
-        user_id: str | list[str],
-        permission_group_id: str | list[str],
-        reason: str | None = None,
-        wait: bool = False,
-    ):
-        """为场景成员授予平台原生权限组或角色。"""
-        operation = PlatformAPI.grant_permission_group if wait else PlatformAPI.grant_permission_group.submit
-        return await operation(
-            self.session_info,
-            user_id,
-            permission_group_id,
-            reason,
-        )
-
-    async def revoke_permission_group(
-        self,
-        user_id: str | list[str],
-        permission_group_id: str | list[str],
-        reason: str | None = None,
-        wait: bool = False,
-    ):
-        """移除场景成员的平台原生权限组或角色。"""
-        operation = PlatformAPI.revoke_permission_group if wait else PlatformAPI.revoke_permission_group.submit
-        return await operation(
-            self.session_info,
-            user_id,
-            permission_group_id,
-            reason,
-        )
-
-    async def add_reaction(self, emoji: str) -> Any:
-        """为当前消息添加反应。
-
-        :param emoji: 反应内容（如表情符号、Unicode 字符等）。
-        :return: 平台返回的反应结果。
-        """
-        return await PlatformAPI.add_reaction(self.session_info, self.session_info.message_id, emoji)
-
-    async def remove_reaction(self, emoji: str) -> Any:
-        """删除当前消息上的指定反应。
-
-        :param emoji: 反应内容（如表情符号、Unicode 字符等）。
-        :return: 平台返回的删除结果。
-        """
-        return await PlatformAPI.remove_reaction(self.session_info, self.session_info.message_id, emoji)
-
-    async def check_native_permission(self, user_id: str | None = None) -> bool:
-        """检查消息用户在聊天平台中是否具有管理员权限。
-
-        :param user_id: 指定成员的平台 ID，未传入时检查消息发送者本人。
-        :return: 具有平台管理员权限时返回 True，否则返回 False。
-        """
-        return await PlatformAPI.check_native_permission(self.session_info, user_id=user_id)
-
-    async def check_bot_state(self) -> BotState:
-        """Return the bot's context membership and native permission state."""
-        state = await PlatformAPI.check_bot_state(self.session_info)
-        self.session_info.bot_state = state
-        return state
-
-    async def handle_error_signal(self):
-        """处理错误信号。"""
-        await PlatformAPI.error_signal.submit(self.session_info)
-
-    async def hold(self):
-        """持久化会话上下文，手动控制会话生命周期以避免会话结束后释放资源。"""
-        try:
-            await PlatformAPI.hold_context(self.session_info)
-        except RpcRemoteError as exc:
-            if _is_remote_context_unavailable(exc):
-                raise SessionContextUnavailable(str(exc)) from exc
-            raise
-
-    async def release(self):
-        """手动释放持久化的会话。"""
-        await PlatformAPI.release_context(self.session_info)
-
-    async def start_typing(self):
-        """在会话中进入输入状态。"""
-        await PlatformAPI.start_typing(self.session_info)
-        ExecutionLockList.state(self).typing_owner = self
-
-    async def end_typing(self):
-        """结束会话中的输入状态。"""
-        state = ExecutionLockList.state(self)
-        owner = state.typing_owner or self
-        state.typing_owner = None
-        await PlatformAPI.end_typing(owner.session_info)
-
-    @asynccontextmanager
-    async def _typing_paused(self) -> AsyncIterator[None]:
-        # 恢复执行时必须沿用最初展示提示的会话。等待获取的回复会话不包含对应的平台提示。
-        owner = ExecutionLockList.state(self).typing_owner
-        if owner is not None:
-            await owner.end_typing()
-        try:
-            yield
-        finally:
-            if owner is not None:
-                try:
-                    await owner.start_typing()
-                except Exception:
-                    Logger.exception("Failed to restore the typing prompt after waiting.")
-
-    async def _add_confirm_reaction(self, message_id: str | list[str]):
-        # QQ 与 QQBot 使用平台内置表情 ID 表示勾选与叉号，其余平台使用 Unicode 符号。
-        if self.session_info.support_reaction:
-            if platform_name_of(self.session_info) in ["QQ", "QQBot"]:
-                await PlatformAPI.add_reaction(self.session_info, message_id, "11093")
-                await PlatformAPI.add_reaction(self.session_info, message_id, "10060")
-            else:
-                await PlatformAPI.add_reaction(self.session_info, message_id, "⭕")
-                await PlatformAPI.add_reaction(self.session_info, message_id, "❌")
-
-    async def wait_confirm(
-        self,
-        message_chain: Chainable | None = None,
-        quote: bool = True,
-        delete: bool = True,
-        timeout: float | None = 120,
-        append_instruction: bool = True,
-        no_confirm_action: bool = True,
-        release_execution_lock: bool = True,
-        consume_any_message: bool = False,
-        confirm_token: str | I18NContextElement | None = None,
-    ) -> bool:
-        """一次性模板，用于等待触发对象确认。
-
-        :param message_chain: 需要发送的确认消息，可不填（默认为通用确认提示）
-        :param quote: 是否引用原始消息（默认为 True）
-        :param delete: 是否在触发后删除消息（默认为 True）
-        :param timeout: 超时时间（秒），默认为 120 秒
-        :param append_instruction: 是否在发送的消息中附加提示（默认为 True）
-        :param no_confirm_action: 在 `no_confirm` 配置项启用后的默认行为（默认为 True）
-        :param release_execution_lock: 等待期间是否释放执行锁。Union 合并在双方建立
-                                       预留范围后必须保持锁，避免冲突选择期间重新并发。
-        :param consume_any_message: 是否将下一条任意消息作为否定结果取走。为 False 时仅取走确认词。
-        :param confirm_token: 要求原样回复的口令，传入非 None 值时启用严格确认模式。
-        :return: 若对象发送确认词返回 True，反之返回 False
-
-        :raises WaitCancelException: 如果超时或用户未确认
-        """
-        strict_mode = confirm_token is not None
-        if CoreConfig.no_confirm and not strict_mode:
-            return no_confirm_action
-        released_lease = ExecutionLockList.release(self) if release_execution_lock else False
-        async with self._typing_paused():
-            if message_chain:
-                chain = get_message_chain(self.session_info, message_chain)
-            else:
-                chain = MessageChain.assign(I18NContext("core.message.confirm"))
-            token = normalize_confirm_token(self.session_info, confirm_token) if strict_mode else None
-            # 合并转发消息无法追加提示行，此时略过。
-            if isinstance(chain, MessageChain):
-                if strict_mode:
-                    chain.append(I18NContext("message.wait.confirm.prompt.strict", token=token))
-                elif append_instruction:
-                    chain.append(I18NContext(confirm_prompt_key(self.session_info)))
-
-            if (
-                not strict_mode
-                and self.session_info.support_button
-                and isinstance(chain, MessageChain)
-                and quick_confirm
-            ):
-                chain.append(Button(self.session_info.locale.t("message.button.yes"), "confirm_yes"))
-                chain.append(Button(self.session_info.locale.t("message.button.no"), "confirm_no"))
-
-            if strict_mode:
-                matcher = _is_confirm_token(token)
-            else:
-                matcher = None if consume_any_message else _is_confirmation_message
-            send = None
-            flag = asyncio.Event()
-            SessionTaskManager.add_task(
-                self,
-                flag,
-                timeout=timeout,
-                task_type="wait",
-                matcher=matcher,
-            )
-            try:
-                # 等待任务必须在跨进程发送提示前准备就绪，平台端可能已展示消息并收到确认回复，
-                # 而发送操作的结果尚未返回至 Server 端。
-                send = await self.send_message(chain, quote)
-                if quick_confirm and not strict_mode and not self.session_info.support_button:
-                    await self._add_confirm_reaction(send.message_id)
-                await asyncio.wait_for(flag.wait(), timeout=timeout)
-            except asyncio.TimeoutError:
-                if send and delete:
-                    await send.delete()
-                raise WaitCancelException
-            finally:
-                task_info = SessionTaskManager.remove_task(self)
-            result = task_info.get("result") if task_info else None
-            if result:
-                if send and delete:
-                    await send.delete()
-                # 严格确认的匹配器已限定为与口令完全一致，匹配即判定通过。
-                confirmed = True if strict_mode else result.as_display(text_only=True) in confirm_command
-                if released_lease and not await ExecutionLockList.acquire(self, wait=True):
-                    raise WaitCancelException
-                return confirmed
-            raise WaitCancelException
-
-    async def wait_next_message(
-        self,
-        message_chain: Chainable | None = None,
-        quote: bool = True,
-        delete: bool = False,
-        timeout: float | None = 120,
-        append_instruction: bool = True,
-    ) -> MessageSession:
-        """一次性模板，用于等待对象的下一条消息。
-
-        :param message_chain: 需要发送的提示消息，可不填
-        :param quote: 是否引用原始消息（默认为 True）
-        :param delete: 是否在触发后删除消息（默认为 False）
-        :param timeout: 超时时间（秒），默认为 120 秒
-        :param append_instruction: 是否在发送的消息中附加提示（默认为 True）
-        :return: 用户下一条消息的 MessageSession 对象
-
-        :raises WaitCancelException: 如果超时或出错
-        """
-        send = None
-        released_lease = ExecutionLockList.release(self)
-        async with self._typing_paused():
-            flag = asyncio.Event()
-            SessionTaskManager.add_task(self, flag, timeout=timeout, task_type="wait_next", allow_fallthrough=True)
-            task_info = None
-            try:
-                if message_chain:
-                    chain = get_message_chain(self.session_info, message_chain)
-                    # 合并转发消息无法追加提示行，此时略过。
-                    if append_instruction and isinstance(chain, MessageChain):
-                        chain.append(I18NContext("message.wait.next_message.prompt"))
-                    send = await self.send_message(chain, quote)
-                await asyncio.wait_for(flag.wait(), timeout=timeout)
-            except asyncio.TimeoutError:
-                if send and delete:
-                    await send.delete()
-                raise WaitCancelException
-            finally:
-                task_info = SessionTaskManager.remove_task(self)
-            result = task_info.get("result") if task_info else None
-            if send and delete:
-                await send.delete()
-            if result:
-                if released_lease and not await ExecutionLockList.acquire(self, wait=True):
-                    raise WaitCancelException
-                return result
-            raise WaitCancelException
-
-    async def wait_anyone(
-        self,
-        message_chain: Chainable | None = None,
-        quote: bool = False,
-        delete: bool = False,
-        timeout: float | None = 120,
-    ) -> MessageSession:
-        """一次性模板，用于等待触发对象所属场景内任意成员的消息。
-
-        :param message_chain: 需要发送的消息，可不填
-        :param quote: 是否引用原始消息（默认为 False）
-        :param delete: 是否在触发后删除消息（默认为 False）
-        :param timeout: 超时时间（秒），默认为 120 秒
-        :return: 任意用户发送的消息的 MessageSession 对象
-
-        :raises WaitCancelException: 如果超时或出错
-        """
-        send = None
-        released_lease = ExecutionLockList.release(self)
-        async with self._typing_paused():
-            flag = asyncio.Event()
-            SessionTaskManager.add_task(
-                self,
-                flag,
-                all_=True,
-                timeout=timeout,
-                task_type="wait_anyone",
-                allow_fallthrough=True,
-            )
-            task_info = None
-            try:
-                if message_chain:
-                    chain = get_message_chain(self.session_info, message_chain)
-                    send = await self.send_message(chain, quote)
-                await asyncio.wait_for(flag.wait(), timeout=timeout)
-            except asyncio.TimeoutError:
-                if send and delete:
-                    await send.delete()
-                raise WaitCancelException
-            finally:
-                task_info = SessionTaskManager.remove_task(self, all_=True)
-            if task_info and "result" in task_info:
-                if send and delete:
-                    await send.delete()
-                if released_lease and not await ExecutionLockList.acquire(self, wait=True):
-                    raise WaitCancelException
-                return task_info["result"]
-            raise WaitCancelException
-
-    async def wait_reply(
-        self,
-        message_chain: Chainable,
-        quote: bool = True,
-        delete: bool = False,
-        timeout: float | None = 120,
-        all_: bool = False,
-        append_instruction: bool = True,
-    ) -> MessageSession:
-        """一次性模板，用于等待触发对象回复消息。
-
-        :param message_chain: 需要发送的消息
-        :param quote: 是否引用原始消息（默认为 True）
-        :param delete: 是否在触发后删除消息（默认为 False）
-        :param timeout: 超时时间（秒），默认为 120 秒
-        :param all_: 是否等待任意用户的回复（默认为 False，仅等待触发者）
-        :param append_instruction: 是否在发送的消息中附加提示（默认为 True）
-        :return: 用户回复消息的 MessageSession 对象
-
-        :raises WaitCancelException: 如果超时或出错
-        """
-        if not self.session_info.support_quote:
-            chain = get_message_chain(self.session_info, message_chain)
-            if append_instruction and isinstance(chain, MessageChain):
-                chain.append(I18NContext("message.wait.next_message.prompt"))
-            if all_:
-                return await self.wait_anyone(chain, False, delete, timeout)
-            return await self.wait_next_message(chain, False, delete, timeout, False)
-
-        released_lease = ExecutionLockList.release(self)
-        async with self._typing_paused():
-            chain = get_message_chain(self.session_info, message_chain)
-            if append_instruction and isinstance(chain, MessageChain):
-                chain.append(I18NContext("message.wait.reply.prompt"))
-            send = None
-            flag = asyncio.Event()
-            SessionTaskManager.add_task(self, flag, all_=all_, reply_pending=True, timeout=timeout)
-            try:
-                async with asyncio.timeout(timeout):
-                    send = await self.send_message(chain, quote)
-                    if not send.message_id or not SessionTaskManager.set_task_reply(self, send.message_id, all_=all_):
-                        raise WaitCancelException
-                    await flag.wait()
-            except TimeoutError:
-                pass
-            finally:
-                task_info = SessionTaskManager.remove_task(self, all_=all_)
-                if send and delete:
-                    try:
-                        await send.delete()
-                    except asyncio.CancelledError:
-                        raise
-                    except Exception:
-                        Logger.exception("Failed to delete a wait_reply prompt.")
-            result = task_info.get("result") if task_info else None
-            if result:
-                if released_lease and not await ExecutionLockList.acquire(self, wait=True):
-                    raise WaitCancelException
-                return result
-            raise WaitCancelException
-
-    async def sleep(self, s: float):
-        """
-        暂停执行指定的秒数。
-
-        :param s: 暂停时长（秒）
-        """
-        released_lease = ExecutionLockList.release(self)
-        await asyncio.sleep(s)
-        if released_lease and not await ExecutionLockList.acquire(self, wait=True):
-            raise WaitCancelException
-
-    def check_super_user(self) -> bool:
-        """
-        检查消息用户是否为超级用户。
-
-        :return: 如果用户是超级用户返回 True，否则返回 False
-        """
-        return bool(self.session_info.sender_union_info.superuser)
-
-    async def check_permission(self) -> bool:
-        """用于检查消息用户在场景内的权限。
-
-        :return: 如果用户拥有管理员权限返回 True，否则返回 False
-        """
-        if (
-            self.session_info.sender_union_id in self.session_info.custom_admins
-            or self.session_info.sender_union_info.superuser
-        ):
-            return True
-        return await self.check_native_permission()
-
-    async def call_onebot_api(self, api_name: str, **kwargs) -> Any:
-        """调用 OneBot API。
-
-        :param api_name: API 名称
-        :param kwargs: API 参数
-        :return: API 返回结果
-        """
-        return await PlatformAPI.call_onebot_api(self.session_info, api_name=api_name, **kwargs)
-
-    @deprecated(reason="Use `call_onebot_api` instead.")
-    async def call_api(self, api_name: str, **kwargs):
-        """调用平台 API。"""
-        return await self.call_onebot_api(api_name, **kwargs)
-
-    waitConfirm = wait_confirm
-    waitNextMessage = wait_next_message
-    waitReply = wait_reply
-    waitAnyone = wait_anyone
-    checkPermission = check_permission
-    checkSuperUser = check_super_user
-    sendMessage = send_message
-    sendDirectMessage = send_direct_message
-    asDisplay = as_display
-    checkNativePermission = check_native_permission
-    checkBotState = check_bot_state
-    callOneBotAPI = call_onebot_api
-
-    def format_time(
-        self,
-        timestamp: float,
-        date: bool = True,
-        simple: bool = False,
-        time: bool = True,
-        seconds: bool = True,
-        timezone: bool = True,
-    ) -> str:
-        """用于将时间戳转换为可读的时间格式。
-
-        :param timestamp: UTC 时间戳
-        :param date: 是否显示日期（默认为 True）
-        :param simple: 是否以简单格式显示日期（默认为 False）
-        :param time: 是否显示时间（默认为 True）
-        :param seconds: 是否显示秒（默认为 True）
-        :param timezone: 是否显示时区（默认为 True）
-        :return: 格式化后的时间字符串
-        """
-        ftime_template = []
-        if date:
-            if simple:
-                ftime_template.append(self.session_info.locale.t("time.date.simple.format"))
-            else:
-                ftime_template.append(self.session_info.locale.t("time.date.format"))
-        if time:
-            if seconds:
-                ftime_template.append(self.session_info.locale.t("time.time.format"))
-            else:
-                ftime_template.append(self.session_info.locale.t("time.time.nosec.format"))
-        tz_label = self.session_info.display_tz_label
-        if timezone:
-            ftime_template.append("(UTC)" if tz_label == "+0" else f"(UTC{tz_label})")
-        return safe_strftime(
-            datetime.fromtimestamp(timestamp, UTC).astimezone(self.session_info.display_tz),
-            " ".join(ftime_template),
-        )
-
-    def format_num(self, number: Decimal | int | str, precision: int = 0) -> str:
-        """
-        格式化数字为本地化的表示。
-
-        根据地区设置本地化数字格式，包括数字分隔符和单位符号的翻译。
-        支持自动缩放大数字（如 100 万 -> 1 百万 或 1M）。
-
-        :param number: 要格式化的数字
-        :param precision: 保留小数点位数（默认为 0）
-        :return: 本地化格式的数字字符串
-
-        示例：
-        ```
-            > session.format_num(1000000, precision=1)  # 中文：'100.0 万'
-            > session.format_num(1000000, precision=1)  # 英文：'1.0M'
-        ```
-        """
-
-        def _get_cjk_unit(number: Decimal) -> tuple[int, Decimal] | None:
-            # 中日韩文字数单位，万（10^4）、亿（10^8）、兆（10^12）。
-            if number >= Decimal("1e12"):
-                return 3, Decimal("1e12")
-            if number >= Decimal("1e8"):
-                return 2, Decimal("1e8")
-            if number >= Decimal("1e4"):
-                return 1, Decimal("1e4")
-            return None
-
-        def _get_unit(number: Decimal) -> tuple[int, Decimal] | None:
-            # 英文单位，k（10^3）、M（10^6）、G（10^9）。
-            if number >= Decimal("1e9"):
-                return 3, Decimal("1e9")
-            if number >= Decimal("1e6"):
-                return 2, Decimal("1e6")
-            if number >= Decimal("1e3"):
-                return 1, Decimal("1e3")
-            return None
-
-        def _fmt_num(number: Decimal, precision: int) -> str:
-            number = number.quantize(Decimal(f"1.{'0' * precision}"), rounding=ROUND_HALF_UP)
-            num_str = f"{number:.{precision}f}".rstrip("0").rstrip(".")
-            return num_str if precision > 0 else str(int(number))
-
-        if is_int(number):
-            number = int(number)
-        else:
-            return str(number)
-
-        if self.session_info.locale.locale in ["ja_jp", "ko_kr", "zh_cn", "zh_tw"]:
-            unit_info = _get_cjk_unit(Decimal(number))
-        else:
-            unit_info = _get_unit(Decimal(number))
-
-        if not unit_info:
-            return str(number)
-
-        unit, scale = unit_info
-        fmted_num = _fmt_num(number / scale, precision)
-        return self.session_info.locale.t_str(f"{fmted_num} {{I18N:i18n.unit.{unit}}}", locale_failed_prompt=True)
+    waitConfirm = SessionWaitingMixin.wait_confirm
+    waitNextMessage = SessionWaitingMixin.wait_next_message
+    waitReply = SessionWaitingMixin.wait_reply
+    waitAnyone = SessionWaitingMixin.wait_anyone
+    checkPermission = SessionFormattingMixin.check_permission
+    checkSuperUser = SessionFormattingMixin.check_super_user
+    sendMessage = SessionMessagingMixin.send_message
+    sendDirectMessage = SessionMessagingMixin.send_direct_message
+    asDisplay = SessionMessagingMixin.as_display
+    checkNativePermission = SessionModerationMixin.check_native_permission
+    checkBotState = SessionModerationMixin.check_bot_state
+    callOneBotAPI = SessionModerationMixin.call_onebot_api
 
     def __hash__(self):
         return hash(self.session_info.session_id)
@@ -1118,37 +192,6 @@ class MessageSession:
 
 
 @define
-class FinishedSession:
-    """已结束会话类，表示已完成的消息发送会话。"""
-
-    session: SessionInfo
-    message_id: list[int] | list[str] | int | str | None = None
-
-    @classmethod
-    def assign(cls, session: SessionInfo, message_id: list[int] | list[str] | int | str):
-        """
-        创建 FinishedSession 实例。
-
-        :param session: 消息会话信息
-        :param message_id: 消息 ID，如果是单个值会被转换为列表
-        :return: FinishedSession 实例
-        """
-        if isinstance(message_id, (int, str)):
-            message_id = [message_id]
-        return cls(session, message_id)
-
-    async def delete(self):
-        """删除该消息。"""
-        await PlatformAPI.delete_message.submit(self.session, self.message_id)
-
-    def __str__(self):
-        """
-        返回字符串表示。
-        """
-        return f"FinishedSession(message_id={self.message_id})"
-
-
-@define
 class FetchedMessageSession(MessageSession):
     """主动获取的消息会话。"""
 
@@ -1162,7 +205,31 @@ class FetchedMessageSession(MessageSession):
         return cls(session_info=session)
 
 
-add_export(MessageSession)
-add_export(FinishedSession)
+def __getattr__(name: str):
+    if name == "default_locale":
+        return BaseConfig.default_locale
+    if name == "quick_confirm":
+        return bool(CoreConfig.quick_confirm)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-__all__ = ["SessionInfo", "MessageSession", "FetchedMessageSession"]
+
+__all__ = [
+    "FetchedMessageSession",
+    "FinishedSession",
+    "I18NContext",
+    "MessageSession",
+    "SessionInfo",
+    "_default_locale",
+    "_filter_message_chain_badwords",
+    "_is_confirm_token",
+    "_is_confirmation_message",
+    "_is_remote_context_unavailable",
+    "_outgoing_chain_fingerprint",
+    "_quick_confirm",
+    "_snapshot_chain_value",
+    "compress_media_chain",
+    "confirm_prompt_key",
+    "filter_badwords",
+    "normalize_confirm_token",
+    "normalize_outgoing_chain",
+]

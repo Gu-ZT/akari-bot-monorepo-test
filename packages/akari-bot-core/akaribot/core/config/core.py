@@ -34,6 +34,8 @@ class CoreConfig:
     ffmpeg_path: str = ""
     media_compression_threshold: float = 10
     proxy_disable_ssl: bool = False
+    shared_adapter_host: bool = False
+    isolated_adapters: list = ["telegram"]
 
     # 身份与权限。
     base_superuser: list = base_superuser_default

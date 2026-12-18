@@ -135,7 +135,7 @@ async def _(msg: Bot.MessageSession):
 
 @wky.command("teahouse image {{I18N:weekly.help.teahouse}}")
 async def _(msg: Bot.MessageSession):
-    from akaribot.core.utils.image import msgchain2image
+    from akaribot.core.api import msgchain2image
 
     weekly = await get_teahouse_rss()
     img = await msgchain2image(Plain(weekly), msg)

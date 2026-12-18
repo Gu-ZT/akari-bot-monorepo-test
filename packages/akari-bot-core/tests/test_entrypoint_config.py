@@ -243,6 +243,85 @@ async def _test_sync_core_generates_localized_comments():
     )
 
 
+async def _test_sync_batch_packages_in_single_process():
+    # 单次子进程批量同步多个成员包时，按传入顺序返回结果列表，兼容无模板包与缺失包拒绝。
+    with _instance() as root:
+        (root / "config" / "config.toml").write_text('config_version = 6\ndefault_locale = "zh_cn"\n', encoding="utf-8")
+        fake = root / "fake-site"
+        adapter = fake / "fakeadapter"
+        adapter.mkdir(parents=True)
+        (adapter / "__init__.py").write_text("", encoding="utf-8")
+        (adapter / "manifest.toml").write_text(
+            'schema = 1\nrequires_core_api = ">=1"\nconfig_table = "bot_batch"\n', encoding="utf-8"
+        )
+        (adapter / "config.py").write_text(
+            "from pathlib import Path\n"
+            "from akaribot.core.paths import Paths\n"
+            "(Path(Paths.config) / 'bot_batch.toml').write_text("
+            "'[bot_batch]\\nenable = false\\n[bot_batch_secret]\\ntoken = \"<Replace me with str value>\"\\n',"
+            " encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        dist_a = fake / "fake_adapter-0.1.0.dist-info"
+        dist_a.mkdir()
+        (dist_a / "METADATA").write_text(
+            "Metadata-Version: 2.1\nName: fake-adapter\nVersion: 0.1.0\n", encoding="utf-8"
+        )
+        (dist_a / "entry_points.txt").write_text("[akaribot.adapters]\nbatch = fakeadapter\n", encoding="utf-8")
+
+        plain_mod = fake / "fakeplain"
+        plain_mod.mkdir(parents=True)
+        (plain_mod / "__init__.py").write_text("", encoding="utf-8")
+        (plain_mod / "manifest.toml").write_text('schema = 1\nrequires_core_api = ">=1"\n', encoding="utf-8")
+        dist_b = fake / "fake_plain-0.1.0.dist-info"
+        dist_b.mkdir()
+        (dist_b / "METADATA").write_text("Metadata-Version: 2.1\nName: fake-plain\nVersion: 0.1.0\n", encoding="utf-8")
+        (dist_b / "entry_points.txt").write_text("[akaribot.modules]\nplain = fakeplain\n", encoding="utf-8")
+
+        env = dict(os.environ, AKARI_INSTANCE_DIR=str(root), PYTHONPATH=str(fake))
+        env.pop("AKARI_CONFIG_PATH", None)
+        ok = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                ENTRYPOINT,
+                "sync",
+                "--packages",
+                "fake-adapter",
+                "fake-plain",
+                "fake-adapter",
+                "--json",
+            ],
+            cwd=str(root),
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+            check=False,
+        )
+        missing = subprocess.run(
+            [sys.executable, "-m", ENTRYPOINT, "sync", "--packages", "fake-adapter", "no-such-dist", "--json"],
+            cwd=str(root),
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+            check=False,
+        )
+    payload = json.loads(ok.stdout) if ok.stdout.strip() else {}
+    results = payload.get("results", [])
+    return (
+        ok.returncode == 0
+        and len(results) == 2
+        and results[0] == {"package": "fake-adapter", "table": "bot_batch", "keys": 2, "placeholders": ["token"]}
+        and results[1] == {"package": "fake-plain", "table": None, "keys": 0, "placeholders": []}
+        and missing.returncode == 2
+        and "no-such-dist" in missing.stderr
+    )
+
+
 @func_case
 async def test_entrypoint_config(tester: Tester):
     """core.entrypoints.config 占位符统计入口测试"""
@@ -254,4 +333,5 @@ async def test_entrypoint_config(tester: Tester):
     await tester.test(_test_adapter_enable_comment_is_localized, "schema 给适配器 enable 输出已翻译的注释")
     await tester.test(_test_sync_reloads_new_adapter_table, "config sync 在导入新适配器后重新加载配置")
     await tester.test(_test_sync_core_generates_localized_comments, "config sync 补全核心配置并翻译注释")
+    await tester.test(_test_sync_batch_packages_in_single_process, "config sync --packages 单进程批量同步多包")
     return tester

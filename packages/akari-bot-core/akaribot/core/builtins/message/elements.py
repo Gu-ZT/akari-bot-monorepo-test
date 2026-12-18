@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import html
 import mimetypes
-import random
 import re
 from copy import deepcopy
 from datetime import datetime, UTC
@@ -14,21 +14,23 @@ from pathlib import Path
 from typing import Any, TYPE_CHECKING
 from urllib import parse
 
-import httpx
 import orjson
-from PIL import Image as PILImage
 from attrs import define
-from filetype import filetype
-from tenacity import retry, stop_after_attempt
-
-from akaribot.core.config.network import proxy, ssl_verify
-from akaribot.core.i18n import safe_strftime
-from akaribot.core.logger import Logger
-from akaribot.core.utils.cache import random_cache_path
-from akaribot.core.utils.timezone import core_offset_text, core_tz
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
+    from PIL import Image as PILImage
+
     from akaribot.core.builtins.session.info import SessionInfo
+
+    httpx: ModuleType
+
+
+def _media_io():
+    from akaribot.core.builtins.message import media_io
+
+    return media_io
 
 
 class BaseElement:
@@ -278,6 +280,8 @@ class FormattedTimeElement(BaseElement):
             date_key = "time.date.simple.format" if self.simple else "time.date.format"
             time_key = "time.time.format" if self.seconds else "time.time.nosec.format"
         else:
+            from akaribot.core.utils.timezone import core_offset_text, core_tz
+
             locale = None
             tz = core_tz()
             tz_label = core_offset_text()
@@ -291,6 +295,8 @@ class FormattedTimeElement(BaseElement):
             ftime_template.append(locale.t(time_key) if locale else time_key)
         if self.timezone:
             ftime_template.append("(UTC)" if tz_label == "+0" else f"(UTC{tz_label})")
+        from akaribot.core.i18n import safe_strftime
+
         return safe_strftime(dt, " ".join(ftime_template))
 
     def kecode(self, session_info: SessionInfo | None = None):
@@ -445,41 +451,19 @@ class ImageElement(BaseElement):
         :return: ImageElement 实例
         """
         need_get = False
-        if isinstance(path, PILImage.Image):
-            image_format = (path.format or "PNG").upper()
-            extension = {
-                "JPEG": "jpg",
-                "JPEG2000": "jp2",
-            }.get(image_format, image_format.lower())
-            save = random_cache_path(extension)
-            path.save(save, format=image_format)
-            path = str(save)
+        if not isinstance(path, (str, Path)):
+            saved = _media_io().save_pil_image(path)
+            if saved is not None:
+                path = saved
         elif isinstance(path, Path):
             path = str(path)
 
         if re.match("^https?://.*", path):
             need_get = True
         elif "base64" in path:
-            extension = None
-            if path.startswith("base64://"):
-                img_data = base64.b64decode(path[len("base64://") :])
-
-            elif path.startswith("data:"):
-                metadata, encoded_img = path.split(",", 1)
-                img_data = base64.b64decode(encoded_img)
-                mime_type = metadata[len("data:") :].split(";", 1)[0]
-                extension = (mimetypes.guess_extension(mime_type, strict=False) or "").lstrip(".")
-            else:
-                Logger.error("Cannot match format for Base64 image data.")
-                img_data = None
-
-            if img_data:
-                detected = filetype.match(img_data)
-                extension = detected.extension if detected else extension or "png"
-                save = random_cache_path(extension)
-                with open(save, "wb") as img_file:
-                    img_file.write(img_data)
-                path = save
+            saved_path = _media_io().save_base64_image(path)
+            if saved_path is not None:
+                path = saved_path
 
         normalized_max_h = max(1, int(max_h)) if max_h is not None else None
         return deepcopy(
@@ -505,26 +489,13 @@ class ImageElement(BaseElement):
             raise FileNotFoundError(f"Image file not found: {self.path}")
         return self.path
 
-    @retry(stop=stop_after_attempt(3))
     async def get_image(self) -> Path:
         """从网络下载图片。
 
         :return: 本机缓存文件的 Path 对象。
         :raise ValueError: 响应状态码异常或下载到的内容并非图片。
         """
-        url = self.path
-        async with httpx.AsyncClient(proxy=proxy, verify=ssl_verify) as client:
-            resp = await client.get(url, timeout=20.0, headers=self.headers)
-            resp.raise_for_status()
-            raw = resp.content
-            # 自动识别图片格式，识别失败的响应体（如 JS、HTML）不应写入缓存。
-            kind = filetype.match(raw)
-            if not kind:
-                raise ValueError(f"Content fetched from {url} is not a recognized image file.")
-            img_path = random_cache_path(kind.extension)
-            with open(img_path, "wb+") as image_cache:
-                image_cache.write(raw)
-            return img_path
+        return await _media_io().download_image(self.path, headers=self.headers)
 
     async def get_base64(self, mime: bool = False) -> str:
         """获取图片的 Base64 编码字符串。
@@ -533,9 +504,8 @@ class ImageElement(BaseElement):
         :return: Base64 编码的字符串
         """
         file = await self.get()
-
-        with open(file, "rb") as f:
-            img_b64 = base64.b64encode(f.read()).decode("UTF-8")
+        raw = await asyncio.to_thread(Path(file).read_bytes)
+        img_b64 = base64.b64encode(raw).decode("UTF-8")
         self.cached_b64 = img_b64
 
         if mime:
@@ -551,19 +521,7 @@ class ImageElement(BaseElement):
 
         :return: 新的 ImageElement 实例
         """
-        image = PILImage.open(await self.get())
-        image = image.convert("RGBA")
-
-        noise_image = PILImage.new("RGBA", (50, 50))
-        for i in range(50):
-            for j in range(50):
-                noise_image.putpixel((i, j), (i, j, i, random.randint(0, 1)))
-
-        image.alpha_composite(noise_image)
-
-        save = f"{random_cache_path()}.png"
-        image.save(save)
-        image.close()
+        save = await asyncio.to_thread(_media_io().add_random_noise_to_file, await self.get())
         return ImageElement.assign(save, max_h=self.max_h, allow_split=self.allow_split)
 
     def kecode(self):
@@ -587,7 +545,7 @@ class ImageElement(BaseElement):
 
         :return: PIL Image 对象
         """
-        return PILImage.open(await self.get())
+        return _media_io().open_pil_image(await self.get())
 
     def __str__(self):
         """返回 KE 码格式。"""
@@ -595,10 +553,7 @@ class ImageElement(BaseElement):
 
     async def get_wh(self):
         """获取图片的宽度和高度。"""
-        image = await self.to_PIL_image()
-        width, height = image.size
-        image.close()
-        return width, height
+        return await asyncio.to_thread(_media_io().get_image_size, await self.get())
 
 
 @define
@@ -1236,6 +1191,15 @@ class RawElement(BaseElement):
     def __str__(self):
         """返回原始值。"""
         return self.value
+
+
+def __getattr__(name: str):
+    # 按需提供 httpx 属性，兼容针对该模块的属性替换测试，同时避免在导入阶段加载 httpx。
+    if name == "httpx":
+        import httpx as _httpx
+
+        return _httpx
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = [

@@ -1,8 +1,8 @@
-"""akaribot.core.utils.cooldown 冷却系统单元测试。"""
+"""akaribot.core.services.cooldown 冷却系统单元测试。"""
 
 import time
 
-from akaribot.core.utils.cooldown import COMMAND_COOLDOWNS_KEY, CoolDown, _cd_dict, get_command_cooldown
+from akaribot.core.services.cooldown import COMMAND_COOLDOWNS_KEY, CoolDown, _cd_dict, get_command_cooldown
 from akaribot.testing import func_case, Tester
 from akaribot.testing.mock.session import MockMessageSession
 
@@ -109,7 +109,7 @@ async def _test_command_cooldown_override():
 
 @func_case
 async def test_cooldown(tester: Tester):
-    """akaribot.core.utils.cooldown 的 CoolDown 冷却系统测试"""
+    """akaribot.core.services.cooldown 的 CoolDown 冷却系统测试"""
     await tester.test(_test_cooldown_init, "CoolDown 初始化测试")
     await tester.test(_test_cooldown_check_no_cooldown, "CoolDown 无冷却时 check 测试")
     await tester.test(_test_cooldown_reset, "CoolDown reset 计时测试")

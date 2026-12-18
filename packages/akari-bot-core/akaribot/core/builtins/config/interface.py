@@ -45,19 +45,28 @@ class ConfigSource(Protocol):
 
 
 _source: ConfigSource | None = None
+_default_source: ConfigSource | None = None
+
+
+def register_default_source(source: ConfigSource) -> None:
+    """注册默认配置来源，供尚未调用 ``set_source`` 时返回。
+
+    :param source: 默认配置来源实现。
+    """
+    global _default_source
+    _default_source = source
 
 
 def get_source() -> ConfigSource:
     """返回当前的配置来源。
 
-    :return: 配置来源实现，尚未设置时为 ``CFGManager``。
+    :return: 配置来源实现，尚未设置时返回已注册的默认来源。
     """
-    global _source
-    if _source is None:
-        from akaribot.core.builtins.config.manager import CFGManager
-
-        _source = CFGManager
-    return _source
+    if _source is not None:
+        return _source
+    if _default_source is None:
+        raise RuntimeError("Default config source is not registered.")
+    return _default_source
 
 
 def set_source(source: ConfigSource | None) -> None:
@@ -75,7 +84,7 @@ def use_source(source: ConfigSource) -> Iterator[None]:
 
     :param source: 上下文生效期间使用的配置来源。
     """
-    previous = get_source()
+    previous = _source
     set_source(source)
     try:
         yield
@@ -83,4 +92,11 @@ def use_source(source: ConfigSource) -> Iterator[None]:
         set_source(previous)
 
 
-__all__ = ["ALLOWED_TYPES", "ConfigSource", "get_source", "set_source", "use_source"]
+__all__ = [
+    "ALLOWED_TYPES",
+    "ConfigSource",
+    "get_source",
+    "register_default_source",
+    "set_source",
+    "use_source",
+]

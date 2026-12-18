@@ -11,9 +11,11 @@ import asyncio
 import signal
 
 from akaribot.core.constants import Info, lang_list
+from akaribot.core.database import register_reload_maintenance_window
 from akaribot.core.logger import Logger
 from akaribot.core.queue.server import JobQueueServer
 from akaribot.core.queue.rpc import set_default_peer
+from akaribot.core.scheduler import SchedulerLifecycle
 from akaribot.core.server.init import init_async, load_prompt
 from akaribot.core.server.terminate import _wait_for_restart_exit, cleanup_sessions
 
@@ -26,13 +28,34 @@ def inner_ctrl_c_signal_handler(sig, frame):
     stop_event.set()
 
 
-signal.signal(signal.SIGINT, inner_ctrl_c_signal_handler)
+def register_signal_handlers() -> None:
+    """在主线程注册 SIGINT 信号处理器，非主线程调用时跳过。"""
+    try:
+        signal.signal(signal.SIGINT, inner_ctrl_c_signal_handler)
+    except ValueError:
+        # 非主线程无法注册信号处理器，交由外部停止事件控制退出。
+        pass
+
+
+def _queue_reload_maintenance_window():
+    return JobQueueServer.maintenance_window(exclusive=True)
+
+
+def _scheduler_reload_maintenance_window():
+    return SchedulerLifecycle.maintenance_window()
+
+
+def register_server_reload_maintenance_windows() -> None:
+    """为数据库热重载注册服务端的队列与定时任务维护窗口。"""
+    register_reload_maintenance_window(_queue_reload_maintenance_window)
+    register_reload_maintenance_window(_scheduler_reload_maintenance_window)
 
 
 async def main(process_stop_event=None):
     """服务器主函数。"""
     Logger.info("Starting AkariBot Server...")
     set_default_peer(JobQueueServer)
+    register_server_reload_maintenance_windows()
     queue_task = None
     try:
         locale_loaded_err = build_locale_snapshot(list(lang_list.keys()), collect_locale_paths(), "akari-bot")
@@ -88,6 +111,7 @@ def run_async(
     Info.binary_mode = binary_mode
     Info.daemon_pid = daemon_pid
     Info.hub_pid = hub_pid
+    register_signal_handlers()
     asyncio.run(main(process_stop_event))
 
 

@@ -13,19 +13,20 @@ from akaribot.adapters.satori.info import (
     target_channel_prefix,
     target_private_prefix,
 )
-from akaribot.core.builtins.message.chain import MessageChain
-from akaribot.core.builtins.message.elements import (
+from akaribot.core.api import (
     AudioElement,
     BaseElement,
     EmbedElement,
     ImageElement,
+    InlineMention,
     MentionElement,
+    MessageChain,
     PlainElement,
     RawElement,
     URLElement,
     VideoElement,
+    iter_at_code,
 )
-from akaribot.core.builtins.message.mention import InlineMention, iter_at_code
 
 Uploader = Callable[[ImageElement | AudioElement | VideoElement], Awaitable[str | None]]
 

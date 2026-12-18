@@ -20,7 +20,12 @@ from akaribot.cli.tui.client import (
     as_flag,
     as_string_tuple,
     as_text,
+    fetch_registry_snapshot,
+    invalidate_registry_cache,
+    local_available_payload,
+    open_local_instance,
     pick,
+    run_local_core,
     tail_text,
 )
 from akaribot.cli.tui.config import ConfigField, ConfigFormScreen, SetResult, SubprocessConfigSource
@@ -644,11 +649,69 @@ class SubprocessAdapterSource:
     def list_instances(self) -> AdapterSnapshot:
         """参见 :meth:`AdapterSource.list_instances`。"""
         self.calls["list"] += 1
+        if self._client.is_local:
+            return normalize_snapshot(self._local_instances_payload())
         return normalize_snapshot(self._run_json(("adapter", "list", "--json"), "adapter list --json"))
+
+    def _local_instances_payload(self) -> dict[str, Any]:
+        from akaribot.cli.adapter_store import (
+            client_name_for,
+            config_root,
+            listen_endpoints,
+            scan_adapter_instances,
+        )
+
+        try:
+            target = open_local_instance(self.root)
+            scan = scan_adapter_instances(target)
+            registry = fetch_registry_snapshot(target.root, timeout=self.timeout).adapters
+        except Exception as error:  # noqa: BLE001 - 本地适配器清单读取失败统一转换为数据源异常。
+            raise AdapterSourceError(str(error)) from error
+        rows: list[dict[str, Any]] = []
+        for config in scan.instances:
+            adapter = registry.adapters.get(config.platform)
+            client_name, inferred = client_name_for(config, registry)
+            endpoints = listen_endpoints(config.values, adapter.listen_fields if adapter is not None else ())
+            rows.append(
+                {
+                    "platform": config.platform,
+                    "instance_id": config.instance_id,
+                    "table": config.table,
+                    "secret_table": config.secret_table,
+                    "client_name": client_name,
+                    "client_name_inferred": inferred,
+                    "enable": config.enable,
+                    "enabled": config.enabled,
+                    "installed": adapter is not None if registry.available else None,
+                    "platform_name": adapter.platform_name if adapter is not None else "",
+                    "dist": adapter.dist if adapter is not None else "",
+                    "listen": [endpoint.display() for endpoint in endpoints],
+                    "path": str(config.path),
+                    "legacy": config.legacy_layout,
+                    "orphan": registry.available and adapter is None,
+                }
+            )
+        return {
+            "instance_root": str(target.root),
+            "config_root": str(config_root(target)),
+            "registry_available": registry.available,
+            "registry_note": registry.note,
+            "installed_platforms": sorted(registry.adapters),
+            "platform_name_missing": any(row["installed"] and row["client_name_inferred"] for row in rows),
+            "legacy_layout": scan.legacy_layout,
+            "instances": rows,
+            "errors": list(scan.errors),
+        }
 
     def list_available(self) -> tuple[AdapterRecord, ...]:
         """参见 :meth:`AdapterSource.list_available`。复用 ``module available`` 返回的可安装集合。"""
         self.calls["available"] += 1
+        if self._client.is_local:
+            try:
+                payload = local_available_payload(self.root, kind="adapter", timeout=self.timeout)
+            except Exception as error:  # noqa: BLE001 - 本地可安装清单读取失败统一转换为数据源异常。
+                raise AdapterSourceError(str(error)) from error
+            return available_adapter_records(payload)
         payload = self._run_json(("module", "available", "--json", "--kind", "adapter"), "module available --json")
         return available_adapter_records(payload)
 
@@ -656,11 +719,23 @@ class SubprocessAdapterSource:
         """通过模块数据源安装适配器，并逐行返回进度。"""
         self.calls["install"] += 1
         installer = SubprocessModuleSource(root=self.root, timeout=self.timeout, action_timeout=self.action_timeout)
-        return await installer.stream_operation("install", ModuleRecord(name=record.platform), on_line)
+        result = await installer.stream_operation("install", ModuleRecord(name=record.platform), on_line)
+        if result.ok:
+            invalidate_registry_cache(self.root)
+        return result
 
     def peer_status(self) -> PeerSnapshot:
         """通过 ``akaribot adapter peers --json`` 读取节点连接状态，节点不可用时返回原因。"""
         self.calls["peers"] += 1
+        if self._client.is_local:
+            from akaribot.cli.adapter_store import fetch_peers, spawn_core
+
+            try:
+                target = open_local_instance(self.root)
+                payload = fetch_peers(target, spawn=spawn_core)
+            except Exception as error:  # noqa: BLE001 - 节点探测失败仅记录不可用原因。
+                return PeerSnapshot(available=False, note=str(error))
+            return normalize_peer_snapshot(payload)
         argv = self.cli_argv("adapter", "peers", "--json")
         try:
             payload = self._client.run_json((), raw_argv=argv)
@@ -688,6 +763,29 @@ class SubprocessAdapterSource:
             "cli.tui.adapters.label_enable" if enabled else "cli.tui.adapters.label_disable",
             name=record.client_name or table,
         )
+        if self._client.is_local:
+            try:
+                _, completed = run_local_core(
+                    self.root,
+                    "config",
+                    "set",
+                    "enable",
+                    "true" if enabled else "false",
+                    "--table",
+                    table,
+                    timeout=self.timeout,
+                )
+            except CliClientError as error:
+                raise self._translate_error(error, label) from error
+            if completed.returncode == 0:
+                detail = tail_text(completed.stdout) or tail_text(completed.stderr)
+                return OperationResult(True, i18n.t("cli.tui.common.op_ok", label=label), detail)
+            detail = tail_text(completed.stderr) or tail_text(completed.stdout)
+            return OperationResult(
+                False,
+                i18n.t("cli.tui.common.op_failed", label=label, code=completed.returncode),
+                detail,
+            )
         return self._run_write(("config", "set", "enable", "true" if enabled else "false", "--table", table), label)
 
     def add_instance(self, platform: str, instance_id: str) -> OperationResult:
@@ -697,7 +795,10 @@ class SubprocessAdapterSource:
         args = ["adapter", "instance", "add", platform]
         if instance_id:
             args.append(instance_id)
-        return self._run_write(args, label)
+        result = self._run_write(args, label)
+        if result.ok:
+            invalidate_registry_cache(self.root)
+        return result
 
     def remove_instance(self, record: AdapterRecord) -> OperationResult:
         """通过 CLI 移除适配器配置，保留已有实例数据。"""
@@ -709,7 +810,10 @@ class SubprocessAdapterSource:
         args = ["adapter", "instance", "remove", record.platform]
         if record.instance_id:
             args.append(record.instance_id)
-        return self._run_write(args, label)
+        result = self._run_write(args, label)
+        if result.ok:
+            invalidate_registry_cache(self.root)
+        return result
 
     @staticmethod
     def _instance_display(platform: str, instance_id: str) -> str:
@@ -1815,7 +1919,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         compat.focus_first(self, "#adapter-list")
 
     def action_refresh(self) -> None:
-
+        invalidate_registry_cache()
         self.refresh_instances(force=True)
 
     def action_install(self) -> None:

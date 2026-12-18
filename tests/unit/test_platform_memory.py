@@ -60,29 +60,99 @@ def _test_qqbot_permission_cache_is_safe_and_bounded() -> bool:
         qqbot_context.permission_cache.clear()
 
 
+_FORBIDDEN_PLATFORM_MODULES = (
+    "akaribot.core.utils.web_render",
+    "akaribot.core.queue.server",
+    "playwright",
+)
+_FORBIDDEN_ORM_MODULES = ("tortoise", "asyncmy")
+_FORBIDDEN_CHAT_ADAPTER_MODULES = (*_FORBIDDEN_PLATFORM_MODULES, *_FORBIDDEN_ORM_MODULES)
+
+# 停用自动轮询并提供占位令牌，使子进程跳过网络连接与令牌校验。
+_TELEGRAM_BOT_IMPORT_SCRIPT = (
+    "from unittest.mock import patch\n"
+    "from akaribot.adapters.telegram.config import AiogramConfig, AiogramSecretConfig\n"
+    "with (\n"
+    "    patch.object(AiogramConfig, 'enable', False, create=True),\n"
+    "    patch.object(AiogramConfig, 'telegram_api_url', '', create=True),\n"
+    "    patch.object(\n"
+    "        AiogramSecretConfig,\n"
+    "        'telegram_token',\n"
+    "        '123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11',\n"
+    "        create=True,\n"
+    "    ),\n"
+    "):\n"
+    "    import akaribot.adapters.telegram.bot\n"
+)
+
+
+def _adapter_import_script(config_module: str, config_cls: str, bot_module: str) -> str:
+    return (
+        "from unittest.mock import patch\n"
+        f"from {config_module} import {config_cls}\n"
+        f"with patch.object({config_cls}, 'enable', False, create=True):\n"
+        f"    import {bot_module}\n"
+    )
+
+
+def _run_isolated_import_guard(script: str, forbidden: tuple[str, ...]) -> bool:
+    check_script = (
+        "import sys\n"
+        f"{script}\n"
+        f"forbidden = {forbidden!r}\n"
+        "loaded = [\n"
+        "    prefix for prefix in forbidden\n"
+        "    if any(name == prefix or name.startswith(prefix + '.') for name in sys.modules)\n"
+        "]\n"
+        "assert not loaded, f'unexpected modules loaded: {loaded}'\n"
+    )
+    probe = subprocess.run(
+        [sys.executable, "-c", check_script],
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    return probe.returncode == 0
+
+
 def _test_telegram_imports_stay_in_platform_process() -> bool:
-    config_probe = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import sys; import akaribot.adapters.telegram.config; "
-            "assert not any(name == 'aiogram' or name.startswith('aiogram.') for name in sys.modules)",
-        ],
-        capture_output=True,
-        timeout=30,
-        check=False,
+    config_ok = _run_isolated_import_guard(
+        "import akaribot.adapters.telegram.config",
+        ("aiogram", *_FORBIDDEN_CHAT_ADAPTER_MODULES),
     )
-    builder_probe = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import sys; import akaribot.adapters.telegram.message_builder; assert 'akaribot.core.utils.web_render' not in sys.modules",
-        ],
-        capture_output=True,
-        timeout=30,
-        check=False,
+    builder_ok = _run_isolated_import_guard(
+        "import akaribot.adapters.telegram.message_builder",
+        _FORBIDDEN_CHAT_ADAPTER_MODULES,
     )
-    return config_probe.returncode == 0 and builder_probe.returncode == 0
+    bot_ok = _run_isolated_import_guard(_TELEGRAM_BOT_IMPORT_SCRIPT, _FORBIDDEN_CHAT_ADAPTER_MODULES)
+    return config_ok and builder_ok and bot_ok
+
+
+def _test_core_api_imports_skip_heavy_modules() -> bool:
+    info_ok = _run_isolated_import_guard(
+        "from akaribot.core.api import Info",
+        _FORBIDDEN_CHAT_ADAPTER_MODULES,
+    )
+    adapters_ok = _run_isolated_import_guard(
+        "from akaribot.core.api.adapters import Features",
+        _FORBIDDEN_CHAT_ADAPTER_MODULES,
+    )
+    return info_ok and adapters_ok
+
+
+async def _test_chat_adapters_skip_orm_modules() -> bool:
+    scripts = (
+        _adapter_import_script("akaribot.adapters.qqbot.config", "QQBotConfig", "akaribot.adapters.qqbot.bot"),
+        _adapter_import_script("akaribot.adapters.satori.config", "SatoriConfig", "akaribot.adapters.satori.bot"),
+        _adapter_import_script("akaribot.adapters.onebot.config", "AiocqhttpConfig", "akaribot.adapters.onebot.bot"),
+        _adapter_import_script("akaribot.adapters.milky.config", "MilkyConfig", "akaribot.adapters.milky.bot"),
+        _adapter_import_script("akaribot.adapters.discord.config", "DiscordConfig", "akaribot.adapters.discord.bot"),
+        _TELEGRAM_BOT_IMPORT_SCRIPT,
+    )
+    results = await asyncio.gather(
+        *(asyncio.to_thread(_run_isolated_import_guard, script, _FORBIDDEN_CHAT_ADAPTER_MODULES) for script in scripts)
+    )
+    return all(results)
 
 
 def _test_initiative_queue_fairness() -> bool:
@@ -367,4 +437,6 @@ async def test_platform_memory(tester: Tester):
     await tester.test(_test_web_disconnect_keeps_newer_websocket, "Web 旧连接断开不清除新连接")
     await tester.test(_test_discord_typing_end_cannot_miss_registration, "Discord typing 注册竞态")
     await tester.test(_test_telegram_imports_stay_in_platform_process, "Telegram 重依赖保持平台进程隔离")
+    await tester.test(_test_core_api_imports_skip_heavy_modules, "core.api 按需导入不加载重型模块")
+    await tester.test(_test_chat_adapters_skip_orm_modules, "聊天适配器导入不加载 ORM 与重型模块")
     return tester

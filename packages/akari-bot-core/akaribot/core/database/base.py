@@ -3,8 +3,6 @@ from typing import Literal, Self, TYPE_CHECKING, overload
 from tortoise.models import Model
 from tortoise.transactions import in_transaction
 
-from akaribot.core.exports import exports
-
 if TYPE_CHECKING:
     from akaribot.core.builtins.bot import Bot
 
@@ -17,10 +15,13 @@ def extract_session_id(value, attr: str) -> str | None:
     """
     if isinstance(value, str):
         return value
-    if ex := exports.get("Bot"):
-        ex: "Bot"
-        if isinstance(value, (ex.MessageSession, ex.FetchedMessageSession)):
-            return getattr(value.session_info, attr)
+    if value is None:
+        return None
+    from akaribot.core.builtins.bot.accessor import get_bot
+
+    bot = get_bot()
+    if isinstance(value, (bot.MessageSession, bot.FetchedMessageSession)):
+        return getattr(value.session_info, attr)
     return None
 
 
@@ -57,9 +58,7 @@ class DBModel(Model):
 
         t = extract_session_id(target_id, "target_id")
         if not t:
-            raise ValueError(
-                "target_id must be a str or a MessageSession/FetchedMessageSession instance, or exports are unavailable."
-            )
+            raise ValueError("target_id must be a str or a MessageSession/FetchedMessageSession instance.")
 
         union = await TargetUnionInfo.resolve_union(t, create)
         if not union:
@@ -109,9 +108,7 @@ class DBModel(Model):
 
         t = extract_session_id(sender_id, "sender_id")
         if not t:
-            raise ValueError(
-                "sender_id must be a str or a MessageSession/FetchedMessageSession instance, or exports are unavailable."
-            )
+            raise ValueError("sender_id must be a str or a MessageSession/FetchedMessageSession instance.")
 
         union = await SenderUnionInfo.resolve_union(t, create)
         if not union:

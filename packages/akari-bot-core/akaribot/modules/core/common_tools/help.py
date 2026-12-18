@@ -17,7 +17,7 @@ from akaribot.core.loader import ModulesManager
 from akaribot.core.logger import Logger
 from akaribot.core.utils.button import arrange_buttons
 from akaribot.core.utils.cache import random_cache_path
-from akaribot.core.utils.image import cb64imglst
+from akaribot.core.services.image import cb64imglst
 from akaribot.core.utils.platform_scope import platform_fields, platform_name_of
 from akaribot.core.utils.table import escape_table_cell, format_table_code, resolve_table_columns
 from akaribot.core.utils.web_render import ElementScreenshotOptions, web_render

@@ -6,16 +6,22 @@ import traceback
 
 from loguru import logger
 
-from akaribot.core.config.base import CoreConfig
 from akaribot.core.constants.path import logs_path
-
-logs_path.mkdir(parents=True, exist_ok=True)
 
 bot_name = re.split(r"[/\\]", sys.path[0])[-1]
 
 args = sys.argv
 if "subprocess" in args:
     bot_name = args[-1]
+
+
+def _read_debug_flag() -> bool:
+    from akaribot.core.builtins.config.interface import get_source
+
+    try:
+        return bool(get_source().get("debug", False, bool, False, "config"))
+    except Exception:
+        return False
 
 
 def basic_logger_format(bot_name: str):
@@ -48,21 +54,23 @@ class LoggingLogger:
         self.critical = logger.critical
         """严重错误信息，记录可能导致程序崩溃的情况。"""
 
-    def rename(self, name, export=True):
+    def rename(self, name, export=True, debug: bool | None = None):
         try:
             logger.remove(0)
         except ValueError:
             # 默认日志处理器不存在时忽略该异常。
             pass
+        debug_enabled = _read_debug_flag() if debug is None else bool(debug)
         self.log = logger.bind(name=name)
         self.log.add(
             sys.stdout,
             format=basic_logger_format(name),
-            level="TRACE" if CoreConfig.debug else "INFO",
+            level="TRACE" if debug_enabled else "INFO",
             colorize=True,
             filter=lambda record: record["extra"].get("name") == name,
         )
         if export:
+            logs_path.mkdir(parents=True, exist_ok=True)
             self.log.add(
                 sink=logs_path / f"{name}_debug_{{time:YYYY-MM-DD}}.log",
                 format=basic_logger_format(name),

@@ -92,7 +92,7 @@ def _test_entrypoint_keeps_artifacts_inside_instance():
             and (instance_root / "database" / "save.db").is_file()
             and (instance_root / "database" / "local.db").is_file()
             and (instance_root / "config" / "jobqueue.toml").is_file()
-            and (instance_root / "logs").is_dir()
+            and not (caller / "logs").exists()
             and list(caller.iterdir()) == []
         )
 

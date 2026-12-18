@@ -1,4 +1,4 @@
-"""akaribot.core.utils.dirty_check 内容审核系统单元测试。"""
+"""akaribot.core.services.dirty_check 内容审核系统单元测试。"""
 
 import json
 import urllib.parse
@@ -11,7 +11,7 @@ from akaribot.testing import func_case, Tester
 
 def _test_parse_data_clean():
     try:
-        from akaribot.core.utils.dirty_check import parse_data
+        from akaribot.core.services.dirty_check import parse_data
 
         result = parse_data("Hello World", {})
         return result["status"] is True and result["content"] == "Hello World"
@@ -21,7 +21,7 @@ def _test_parse_data_clean():
 
 def _test_parse_data_protects_at_code():
     try:
-        from akaribot.core.utils.dirty_check import parse_data
+        from akaribot.core.services.dirty_check import parse_data
 
         dirty = {"RiskLevel": "high", "Result": [{"Confidence": 100, "RiskWords": "BADWORD", "Label": "mock"}]}
         # AT 码的合法形式是 <AT:client|id>（参见 core/builtins/message/mention.py），
@@ -45,7 +45,7 @@ def _test_parse_data_protects_at_code():
 
 def _test_parse_data_protects_ke_i18n_structure():
     try:
-        from akaribot.core.utils.dirty_check import parse_data
+        from akaribot.core.services.dirty_check import parse_data
 
         dirty = {"RiskLevel": "high", "Result": [{"Confidence": 100, "RiskWords": "BADWORD", "Label": "mock"}]}
 
@@ -69,10 +69,10 @@ def _test_parse_data_protects_ke_i18n_structure():
 async def _test_check_no_keys():
     try:
         with (
-            patch("akaribot.core.utils.dirty_check.access_key_id", ""),
-            patch("akaribot.core.utils.dirty_check.access_key_secret", ""),
+            patch("akaribot.core.services.dirty_check.access_key_id", ""),
+            patch("akaribot.core.services.dirty_check.access_key_secret", ""),
         ):
-            from akaribot.core.utils.dirty_check import check
+            from akaribot.core.services.dirty_check import check
 
             results = await check("Hello World")
             if len(results) != 1:
@@ -85,10 +85,10 @@ async def _test_check_no_keys():
 async def _test_check_bool_clean_is_false():
     try:
         with (
-            patch("akaribot.core.utils.dirty_check.access_key_id", ""),
-            patch("akaribot.core.utils.dirty_check.access_key_secret", ""),
+            patch("akaribot.core.services.dirty_check.access_key_id", ""),
+            patch("akaribot.core.services.dirty_check.access_key_secret", ""),
         ):
-            from akaribot.core.utils.dirty_check import check_bool
+            from akaribot.core.services.dirty_check import check_bool
 
             return (await check_bool("Hello World")) is False
     except Exception:
@@ -97,12 +97,12 @@ async def _test_check_bool_clean_is_false():
 
 async def _test_check_bool_dirty_is_true():
     try:
-        from akaribot.core.utils.dirty_check import check_bool
+        from akaribot.core.services.dirty_check import check_bool
 
         async def _redacted(*args, **kwargs):
             return [{"content": "<ALL REDACTED:test>", "status": False, "original": "test"}]
 
-        with patch("akaribot.core.utils.dirty_check.check", _redacted):
+        with patch("akaribot.core.services.dirty_check.check", _redacted):
             return (await check_bool("test")) is True
     except Exception:
         return False
@@ -110,7 +110,7 @@ async def _test_check_bool_dirty_is_true():
 
 async def _test_aliyun_split_cache_preserves_result():
     try:
-        import akaribot.core.utils.dirty_check as dirty_check
+        import akaribot.core.services.dirty_check as dirty_check
         from akaribot.core.database.local import DirtyWordCache
 
         class FakeResponse:
@@ -177,7 +177,7 @@ async def _test_aliyun_split_cache_preserves_result():
 
 def _test_split_text_natural_break():
     try:
-        from akaribot.core.utils.dirty_check import split_text
+        from akaribot.core.services.dirty_check import split_text
 
         text = "a" * 590 + "。" + "b" * 20
         chunks = split_text(text, 600)
@@ -194,7 +194,7 @@ def _test_split_text_natural_break():
 
 async def _test_aliyun_v1_splits_long_text():
     try:
-        import akaribot.core.utils.dirty_check as dirty_check
+        import akaribot.core.services.dirty_check as dirty_check
         from akaribot.core.database.local import DirtyWordCache
 
         class FakeResponse:
@@ -267,7 +267,7 @@ async def _test_aliyun_v1_splits_long_text():
 
 def _test_aliyun_cache_namespace_isolated():
     try:
-        import akaribot.core.utils.dirty_check as dirty_check
+        import akaribot.core.services.dirty_check as dirty_check
 
         with patch.object(dirty_check, "use_textscan_v1", True):
             v1_namespace = dirty_check.dirty_word_cache_namespace(dirty_check.ALIYUN_BACKEND)
@@ -278,9 +278,29 @@ def _test_aliyun_cache_namespace_isolated():
         return False
 
 
+def _test_config_flags_read_dynamically():
+    import akaribot.core.services.dirty_check as dirty_check
+    from akaribot.core.config.base import CoreConfig, CoreSecretConfig
+    from akaribot.testing import mock_config
+
+    with (
+        mock_config(CoreSecretConfig, check_access_key_id="dyn-key", check_access_key_secret="dyn-secret"),
+        mock_config(CoreConfig, check_use_textscan_v1=True),
+    ):
+        first = (
+            dirty_check.access_key_id == "dyn-key"
+            and dirty_check.access_key_secret == "dyn-secret"
+            and dirty_check.use_textscan_v1 is True
+            and dirty_check.dirty_word_cache_namespace(dirty_check.ALIYUN_BACKEND).endswith(":textscan-v1")
+        )
+    with mock_config(CoreConfig, check_use_textscan_v1=False):
+        second = dirty_check.dirty_word_cache_namespace(dirty_check.ALIYUN_BACKEND).endswith(":moderation-plus-v2")
+    return first and second
+
+
 @func_case
 async def test_dirty_check(tester: Tester):
-    """akaribot.core.utils.dirty_check 内容审核系统测试"""
+    """akaribot.core.services.dirty_check 内容审核系统测试"""
     await tester.test(_test_parse_data_clean, "parse_data 正常文本测试")
     await tester.test(_test_parse_data_protects_at_code, "parse_data AT 码豁免测试")
     await tester.test(_test_parse_data_protects_ke_i18n_structure, "parse_data KE/I18N 结构与 value 过滤测试")
@@ -291,4 +311,5 @@ async def test_dirty_check(tester: Tester):
     await tester.test(_test_split_text_natural_break, "split_text 自然断点分片测试")
     await tester.test(_test_aliyun_v1_splits_long_text, "阿里云 v1 超长文本分片测试")
     await tester.test(_test_aliyun_cache_namespace_isolated, "阿里云缓存版本隔离测试")
+    await tester.test(_test_config_flags_read_dynamically, "审核配置动态读取不冻结测试")
     return tester

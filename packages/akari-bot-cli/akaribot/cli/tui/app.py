@@ -4,26 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib
 from random import Random
+import sys
 import time
-from collections.abc import Mapping, Set as AbstractSet
+from collections.abc import Callable, Mapping, Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from akaribot.cli import i18n
 from akaribot.cli.instances import InstanceRegistry
 from akaribot.cli.tui import _compat as compat
 from akaribot.cli.tui import context, layout_tree, slots
-from akaribot.cli.tui.adapters import AdaptersPage
-from akaribot.cli.tui.config import ConfigPage
-from akaribot.cli.tui.dashboard import DashboardPage
-from akaribot.cli.tui.database import DatabasePage
-from akaribot.cli.tui.docs import DocsPage
-from akaribot.cli.tui.environment import EnvironmentPage
-from akaribot.cli.tui.dev import DevPage
-from akaribot.cli.tui.doctor import DoctorPage
-from akaribot.cli.tui.logs import LogsPage
 from akaribot.cli.tui.mascot import (
     DEFAULT_FLOAT_HEIGHT,
     DEFAULT_FLOAT_WIDTH,
@@ -47,32 +40,77 @@ from akaribot.cli.tui.mascot import (
     terminal_prefers_block_mode,
     width_for_pixel_size,
 )
-from akaribot.cli.tui.misc import MiscPage
-from akaribot.cli.tui.modules import ModuleSource, ModulesPage, SubprocessModuleSource
-from akaribot.cli.tui.run import RunPage
 from akaribot.cli.tui_prefs import TuiPrefsStore, crash_log_path, normalize_placement_mode, normalize_render_mode
+
+if TYPE_CHECKING:
+    from akaribot.cli.tui.adapters import AdaptersPage as AdaptersPage
+    from akaribot.cli.tui.config import ConfigPage as ConfigPage
+    from akaribot.cli.tui.dashboard import DashboardPage as DashboardPage
+    from akaribot.cli.tui.database import DatabasePage as DatabasePage
+    from akaribot.cli.tui.dev import DevPage as DevPage
+    from akaribot.cli.tui.docs import DocsPage as DocsPage
+    from akaribot.cli.tui.doctor import DoctorPage as DoctorPage
+    from akaribot.cli.tui.environment import EnvironmentPage as EnvironmentPage
+    from akaribot.cli.tui.logs import LogsPage as LogsPage
+    from akaribot.cli.tui.misc import MiscPage as MiscPage
+    from akaribot.cli.tui.modules import (
+        ModuleSource as ModuleSource,
+        ModulesPage as ModulesPage,
+        SubprocessModuleSource as SubprocessModuleSource,
+    )
+    from akaribot.cli.tui.run import RunPage as RunPage
 
 _UNSET = object()
 # 底部透明桌宠每秒移动的终端列数与起步转身引导时长。
 _PET_WALK_SPEED_COLS = 6.0
 _PET_TURN_LEAD_SECONDS = 0.18
 
-# key 同时用于控件 id（page-<key> / nav-<key>），第二项为侧边栏标题的文案键。
-PAGES: tuple[tuple[str, str, type], ...] = (
-    ("dashboard", "cli.tui.nav.dashboard", DashboardPage),
-    ("environment", "cli.tui.nav.environment", EnvironmentPage),
-    ("database", "cli.tui.nav.database", DatabasePage),
-    ("modules", "cli.tui.nav.modules", ModulesPage),
-    ("adapters", "cli.tui.nav.adapters", AdaptersPage),
-    ("config", "cli.tui.nav.config", ConfigPage),
-    ("logs", "cli.tui.nav.logs", LogsPage),
-    ("run", "cli.tui.nav.run", RunPage),
-    ("dev", "cli.tui.nav.dev", DevPage),
-    ("docs", "cli.tui.nav.docs", DocsPage),
-    ("doctor", "cli.tui.nav.doctor", DoctorPage),
-    ("misc", "cli.tui.nav.misc", MiscPage),
+# key 同时用于控件 id（page-<key> / nav-<key>），第二项为侧边栏标题的文案键，第三项为页面类的延迟导入路径。
+PAGES: tuple[tuple[str, str, str], ...] = (
+    ("dashboard", "cli.tui.nav.dashboard", "akaribot.cli.tui.dashboard:DashboardPage"),
+    ("environment", "cli.tui.nav.environment", "akaribot.cli.tui.environment:EnvironmentPage"),
+    ("database", "cli.tui.nav.database", "akaribot.cli.tui.database:DatabasePage"),
+    ("modules", "cli.tui.nav.modules", "akaribot.cli.tui.modules:ModulesPage"),
+    ("adapters", "cli.tui.nav.adapters", "akaribot.cli.tui.adapters:AdaptersPage"),
+    ("config", "cli.tui.nav.config", "akaribot.cli.tui.config:ConfigPage"),
+    ("logs", "cli.tui.nav.logs", "akaribot.cli.tui.logs:LogsPage"),
+    ("run", "cli.tui.nav.run", "akaribot.cli.tui.run:RunPage"),
+    ("dev", "cli.tui.nav.dev", "akaribot.cli.tui.dev:DevPage"),
+    ("docs", "cli.tui.nav.docs", "akaribot.cli.tui.docs:DocsPage"),
+    ("doctor", "cli.tui.nav.doctor", "akaribot.cli.tui.doctor:DoctorPage"),
+    ("misc", "cli.tui.nav.misc", "akaribot.cli.tui.misc:MiscPage"),
 )
-_PAGE_CLASSES: dict[str, type] = {key: page_class for key, _, page_class in PAGES}
+_PAGE_SPECS: dict[str, str] = {key: spec for key, _, spec in PAGES}
+_PAGE_CLASSES: dict[str, type] = {}
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    **{spec.rsplit(":", 1)[1]: (spec.rsplit(":", 1)[0], spec.rsplit(":", 1)[1]) for _, _, spec in PAGES},
+    "ModuleSource": ("akaribot.cli.tui.modules", "ModuleSource"),
+    "SubprocessModuleSource": ("akaribot.cli.tui.modules", "SubprocessModuleSource"),
+}
+
+
+def _resolve_page_class(key: str) -> type:
+    cached = _PAGE_CLASSES.get(key)
+    if cached is not None:
+        return cached
+    spec = _PAGE_SPECS.get(key)
+    if spec is None:
+        raise LookupError(f"Unknown page key: {key!r}")
+    module_name, attr_name = spec.rsplit(":", 1)
+    page_class = getattr(importlib.import_module(module_name), attr_name)
+    _PAGE_CLASSES[key] = page_class
+    return page_class
+
+
+def __getattr__(name: str) -> Any:
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attr_name = target
+    value = getattr(importlib.import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
 
 # 侧边栏分组同时控制阅读顺序与键盘翻页顺序。
 NAV_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -321,12 +359,12 @@ class TuiApp(compat.FatalAppBase):
         super().__init__()
         # 首次解析样式表前必须注册主题，以提供 $primary 等变量。
         compat.install_akari_themes(self)
-        self.module_source: ModuleSource = source if source is not None else SubprocessModuleSource()
+        self._module_source: ModuleSource | None = source
         # 数据源支持依赖注入，以便在无界面测试中隔离子进程。
         self.sources: dict[str, Any] = dict(sources or {})
         self.cache_ttl = cache_ttl
         self.boot_note = boot_note
-        self.initial_page = initial_page if any(key == initial_page for key, _, _ in PAGES) else "dashboard"
+        self.initial_page = initial_page if initial_page in _PAGE_SPECS else "dashboard"
         self.active_page = self.initial_page
         self._pages: dict[str, compat.Widget] = {}
         self._page_mounts: dict[str, Any] = {}
@@ -361,10 +399,11 @@ class TuiApp(compat.FatalAppBase):
         self._persist_prefs = bool(persist_prefs)
         self._mouse_enabled = bool(mouse_enabled)
         prefs = self._prefs_store.load()
-        self._mascot_slot: slots.MascotSlotProvider | None = (
-            slots.load_mascot_slot() if mascot_provider is _UNSET else mascot_provider
-        )
         self._mascot_enabled: bool = prefs.mascot.enabled if mascot_enabled is None else bool(mascot_enabled)
+        # 未注入角色提供者时推迟加载入口，停用时跳过角色资源导入，启用时放到首帧之后加载。
+        self._mascot_slot: slots.MascotSlotProvider | None = None if mascot_provider is _UNSET else mascot_provider
+        self._mascot_slot_deferred: bool = mascot_provider is _UNSET
+        self._mascot_slot_resolved: bool = mascot_provider is not _UNSET
         self._mascot_render: str = (
             prefs.mascot.render_mode if self._mascot_render_arg is None else self._mascot_render_arg
         )
@@ -386,27 +425,10 @@ class TuiApp(compat.FatalAppBase):
         self._pet_walk_timer_s: float = 2.4
         self._pet_walk_lead_s: float = 0.0
         self._pet_slot_notified: bool = False
+        self._mascot_width = prefs.mascot.width
+        self._mascot_initial_size: int | None = None
         if mascot_size is not None:
-            descriptor = getattr(self._mascot_slot, "descriptor", None)
-            min_px = int(getattr(descriptor, "min_size", 25))
-            max_px = int(getattr(descriptor, "max_size", 100))
-            width_mode = (
-                "block"
-                if self._mascot_render == "block"
-                or (
-                    self._mascot_render in ("auto", "image")
-                    and not detect_graphics_protocol()
-                    and terminal_prefers_block_mode()
-                )
-                else "half"
-            )
-            self._mascot_width = width_for_pixel_size(
-                mascot_size, min_size=min_px, max_size=max_px, render_mode=width_mode
-            )
-            self._mascot_initial_size: int | None = max(min_px, min(max_px, int(mascot_size)))
-        else:
-            self._mascot_width = prefs.mascot.width
-            self._mascot_initial_size = None
+            self._apply_mascot_size_arg(mascot_size)
         self._drag_origin_pixel_size = 0
         self._mascot_mounted = False
         self._mascot_entered = False
@@ -419,6 +441,36 @@ class TuiApp(compat.FatalAppBase):
         self._page_mascot_entered: set[str] = set()
         self._page_mascot_mount_seq: dict[str, int] = {}
         self._mascot_mount_lock: asyncio.Lock | None = None
+
+    @property
+    def module_source(self) -> ModuleSource:
+        """返回模块页数据源，未传入时按需构造默认子进程实现。"""
+        if self._module_source is None:
+            from akaribot.cli.tui.modules import SubprocessModuleSource as _SubprocessModuleSource
+
+            self._module_source = _SubprocessModuleSource()
+        return self._module_source
+
+    @module_source.setter
+    def module_source(self, value: ModuleSource) -> None:
+        self._module_source = value
+
+    def _apply_mascot_size_arg(self, mascot_size: int) -> None:
+        descriptor = getattr(self._mascot_slot, "descriptor", None)
+        min_px = int(getattr(descriptor, "min_size", 25))
+        max_px = int(getattr(descriptor, "max_size", 100))
+        width_mode = (
+            "block"
+            if self._mascot_render == "block"
+            or (
+                self._mascot_render in ("auto", "image")
+                and not detect_graphics_protocol()
+                and terminal_prefers_block_mode()
+            )
+            else "half"
+        )
+        self._mascot_width = width_for_pixel_size(mascot_size, min_size=min_px, max_size=max_px, render_mode=width_mode)
+        self._mascot_initial_size = max(min_px, min(max_px, int(mascot_size)))
 
     def crash_context(self) -> dict[str, Any]:
         """采集界面当前运行状态摘要，写入致命错误崩溃报告。"""
@@ -525,9 +577,22 @@ class TuiApp(compat.FatalAppBase):
     def action_toggle_mascot(self) -> None:
         """启用或停用右侧角色装饰停靠区的键位动作。"""
         if self._mascot_slot is None:
+            if not self._mascot_slot_resolved:
+                self._request_deferred_mascot_load(
+                    play_entrance=True,
+                    on_ready=self._enable_mascot_after_load,
+                    notify_unavailable=True,
+                )
+                return
             compat.notify(self, i18n.t("cli.tui.app.mascot_unavailable"), severity="warning")
             return
-        self._mascot_enabled = not self._mascot_enabled
+        self._apply_mascot_enabled(not self._mascot_enabled)
+
+    def _enable_mascot_after_load(self) -> None:
+        self._apply_mascot_enabled(True)
+
+    def _apply_mascot_enabled(self, enabled: bool) -> None:
+        self._mascot_enabled = enabled
         if self._persist_prefs:
             try:
                 self._prefs_store.update_mascot(enabled=self._mascot_enabled)
@@ -603,6 +668,13 @@ class TuiApp(compat.FatalAppBase):
     def action_choose_mascot_render(self) -> None:
         """打开角色渲染方式选择弹窗的键位动作。"""
         if self._mascot_slot is None:
+            if not self._mascot_slot_resolved:
+                self._request_deferred_mascot_load(
+                    play_entrance=False,
+                    on_ready=self.action_choose_mascot_render,
+                    notify_unavailable=True,
+                )
+                return
             compat.notify(self, i18n.t("cli.tui.app.mascot_unavailable"), severity="warning")
             return
         dock = self.mascot_dock()
@@ -657,6 +729,13 @@ class TuiApp(compat.FatalAppBase):
     def action_choose_mascot_placement(self) -> None:
         """打开角色显示位置选择弹窗的键位动作。"""
         if self._mascot_slot is None:
+            if not self._mascot_slot_resolved:
+                self._request_deferred_mascot_load(
+                    play_entrance=False,
+                    on_ready=self.action_choose_mascot_placement,
+                    notify_unavailable=True,
+                )
+                return
             compat.notify(self, i18n.t("cli.tui.app.mascot_unavailable"), severity="warning")
             return
         current_tag = i18n.t("cli.tui.mascot.render_current_tag")
@@ -1835,7 +1914,9 @@ class TuiApp(compat.FatalAppBase):
         yield compat.Header()
         default_tree = self._default_shell_tree()
         initial_tree = self._initial_shell_tree()
-        splitter_ids = {"shell-main": "mascot-splitter"} if self._mascot_slot is not None else None
+        splitter_ids = (
+            {"shell-main": "mascot-splitter"} if (self._mascot_slot is not None or self._mascot_slot_deferred) else None
+        )
         with compat.DockWorkspace(
             "shell",
             default_tree,
@@ -1865,8 +1946,12 @@ class TuiApp(compat.FatalAppBase):
                 id="pane-content",
             ):
                 with compat.Vertical(id="content"):
-                    # 启动阶段仅挂载初始页面，其余页面在首次切换或访问时按需挂载。
-                    yield self._build_page(self.initial_page, _PAGE_CLASSES[self.initial_page], visible=True)
+                    # 启动阶段仅挂载初始页面，其余页面在首次切换或访问时按需导入与挂载。
+                    yield self._build_page(
+                        self.initial_page,
+                        _resolve_page_class(self.initial_page),
+                        visible=True,
+                    )
             if self._mascot_slot is not None:
                 pane_mascot, dock = self._build_mascot_pane(manual_layout=initial_tree != default_tree)
                 self._shell_mascot_dock = dock
@@ -1974,9 +2059,7 @@ class TuiApp(compat.FatalAppBase):
                 self._page_mounts.pop(key, None)
                 return existing, None
             return existing, pending
-        page_class = _PAGE_CLASSES.get(key)
-        if page_class is None:
-            raise LookupError(f"Unknown page key: {key!r}")
+        page_class = _resolve_page_class(key)
         page = self._build_page(key, page_class, visible=visible)
         content = self.query_one("#content", compat.Vertical)
         pending = content.mount(page)
@@ -2034,7 +2117,20 @@ class TuiApp(compat.FatalAppBase):
             callback=_decide,
         )
 
+    @staticmethod
+    def _close_loaded_database_workers() -> None:
+        # 仅在数据库页已加载时停止工作进程，避免启动或退出阶段额外导入数据库页模块。
+        module = sys.modules.get("akaribot.cli.tui.database")
+        close = getattr(module, "close_database_workers", None) if module is not None else None
+        if callable(close):
+            close()
+
     def _switch_instance(self, root: Path) -> None:
+        from akaribot.cli.tui.client import invalidate_registry_cache
+
+        invalidate_registry_cache(self.instance_root)
+        invalidate_registry_cache(root)
+        self._close_loaded_database_workers()
         context.set_active_root(root)
         self.instance_root = Path(root).expanduser().resolve()
         self._sync_subtitle()
@@ -2053,9 +2149,91 @@ class TuiApp(compat.FatalAppBase):
         self._page_mounts.clear()
         await content.remove_children()
         # 切换实例后仅重建当前活跃页面，其余页面在下次访问时重新按需挂载。
-        active_page = self._build_page(self.active_page, _PAGE_CLASSES[self.active_page], visible=True)
+        active_page = self._build_page(self.active_page, _resolve_page_class(self.active_page), visible=True)
         await content.mount(active_page)
         self.show_page(self.active_page)
+
+    def _request_deferred_mascot_load(
+        self,
+        *,
+        play_entrance: bool,
+        on_ready: Callable[[], None] | None = None,
+        notify_unavailable: bool = False,
+    ) -> None:
+        if not compat.mounted(self):
+            return
+        self.run_worker(
+            self._load_deferred_mascot(
+                play_entrance=play_entrance,
+                on_ready=on_ready,
+                notify_unavailable=notify_unavailable,
+            ),
+            group="mascot-load",
+            exclusive=True,
+        )
+
+    def _start_deferred_mascot_load(self) -> None:
+        if self._mascot_slot_resolved or not self._mascot_enabled:
+            return
+        self._request_deferred_mascot_load(play_entrance=True)
+
+    async def _load_deferred_mascot(
+        self,
+        *,
+        play_entrance: bool,
+        on_ready: Callable[[], None] | None = None,
+        notify_unavailable: bool = False,
+    ) -> None:
+        if self._mascot_mount_lock is None:
+            self._mascot_mount_lock = asyncio.Lock()
+        async with self._mascot_mount_lock:
+            if not self._mascot_slot_resolved:
+                slot = await asyncio.to_thread(slots.load_mascot_slot)
+                self._mascot_slot = slot
+                self._mascot_slot_resolved = True
+                self._mascot_slot_deferred = False
+            if not compat.mounted(self) or not self.is_running:
+                return
+            if self._mascot_slot is None:
+                if notify_unavailable:
+                    compat.notify(self, i18n.t("cli.tui.app.mascot_unavailable"), severity="warning")
+                return
+            if self._mascot_size_arg is not None:
+                self._apply_mascot_size_arg(self._mascot_size_arg)
+            await self._mount_deferred_mascot_widgets()
+        if not compat.mounted(self) or not self.is_running:
+            return
+        if self._mascot_placement_arg is None and self._mascot_placement == "shell":
+            active_ws = self._active_page_workspace()
+            if active_ws is not None and active_ws.has_pane_in_tree("mascot"):
+                self._mascot_placement = "page"
+        if on_ready is not None:
+            on_ready()
+            return
+        self._sync_mascot_layout(play_entrance=play_entrance)
+
+    async def _mount_deferred_mascot_widgets(self) -> None:
+        shell = self.shell_workspace()
+        if shell is None or not compat.mounted(shell):
+            return
+        default_tree = self._default_shell_tree()
+        initial_tree = self._initial_shell_tree()
+        if self._shell_mascot_dock is None and shell.pane("mascot") is None:
+            pane_mascot, dock = self._build_mascot_pane(manual_layout=initial_tree != default_tree)
+            pane_mascot.display = False
+            dock.display = False
+            self._shell_mascot_dock = dock
+            await shell.mount(pane_mascot)
+            await pane_mascot.mount(dock)
+            shell.set_default_tree(default_tree, initial_tree=initial_tree)
+        if self._floating_overlay is None:
+            float_overlay, float_dock = self._build_floating_mascot()
+            float_overlay.display = False
+            float_dock.display = False
+            self._floating_overlay = float_overlay
+            self._floating_dock = float_dock
+            await self.screen.mount(float_overlay)
+            await float_overlay.mount(float_dock)
 
     def on_mount(self) -> None:
         """记录启动耗时、显示初始页面并设置焦点。"""
@@ -2074,9 +2252,13 @@ class TuiApp(compat.FatalAppBase):
         self.call_after_refresh(self._mark_first_paint)
         # Textual 的默认聚焦发生在挂载后，页面焦点需要在首帧之后设置。
         self.call_after_refresh(self.focus_active_page)
+        if self._mascot_slot_deferred and self._mascot_enabled:
+            # 启用角色装饰时放到首帧渲染完成之后再加载，防止资源初始化阻塞首帧。
+            self.call_after_refresh(self._start_deferred_mascot_load)
 
     def on_unmount(self) -> None:
-        """应用卸载时唤醒尚未结束的页面挂载等待事件。"""
+        """应用卸载时唤醒尚未结束的页面挂载等待事件并停止数据库工作进程。"""
+        self._close_loaded_database_workers()
         for done in list(self._pending_show_events):
             done.set()
         self._pending_show_events.clear()

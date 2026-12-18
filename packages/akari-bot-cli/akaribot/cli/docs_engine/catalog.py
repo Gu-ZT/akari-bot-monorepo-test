@@ -32,6 +32,8 @@ def load_catalog(
     include_cli: bool = True,
     labels: Mapping[str, str] | None = None,
     locales: Sequence[str] = (),
+    *,
+    summary: bool = False,
 ) -> DocCatalog:
     """读取实例可用的文档目录。
 
@@ -39,12 +41,13 @@ def load_catalog(
     :param include_cli: 是否合并 CLI 自身文档。
     :param labels: 界面文案，用于首页与开发页的默认标题，默认使用内置的默认值。
     :param locales: 非默认语言标签，其目录不进入默认语言的页面清单。
+    :param summary: 为 ``True`` 时向 core 入口传入 ``--summary``，仅采集包清单与页面元数据。
     :return: 已按 ``order`` 排序的目录。
     """
     labels = dict(labels or default_labels())
     tags = tuple(str(tag) for tag in locales)
     warnings: list[str] = []
-    packages = _load_remote(instance, warnings, labels, tags)
+    packages = _load_remote(instance, warnings, labels, tags, summary=summary)
     if include_cli:
         local = _load_local_cli(labels, tags)
         if local is not None:
@@ -63,9 +66,14 @@ def _package_sort_key(package: DocPackage) -> tuple[int, int, str, str]:
 
 
 def _load_remote(
-    instance: Any, warnings: list[str], labels: Mapping[str, str], tags: Sequence[str]
+    instance: Any,
+    warnings: list[str],
+    labels: Mapping[str, str],
+    tags: Sequence[str],
+    *,
+    summary: bool = False,
 ) -> list[DocPackage]:
-    payload = _fetch_docs(instance, warnings)
+    payload = _fetch_docs(instance, warnings, summary=summary)
     if payload is not None:
         reported = payload.get("warnings")
         if isinstance(reported, list):
@@ -74,12 +82,16 @@ def _load_remote(
     return _fallback_registry(instance, warnings, labels, tags)
 
 
-def _fetch_docs(instance: Any, warnings: list[str]) -> Mapping[str, Any] | None:
+def _fetch_docs(instance: Any, warnings: list[str], *, summary: bool = False) -> Mapping[str, Any] | None:
+    args: tuple[str, ...] = ("docs", "list", "--json", "--summary") if summary else ("docs", "list", "--json")
     try:
-        proc = instance.run_core_capture("docs", "list", "--json", timeout=60.0)
+        proc = instance.run_core_capture(*args, timeout=60.0)
     except Exception as exc:  # noqa: BLE001 - 子进程行为取决于实例实现，任何失败均仅影响目录来源。
         warnings.append(f"docs 入口不可用，已回退 registry：{_reason(exc)}")
         return None
+    if summary and proc.returncode == 2 and "--summary" in (proc.stderr or ""):
+        # 目标实例的 core 不支持 --summary 时，重新执行常规 docs list 调用。
+        return _fetch_docs(instance, warnings, summary=False)
     if proc.returncode != 0:
         warnings.append(f"docs 入口不可用，已回退 registry：{_reason(proc)}")
         return None

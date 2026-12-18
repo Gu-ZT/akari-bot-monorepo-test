@@ -1,7 +1,7 @@
 """core.utils.storedata 存储工具单元测试（依赖数据库）。"""
 
 from akaribot.testing import func_case, Tester
-from akaribot.core.utils.storedata import get_stored_list, update_stored_list
+from akaribot.core.services.storedata import get_stored_list, update_stored_list
 
 
 async def _test_get_stored_list_empty():

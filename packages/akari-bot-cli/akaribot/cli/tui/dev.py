@@ -17,6 +17,9 @@ from akaribot.cli.tui.client import (
     as_flag,
     as_string_tuple,
     as_text,
+    fetch_registry_snapshot,
+    invalidate_registry_cache,
+    package_list_payload,
     pick,
     tail_text,
 )
@@ -514,6 +517,8 @@ class SubprocessDevSource:
                 cancelled=True,
             )
         ok = returncode == 0
+        if ok:
+            invalidate_registry_cache(self.root)
         suffix = "ok" if ok else "failed"
         return ActionResult(
             ok=ok,
@@ -628,6 +633,14 @@ class SubprocessDevSource:
         return {_canonical_dist(dist): str(member.path) for dist, member in index.items()}, []
 
     def _list_packages(self) -> tuple[Any, str]:
+        if self._client.is_local:
+            try:
+                snapshot = fetch_registry_snapshot(self.root, timeout=self.timeout)
+                if snapshot.error is not None:
+                    raise snapshot.error
+            except Exception as error:  # noqa: BLE001 - 包清单读取失败仅写入快照错误列表。
+                return None, str(error)
+            return package_list_payload(snapshot.packages), ""
         try:
             return self._run_json(("module", "list", "--json"), "module list --json"), ""
         except DevSourceError as error:
@@ -1606,7 +1619,7 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         compat.focus_first(self, "#package-list")
 
     def action_refresh(self) -> None:
-
+        invalidate_registry_cache()
         self.refresh_snapshot(force=True)
 
     def action_run_tests(self) -> None:

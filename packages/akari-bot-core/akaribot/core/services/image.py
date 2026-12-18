@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 from io import BytesIO
 from pathlib import Path
@@ -22,7 +23,6 @@ if TYPE_CHECKING:
 
 
 env = Environment(loader=FileSystemLoader(templates_path), autoescape=True, enable_async=True)
-use_font_mirror = CoreConfig.use_font_mirror
 
 
 def get_fontsize(font, text):
@@ -117,11 +117,10 @@ async def msgchain2image(
         PlainElement=PlainElement,
         ImageElement=ImageElement,
         EmbedElement=EmbedElement,
-        use_font_mirror=use_font_mirror,
+        use_font_mirror=CoreConfig.use_font_mirror,
     )
     fname = f"{random_cache_path()}.html"
-    with open(fname, "w", encoding="utf-8") as fi:
-        fi.write(html_content)
+    await asyncio.to_thread(Path(fname).write_text, html_content, encoding="utf-8")
 
     Logger.info("[WebRender] Converting message chain...")
     pic_list = await web_render.element_screenshot(
@@ -145,16 +144,14 @@ async def svg_render(file_path: str | Path) -> list[ImageElement] | bool:
     :return: 机器人 Image 对象列表，渲染失败时返回 ``False``。
     """
 
-    with open(file_path, "r", encoding="utf-8") as file:
-        svg_content = file.read()
+    svg_content = await asyncio.to_thread(Path(file_path).read_text, encoding="utf-8")
 
     html_content = await env.get_template("svg_template.html").render_async(
-        svg=svg_content, use_font_mirror=use_font_mirror
+        svg=svg_content, use_font_mirror=CoreConfig.use_font_mirror
     )
 
     fname = f"{random_cache_path()}.html"
-    with open(fname, "w", encoding="utf-8") as fi:
-        fi.write(html_content)
+    await asyncio.to_thread(Path(fname).write_text, html_content, encoding="utf-8")
 
     pic_list = await web_render.element_screenshot(
         ElementScreenshotOptions(content=html_content, element=[".botbox"], counttime=False, output_type="png")

@@ -5,10 +5,14 @@
 """
 
 import inspect
+import json
 import os
+import subprocess
+import sys
 from importlib import metadata
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import mock
 
 import typer
@@ -327,6 +331,122 @@ async def _test_test_command_forwards_workers_option():
         return False
 
 
+async def _test_lazy_import_skips_heavy_modules():
+    probe_main = (
+        "import json, sys, akaribot.cli.main; "
+        "heavy = [m for m in ('httpx', 'markdown_it', 'jinja2', 'watchdog', "
+        "'akaribot.cli.docs_engine', 'akari_bot_i18n') if m in sys.modules]; "
+        "cmds = [m for m in sys.modules if m.startswith('akaribot.cli.commands.')]; "
+        "print(json.dumps({'heavy': heavy, 'cmds': cmds}))"
+    )
+    probe_store = (
+        "import json, sys, akaribot.cli.adapter_store as s; "
+        "before = 'akari_bot_i18n' in sys.modules; "
+        "note = s.RENAME_NOTE; hint = s.NOT_AN_INSTANCE_HINT; "
+        "print(json.dumps({'before': before, 'note': bool(note), 'hint': bool(hint), "
+        "'same': note == s.rename_note() and hint == s.not_an_instance_hint()}))"
+    )
+    probe_venv = "import json, sys, akaribot.cli.venv; print(json.dumps({'httpx': 'httpx' in sys.modules}))"
+    r_main = subprocess.run([sys.executable, "-c", probe_main], capture_output=True, text=True, check=False)
+    r_store = subprocess.run([sys.executable, "-c", probe_store], capture_output=True, text=True, check=False)
+    r_venv = subprocess.run([sys.executable, "-c", probe_venv], capture_output=True, text=True, check=False)
+    if r_main.returncode != 0 or r_store.returncode != 0 or r_venv.returncode != 0:
+        return False
+    main_data = json.loads(r_main.stdout)
+    store_data = json.loads(r_store.stdout)
+    venv_data = json.loads(r_venv.stdout)
+    return (
+        main_data == {"heavy": [], "cmds": []}
+        and store_data == {"before": False, "note": True, "hint": True, "same": True}
+        and venv_data == {"httpx": False}
+    )
+
+
+async def _test_i18n_builds_only_active_and_fallback_locales():
+    code = (
+        "import json, akaribot.cli.i18n as mod; "
+        "text = mod.t('cli.doctor.help'); "
+        "print(json.dumps({'loaded': sorted(mod._loaded_locales), 'text': bool(text)}))"
+    )
+    with TemporaryDirectory(prefix="akari-i18n-") as raw:
+        env_base = {**os.environ, "AKARI_I18N_CACHE_DIR": raw}
+        zh = subprocess.run(
+            [sys.executable, "-c", code],
+            env={**env_base, "AKARIBOT_LANG": "zh_cn"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        en = subprocess.run(
+            [sys.executable, "-c", code],
+            env={**env_base, "AKARIBOT_LANG": "en_us"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    if zh.returncode != 0 or en.returncode != 0:
+        return False
+    zh_data = json.loads(zh.stdout)
+    en_data = json.loads(en.stdout)
+    return zh_data == {"loaded": ["zh_cn"], "text": True} and en_data == {"loaded": ["en_us", "zh_cn"], "text": True}
+
+
+async def _test_config_sync_many_batches_and_falls_back():
+    from akaribot.cli import venv as venv_engine
+    from akaribot.cli.instance import CliError
+
+    class _FakeInstance:
+        def __init__(self, replies: list[SimpleNamespace]) -> None:
+            self._replies = list(replies)
+            self.calls: list[tuple[str, ...]] = []
+
+        def run_core_capture(self, entrypoint: str, *args: str, **kwargs):
+            self.calls.append((entrypoint, *args))
+            return self._replies.pop(0)
+
+    batched = _FakeInstance([SimpleNamespace(returncode=0, stdout='{"results": []}', stderr="")])
+    venv_engine.config_sync_many(batched, ["akari-bot-core", "akari-bot-adapter-telegram", "akari-bot-core"])
+
+    single = _FakeInstance([SimpleNamespace(returncode=0, stdout="ok", stderr="")])
+    venv_engine.config_sync_many(single, ["akari-bot-core", "akari-bot-core"])
+
+    fallback = _FakeInstance(
+        [
+            SimpleNamespace(returncode=2, stdout="", stderr="error: unrecognized arguments: --packages"),
+            SimpleNamespace(returncode=0, stdout="ok", stderr=""),
+            SimpleNamespace(returncode=0, stdout="ok", stderr=""),
+        ]
+    )
+    venv_engine.config_sync_many(fallback, ["akari-bot-core", "akari-bot-adapter-telegram"])
+
+    failing = _FakeInstance([SimpleNamespace(returncode=1, stdout="", stderr="boom")])
+    raised = False
+    try:
+        venv_engine.config_sync_many(failing, ["akari-bot-core", "akari-bot-adapter-telegram"])
+    except CliError:
+        raised = True
+
+    return (
+        batched.calls == [("config", "sync", "--packages", "akari-bot-core", "akari-bot-adapter-telegram", "--json")]
+        and single.calls == [("config", "sync", "--package", "akari-bot-core")]
+        and fallback.calls
+        == [
+            ("config", "sync", "--packages", "akari-bot-core", "akari-bot-adapter-telegram", "--json"),
+            ("config", "sync", "--package", "akari-bot-core"),
+            ("config", "sync", "--package", "akari-bot-adapter-telegram"),
+        ]
+        and raised
+    )
+
+
+async def _test_docs_facts_reads_all_lazy_commands():
+    from akaribot.cli.docs_engine.facts import collect_cli_commands, collect_cli_groups
+
+    commands = collect_cli_commands()
+    groups = collect_cli_groups(commands)
+    return len(groups.get("*", [])) == len(main._LAZY_SUBCOMMANDS) and "doctor" in commands and "init" in commands
+
+
 @func_case
 async def test_cli_main(tester: Tester):
     """CLI 根命令的版本查询、无参数调用帮助、参数顺序与打包回退测试"""
@@ -353,3 +473,7 @@ async def _run_cli_main_cases(tester: Tester) -> None:
     await tester.test(_test_tui_entry_registers_active_instance, "进界面时自动添加所在实例")
     await tester.test(_test_tui_entry_hands_the_note_to_the_ui, "自动添加的结论交给界面报出")
     await tester.test(_test_tui_entry_adopts_the_only_child_instance, "唯一的下级实例被发现并切换")
+    await tester.test(_test_lazy_import_skips_heavy_modules, "主模块与适配存储延迟导入重型依赖")
+    await tester.test(_test_i18n_builds_only_active_and_fallback_locales, "本地化快照仅构建当前语言与回退语言")
+    await tester.test(_test_config_sync_many_batches_and_falls_back, "config_sync_many 支持多包单次同步与回退")
+    await tester.test(_test_docs_facts_reads_all_lazy_commands, "文档命令采集可遍历全部延迟注册子命令")

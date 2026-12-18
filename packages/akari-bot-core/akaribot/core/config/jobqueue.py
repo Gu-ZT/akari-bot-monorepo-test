@@ -1,5 +1,6 @@
 """JobQueue 配置模板。"""
 
+import secrets
 from uuid import uuid4
 
 from akaribot.core.builtins.config import CFGManager
@@ -44,12 +45,9 @@ def bootstrap_jobqueue_config() -> tuple[str, ...]:
         generated.append("jobqueue_node_id")
 
     if _is_empty_config_value(JobQueueSecretConfig.jobqueue_websocket_token):
-        # 按需导入，避免配置模板初始化期间通过 core.config.base 形成循环导入。
-        from akaribot.core.utils.random import SecureRandom
-
         CFGManager.edit_write(
             "jobqueue_websocket_token",
-            SecureRandom.token_urlsafe(32),
+            secrets.token_urlsafe(32),
             str,
             secret=True,
             table_name="jobqueue",

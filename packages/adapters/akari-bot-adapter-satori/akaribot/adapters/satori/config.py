@@ -1,4 +1,4 @@
-from akaribot.core.config.decorator import on_bot_config
+from akaribot.core.api import on_bot_config
 
 
 @on_bot_config("satori")

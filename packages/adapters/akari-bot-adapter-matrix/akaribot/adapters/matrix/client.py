@@ -3,7 +3,7 @@ from nio import AsyncClient, AsyncClientConfig
 
 from akaribot.adapters.matrix.config import MatrixConfig, MatrixSecretConfig
 from akaribot.core.api import Logger, proxy, ssl_verify
-from akaribot.core.constants.path import data_path
+from akaribot.core.api.adapters import data_path
 
 homeserver = MatrixConfig.matrix_homeserver
 user = MatrixConfig.matrix_user

@@ -106,6 +106,7 @@ def _test_no_stray_build_artifacts_beside_the_assets():
     allowed = {
         *REQUIRED_FILES,
         "__init__.py",
+        "catalog.py",
         "tui_slot.py",
         "tui_slot.toml",
         "manifest.toml",

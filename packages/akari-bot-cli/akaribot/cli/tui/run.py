@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from akaribot.cli import i18n
+from akaribot.cli.instance import CliError, Instance, system_python
+from akaribot.cli.process import console_log_path
 from akaribot.cli.tui import _compat as compat
 from akaribot.cli.tui import context, layout_tree
 from akaribot.cli.tui.client import CliClient, CliClientError, tail_text
@@ -218,8 +220,9 @@ class RunSourceError(RuntimeError):
 
 
 class SubprocessRunSource:
-    """通过 ``akaribot run`` 子进程读取状态并控制实例。
+    """查询实例运行状态并控制实例的启动与停止。
 
+    状态探测在进程内读取锁文件与持锁进程记录，启动、停止与重启通过 ``akaribot run`` 子进程完成。
     实例进程使用独立会话，界面退出后继续运行。
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
@@ -246,6 +249,7 @@ class SubprocessRunSource:
         self.calls = {"status": 0, "start": 0, "stop": 0, "restart": 0}
         self.last_error = ""
         self.last_argv = ""
+        self._custom_runner = runner is not None
         self._client = CliClient(root=root, timeout=timeout, runner=runner)
 
     def status(self) -> Sequence[ProcessRecord]:
@@ -323,7 +327,31 @@ class SubprocessRunSource:
         return RunResult(False, i18n.t("cli.tui.common.failed_label", label=i18n.t(label_key)), detail)
 
     def _state(self) -> dict[str, Any]:
-        return self._invoke("status", "run", "--status", "--json")
+        if self._custom_runner:
+            return self._invoke("status", "run", "--status", "--json")
+        return self._local_state()
+
+    def _local_state(self) -> dict[str, Any]:
+        root = self._root()
+        if root is None:
+            self.last_error = i18n.t("cli.tui.run.error_no_instance", origin=self._origin_text())
+            raise RunSourceError(self.last_error)
+        try:
+            target = Instance(root, python_override=system_python())
+            state = target.run_state()
+        except (CliError, OSError) as error:
+            self.last_error = str(error)
+            raise RunSourceError(self.last_error) from error
+        self.last_error = ""
+        return {
+            "running": state.running,
+            "pid": state.pid,
+            "started_at": state.started_at,
+            "argv": list(state.argv),
+            "lock": str(target.lock_path()),
+            "console_log": str(console_log_path(target.root)),
+            "detail": state.detail,
+        }
 
     def _records_from(self, state: Mapping[str, Any]) -> tuple[ProcessRecord, ...]:
         if not state.get("running"):

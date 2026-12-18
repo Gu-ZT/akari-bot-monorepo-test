@@ -483,6 +483,160 @@ def _test_command_allows_parallel():
     return True
 
 
+def _test_command_parser_static_cache_and_dynamic_default_locale():
+    from unittest.mock import patch
+
+    from akaribot.core.config.base import BaseConfig
+
+    module = _build_parallel_probe_module("__cache_probe", parallel=True)
+    first = CommandParser(module, ["~"], module_name="__cache_probe")
+    second = CommandParser(module, ["~"], module_name="__cache_probe")
+    if first.args is not second.args or first._filtered_args is not second._filtered_args:
+        return False
+
+    # 新增命令模板后静态缓存立即失效并重新构建。
+    module.command_list.add(CommandMeta(function=lambda: None, command_template=parse_template(["extra <name>"])))
+    third = CommandParser(module, ["~"], module_name="__cache_probe")
+    if third.args is first.args or len(third._filtered_args) != len(first._filtered_args) + 1:
+        return False
+
+    with patch.object(BaseConfig, "default_locale", "en_us"):
+        en_parser = CommandParser(module, ["~"], module_name="__cache_probe")
+    with patch.object(BaseConfig, "default_locale", "zh_cn"):
+        zh_parser = CommandParser(module, ["~"], module_name="__cache_probe")
+    return en_parser.lang.locale == "en_us" and zh_parser.lang.locale == "zh_cn"
+
+
+async def _test_single_message_parser_parses_command_once():
+    from unittest.mock import AsyncMock, patch
+
+    from akaribot.core.builtins.parser.command import command_allows_without_enable
+    from akaribot.core.builtins.parser.hooks import (
+        Continue,
+        HookPoint,
+        ParserHookExecutor,
+        build_subscription,
+    )
+    from akaribot.core.builtins.parser.message import parser as run_parser
+    from akaribot.core.constants.exceptions import SessionFinished
+    from akaribot.core.loader import ModulesManager
+    from akaribot.core.types.module.component_meta import HookMeta
+
+    module_name = "__single_parse_probe"
+    captured = []
+
+    async def handle_b50(session: Bot.MessageSession, mode: str):
+        captured.append(mode)
+        raise SessionFinished(session.sent)
+
+    module = Module.assign(
+        module_name=module_name,
+        alias=None,
+        recommend_modules=None,
+        developers=None,
+        base=True,
+    )
+    module._db_load = True
+    module.command_list.add(
+        CommandMeta(
+            function=handle_b50,
+            command_template=parse_template(["b50 <mode>"]),
+            parallel=True,
+            available_without_enable=True,
+        )
+    )
+
+    # 模拟 COMMAND_BEFORE_PARSE 策略调用 command_allows_without_enable 的完整调用流程。
+    async def policy_check(ctx):
+        command_allows_without_enable(ctx.msg, module, ctx.command_first_word)
+        return Continue()
+
+    policy_mod = Module.assign(
+        module_name="__policy_probe", alias=None, recommend_modules=None, developers=None, base=True
+    )
+    policy_mod._db_load = True
+    fake_mm = SimpleNamespace(
+        modules={module_name: module, "__policy_probe": policy_mod},
+        parser_hook_subscriptions={
+            HookPoint.COMMAND_BEFORE_PARSE: [
+                build_subscription(
+                    "__policy_probe",
+                    HookMeta(function=policy_check, point=HookPoint.COMMAND_BEFORE_PARSE, name="policy"),
+                    0,
+                )
+            ]
+        },
+    )
+    fake_executor = ParserHookExecutor(fake_mm)
+
+    session_info = SimpleNamespace(
+        target_from="TEST",
+        client_name="TEST",
+        platform_from="TEST",
+        platform_name="TEST",
+        target_id="TEST|single-parse-target",
+        sender_id="TEST|single-parse-user",
+        sender_union_id=None,
+        sender_union_info=object(),
+        target_union_id=None,
+        reply_id=None,
+        message_id=None,
+        tmp={},
+        prefixes=["~"],
+        messages=None,
+        bot_name="Bot",
+        muted=False,
+        locale=Locale("zh_cn"),
+        enabled_modules=[],
+        require_enable_modules=False,
+        typing_prompt_enabled=False,
+        invalid_module_prompt_enabled=True,
+        read_all_messages=True,
+        use_running_mention=False,
+        is_union_fresh=lambda: True,
+        sync_derived_fields=lambda: None,
+        refresh_info=AsyncMock(),
+    )
+    msg = SimpleNamespace(
+        session_info=session_info,
+        trigger_msg="",
+        parsed_msg={},
+        parsed_choices=[],
+        sent=[],
+        as_display=lambda text_only=False: f"~{module_name} b50 dx",
+        send_message=AsyncMock(),
+        start_typing=AsyncMock(),
+        end_typing=AsyncMock(),
+        release_execution_resources=AsyncMock(),
+        check_super_user=lambda: False,
+    )
+
+    parse_calls = 0
+    original_parse = CommandParser.parse
+
+    def counted_parse(self, command):
+        nonlocal parse_calls
+        parse_calls += 1
+        return original_parse(self, command)
+
+    with (
+        patch.object(CommandParser, "parse", counted_parse),
+        patch.object(ModulesManager, "return_modules_list", return_value={module_name: module}),
+        patch("akaribot.core.builtins.parser.message.get_parser_hook_executor", return_value=fake_executor),
+        patch(
+            "akaribot.core.builtins.parser.message.has_hook_subscribers",
+            side_effect=fake_executor.has_subscribers,
+        ),
+        patch(
+            "akaribot.core.builtins.parser.message.dispatch_parser_hook",
+            side_effect=fake_executor.dispatch,
+        ),
+    ):
+        await run_parser(msg)
+
+    return captured == ["dx"] and parse_calls == 1
+
+
 @func_case
 async def test_parser_args(tester: Tester):
     """akaribot.core.builtins.parser.args 参数解析测试"""
@@ -510,5 +664,9 @@ async def test_parser_args(tester: Tester):
     await tester.test(_test_resolve_parsed_value, "命令参数取值映射测试")
     await tester.test(_test_build_command_kwargs, "命令参数构建与选项注入测试")
     await tester.test(_test_command_allows_parallel, "命令并行声明判定测试")
+    await tester.test(
+        _test_command_parser_static_cache_and_dynamic_default_locale, "CommandParser 静态缓存与动态默认语言测试"
+    )
+    await tester.test(_test_single_message_parser_parses_command_once, "单条消息处理周期内命令仅解析一次测试")
 
     return tester

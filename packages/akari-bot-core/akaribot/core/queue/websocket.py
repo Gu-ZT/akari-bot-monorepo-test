@@ -4,28 +4,39 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+from http import HTTPStatus
 import ipaddress
 import math
-import socket
+import random
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from typing import Any
 from urllib.parse import urlparse
 from uuid import uuid4
 
 import orjson
-import httpx
-import uvicorn
-from fastapi import FastAPI, WebSocket
-from httpx_ws import AsyncWebSocketSession, WebSocketDisconnect, aconnect_ws
+from websockets.asyncio.client import ClientConnection, connect as ws_connect
+from websockets.asyncio.server import Request, Response, Server, ServerConnection, serve
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from .errors import RpcProtocolError, RpcTimeoutError, RpcUnavailableError
-from .peer import PeerIdentity, PeerRecord, PeerRegistryBase, PeerSelector, PeerState
-from .transport import MAX_RPC_TRACEBACK_LENGTH, BatchSendResult, PROTOCOL_VERSION, RpcRequest, RpcResponse
+from .peer import PeerIdentity, PeerRecord, PeerRegistryBase, PeerSelector, PeerState, ServiceRoute
+from .transport import (
+    MAX_RPC_TRACEBACK_LENGTH,
+    BatchSendResult,
+    PROTOCOL_VERSION,
+    RpcRequest,
+    RpcResponse,
+    validate_json_value,
+)
 
 
 _PEER_STATES = frozenset({"starting", "ready", "maintenance", "draining", "stopped"})
 _RPC_CONTEXT_MARKER = "--- RPC request context ---"
+_FATAL_CLOSE_CODES = frozenset({1002, 1003, 1008})
+_FATAL_UPGRADE_STATUSES = frozenset({400, 401, 403, 404, 405, 426})
 
 
 class WebSocketBackendError(RpcUnavailableError):
@@ -38,6 +49,17 @@ class WebSocketProtocolError(RpcProtocolError):
 
 class WebSocketCommandTimeout(RpcTimeoutError):
     pass
+
+
+def _is_fatal_disconnect(exc: BaseException) -> bool:
+    if isinstance(exc, WebSocketProtocolError):
+        return True
+    if isinstance(exc, ConnectionClosed):
+        code = exc.rcvd.code if exc.rcvd is not None else None
+        return code in _FATAL_CLOSE_CODES
+    if isinstance(exc, InvalidStatus):
+        return exc.response.status_code in _FATAL_UPGRADE_STATUSES
+    return False
 
 
 def _is_loopback(host: str | None) -> bool:
@@ -155,7 +177,7 @@ def _identity_to_wire(identity: PeerIdentity) -> dict[str, Any]:
     }
 
 
-def _identity_from_wire(value: Any) -> PeerIdentity:
+def _identity_from_wire(value: Any, *, validate_json: bool = True) -> PeerIdentity:
     if not isinstance(value, dict):
         raise WebSocketProtocolError("Peer identity must be an object")
     peer_id = value.get("peer_id")
@@ -176,10 +198,11 @@ def _identity_from_wire(value: Any) -> PeerIdentity:
         raise WebSocketProtocolError("Peer identity contains invalid capabilities")
     if not isinstance(metadata, dict):
         raise WebSocketProtocolError("Peer identity metadata must be an object")
-    try:
-        orjson.dumps(metadata)
-    except (TypeError, ValueError) as exc:
-        raise WebSocketProtocolError("Peer identity metadata must be JSON serializable") from exc
+    if validate_json:
+        try:
+            validate_json_value(metadata)
+        except (TypeError, ValueError) as exc:
+            raise WebSocketProtocolError("Peer identity metadata must be JSON serializable") from exc
     return PeerIdentity(peer_id, role, service, node_id, tuple(capabilities), metadata)
 
 
@@ -187,10 +210,10 @@ def _record_to_wire(record: PeerRecord) -> dict[str, Any]:
     return record.snapshot()
 
 
-def _record_from_wire(value: Any) -> PeerRecord:
+def _record_from_wire(value: Any, *, validate_json: bool = True) -> PeerRecord:
     if not isinstance(value, dict):
         raise WebSocketProtocolError("Peer record must be an object")
-    identity = _identity_from_wire(value)
+    identity = _identity_from_wire(value, validate_json=validate_json)
     state = value.get("state")
     lease_until = value.get("lease_until")
     if state not in _PEER_STATES:
@@ -233,6 +256,17 @@ def _selector_from_wire(value: Any) -> PeerSelector:
         return PeerSelector(**fields)
     except (TypeError, ValueError) as exc:
         raise WebSocketProtocolError(str(exc)) from exc
+
+
+def _matches_selector(record: PeerRecord, selector: PeerSelector) -> bool:
+    return (
+        (not selector.peer_ids or record.peer_id in selector.peer_ids)
+        and (not selector.node_ids or record.node_id in selector.node_ids)
+        and (not selector.roles or record.role in selector.roles)
+        and (not selector.services or record.service in selector.services)
+        and record.peer_id not in selector.exclude_peer_ids
+        and (not selector.capabilities or set(selector.capabilities).issubset(record.capabilities))
+    )
 
 
 def _request_to_wire(request: RpcRequest) -> dict[str, Any]:
@@ -288,8 +322,13 @@ def _request_batch_fits(requests: list[RpcRequest], max_bytes: int) -> bool:
     return True
 
 
-def _fit_request_tracebacks(requests: list[RpcRequest], max_bytes: int) -> list[RpcRequest]:
-    if _request_batch_fits(requests, max_bytes):
+def _fit_request_tracebacks(
+    requests: list[RpcRequest],
+    max_bytes: int,
+    *,
+    skip_initial_check: bool = False,
+) -> list[RpcRequest]:
+    if not skip_initial_check and _request_batch_fits(requests, max_bytes):
         return requests
     if not any(isinstance(request.caller_traceback, str) and request.caller_traceback for request in requests):
         return requests
@@ -320,7 +359,54 @@ def _fit_request_tracebacks(requests: list[RpcRequest], max_bytes: int) -> list[
     return best or requests
 
 
-def _request_from_wire(value: Any) -> RpcRequest:
+def _encode_request_batch_command(command_id: str, requests: list[RpcRequest], max_bytes: int) -> bytes:
+    frame = {
+        "type": "command",
+        "id": command_id,
+        "op": "send_many",
+        "requests": [_request_to_wire(request) for request in requests],
+    }
+    try:
+        return _encode_frame(frame, max_bytes)
+    except WebSocketProtocolError:
+        fitted = _fit_request_tracebacks(requests, max_bytes, skip_initial_check=True)
+        if fitted is requests:
+            raise
+        return _encode_frame(
+            {
+                "type": "command",
+                "id": command_id,
+                "op": "send_many",
+                "requests": [_request_to_wire(request) for request in fitted],
+            },
+            max_bytes,
+        )
+
+
+def _encode_request_frame(request: RpcRequest, max_bytes: int) -> bytes | None:
+    try:
+        return _encode_frame({"type": "request", "request": _request_to_wire(request)}, max_bytes)
+    except WebSocketProtocolError:
+        if not isinstance(request.caller_traceback, str) or not request.caller_traceback:
+            return None
+        traceback_bytes = len(request.caller_traceback.encode("utf-8"))
+        best_payload: bytes | None = None
+        low, high = 0, traceback_bytes
+        while low <= high:
+            budget = (low + high) // 2
+            candidate = replace(
+                request,
+                caller_traceback=_truncate_text_for_bytes(request.caller_traceback, budget),
+            )
+            try:
+                best_payload = _encode_frame({"type": "request", "request": _request_to_wire(candidate)}, max_bytes)
+                low = budget + 1
+            except WebSocketProtocolError:
+                high = budget - 1
+        return best_payload
+
+
+def _request_from_wire(value: Any, *, validate_json: bool = True) -> RpcRequest:
     if not isinstance(value, dict):
         raise WebSocketProtocolError("RPC request must be an object")
     task_id = value.get("task_id")
@@ -353,15 +439,17 @@ def _request_from_wire(value: Any) -> RpcRequest:
         raise WebSocketProtocolError("RPC request contains an invalid caller traceback")
     if message_kind not in ("rpc", "signal") or not isinstance(expects_response, bool):
         raise WebSocketProtocolError("RPC request contains invalid delivery options")
-    try:
-        orjson.dumps(value.get("payload"))
-    except (TypeError, ValueError) as exc:
-        raise WebSocketProtocolError("RPC request payload must be JSON serializable") from exc
+    payload = value.get("payload")
+    if validate_json:
+        try:
+            validate_json_value(payload)
+        except (TypeError, ValueError) as exc:
+            raise WebSocketProtocolError("RPC request payload must be JSON serializable") from exc
     return RpcRequest(
         task_id,
         target,
         method,
-        value.get("payload"),
+        payload,
         float(deadline),
         version,
         source_peer_id,
@@ -384,11 +472,16 @@ def _response_frame_fits(response: RpcResponse, max_bytes: int) -> bool:
     return True
 
 
-def _fit_error_response(response: RpcResponse, max_bytes: int) -> RpcResponse:
+def _fit_error_response(
+    response: RpcResponse,
+    max_bytes: int,
+    *,
+    skip_initial_check: bool = False,
+) -> RpcResponse:
     # The caller retains the original request (and therefore its local caller
     # stack), so omitting the remote diagnostic is preferable to losing the
     # response altogether.
-    if _response_frame_fits(response, max_bytes):
+    if not skip_initial_check and _response_frame_fits(response, max_bytes):
         return response
     envelope = response.envelope
     if not isinstance(envelope, dict) or not isinstance(envelope.get("error"), dict):
@@ -430,7 +523,17 @@ def _fit_error_response(response: RpcResponse, max_bytes: int) -> RpcResponse:
     return minimal if _response_frame_fits(minimal, max_bytes) else response
 
 
-def _response_from_wire(value: Any) -> RpcResponse:
+def _encode_response_frame(response: RpcResponse, max_bytes: int) -> bytes:
+    try:
+        return _encode_frame({"type": "response", "response": _response_to_wire(response)}, max_bytes)
+    except WebSocketProtocolError:
+        fitted = _fit_error_response(response, max_bytes, skip_initial_check=True)
+        if fitted is response:
+            raise
+        return _encode_frame({"type": "response", "response": _response_to_wire(fitted)}, max_bytes)
+
+
+def _response_from_wire(value: Any, *, validate_json: bool = True) -> RpcResponse:
     if not isinstance(value, dict):
         raise WebSocketProtocolError("RPC response must be an object")
     task_id = value.get("task_id")
@@ -439,11 +542,13 @@ def _response_from_wire(value: Any) -> RpcResponse:
         raise WebSocketProtocolError("RPC response contains an invalid task ID")
     if status not in ("done", "failed", "timeout"):
         raise WebSocketProtocolError("RPC response contains an invalid status")
-    try:
-        orjson.dumps(value.get("envelope"))
-    except (TypeError, ValueError) as exc:
-        raise WebSocketProtocolError("RPC response envelope must be JSON serializable") from exc
-    return RpcResponse(task_id, status, value.get("envelope"))
+    envelope = value.get("envelope")
+    if validate_json:
+        try:
+            validate_json_value(envelope)
+        except (TypeError, ValueError) as exc:
+            raise WebSocketProtocolError("RPC response envelope must be JSON serializable") from exc
+    return RpcResponse(task_id, status, envelope)
 
 
 def _encode_frame(frame: dict[str, Any], max_bytes: int) -> bytes:
@@ -479,7 +584,7 @@ class _HubDelivery:
 @dataclass
 class _HubConnection:
     peer_id: str
-    websocket: WebSocket
+    websocket: ServerConnection
     outbound: asyncio.PriorityQueue[tuple[int, int, bytes]]
     delivery_limit: int
     sequence: int = 0
@@ -505,6 +610,7 @@ class WebSocketHub:
     LEASE_SECONDS = 45
     MAINTENANCE_LEASE_SECONDS = 600
     STOPPED_RETENTION_SECONDS = 86400
+    EXPIRY_INTERVAL_SECONDS = 1.0
 
     def __init__(self, settings: WebSocketSettings):
         self.settings = settings
@@ -513,14 +619,15 @@ class WebSocketHub:
         self.deliveries: dict[str, _HubDelivery] = {}
         self._route_cursors: dict[str, int] = {}
         self._lock = asyncio.Lock()
-        self.app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-        self.app.add_api_websocket_route(settings.path, self._handle_websocket)
-        self._server: uvicorn.Server | None = None
+        self._server: Server | None = None
         self._server_task: asyncio.Task[None] | None = None
-        self._listen_socket: socket.socket | None = None
         self._expiry_task: asyncio.Task[None] | None = None
         self._closing = False
         self.bound_port = settings.bind_port
+
+    @property
+    def port(self) -> int:
+        return self.bound_port
 
     @property
     def url(self) -> str:
@@ -529,44 +636,41 @@ class WebSocketHub:
             host = f"[{host}]"
         return f"ws://{host}:{self.bound_port}{self.settings.path}"
 
+    @property
+    def bound_url(self) -> str:
+        return self.url
+
+    def _process_request(self, connection: ServerConnection, request: Request) -> Response | None:
+        if self._closing:
+            return connection.respond(HTTPStatus.SERVICE_UNAVAILABLE, "Hub is shutting down\n")
+        path = request.path.split("?", 1)[0]
+        if path != self.settings.path:
+            return connection.respond(HTTPStatus.NOT_FOUND, "Not Found\n")
+        return None
+
     async def start(self) -> None:
-        if self._server_task is not None:
+        if self._server is not None:
             raise RuntimeError("WebSocket JobQueue Hub is already running")
         self._closing = False
-        address = socket.getaddrinfo(
-            self.settings.bind_host,
-            self.settings.bind_port,
-            type=socket.SOCK_STREAM,
-            flags=socket.AI_PASSIVE,
-        )[0]
-        listen_socket = socket.socket(address[0], address[1], address[2])
-        self._listen_socket = listen_socket
         try:
-            listen_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            listen_socket.bind(address[4])
-            listen_socket.listen(max(self.settings.queue_size, 128))
-            listen_socket.setblocking(False)
-            self.bound_port = int(listen_socket.getsockname()[1])
-            config = uvicorn.Config(
-                self.app,
+            server = await serve(
+                self._handle_websocket,
                 host=self.settings.bind_host,
-                port=self.bound_port,
-                lifespan="off",
-                access_log=False,
-                log_level="warning",
-                ws_max_size=self.settings.max_message_bytes,
+                port=self.settings.bind_port,
+                process_request=self._process_request,
+                max_size=self.settings.max_message_bytes,
+                max_queue=max(self.settings.queue_size, 16),
+                ping_interval=None,
+                compression=None,
+                open_timeout=self.settings.command_timeout,
+                close_timeout=min(self.settings.command_timeout, 5.0),
+                server_header=None,
+                backlog=max(self.settings.queue_size, 128),
             )
-            self._server = uvicorn.Server(config)
-            self._server.install_signal_handlers = lambda: None
-            self._server_task = asyncio.create_task(
-                self._server.serve(sockets=[listen_socket]), name="jobqueue-websocket-hub-server"
-            )
-            async with asyncio.timeout(self.settings.command_timeout):
-                while not self._server.started:
-                    if self._server_task.done():
-                        await self._server_task
-                        raise RuntimeError("WebSocket JobQueue Hub stopped during startup")
-                    await asyncio.sleep(0.01)
+            self._server = server
+            if server.sockets:
+                self.bound_port = int(server.sockets[0].getsockname()[1])
+            self._server_task = asyncio.create_task(server.wait_closed(), name="jobqueue-websocket-hub-server")
             self._expiry_task = asyncio.create_task(self._expiry_loop(), name="jobqueue-websocket-hub-expiry")
         except BaseException:
             await self.close()
@@ -574,9 +678,6 @@ class WebSocketHub:
 
     async def close(self) -> None:
         self._closing = True
-        server = self._server
-        if server is not None:
-            server.should_exit = True
         expiry_task = self._expiry_task
         self._expiry_task = None
         if expiry_task is not None:
@@ -591,7 +692,7 @@ class WebSocketHub:
         for connection in connections:
             try:
                 await connection.websocket.close(code=1001, reason="Hub shutting down")
-            except RuntimeError:
+            except (ConnectionClosed, RuntimeError):
                 pass
             if connection.sender_task is not None:
                 connection.sender_task.cancel()
@@ -599,38 +700,46 @@ class WebSocketHub:
             *(connection.sender_task for connection in connections if connection.sender_task is not None),
             return_exceptions=True,
         )
+        server = self._server
         server_task = self._server_task
         self._server = None
         self._server_task = None
-        if server_task is not None and server_task is not asyncio.current_task():
+        if server is not None:
+            server.close()
             try:
                 async with asyncio.timeout(self.settings.command_timeout):
-                    await server_task
+                    await server.wait_closed()
             except TimeoutError:
-                if server is not None:
-                    server.force_exit = True
+                pass
+        if server_task is not None and server_task is not asyncio.current_task():
+            if not server_task.done():
                 server_task.cancel()
-                await asyncio.gather(server_task, return_exceptions=True)
-        listen_socket = self._listen_socket
-        self._listen_socket = None
-        if listen_socket is not None:
-            listen_socket.close()
+            await asyncio.gather(server_task, return_exceptions=True)
 
     async def _expiry_loop(self) -> None:
         while True:
-            await asyncio.sleep(min(5, self.LEASE_SECONDS / 3))
+            await asyncio.sleep(self.EXPIRY_INTERVAL_SECONDS)
             async with self._lock:
                 self._expire_locked()
+
+    def _expire_peer_locked(self, peer_id: str, now: datetime) -> PeerRecord | None:
+        record = self.peers.get(peer_id)
+        if record is None:
+            return None
+        if record.state in ("starting", "ready", "maintenance", "draining") and record.lease_until <= now:
+            stopped = replace(record, state="stopped", lease_until=now)
+            self.peers[peer_id] = stopped
+            self._fail_target_deliveries_locked(peer_id, "Target process lease expired.")
+            self._broadcast_peer_state_locked(stopped)
+            return stopped
+        return record
 
     def _expire_locked(self) -> list[str]:
         now = datetime.now(UTC)
         expired = []
         for peer_id, record in list(self.peers.items()):
             if record.state in ("starting", "ready", "maintenance", "draining") and record.lease_until <= now:
-                stopped = replace(record, state="stopped", lease_until=now)
-                self.peers[peer_id] = stopped
-                self._fail_target_deliveries_locked(peer_id, "Target process lease expired.")
-                self._broadcast_peer_state_locked(stopped)
+                self._expire_peer_locked(peer_id, now)
                 expired.append(peer_id)
         retention = now - timedelta(seconds=self.STOPPED_RETENTION_SECONDS)
         for peer_id, record in list(self.peers.items()):
@@ -667,13 +776,13 @@ class WebSocketHub:
                 priority, _, payload = await connection.outbound.get()
                 if priority == 1:
                     connection.delivery_pending -= 1
-                await connection.websocket.send_bytes(payload)
+                await connection.websocket.send(payload)
         except asyncio.CancelledError:
             raise
         except BaseException:
             try:
                 await connection.websocket.close(code=1011, reason="WebSocket send failed")
-            except RuntimeError:
+            except (ConnectionClosed, RuntimeError):
                 pass
 
     def _enqueue_frame_locked(self, connection: _HubConnection, frame: dict[str, Any], *, control: bool = True) -> bool:
@@ -684,16 +793,22 @@ class WebSocketHub:
         return connection.enqueue(payload, control=control)
 
     def _broadcast_peer_state_locked(self, record: PeerRecord) -> None:
-        frame = {"type": "peer_state", "peer": _record_to_wire(record)}
+        try:
+            payload = _encode_frame(
+                {"type": "peer_state", "peer": _record_to_wire(record)},
+                self.settings.max_message_bytes,
+            )
+        except WebSocketProtocolError:
+            return
         for connection in self.connections.values():
-            self._enqueue_frame_locked(connection, frame)
+            connection.enqueue(payload, control=True)
 
     @staticmethod
     def _close_overloaded_connection(connection: _HubConnection) -> None:
         async def close() -> None:
             try:
                 await connection.websocket.close(code=1013, reason="Outbound control queue is full")
-            except RuntimeError:
+            except (ConnectionClosed, RuntimeError):
                 pass
 
         asyncio.create_task(close(), name=f"jobqueue-websocket-overload:{connection.peer_id}")
@@ -732,27 +847,13 @@ class WebSocketHub:
             if delivery.source_peer_id == connection.peer_id:
                 del self.deliveries[task_id]
 
-    @staticmethod
-    async def _receive_payload(websocket: WebSocket) -> bytes | str:
-        message = await websocket.receive()
-        if message["type"] == "websocket.disconnect":
-            raise WebSocketDisconnect(int(message.get("code", 1000)), str(message.get("reason", "")))
-        if message["type"] != "websocket.receive":
-            raise WebSocketProtocolError("Expected a WebSocket data frame")
-        if message.get("bytes") is not None:
-            return message["bytes"]
-        if message.get("text") is not None:
-            return message["text"]
-        raise WebSocketProtocolError("Received an empty WebSocket data frame")
-
-    async def _handle_websocket(self, websocket: WebSocket) -> None:
-        await websocket.accept()
+    async def _handle_websocket(self, websocket: ServerConnection) -> None:
         if self._closing:
             await websocket.close(code=1012, reason="Hub is shutting down")
             return
         connection = None
         try:
-            payload = await asyncio.wait_for(self._receive_payload(websocket), timeout=self.settings.command_timeout)
+            payload = await asyncio.wait_for(websocket.recv(), timeout=self.settings.command_timeout)
             hello = _decode_frame(payload, self.settings.max_message_bytes)
             if hello.get("type") != "hello" or hello.get("protocol") != PROTOCOL_VERSION:
                 raise WebSocketProtocolError("Unsupported JobQueue WebSocket handshake")
@@ -760,8 +861,9 @@ class WebSocketHub:
             if not isinstance(provided_token, str) or not hmac.compare_digest(provided_token, self.settings.token):
                 await websocket.close(code=1008, reason="Authentication failed")
                 return
-            identity = _identity_from_wire(hello.get("identity"))
+            identity = _identity_from_wire(hello.get("identity"), validate_json=False)
             shutting_down = False
+            welcome_peers: list[dict[str, Any]] = []
             async with self._lock:
                 if self._closing:
                     shutting_down = True
@@ -778,21 +880,32 @@ class WebSocketHub:
                         self.settings.queue_size,
                     )
                     self.connections[identity.peer_id] = connection
+                    welcome_peers = [_record_to_wire(record) for record in self._resolve_locked(PeerSelector.all())]
             if shutting_down:
                 await websocket.close(code=1012, reason="Hub is shutting down")
                 return
-            await websocket.send_bytes(
-                _encode_frame(
+            try:
+                welcome_payload = _encode_frame(
+                    {
+                        "type": "welcome",
+                        "protocol": PROTOCOL_VERSION,
+                        "peer_id": identity.peer_id,
+                        "peers": welcome_peers,
+                    },
+                    self.settings.max_message_bytes,
+                )
+            except WebSocketProtocolError:
+                welcome_payload = _encode_frame(
                     {"type": "welcome", "protocol": PROTOCOL_VERSION, "peer_id": identity.peer_id},
                     self.settings.max_message_bytes,
                 )
-            )
+            await websocket.send(welcome_payload)
             connection.sender_task = asyncio.create_task(
                 self._sender(connection), name=f"jobqueue-websocket-send:{identity.peer_id}"
             )
             while True:
                 try:
-                    frame = _decode_frame(await self._receive_payload(websocket), self.settings.max_message_bytes)
+                    frame = _decode_frame(await websocket.recv(), self.settings.max_message_bytes)
                     if frame.get("type") == "command":
                         await self._handle_command(connection, frame)
                     elif frame.get("type") == "response":
@@ -803,12 +916,12 @@ class WebSocketHub:
                     async with self._lock:
                         if not self._enqueue_frame_locked(connection, {"type": "error", "message": str(exc)}):
                             break
-        except WebSocketDisconnect:
+        except ConnectionClosed:
             pass
         except (TimeoutError, WebSocketProtocolError):
             try:
                 await websocket.close(code=1002, reason="Invalid JobQueue protocol")
-            except RuntimeError:
+            except (ConnectionClosed, RuntimeError):
                 pass
         finally:
             if connection is not None:
@@ -834,12 +947,12 @@ class WebSocketHub:
                 await connection.websocket.close(code=1013, reason="Outbound queue is full")
 
     def _execute_command_locked(self, connection: _HubConnection, operation: str, frame: dict[str, Any]) -> Any:
-        self._expire_locked()
+        now = datetime.now(UTC)
         if operation in ("register", "renew"):
-            identity = _identity_from_wire(frame.get("identity"))
+            identity = _identity_from_wire(frame.get("identity"), validate_json=False)
             if identity.peer_id != connection.peer_id:
                 raise WebSocketProtocolError("A connection may only register its authenticated peer ID")
-            current = self.peers.get(identity.peer_id)
+            current = self._expire_peer_locked(identity.peer_id, now)
             if operation == "renew" and (current is None or current.state not in ("starting", "ready")):
                 return False
             state = frame.get("state", "starting") if operation == "register" else "ready"
@@ -853,7 +966,7 @@ class WebSocketHub:
                 state,
                 identity.capabilities,
                 identity.metadata,
-                datetime.now(UTC) + timedelta(seconds=self.LEASE_SECONDS),
+                now + timedelta(seconds=self.LEASE_SECONDS),
             )
             self.peers[identity.peer_id] = record
             if operation == "register":
@@ -875,7 +988,7 @@ class WebSocketHub:
             record = replace(
                 current,
                 state=state,
-                lease_until=datetime.now(UTC) + timedelta(seconds=lease_seconds),
+                lease_until=now + timedelta(seconds=lease_seconds),
             )
             self.peers[peer_id] = record
             self._broadcast_peer_state_locked(record)
@@ -887,7 +1000,7 @@ class WebSocketHub:
             current = self.peers.get(peer_id)
             if current is None:
                 return False
-            record = replace(current, state="stopped", lease_until=datetime.now(UTC))
+            record = replace(current, state="stopped", lease_until=now)
             self.peers[peer_id] = record
             self._fail_target_deliveries_locked(peer_id, "Target process stopped before completing the request.")
             self._broadcast_peer_state_locked(record)
@@ -896,7 +1009,7 @@ class WebSocketHub:
             peer_id = frame.get("peer_id")
             if not isinstance(peer_id, str) or not peer_id:
                 raise WebSocketProtocolError("Peer lookup requires a valid peer ID")
-            record = self.peers.get(peer_id)
+            record = self._expire_peer_locked(peer_id, now)
             return _record_to_wire(record) if record is not None else None
         if operation == "resolve":
             selector = _selector_from_wire(frame.get("selector"))
@@ -913,7 +1026,7 @@ class WebSocketHub:
             parsed: list[RpcRequest] = []
             duplicate_ids: set[str] = set()
             for value in values:
-                request = _request_from_wire(value)
+                request = _request_from_wire(value, validate_json=False)
                 if request.task_id in seen:
                     duplicate_ids.add(request.task_id)
                 seen.add(request.task_id)
@@ -933,15 +1046,11 @@ class WebSocketHub:
                     continue
                 delivery = _HubDelivery(request, connection.peer_id, target.peer_id)
                 self.deliveries[request.task_id] = delivery
-                wire_request = _fit_request_tracebacks(
-                    [replace(request, target=target.peer_id)],
+                payload = _encode_request_frame(
+                    replace(request, target=target.peer_id),
                     self.settings.max_message_bytes,
-                )[0]
-                if not self._enqueue_frame_locked(
-                    target_connection,
-                    {"type": "request", "request": _request_to_wire(wire_request)},
-                    control=False,
-                ):
+                )
+                if payload is None or not target_connection.enqueue(payload, control=False):
                     del self.deliveries[request.task_id]
                     rejected[request.task_id] = "The target WebSocket peer is applying backpressure."
                     continue
@@ -960,19 +1069,13 @@ class WebSocketHub:
 
     def _resolve_locked(self, selector: PeerSelector) -> list[PeerRecord]:
         now = datetime.now(UTC)
-        required_capabilities = set(selector.capabilities)
         records = [
             record
             for record in self.peers.values()
             if record.state == "ready"
             and record.lease_until > now
             and record.peer_id in self.connections
-            and (not selector.peer_ids or record.peer_id in selector.peer_ids)
-            and (not selector.node_ids or record.node_id in selector.node_ids)
-            and (not selector.roles or record.role in selector.roles)
-            and (not selector.services or record.service in selector.services)
-            and record.peer_id not in selector.exclude_peer_ids
-            and (not required_capabilities or required_capabilities.issubset(record.capabilities))
+            and _matches_selector(record, selector)
         ]
         return sorted(records, key=lambda record: record.peer_id)
 
@@ -994,7 +1097,7 @@ class WebSocketHub:
         return candidates[cursor % len(candidates)]
 
     async def _handle_response(self, connection: _HubConnection, frame: dict[str, Any]) -> None:
-        response = _response_from_wire(frame.get("response"))
+        response = _response_from_wire(frame.get("response"), validate_json=False)
         async with self._lock:
             delivery = self.deliveries.get(response.task_id)
             if delivery is None:
@@ -1006,33 +1109,105 @@ class WebSocketHub:
                 return
             source = self.connections.get(delivery.source_peer_id)
             if source is not None:
-                response = _fit_error_response(response, self.settings.max_message_bytes)
-                if not self._enqueue_frame_locked(
-                    source, {"type": "response", "response": _response_to_wire(response)}
-                ):
+                try:
+                    payload = _encode_response_frame(response, self.settings.max_message_bytes)
+                except WebSocketProtocolError:
                     self._close_overloaded_connection(source)
+                else:
+                    if not source.enqueue(payload, control=True):
+                        self._close_overloaded_connection(source)
 
 
 class _WebSocketConnection:
+    RECONNECT_INITIAL_DELAY = 0.1
+    RECONNECT_MAX_DELAY = 5.0
+    RECONNECT_FACTOR = 2.0
+    RECONNECT_JITTER = 0.2
+
     def __init__(self, settings: WebSocketSettings):
         self.settings = settings
         self.identity: PeerIdentity | None = None
-        self.client: httpx.AsyncClient | None = None
-        self.websocket: AsyncWebSocketSession | None = None
-        self.websocket_context: Any | None = None
+        self.websocket: ClientConnection | None = None
         self.reader_task: asyncio.Task[None] | None = None
         self.commands: dict[str, asyncio.Future[Any]] = {}
         self.incoming: asyncio.Queue[RpcRequest] = asyncio.Queue(maxsize=settings.queue_size)
         self.responses: dict[str, RpcResponse] = {}
         self.peer_states: dict[str, PeerRecord] = {}
+        self._peer_states_seeded = False
+        self._peer_state_version = 0
+        self._activity_event = asyncio.Event()
         self._send_lock = asyncio.Lock()
         self._command_slots = asyncio.BoundedSemaphore(settings.queue_size)
         self._error: BaseException | None = None
         self._closing = False
+        self._reconnecting = False
+        self._registered_state: PeerState | None = None
+        self._sent_task_ids: set[str] = set()
 
     @property
     def connected(self) -> bool:
         return self.websocket is not None and self._error is None
+
+    def _store_peer_state(self, record: PeerRecord) -> None:
+        if record.peer_id not in self.peer_states and len(self.peer_states) >= self.settings.queue_size:
+            del self.peer_states[next(iter(self.peer_states))]
+            self._peer_states_seeded = False
+        self.peer_states[record.peer_id] = record
+
+    def replace_peer_states(self, records: list[PeerRecord]) -> None:
+        self.peer_states.clear()
+        if len(records) > self.settings.queue_size:
+            self._peer_states_seeded = False
+            for record in records[-self.settings.queue_size :]:
+                self.peer_states[record.peer_id] = record
+            return
+        for record in records:
+            self.peer_states[record.peer_id] = record
+        self._peer_states_seeded = True
+
+    async def _open_session(self, identity: PeerIdentity) -> None:
+        self.websocket = await ws_connect(
+            self.settings.url,
+            max_size=self.settings.max_message_bytes,
+            max_queue=max(self.settings.queue_size, 16),
+            ping_interval=self.settings.heartbeat_seconds,
+            ping_timeout=self.settings.heartbeat_seconds,
+            open_timeout=self.settings.command_timeout,
+            close_timeout=min(self.settings.command_timeout, 5.0),
+            compression=None,
+            proxy=None,
+            user_agent_header=None,
+        )
+        await self._send_frame(
+            {
+                "type": "hello",
+                "protocol": PROTOCOL_VERSION,
+                "token": self.settings.token,
+                "identity": _identity_to_wire(identity),
+            }
+        )
+        welcome = _decode_frame(
+            await asyncio.wait_for(self.websocket.recv(), timeout=self.settings.command_timeout),
+            self.settings.max_message_bytes,
+        )
+        if (
+            welcome.get("type") != "welcome"
+            or welcome.get("protocol") != PROTOCOL_VERSION
+            or welcome.get("peer_id") != identity.peer_id
+        ):
+            raise WebSocketProtocolError("WebSocket Hub returned an invalid welcome frame")
+        welcome_peers = welcome.get("peers")
+        if isinstance(welcome_peers, list):
+            self.replace_peer_states([_record_from_wire(item, validate_json=False) for item in welcome_peers])
+
+    async def _close_transport(self) -> None:
+        websocket = self.websocket
+        self.websocket = None
+        if websocket is not None:
+            try:
+                await websocket.close()
+            except BaseException:
+                pass
 
     async def connect(self, identity: PeerIdentity) -> None:
         if self.connected:
@@ -1045,38 +1220,17 @@ class _WebSocketConnection:
                 break
         self.responses.clear()
         self.peer_states.clear()
+        self._peer_states_seeded = False
+        self._peer_state_version = 0
+        self._registered_state = None
+        self._sent_task_ids.clear()
+        self._activity_event.clear()
         self.identity = identity
         self._closing = False
+        self._reconnecting = False
         self._error = None
-        self.client = httpx.AsyncClient(timeout=self.settings.command_timeout, trust_env=False)
         try:
-            self.websocket_context = aconnect_ws(
-                self.settings.url,
-                client=self.client,
-                max_message_size_bytes=self.settings.max_message_bytes,
-                queue_size=self.settings.queue_size,
-                keepalive_ping_interval_seconds=self.settings.heartbeat_seconds,
-                keepalive_ping_timeout_seconds=self.settings.heartbeat_seconds,
-            )
-            self.websocket = await self.websocket_context.__aenter__()
-            await self._send_frame(
-                {
-                    "type": "hello",
-                    "protocol": PROTOCOL_VERSION,
-                    "token": self.settings.token,
-                    "identity": _identity_to_wire(identity),
-                }
-            )
-            welcome = _decode_frame(
-                await self.websocket.receive_bytes(timeout=self.settings.command_timeout),
-                self.settings.max_message_bytes,
-            )
-            if (
-                welcome.get("type") != "welcome"
-                or welcome.get("protocol") != PROTOCOL_VERSION
-                or welcome.get("peer_id") != identity.peer_id
-            ):
-                raise WebSocketProtocolError("WebSocket Hub returned an invalid welcome frame")
+            await self._open_session(identity)
             self.reader_task = asyncio.create_task(self._reader(), name=f"jobqueue-websocket-read:{identity.peer_id}")
         except BaseException:
             await self.close()
@@ -1084,30 +1238,19 @@ class _WebSocketConnection:
 
     async def close(self) -> None:
         self._closing = True
+        self._reconnecting = False
+        self._peer_states_seeded = False
+        self._registered_state = None
         reader = self.reader_task
         self.reader_task = None
         if reader is not None and reader is not asyncio.current_task():
             reader.cancel()
-        websocket = self.websocket
-        self.websocket = None
+        self._activity_event.set()
         if reader is not None and reader is not asyncio.current_task():
             await asyncio.gather(reader, return_exceptions=True)
-        websocket_context = self.websocket_context
-        self.websocket_context = None
-        if websocket is not None:
-            try:
-                await websocket.close()
-            except BaseException:
-                pass
-        if websocket_context is not None:
-            try:
-                await websocket_context.__aexit__(None, None, None)
-            except BaseException:
-                pass
-        client = self.client
-        self.client = None
-        if client is not None:
-            await client.aclose()
+        await self._close_transport()
+        self.peer_states.clear()
+        self._sent_task_ids.clear()
         self._fail_commands(WebSocketBackendError("WebSocket JobQueue connection closed"))
         self._closing = False
 
@@ -1117,66 +1260,162 @@ class _WebSocketConnection:
                 future.set_exception(error)
         self.commands.clear()
 
+    def _fail_inflight_requests(self, message: str) -> None:
+        if not self._sent_task_ids:
+            return
+        envelope = {
+            "rpc": PROTOCOL_VERSION,
+            "error": {"code": "unavailable", "type": "RpcUnavailableError", "message": message},
+        }
+        for task_id in list(self._sent_task_ids):
+            if task_id not in self.responses:
+                self.responses[task_id] = RpcResponse(task_id, "failed", envelope)
+        self._sent_task_ids.clear()
+        self._activity_event.set()
+
     def ensure_connected(self) -> None:
         if self._error is not None:
             raise WebSocketBackendError(str(self._error)) from self._error
         if not self.connected:
             raise WebSocketBackendError("WebSocket JobQueue connection is not active")
 
-    async def _send_frame(self, frame: dict[str, Any]) -> None:
-        payload = _encode_frame(frame, self.settings.max_message_bytes)
+    async def _send_encoded_frame(self, payload: bytes) -> None:
         async with self._send_lock:
             websocket = self.websocket
             if websocket is None:
                 raise WebSocketBackendError("WebSocket JobQueue connection is not active")
             try:
-                await websocket.send_bytes(payload)
+                await websocket.send(payload)
             except Exception as exc:
                 raise WebSocketBackendError("Failed to send a WebSocket JobQueue frame") from exc
 
-    async def _reader(self) -> None:
+    async def _send_frame(self, frame: dict[str, Any]) -> None:
+        await self._send_encoded_frame(_encode_frame(frame, self.settings.max_message_bytes))
+
+    def _dispatch_frame(self, frame: dict[str, Any]) -> None:
+        frame_type = frame.get("type")
+        if frame_type == "command_result":
+            command_id = frame.get("id")
+            future = self.commands.pop(command_id, None) if isinstance(command_id, str) else None
+            if future is not None and not future.done():
+                if frame.get("ok") is True:
+                    future.set_result(frame.get("result"))
+                else:
+                    future.set_exception(WebSocketBackendError(str(frame.get("error", "Hub command failed"))))
+        elif frame_type == "request":
+            try:
+                self.incoming.put_nowait(_request_from_wire(frame.get("request"), validate_json=False))
+            except asyncio.QueueFull as exc:
+                raise WebSocketBackendError("Incoming WebSocket JobQueue request queue is full") from exc
+            self._activity_event.set()
+        elif frame_type == "response":
+            response = _response_from_wire(frame.get("response"), validate_json=False)
+            if response.task_id not in self.responses and len(self.responses) >= self.settings.queue_size:
+                raise WebSocketBackendError("Incoming WebSocket JobQueue response queue is full")
+            self.responses[response.task_id] = response
+            self._activity_event.set()
+        elif frame_type == "peer_state":
+            record = _record_from_wire(frame.get("peer"), validate_json=False)
+            self._peer_state_version += 1
+            self._store_peer_state(record)
+        elif frame_type == "error":
+            raise WebSocketProtocolError(str(frame.get("message", "Hub protocol error")))
+        else:
+            raise WebSocketProtocolError("Unsupported frame from WebSocket JobQueue Hub")
+
+    async def _reregister_on_open_session(self, identity: PeerIdentity, state: PeerState) -> None:
         websocket = self.websocket
         if websocket is None:
-            return
-        try:
+            raise WebSocketBackendError("WebSocket JobQueue connection is not active")
+        command_id = str(uuid4())
+        await self._send_frame(
+            {
+                "type": "command",
+                "id": command_id,
+                "op": "register",
+                "identity": _identity_to_wire(identity),
+                "state": state,
+            }
+        )
+        async with asyncio.timeout(self.settings.command_timeout):
             while True:
-                frame = _decode_frame(await websocket.receive_bytes(), self.settings.max_message_bytes)
-                frame_type = frame.get("type")
-                if frame_type == "command_result":
-                    command_id = frame.get("id")
-                    future = self.commands.pop(command_id, None) if isinstance(command_id, str) else None
-                    if future is not None and not future.done():
-                        if frame.get("ok") is True:
-                            future.set_result(frame.get("result"))
-                        else:
-                            future.set_exception(WebSocketBackendError(str(frame.get("error", "Hub command failed"))))
-                elif frame_type == "request":
-                    try:
-                        self.incoming.put_nowait(_request_from_wire(frame.get("request")))
-                    except asyncio.QueueFull as exc:
-                        raise WebSocketBackendError("Incoming WebSocket JobQueue request queue is full") from exc
-                elif frame_type == "response":
-                    response = _response_from_wire(frame.get("response"))
-                    if response.task_id not in self.responses and len(self.responses) >= self.settings.queue_size:
-                        raise WebSocketBackendError("Incoming WebSocket JobQueue response queue is full")
-                    self.responses[response.task_id] = response
-                elif frame_type == "peer_state":
-                    record = _record_from_wire(frame.get("peer"))
-                    if record.peer_id not in self.peer_states and len(self.peer_states) >= self.settings.queue_size:
-                        del self.peer_states[next(iter(self.peer_states))]
-                    self.peer_states[record.peer_id] = record
-                elif frame_type == "error":
-                    raise WebSocketProtocolError(str(frame.get("message", "Hub protocol error")))
-                else:
-                    raise WebSocketProtocolError("Unsupported frame from WebSocket JobQueue Hub")
+                frame = _decode_frame(await websocket.recv(), self.settings.max_message_bytes)
+                if frame.get("type") == "command_result" and frame.get("id") == command_id:
+                    if frame.get("ok") is not True:
+                        raise WebSocketProtocolError(str(frame.get("error", "Hub re-registration failed")))
+                    record = _record_from_wire(frame.get("result"), validate_json=False)
+                    self._store_peer_state(record)
+                    return
+                self._dispatch_frame(frame)
+
+    async def _reconnect(self, initial_error: BaseException) -> bool:
+        identity = self.identity
+        if identity is None or self._closing or _is_fatal_disconnect(initial_error):
+            return False
+        self._reconnecting = True
+        self._peer_states_seeded = False
+        self.peer_states.clear()
+        self._fail_commands(WebSocketBackendError(str(initial_error)))
+        self._fail_inflight_requests("WebSocket JobQueue connection interrupted.")
+        await self._close_transport()
+        delay = self.RECONNECT_INITIAL_DELAY
+        while not self._closing:
+            wait_seconds = max(0.0, delay * (1.0 + random.uniform(-self.RECONNECT_JITTER, self.RECONNECT_JITTER)))
+            await asyncio.sleep(wait_seconds)
+            if self._closing:
+                return False
+            try:
+                await self._open_session(identity)
+                if self._registered_state is not None and self._registered_state != "stopped":
+                    await self._reregister_on_open_session(identity, self._registered_state)
+                self._error = None
+                self._reconnecting = False
+                self._activity_event.set()
+                return True
+            except asyncio.CancelledError:
+                await self._close_transport()
+                raise
+            except BaseException as exc:
+                await self._close_transport()
+                if self._closing:
+                    return False
+                if _is_fatal_disconnect(exc):
+                    self._error = exc
+                    self._reconnecting = False
+                    self._activity_event.set()
+                    return False
+                delay = min(delay * self.RECONNECT_FACTOR, self.RECONNECT_MAX_DELAY)
+        return False
+
+    async def _reader(self) -> None:
+        try:
+            while not self._closing:
+                websocket = self.websocket
+                if websocket is None:
+                    return
+                try:
+                    while True:
+                        frame = _decode_frame(await websocket.recv(), self.settings.max_message_bytes)
+                        self._dispatch_frame(frame)
+                except asyncio.CancelledError:
+                    raise
+                except BaseException as exc:
+                    if self._closing:
+                        return
+                    if await self._reconnect(exc):
+                        continue
+                    if self._error is None:
+                        self._error = exc
+                    self._reconnecting = False
+                    self._peer_states_seeded = False
+                    self._activity_event.set()
+                    self._fail_commands(WebSocketBackendError(str(exc)))
+                    self._fail_inflight_requests("WebSocket JobQueue connection closed.")
+                    return
         except asyncio.CancelledError:
             raise
-        except BaseException as exc:
-            if not self._closing:
-                self._error = exc
-                self._fail_commands(WebSocketBackendError(str(exc)))
 
-    async def command(self, operation: str, **data: Any) -> Any:
+    async def _command_encoded(self, operation: str, command_id: str, payload: bytes) -> Any:
         self.ensure_connected()
         acquired = False
         try:
@@ -1187,11 +1426,10 @@ class _WebSocketConnection:
             raise WebSocketCommandTimeout(
                 f"WebSocket JobQueue command {operation} could not acquire a command slot"
             ) from exc
-        command_id = str(uuid4())
         future = asyncio.get_running_loop().create_future()
         self.commands[command_id] = future
         try:
-            await self._send_frame({"type": "command", "id": command_id, "op": operation, **data})
+            await self._send_encoded_frame(payload)
             try:
                 async with asyncio.timeout(self.settings.command_timeout):
                     return await future
@@ -1206,10 +1444,44 @@ class _WebSocketConnection:
             if acquired:
                 self._command_slots.release()
 
+    async def command(self, operation: str, **data: Any) -> Any:
+        self.ensure_connected()
+        command_id = str(uuid4())
+        payload = _encode_frame(
+            {"type": "command", "id": command_id, "op": operation, **data},
+            self.settings.max_message_bytes,
+        )
+        return await self._command_encoded(operation, command_id, payload)
+
 
 class WebSocketMessageTransport:
     def __init__(self, connection: _WebSocketConnection):
         self.connection = connection
+
+    async def wait_for_activity(
+        self,
+        timeout: float,
+        *,
+        include_requests: bool = True,
+        pending_task_ids: Collection[str] = (),
+    ) -> None:
+        """等待新请求、待匹配响应或连接断开，超时后返回以推进心跳维护。"""
+        connection = self.connection
+        has_ready_request = include_requests and not connection.incoming.empty()
+        has_ready_response = bool(pending_task_ids) and any(
+            task_id in pending_task_ids for task_id in connection.responses
+        )
+        has_disconnect = (
+            not connection.connected and not connection._reconnecting and (include_requests or bool(pending_task_ids))
+        )
+        if has_ready_request or has_ready_response or has_disconnect:
+            return
+        # 检查队列为空与清除事件之间无让出点，单线程事件循环可避免唤醒丢失。
+        connection._activity_event.clear()
+        try:
+            await asyncio.wait_for(connection._activity_event.wait(), timeout=timeout)
+        except TimeoutError:
+            pass
 
     async def send(self, request: RpcRequest) -> None:
         result = await self.send_many([request])
@@ -1222,23 +1494,31 @@ class WebSocketMessageTransport:
     async def send_many(self, requests: list[RpcRequest]) -> BatchSendResult:
         if not requests:
             return BatchSendResult()
-        wire_requests = _fit_request_tracebacks(requests, self.connection.settings.max_message_bytes)
         try:
-            result = await self.connection.command(
-                "send_many", requests=[_request_to_wire(request) for request in wire_requests]
+            self.connection.ensure_connected()
+            command_id = str(uuid4())
+            payload = _encode_request_batch_command(
+                command_id,
+                requests,
+                self.connection.settings.max_message_bytes,
             )
+            result = await self.connection._command_encoded("send_many", command_id, payload)
         except (WebSocketBackendError, WebSocketCommandTimeout):
             return BatchSendResult(unknown=frozenset(request.task_id for request in requests))
         if not isinstance(result, dict):
             raise WebSocketProtocolError("Hub returned an invalid batch delivery result")
         try:
-            return BatchSendResult(
+            batch_result = BatchSendResult(
                 accepted=frozenset(result.get("accepted", [])),
                 rejected=dict(result.get("rejected", {})),
                 unknown=frozenset(result.get("unknown", [])),
             )
         except (TypeError, ValueError) as exc:
             raise WebSocketProtocolError("Hub returned an invalid batch delivery result") from exc
+        for request in requests:
+            if request.expects_response and request.task_id in batch_result.accepted:
+                self.connection._sent_task_ids.add(request.task_id)
+        return batch_result
 
     async def receive(self, targets: list[str], peer_id: str | None = None) -> list[RpcRequest]:
         requests = []
@@ -1247,7 +1527,7 @@ class WebSocketMessageTransport:
                 requests.append(self.connection.incoming.get_nowait())
             except asyncio.QueueEmpty:
                 break
-        if not requests:
+        if not requests and not self.connection._reconnecting:
             self.connection.ensure_connected()
         return requests
 
@@ -1256,8 +1536,9 @@ class WebSocketMessageTransport:
         for task_id in task_ids:
             response = self.connection.responses.pop(task_id, None)
             if response is not None:
+                self.connection._sent_task_ids.discard(task_id)
                 responses.append(response)
-        if not responses:
+        if not responses and not self.connection._reconnecting:
             self.connection.ensure_connected()
         return responses
 
@@ -1269,6 +1550,7 @@ class WebSocketMessageTransport:
                 await self.connection.command("abandon", task_ids=task_ids)
         finally:
             for task_id in task_ids:
+                self.connection._sent_task_ids.discard(task_id)
                 self.connection.responses.pop(task_id, None)
 
     async def respond(self, request: RpcRequest, response: RpcResponse) -> None:
@@ -1276,8 +1558,8 @@ class WebSocketMessageTransport:
             raise ValueError("RPC response task ID does not match its request")
         if not self.connection.connected:
             return
-        response = _fit_error_response(response, self.connection.settings.max_message_bytes)
-        await self.connection._send_frame({"type": "response", "response": _response_to_wire(response)})
+        payload = _encode_response_frame(response, self.connection.settings.max_message_bytes)
+        await self.connection._send_encoded_frame(payload)
 
 
 class WebSocketPeerRegistry(PeerRegistryBase):
@@ -1288,11 +1570,44 @@ class WebSocketPeerRegistry(PeerRegistryBase):
     def __init__(self, connection: _WebSocketConnection):
         self.connection = connection
 
+    def resolve_cached(self, selector: PeerSelector) -> list[PeerRecord] | None:
+        """从本地节点状态缓存解析就绪节点，缓存未命中或租约可能过期时返回 None。"""
+        if not self.connection.connected:
+            return None
+        now = datetime.now(UTC)
+        if selector.peer_ids:
+            matches: list[PeerRecord] = []
+            for peer_id in selector.peer_ids:
+                record = self.connection.peer_states.get(peer_id)
+                if record is None or record.state != "ready" or record.lease_until <= now:
+                    return None
+                if _matches_selector(record, selector):
+                    matches.append(record)
+            return sorted(matches, key=lambda record: record.peer_id) if matches else None
+        if not self.connection._peer_states_seeded:
+            return None
+        matches = []
+        for record in self.connection.peer_states.values():
+            if not _matches_selector(record, selector):
+                continue
+            if record.state == "ready":
+                if record.lease_until <= now:
+                    return None
+                matches.append(record)
+        return sorted(matches, key=lambda record: record.peer_id) if matches else None
+
     async def register(self, identity: PeerIdentity, state: PeerState = "starting") -> PeerRecord:
+        version = self.connection._peer_state_version
         result = await self.connection.command("register", identity=_identity_to_wire(identity), state=state)
-        return _record_from_wire(result)
+        record = _record_from_wire(result, validate_json=False)
+        self.connection._registered_state = state
+        if self.connection._peer_state_version == version:
+            self.connection._store_peer_state(record)
+        return record
 
     async def renew(self, identity: PeerIdentity) -> bool:
+        if self.connection._reconnecting:
+            return True
         if not self.connection.connected:
             return False
         return bool(await self.connection.command("renew", identity=_identity_to_wire(identity)))
@@ -1300,20 +1615,35 @@ class WebSocketPeerRegistry(PeerRegistryBase):
     async def set_state(self, peer_id: str, state: PeerState, lease_seconds: int | None = None) -> bool:
         if not self.connection.connected:
             return False
-        return bool(
+        updated = bool(
             await self.connection.command("set_state", peer_id=peer_id, state=state, lease_seconds=lease_seconds)
         )
+        if updated and self.connection.identity is not None and peer_id == self.connection.identity.peer_id:
+            self.connection._registered_state = state
+        return updated
 
     async def unregister(self, peer_id: str) -> bool:
+        if self.connection.identity is not None and peer_id == self.connection.identity.peer_id:
+            self.connection._registered_state = None
         if not self.connection.connected:
             return False
         return bool(await self.connection.command("unregister", peer_id=peer_id))
 
     async def lookup(self, peer_id: str) -> PeerRecord | None:
+        if self.connection.connected:
+            cached = self.connection.peer_states.get(peer_id)
+            if cached is not None and cached.state == "ready" and cached.lease_until > datetime.now(UTC):
+                return cached
+        version = self.connection._peer_state_version
         result = await self.connection.command("lookup", peer_id=peer_id)
-        return _record_from_wire(result) if result is not None else None
+        record = _record_from_wire(result, validate_json=False) if result is not None else None
+        if record is not None and self.connection._peer_state_version == version:
+            self.connection._store_peer_state(record)
+        return record
 
     async def expire_stale(self) -> list[str]:
+        if self.connection._reconnecting:
+            return []
         result = await self.connection.command("expire")
         if not isinstance(result, list) or any(not isinstance(peer_id, str) for peer_id in result):
             raise WebSocketProtocolError("Hub returned an invalid expired-peer result")
@@ -1321,10 +1651,36 @@ class WebSocketPeerRegistry(PeerRegistryBase):
 
     async def resolve(self, selector: PeerSelector | None = None) -> list[PeerRecord]:
         selector = selector or PeerSelector.all()
+        if self.connection._reconnecting:
+            return []
+        if selector.peer_ids:
+            cached = self.resolve_cached(selector)
+            if cached is not None:
+                return cached
+        version = self.connection._peer_state_version
         result = await self.connection.command("resolve", selector=_selector_to_wire(selector))
         if not isinstance(result, list):
             raise WebSocketProtocolError("Hub returned an invalid peer resolution result")
-        return [_record_from_wire(record) for record in result]
+        records = [_record_from_wire(record, validate_json=False) for record in result]
+        if self.connection._peer_state_version == version:
+            if selector == PeerSelector.all():
+                self.connection.replace_peer_states(records)
+            else:
+                for record in records:
+                    self.connection._store_peer_state(record)
+        return records
+
+    async def select_route(self, route: ServiceRoute) -> PeerRecord | None:
+        selector = PeerSelector(
+            roles=(route.role,) if route.role else (),
+            services=(route.service,),
+        )
+        peers = self.resolve_cached(selector)
+        if peers is None:
+            peers = await self.resolve(selector)
+        if not peers:
+            return None
+        return max(peers, key=lambda peer: sha256(f"{route.routing_key}\0{peer.peer_id}".encode()).digest())
 
 
 class WebSocketJobQueueBackend:

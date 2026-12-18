@@ -108,7 +108,7 @@ def process_config_class(
     new_cls.__module__ = cls.__module__
     new_cls.__qualname__ = cls.__qualname__
     # 缺失键在类声明阶段即刻补充。若推迟到扫描阶段，先行的属性读取会写入默认值并阻止占位符生成。
-    from akaribot.core.builtins.config.generator import ensure_fields
+    from akaribot.core.builtins.config.bootstrap import ensure_fields
 
     ensure_fields(new_cls)
     return new_cls

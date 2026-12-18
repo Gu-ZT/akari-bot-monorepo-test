@@ -92,13 +92,13 @@ async def _test_database_failure_cleanup_allows_retry():
             patch.object(client_init_module.Bot, "fetched_session_ctx_slot", 0),
         ):
             try:
-                await client_init_module.client_init(queue=False, rename_logger=False)
+                await client_init_module.client_init(queue=False, rename_logger=False, needs_db=True)
             except RuntimeError:
                 pass
             else:
                 return False
 
-            await client_init_module.client_init(queue=False, rename_logger=False)
+            await client_init_module.client_init(queue=False, rename_logger=False, needs_db=True)
             return init_db.await_count == 2 and close_db.await_count == 1 and configure_peer.call_count == 1
     finally:
         client_init_module._queue_task = old_queue_task
@@ -127,11 +127,11 @@ async def _test_client_background_tasks_are_idempotent():
             patch.object(client_init_module.Bot, "ContextSlots", [SimpleNamespace(features=Features())]),
             patch.object(client_init_module.Bot, "fetched_session_ctx_slot", 0),
         ):
-            await client_init_module.client_init(rename_logger=False)
+            await client_init_module.client_init(rename_logger=False, needs_db=True)
             await asyncio.wait_for(queue_started.wait(), timeout=1)
             first_queue_task = client_init_module._queue_task
 
-            await client_init_module.client_init(rename_logger=False)
+            await client_init_module.client_init(rename_logger=False, needs_db=True)
             return (
                 first_queue_task is client_init_module._queue_task
                 and init_db.await_count == 1
@@ -178,7 +178,7 @@ async def _test_failed_ready_barrier_unregisters_peer_before_closing_database():
             patch.object(client_init_module.Bot, "fetched_session_ctx_slot", 0),
         ):
             try:
-                await client_init_module.client_init(rename_logger=False)
+                await client_init_module.client_init(rename_logger=False, needs_db=True)
             except RuntimeError as exc:
                 return (
                     str(exc) == "ready failed"

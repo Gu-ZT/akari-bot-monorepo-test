@@ -27,7 +27,7 @@ from akaribot.core.api import (
     Logger,
     ServerAPI,
 )
-from akaribot.core.constants.path import config_path
+from akaribot.core.api.adapters import config_path
 from .auth import verify_jwt
 
 started_time = datetime.now()

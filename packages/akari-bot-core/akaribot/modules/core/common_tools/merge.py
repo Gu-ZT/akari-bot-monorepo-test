@@ -11,7 +11,7 @@ from akaribot.core.database.models import (
     TargetUnionBind,
     TargetUnionInfo,
 )
-from akaribot.core.utils.retired import RETIRED_SOURCES, RETIRED_TARGETS, enqueue_notice, is_merge_route_allowed
+from akaribot.core.services.retired import RETIRED_SOURCES, RETIRED_TARGETS, enqueue_notice, is_merge_route_allowed
 from akaribot.core.utils.container import ExpiringTempDict
 from akaribot.modules.core.common_tools._union_merge import (
     BIND_CODE_EXPIRED,

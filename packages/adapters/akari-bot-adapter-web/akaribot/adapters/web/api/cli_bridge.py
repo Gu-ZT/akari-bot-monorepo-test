@@ -12,7 +12,7 @@ from typing import Any
 
 import psutil
 
-from akaribot.core.paths import Paths
+from akaribot.core.api.adapters import Paths
 
 # core 公开接口未导出以下名称，此处直接定义为字符串常量。
 CLI_PATH_ENV = "AKARIBOT_CLI_PATH"

@@ -173,13 +173,13 @@ def _test_fresh_process_generates_all_grouped_core_templates(snapshot: dict | No
 
 
 def _test_scan_covers_all_directories_with_config_templates():
-    import akaribot.adapters
-    import akaribot.modules
+    import akaribot.adapters as _adapters
+    import akaribot.modules as _modules
     from akaribot.core.builtins.config.scan import iter_config_template_modules
 
     listed = set(iter_config_template_modules())
     expected = set()
-    for package in (akaribot.adapters, akaribot.modules):
+    for package in (_adapters, _modules):
         # 命名空间包横跨多个包，必须遍历 __path__ 的每一项，仅检查首项会遗漏成员包。
         for root in package.__path__:
             for entry in Path(root).iterdir():
@@ -215,9 +215,7 @@ def _test_jobqueue_bootstrap_persists_missing_values_once():
         CFGManager.edit_write("jobqueue_websocket_token", "", str, secret=True, table_name="jobqueue")
         with (
             patch("akaribot.core.config.jobqueue.uuid4", return_value=generated_uuid) as uuid_factory,
-            patch(
-                "akaribot.core.utils.random.SecureRandom.token_urlsafe", return_value=generated_token
-            ) as token_factory,
+            patch("akaribot.core.config.jobqueue.secrets.token_urlsafe", return_value=generated_token) as token_factory,
         ):
             first = bootstrap_jobqueue_config()
             second = bootstrap_jobqueue_config()

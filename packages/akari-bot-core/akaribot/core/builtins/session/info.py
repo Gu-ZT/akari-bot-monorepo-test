@@ -6,7 +6,7 @@ import asyncio
 import time
 import uuid
 from datetime import date, datetime, timedelta, timezone, tzinfo
-from typing import Self
+from typing import TYPE_CHECKING, Any, Self
 
 from attrs import define, field
 
@@ -16,16 +16,77 @@ from akaribot.core.builtins.session.bot_state import BotState
 from akaribot.core.builtins.session.event_types import EventName
 from akaribot.core.builtins.session.features import Features
 from akaribot.core.builtins.session.terms import build_term_candidates
+from akaribot.core.builtins.session.union_snapshot import (
+    SenderUnionSnapshot,
+    TargetUnionSnapshot,
+    get_cached_sender_snapshot,
+    get_cached_target_snapshot,
+    store_cached_sender_snapshot,
+    store_cached_target_snapshot,
+)
 from akaribot.core.builtins.utils import command_prefix
 from akaribot.core.config.base import BaseConfig, CoreConfig
-from akaribot.core.database.models import TargetUnionInfo, SenderUnionInfo
+from akaribot.core.database.state import is_db_initialized
 from akaribot.core.i18n import Locale
 from akaribot.core.logger import Logger
+from akaribot.core.services.session import inject_features
 from akaribot.core.utils.platform_scope import resolve_platform_identity
-from akaribot.core.utils.session import inject_features
 from akaribot.core.utils.timezone import core_offset, format_offset, parse_offset
 
-default_locale = BaseConfig.default_locale
+if TYPE_CHECKING:
+    default_locale: str
+
+
+def _orm_union_runtime():
+    from akaribot.core.database.models import (
+        UNION_CACHE_TTL_SECONDS,
+        SenderUnionInfo,
+        TargetUnionInfo,
+        get_union_cache_generation,
+    )
+
+    return TargetUnionInfo, SenderUnionInfo, get_union_cache_generation, UNION_CACHE_TTL_SECONDS
+
+
+async def _resolve_unions(
+    target_id: str | None,
+    sender_id: str | None,
+    *,
+    create: bool,
+) -> tuple[Any, Any, int | None, float | None]:
+    if is_db_initialized():
+        target_cls, sender_cls, get_union_cache_generation, _ = _orm_union_runtime()
+        target_union_info, sender_union_info = await asyncio.gather(
+            target_cls.get_by_target_id(target_id, create) if target_id else _none(),
+            sender_cls.get_by_sender_id(sender_id, create) if sender_id else _none(),
+        )
+        return target_union_info, sender_union_info, get_union_cache_generation(), time.monotonic()
+
+    cached_target = get_cached_target_snapshot(target_id) if target_id else None
+    cached_sender = get_cached_sender_snapshot(sender_id) if sender_id else None
+    target_ready = (not target_id) or (cached_target is not None)
+    sender_ready = (not sender_id) or (cached_sender is not None)
+    if target_ready and sender_ready:
+        return cached_target, cached_sender, None, None
+
+    from akaribot.core.queue.contracts import ServerAPI
+
+    payload = await ServerAPI.resolve_session_unions(target_id=target_id, sender_id=sender_id, create=create)
+    raw_target = payload.get("target") if isinstance(payload, dict) else None
+    raw_sender = payload.get("sender") if isinstance(payload, dict) else None
+    target_snapshot = TargetUnionSnapshot.from_dict(raw_target) if isinstance(raw_target, dict) else None
+    sender_snapshot = SenderUnionSnapshot.from_dict(raw_sender) if isinstance(raw_sender, dict) else None
+    if target_id and target_snapshot is not None:
+        store_cached_target_snapshot(target_id, target_snapshot)
+    if sender_id and sender_snapshot is not None:
+        store_cached_sender_snapshot(sender_id, sender_snapshot)
+    return target_snapshot, sender_snapshot, None, None
+
+
+def _default_locale() -> str:
+    if "default_locale" in globals():
+        return str(globals()["default_locale"])
+    return BaseConfig.default_locale
 
 
 async def _none():
@@ -50,7 +111,7 @@ def _resolve_offset_text(value, fallback: str | None, source: str) -> str | None
 
 
 def _resolve_offsets(
-    target_union_info: TargetUnionInfo, sender_union_info: SenderUnionInfo | None
+    target_union_info: Any, sender_union_info: Any | None
 ) -> tuple[str, timedelta, str | None, timedelta | None]:
     core_label = format_offset(core_offset())
     target_label = _resolve_offset_text(target_union_info.target_data.get("timezone_offset"), core_label, "scene")
@@ -80,8 +141,8 @@ class EventInfo:
     owner_peer_id: str | None = None
     sender_id: str | None = None
     sender_from: str | None = None
-    target_union_info: TargetUnionInfo | None = None
-    sender_union_info: SenderUnionInfo | None = None
+    target_union_info: TargetUnionSnapshot | None = None
+    sender_union_info: SenderUnionSnapshot | None = None
     target_union_id: str | None = None
     sender_union_id: str | None = None
     prefixes: list[str] = field(factory=list)
@@ -108,10 +169,7 @@ class EventInfo:
             sender_from = Alive.determine_sender_from(sender_id)
         platform_name, platform_from = resolve_platform_identity(target_from, client_name)
 
-        target_union_info, sender_union_info = await asyncio.gather(
-            TargetUnionInfo.get_by_target_id(target_id, create) if target_id else _none(),
-            SenderUnionInfo.get_by_sender_id(sender_id, create) if sender_id else _none(),
-        )
+        target_union_info, sender_union_info, _, _ = await _resolve_unions(target_id, sender_id, create=create)
         if target_id and target_union_info is None:
             raise ValueError(f"TargetUnionInfo not found for target_id: {target_id}")
 
@@ -135,18 +193,15 @@ class EventInfo:
         )
 
     @staticmethod
-    def _resolve_prefixes(target_union_info: TargetUnionInfo | None) -> list[str]:
+    def _resolve_prefixes(target_union_info: Any | None) -> list[str]:
         custom_prefixes = target_union_info.target_data.get("command_prefix", []) if target_union_info else []
         if isinstance(custom_prefixes, str):
             custom_prefixes = [custom_prefixes]
         return list(dict.fromkeys([*custom_prefixes, *command_prefix]))
 
     async def refresh_info(self) -> Self:
-        """反序列化后从数据库恢复 Union 对象及场景前缀。"""
-        target_union_info, sender_union_info = await asyncio.gather(
-            TargetUnionInfo.get_by_target_id(self.target_id, create=False) if self.target_id else _none(),
-            SenderUnionInfo.get_by_sender_id(self.sender_id, create=False) if self.sender_id else _none(),
-        )
+        """反序列化后恢复 Union 对象及场景前缀。"""
+        target_union_info, sender_union_info, _, _ = await _resolve_unions(self.target_id, self.sender_id, create=False)
         if self.target_id and target_union_info is None:
             raise ValueError(f"TargetUnionInfo not found for target_id: {self.target_id}")
         self.target_union_info = target_union_info
@@ -203,8 +258,8 @@ class SessionInfo:
     session_id: str | None = None
     # 场景 Union 由 assign() 解析，无法解析时即抛出异常，因此此后必定有值。
     # 用户 Union 则不同，缺少 sender_id 的会话（如主动推送场景）不存在该对象。
-    target_union_info: TargetUnionInfo = field(default=None)
-    sender_union_info: SenderUnionInfo | None = None
+    target_union_info: TargetUnionSnapshot | None = field(default=None)
+    sender_union_info: SenderUnionSnapshot | None = None
     target_union_id: str = ""
     sender_union_id: str | None = None
     # 当前场景在其场景组内的消息通道编号，同组同号即现实中的同一场景，参见 channel_key。
@@ -213,7 +268,7 @@ class SessionInfo:
     custom_admins: list | None = None
     # 会话均通过 assign() 创建并按场景语言赋值。此处的默认值仅用于反序列化等未赋值情形，
     # 声明为非可选以避免各调用点执行无谓的空值检查。
-    locale: Locale = field(factory=lambda: Locale(default_locale))
+    locale: Locale = field(factory=lambda: Locale(_default_locale(), term_candidates=None))
     _tz_offset: str | None = None
     timezone_offset: timedelta | None = None
     _display_tz_offset: str | None = None
@@ -244,6 +299,9 @@ class SessionInfo:
     use_running_mention: bool = True
     # 单次处理流程内的临时数据，assign() 必定赋值且会被就地修改，因此必须为每个实例独立创建。
     tmp: dict[str, str] = field(factory=dict)
+    # 仅在当前进程内记录 Union 同步代数与单调时间戳，跨进程序列化时自动忽略。
+    _union_generation: int | None = field(default=None, init=False, repr=False, eq=False)
+    _union_synced_at: float | None = field(default=None, init=False, repr=False, eq=False)
 
     @classmethod
     async def assign(
@@ -277,11 +335,9 @@ class SessionInfo:
         """
         if target_from is None:
             target_from = Alive.determine_target_from(target_id)
-        # 场景与用户的 Union 解析互不依赖，并发执行可节省往返等待时间。
-        # 主数据库位于远端时，该项延迟按单次往返的网络延迟计算。
-        target_union_info, sender_union_info = await asyncio.gather(
-            TargetUnionInfo.get_by_target_id(target_id, create),
-            SenderUnionInfo.get_by_sender_id(sender_id, create) if sender_id else _none(),
+        # 数据库已初始化时直接并发查询 ORM 模型，未初始化时通过服务端 RPC 与短期缓存获取快照。
+        target_union_info, sender_union_info, union_generation, union_synced_at = await _resolve_unions(
+            target_id, sender_id, create=create
         )
         if target_union_info is None:
             raise ValueError(f"TargetUnionInfo not found for target_id: {target_id}")
@@ -345,6 +401,8 @@ class SessionInfo:
             is_private=is_private,
             tmp=tmp,
         )
+        _c._union_generation = union_generation
+        _c._union_synced_at = union_synced_at
 
         if features:
             _c = inject_features(session=_c, features=features)
@@ -388,30 +446,53 @@ class SessionInfo:
 
         return _c
 
-    async def refresh_info(self):
-        """从数据库同步会影响当前消息解析的 Union 状态。"""
+    def has_populated_unions(self) -> bool:
+        """判断当前会话是否已持有有效的场景与用户 Union 实例。"""
+        if not is_db_initialized():
+            return False
+        target_cls, sender_cls, _, _ = _orm_union_runtime()
+        return isinstance(self.target_union_info, target_cls) and (
+            not self.sender_id or isinstance(self.sender_union_info, sender_cls)
+        )
+
+    def is_union_fresh(self) -> bool:
+        """判断当前会话中的 Union 实例在短缓存窗口内是否仍与最新变更代数一致。"""
+        if not self.has_populated_unions():
+            return False
+        if self._union_generation is None or self._union_synced_at is None:
+            return False
+        _, _, get_union_cache_generation, ttl_seconds = _orm_union_runtime()
+        if self._union_generation != get_union_cache_generation():
+            return False
+        return (time.monotonic() - self._union_synced_at) <= ttl_seconds
+
+    def sync_derived_fields(self) -> None:
+        """按当前已加载的 Union 对象同步平台标识与展开后的启用模块列表。"""
         # 跨进程反序列化的会话（包含升级前入队的旧消息）可能缺少平台 2 段。此处按当前已知的
         # client_name / target_from 补齐，缺少字段时回退为 2 段判定条件，避免误判定为其他实例。
         self.platform_name, self.platform_from = resolve_platform_identity(
             self.target_from, self.client_name, self.platform_name, self.platform_from
         )
-        # SessionInfo 是入队时快照，其间权限、禁止发言、语言与前缀可能已被改动。
-        # 若仅替换 ORM 对象而保留生成字段，会导致 parser 按入队时的旧状态执行。
-        sender_union_info, target_union_info = await asyncio.gather(
-            SenderUnionInfo.get_by_sender_id(self.sender_id, create=False) if self.sender_id else _none(),
-            TargetUnionInfo.get_by_target_id(self.target_id, create=False) if self.target_id else _none(),
+        from akaribot.core.loader import ModulesManager
+
+        raw_modules = (
+            self.target_union_info.modules
+            if self.target_union_info is not None and not isinstance(self.target_union_info, type)
+            else self.enabled_modules
         )
-        # assign() 已在平台进程为入站消息创建双方映射。消息排队期间若管理员删除了
-        # 对应 Union，刷新时不得重新创建默认状态继续执行。否则会恢复已删除的身份，
-        # 并可能绕过原 Union 上的封禁、禁止发言或模块配置。
-        if self.sender_id and sender_union_info is None:
-            raise ValueError(f"SenderUnionInfo not found for sender_id: {self.sender_id}")
-        if self.target_id and target_union_info is None:
-            raise ValueError(f"TargetUnionInfo not found for target_id: {self.target_id}")
+        enabled_modules = []
+        for module_name in raw_modules or []:
+            related_names = ModulesManager.get_module_and_alias_first_words(module_name) or [module_name]
+            enabled_modules.extend(name for name in related_names if name not in enabled_modules)
+        self.enabled_modules = enabled_modules
+
+    def _apply_sender_union(self, sender_union_info: Any | None) -> None:
         self.sender_union_info = sender_union_info
         self.sender_union_id = sender_union_info.union_id if sender_union_info else None
         self.superuser = sender_union_info.superuser if sender_union_info else False
         self.petal = sender_union_info.petal if sender_union_info else None
+
+    def _apply_target_union(self, target_union_info: Any, sender_union_info: Any | None) -> None:
         self.target_union_info = target_union_info
         self.target_union_id = target_union_info.union_id
         self.banned_users = target_union_info.banned_users
@@ -431,15 +512,104 @@ class SessionInfo:
         if isinstance(custom_prefixes, str):
             custom_prefixes = [custom_prefixes]
         self.prefixes = list(dict.fromkeys([*self.platform_prefixes, *custom_prefixes, *command_prefix]))
-        from akaribot.core.loader import ModulesManager
-
-        enabled_modules = []
-        for module_name in target_union_info.modules or []:
-            related_names = ModulesManager.get_module_and_alias_first_words(module_name) or [module_name]
-            enabled_modules.extend(name for name in related_names if name not in enabled_modules)
-        self.enabled_modules = enabled_modules
-        bind = self.target_union_info.bind if self.target_union_info else None
+        bind = target_union_info.bind
         self.target_channel_id = bind.channel_id if bind else 1
+
+    async def refresh_sender_info(self) -> None:
+        """按需从数据库或服务端同步用户 Union 状态。"""
+        if not self.sender_id:
+            self._apply_sender_union(None)
+            return
+        if not is_db_initialized():
+            _, sender_union_info, _, _ = await _resolve_unions(None, self.sender_id, create=False)
+            if sender_union_info is None:
+                raise ValueError(f"SenderUnionInfo not found for sender_id: {self.sender_id}")
+            self._apply_sender_union(sender_union_info)
+            if self.target_union_info is not None and not isinstance(self.target_union_info, type):
+                (
+                    self._tz_offset,
+                    self.timezone_offset,
+                    self._display_tz_offset,
+                    self.display_timezone_offset,
+                ) = _resolve_offsets(self.target_union_info, sender_union_info)
+            return
+
+        target_cls, sender_cls, get_union_cache_generation, _ = _orm_union_runtime()
+        sender_union_info = await sender_cls.get_by_sender_id(self.sender_id, create=False)
+        if sender_union_info is None:
+            raise ValueError(f"SenderUnionInfo not found for sender_id: {self.sender_id}")
+        self._apply_sender_union(sender_union_info)
+        if isinstance(self.target_union_info, target_cls):
+            (
+                self._tz_offset,
+                self.timezone_offset,
+                self._display_tz_offset,
+                self.display_timezone_offset,
+            ) = _resolve_offsets(self.target_union_info, sender_union_info)
+            self._union_generation = get_union_cache_generation()
+            self._union_synced_at = time.monotonic()
+
+    async def refresh_info(self, *, include_sender: bool = True):
+        """从数据库或服务端同步会影响当前消息解析的 Union 状态。
+
+        :param include_sender: 是否同步刷新用户 Union。常规非命令消息延后加载用户 Union 时传入 ``False``。
+        """
+        if not is_db_initialized():
+            target_union_info, sender_union_info, _, _ = await _resolve_unions(
+                self.target_id, self.sender_id if include_sender else None, create=False
+            )
+            if include_sender and self.sender_id and sender_union_info is None:
+                raise ValueError(f"SenderUnionInfo not found for sender_id: {self.sender_id}")
+            if self.target_id and target_union_info is None:
+                raise ValueError(f"TargetUnionInfo not found for target_id: {self.target_id}")
+            if include_sender:
+                self._apply_sender_union(sender_union_info)
+            elif not isinstance(self.sender_union_info, SenderUnionSnapshot):
+                self.sender_union_info = None
+            if target_union_info is not None:
+                resolved_sender = (
+                    sender_union_info
+                    if include_sender
+                    else (self.sender_union_info if isinstance(self.sender_union_info, SenderUnionSnapshot) else None)
+                )
+                self._apply_target_union(target_union_info, resolved_sender)
+            self.sync_derived_fields()
+            self._union_generation = None
+            self._union_synced_at = None
+            return
+
+        target_cls, sender_cls, get_union_cache_generation, _ = _orm_union_runtime()
+        # SessionInfo 是入队时快照，其间权限、禁止发言、语言与前缀可能已被改动。
+        # 若仅替换 ORM 对象而保留生成字段，会导致 parser 按入队时的旧状态执行。
+        sender_union_info, target_union_info = await asyncio.gather(
+            sender_cls.get_by_sender_id(self.sender_id, create=False) if include_sender and self.sender_id else _none(),
+            target_cls.get_by_target_id(self.target_id, create=False) if self.target_id else _none(),
+        )
+        # assign() 已在平台进程为入站消息创建双方映射。消息排队期间若管理员删除了
+        # 对应 Union，刷新时不得重新创建默认状态继续执行。否则会恢复已删除的身份，
+        # 并可能绕过原 Union 上的封禁、禁止发言或模块配置。
+        if include_sender and self.sender_id and sender_union_info is None:
+            raise ValueError(f"SenderUnionInfo not found for sender_id: {self.sender_id}")
+        if self.target_id and target_union_info is None:
+            raise ValueError(f"TargetUnionInfo not found for target_id: {self.target_id}")
+        if include_sender:
+            self._apply_sender_union(sender_union_info)
+        elif not isinstance(self.sender_union_info, sender_cls):
+            self.sender_union_info = None
+        if target_union_info is not None:
+            resolved_sender = (
+                sender_union_info
+                if include_sender
+                else (self.sender_union_info if isinstance(self.sender_union_info, sender_cls) else None)
+            )
+            self._apply_target_union(target_union_info, resolved_sender)
+        self.sync_derived_fields()
+        if self.has_populated_unions():
+            self._union_generation = get_union_cache_generation()
+            self._union_synced_at = time.monotonic()
+        else:
+            self._union_generation = None
+            self._union_synced_at = None
 
     def get_common_target_id(self) -> str:
         """获取场景的常用 ID。"""
@@ -555,6 +725,12 @@ class ModuleHookContext:
 
     args: dict
     session_info: SessionInfo | None = None
+
+
+def __getattr__(name: str):
+    if name == "default_locale":
+        return BaseConfig.default_locale
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = ["EventInfo", "SessionInfo", "FetchedSessionInfo", "ModuleHookContext"]

@@ -781,11 +781,38 @@ async def _test_status_and_clean_respect_dev_lock():
     )
 
 
+async def _test_list_and_status_use_summary_catalog():
+    with TemporaryDirectory(prefix="akari-docs-cli-") as raw:
+        root = Path(raw)
+        instance = _FakeInstance(root)
+        recorded: list[dict] = []
+
+        def fake_load_catalog(target, **kwargs):
+            recorded.append(dict(kwargs))
+            return _catalog()
+
+        with (
+            patch.object(docs_command, "require_instance", return_value=instance),
+            patch.object(docs_command, "load_catalog", side_effect=fake_load_catalog),
+            patch.object(docs_command, "load_config", return_value=_config(root)),
+            patch.object(docs_command, "detect", return_value=_toolchain()),
+        ):
+            listed = _invoke(["list", "--json"])
+            checked = _invoke(["status", "--json"])
+    return (
+        listed.exit_code == 0
+        and checked.exit_code == 0
+        and len(recorded) == 2
+        and all(item.get("summary") is True for item in recorded)
+    )
+
+
 @func_case
 async def test_docs_cli(tester: Tester):
     """cli.docs 目录、构建、预览、状态与清理测试"""
     _use_cli_locale()
     await tester.test(_test_list_json_contract, "list --json 输出稳定契约")
+    await tester.test(_test_list_and_status_use_summary_catalog, "list 与 status 以 summary 模式读取目录")
     await tester.test(_test_list_filters_and_human_output, "list 支持 query 与 kind 过滤")
     await tester.test(_test_build_passes_options_and_outputs_json, "build 转交包选择与构建选项")
     await tester.test(_test_build_streams_stages_and_logs, "build 实时输出阶段与子进程日志")

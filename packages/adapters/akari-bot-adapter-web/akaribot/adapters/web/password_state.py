@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from akaribot.core.api import Logger, StoredData
-from akaribot.core.constants.path import data_path
+from akaribot.core.api.adapters import data_path
 
 PASSWORD_PATH = data_path / "private" / "web" / ".password"
 

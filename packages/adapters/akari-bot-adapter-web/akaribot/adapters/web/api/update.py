@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 
 from akaribot.adapters.web.client import app, client_cleanup, get_client_ip, limiter
 from akaribot.core.api import Info, Logger, ServerAPI
-from akaribot.core.paths import Paths
+from akaribot.core.api.adapters import Paths
 from .auth import verify_jwt
 
 # 更新流程以实例目录为工作目录（源码部署时为仓库根目录，独立部署时为实例根目录）。

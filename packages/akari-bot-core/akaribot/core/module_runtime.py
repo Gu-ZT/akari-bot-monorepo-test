@@ -434,12 +434,12 @@ class ModuleRuntimeManager:
                 staged = cls._staging.pop(module_name, None)
                 if staged is not None and staged is not snapshot.get(module_name):
                     await staged.stop("reload-aborted")
-                    staged.cleanup_cache_paths()
+                    await asyncio.to_thread(staged.cleanup_cache_paths)
             for module_name in tuple(cls._reload_created):
                 runtime = cls._current.pop(module_name, None)
                 if runtime is not None:
                     await runtime.stop("reload-aborted")
-                    runtime.cleanup_cache_paths()
+                    await asyncio.to_thread(runtime.cleanup_cache_paths)
         finally:
             cls._reload_created.clear()
             cls._reload_in_progress = False
@@ -461,7 +461,7 @@ class ModuleRuntimeManager:
                 if module_name in removed_modules:
                     if runtime is not None:
                         await runtime.stop("reload-removed")
-                        runtime.cleanup_cache_paths()
+                        await asyncio.to_thread(runtime.cleanup_cache_paths)
                     cls._current.pop(module_name, None)
                     continue
                 if runtime is None:
@@ -483,7 +483,7 @@ class ModuleRuntimeManager:
                 current_paths = set(current.cache_paths.values())
                 for old_path in old_runtime.cache_paths.values():
                     if module_name in removed_modules or old_path not in current_paths:
-                        shutil.rmtree(old_path, ignore_errors=True)
+                        await asyncio.to_thread(shutil.rmtree, old_path, ignore_errors=True)
         finally:
             cls._reload_created.clear()
             cls._reload_in_progress = False
@@ -507,7 +507,7 @@ class ModuleRuntimeManager:
             await runtime.stop("shutdown")
         for runtime in tuple(cls._staging.values()):
             await runtime.stop("shutdown-staged")
-            runtime.cleanup_cache_paths()
+            await asyncio.to_thread(runtime.cleanup_cache_paths)
         cls._staging.clear()
         cls._reload_created.clear()
         cls._reload_in_progress = False

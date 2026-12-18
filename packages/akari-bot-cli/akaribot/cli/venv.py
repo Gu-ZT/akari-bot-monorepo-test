@@ -21,7 +21,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-import httpx
 import tomllib
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import InvalidVersion, Version
@@ -1025,6 +1024,8 @@ class RegistryCatalog:
             if cached is None:
                 raise CliError(i18n.t("cli.venv_engine.offline_no_cache", path=cache_path))
             return cls.from_payload(cached, source=str(cache_path)).mark_cached()
+        import httpx
+
         errors: list[str] = []
         for url in sources:
             etag = ""
@@ -1969,6 +1970,32 @@ def config_sync(instance: Instance, dist: str) -> None:
     run_core_checked(
         instance, "config", "sync", "--package", dist, what=i18n.t("cli.venv_engine.what_config_sync", dist=dist)
     )
+
+
+def config_sync_many(instance: Instance, dists: Sequence[str]) -> None:
+    """在单次 core 子进程中批量写入多个包的配置模板。
+
+    目标实例的 core 不支持 ``--packages`` 参数时，自动回退逐包调用 :func:`config_sync`。
+
+    :param instance: 目标实例。
+    :param dists: 需要同步配置的分发名序列。
+    """
+    ordered = tuple(dict.fromkeys(dist for dist in dists if dist))
+    if not ordered:
+        return
+    if len(ordered) == 1:
+        config_sync(instance, ordered[0])
+        return
+    names = i18n.t("cli.common.list_separator").join(ordered)
+    what = i18n.t("cli.venv_engine.what_config_sync", dist=names)
+    proc = instance.run_core_capture("config", "sync", "--packages", *ordered, "--json")
+    if proc.returncode == 2 and "--packages" in (proc.stderr or ""):
+        for dist in ordered:
+            config_sync(instance, dist)
+        return
+    if proc.returncode != 0:
+        raise CliError(explain_process_failure(proc, what))
+    ok(i18n.t("cli.common.action_done", what=what))
 
 
 def db_upgrade(instance: Instance, dist: str | None = None) -> None:

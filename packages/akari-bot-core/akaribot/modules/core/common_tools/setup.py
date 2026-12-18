@@ -10,7 +10,7 @@ from akaribot.core.i18n import Locale
 from akaribot.core.loader import ModulesManager
 from akaribot.core.types import Choice
 from akaribot.core.utils.button import arrange_buttons
-from akaribot.core.utils.cooldown import COMMAND_COOLDOWNS_KEY
+from akaribot.core.services.cooldown import COMMAND_COOLDOWNS_KEY
 from akaribot.core.utils.timezone import format_offset, parse_offset
 
 setup = module(

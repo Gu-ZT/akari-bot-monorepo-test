@@ -101,7 +101,7 @@ async def _test_observers_see_normalized_chain():
             with (
                 _sending(path, handlers, platform_effect) as (msg, platform),
                 patch(
-                    "akaribot.core.utils.image.msgnode2image",
+                    "akaribot.core.services.image.msgnode2image",
                     new=AsyncMock(return_value=Plain("rendered node", disable_joke=True)),
                 ),
                 patch.object(
@@ -277,10 +277,77 @@ async def _test_external_cancel_during_outgoing_observer():
     return True
 
 
+async def _test_unchanged_before_send_skips_second_normalization():
+    import akaribot.core.builtins.session.internal as session_internal
+
+    original_filter = session_internal.filter_badwords
+    original_compress = session_internal.compress_media_chain
+
+    for path in _PATHS:
+        filter_calls = 0
+        compress_calls = 0
+
+        def counting_filter(text: str) -> str:
+            nonlocal filter_calls
+            filter_calls += 1
+            return original_filter(text)
+
+        async def counting_compress(chain):
+            nonlocal compress_calls
+            compress_calls += 1
+            return await original_compress(chain)
+
+        async def noop_hook(ctx):
+            # 仅修改 quote 属性，消息链内容保持不变。
+            ctx.outgoing.quote = False
+
+        with (
+            _sending(path, {HookPoint.OUTGOING_BEFORE_SEND: noop_hook}, AsyncMock(return_value=["sent-id"])) as (
+                msg,
+                platform,
+            ),
+            patch.object(session_internal, "filter_badwords", side_effect=counting_filter),
+            patch.object(session_internal, "compress_media_chain", side_effect=counting_compress),
+        ):
+            await getattr(msg, path)("plain hello")
+            platform.assert_awaited_once()
+
+        if filter_calls != 1 or compress_calls != 1:
+            return False
+    return True
+
+
+async def _test_inplace_mutation_triggers_second_normalization():
+    import akaribot.core.builtins.filter as badword_filter
+
+    for path in _PATHS:
+        sent = []
+
+        async def mutate_in_place(ctx):
+            ctx.outgoing.chain.values[0].text = "injected_badword"
+
+        async def platform_effect(*args, **kwargs):
+            sent.append(args[2] if path == "send_private_message" else args[1])
+            return ["sent-id"]
+
+        with (
+            _sending(path, {HookPoint.OUTGOING_BEFORE_SEND: mutate_in_place}, platform_effect) as (msg, platform),
+            patch.dict(badword_filter.badword_rules, {"hook": ["injected_badword"]}, clear=True),
+        ):
+            await getattr(msg, path)("original")
+            platform.assert_awaited_once()
+
+        if len(sent) != 1 or "injected_badword" in sent[0].to_str():
+            return False
+    return True
+
+
 @func_case
 async def test_outgoing_hooks(tester: Tester):
     await tester.test(_test_observers_see_normalized_chain, "三条发送路径观察最终规范化内容")
     await tester.test(_test_observer_faults_preserve_platform_result, "出站观察故障保留平台真实结果")
     await tester.test(_test_outgoing_cancellation_and_exit_propagate, "出站取消与进程退出信号传播")
     await tester.test(_test_external_cancel_during_outgoing_observer, "慢出站观察者响应外部任务取消")
+    await tester.test(_test_unchanged_before_send_skips_second_normalization, "未改写消息链时跳过二次规范化")
+    await tester.test(_test_inplace_mutation_triggers_second_normalization, "就地修改消息链元素时触发二次规范化")
     return tester

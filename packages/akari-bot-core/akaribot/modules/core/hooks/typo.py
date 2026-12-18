@@ -4,23 +4,19 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import TYPE_CHECKING
 
 from rapidfuzz import process
 
+from akaribot.core.api import Bot
 from akaribot.core.builtins.parser.args import ArgumentPattern, Template as argsTemplate, templates_to_str
 from akaribot.core.builtins.parser.hooks import HookPoint, RecoveryProposal
 from akaribot.core.component import module
 from akaribot.core.config.base import CoreConfig
-from akaribot.core.exports import exports
 from akaribot.core.loader import ModulesManager
 from akaribot.core.logger import Logger
 from akaribot.core.utils.platform_scope import platform_fields
 from akaribot.core.types import Module
 from akaribot.core.types.module.component_meta import CommandMeta
-
-if TYPE_CHECKING:
-    from akaribot.core.builtins.bot import Bot
 
 typo_check_module_score = CoreConfig.typo_check_module_score
 typo_check_command_score = CoreConfig.typo_check_command_score
@@ -41,8 +37,7 @@ def _get_close_matches(word, possibilities, n=1, cutoff=0.6):
 
 def suggest_correction(msg, modules, command_first_word) -> RecoveryProposal | None:
     """计算纠错建议。若无建议则返回 None 并跳过用户确认。"""
-    bot = exports["Bot"]
-    is_base_superuser = msg.session_info.sender_id in bot.base_superuser_list
+    is_base_superuser = msg.session_info.sender_id in Bot.base_superuser_list
     is_superuser = msg.check_super_user()
 
     available_modules: dict[str, str] = {}

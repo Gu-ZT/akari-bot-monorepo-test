@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import orjson
 
 from akaribot.core.api import BaseConfig, Locale, Logger, email_report_enabled, send_email
-from akaribot.core.constants.path import data_path
+from akaribot.core.api.adapters import data_path
 
 locale = Locale(BaseConfig.default_locale)
 

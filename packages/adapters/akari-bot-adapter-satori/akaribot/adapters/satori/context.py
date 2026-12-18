@@ -18,14 +18,22 @@ from akaribot.adapters.satori.utils import (
     parse_sender_id,
     parse_target_id,
 )
-from akaribot.core.builtins.message.chain import MessageChain, MessageNodes
-from akaribot.core.builtins.message.elements import AudioElement, ImageElement, VideoElement
-from akaribot.core.builtins.session.bot_state import BotState
-from akaribot.core.builtins.session.context import ContextManager
-from akaribot.core.builtins.session.features import Features
-from akaribot.core.builtins.session.info import SessionInfo
-from akaribot.core.logger import Logger
-from akaribot.core.utils.media import resolve_media_base64, resolve_media_path
+from akaribot.core.api import (
+    AudioElement,
+    ImageElement,
+    Logger,
+    MessageChain,
+    MessageNodes,
+    SessionInfo,
+    VideoElement,
+)
+from akaribot.core.api.adapters import (
+    BotState,
+    ContextManager,
+    Features,
+    resolve_media_base64,
+    resolve_media_path,
+)
 
 # 私聊频道由平台分配，主动发送前先获取频道 ID 并缓存，避免每次发送私聊消息时重复创建频道。
 _private_channels: dict[str, str] = {}

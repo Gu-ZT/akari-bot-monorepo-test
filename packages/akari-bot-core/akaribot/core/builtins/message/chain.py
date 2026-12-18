@@ -37,7 +37,6 @@ from akaribot.core.builtins.message.elements import (
 )
 from akaribot.core.config.base import BaseConfig
 from akaribot.core.constants import Secret
-from akaribot.core.exports import add_export
 from akaribot.core.i18n import Locale
 from akaribot.core.utils.joke import shuffle_joke as joke
 from akaribot.core.logger import Logger
@@ -50,10 +49,16 @@ if TYPE_CHECKING:
     from akaribot.core.builtins.session.info import SessionInfo
     from akaribot.core.builtins.session.internal import MessageSession
 
+    default_locale: str
+
 
 _I18N_MESSAGE_PATTERN = re.compile(r"\[AKARI-MSG:([A-Za-z0-9_-]+={0,2})\]")
 
-default_locale = BaseConfig.default_locale
+
+def _default_locale() -> str:
+    if "default_locale" in globals():
+        return str(globals()["default_locale"])
+    return BaseConfig.default_locale
 
 
 @define
@@ -214,6 +219,7 @@ class MessageChain:
         value = []
         support_embed = True
         support_card = True
+        default_locale = _default_locale()
 
         if session_info:
             # 传入 MessageSession 时提取其 session_info，SessionInfo 自身无该属性则原样返回。
@@ -1089,10 +1095,6 @@ def escape_special_char(s: str, escape_comma: bool = True) -> str:
     return s
 
 
-add_export(MessageChain)
-add_export(I18NMessageChain)
-
-
 converter.register_unstructure_hook(
     MessageChain | I18NMessageChain, lambda obj: {"_type": type(obj).__name__, **converter.unstructure(obj)}
 )
@@ -1110,6 +1112,13 @@ converter.register_structure_hook(
     MessageChain | MessageNodes,
     lambda o, _: converter.structure(o, MessageChain if o["_type"] == "MessageChain" else MessageNodes),
 )
+
+
+def __getattr__(name: str):
+    if name == "default_locale":
+        return BaseConfig.default_locale
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "MessageChain",

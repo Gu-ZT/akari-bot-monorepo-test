@@ -10,9 +10,10 @@ from __future__ import annotations
 import os
 import sys
 from importlib.resources import files
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from akari_bot_i18n.i18n import Locale, build_locale_snapshot, connect_locale_snapshot
+if TYPE_CHECKING:
+    Locale: type[Any]
 
 # 与 core 的 lang_list 保持一致，新增语言时同步更新。
 SUPPORTED_LOCALES = ("zh_cn", "zh_tw", "en_us", "ja_jp", "ko_kr")
@@ -23,8 +24,53 @@ FALLBACK_LOCALES = ("en_us", "zh_cn")
 LOCALE_ENV = "AKARIBOT_LANG"
 _NAMESPACE = "akaribot-cli"
 
-_connected = False
-_cache: dict[str, Locale] = {}
+_loaded_locales: set[str] = set()
+_cache: dict[str, Any] = {}
+
+
+def _backend() -> Any:
+    # 延迟导入底层 i18n 包，避免 --version 等无文案调用加载 sqlite3 与快照模块。
+    from akari_bot_i18n import i18n as backend
+
+    return backend
+
+
+def build_locale_snapshot(
+    lang_list: list[str],
+    locales_path: list[str],
+    namespace: str,
+    *,
+    audit_terms: bool = True,
+) -> list[str]:
+    """构建并发布命名语言快照。
+
+    :param lang_list: 需要收录的语言代码列表。
+    :param locales_path: 语言文件目录列表。
+    :param namespace: 快照命名空间。
+    :param audit_terms: 是否在构建阶段校验术语引用。
+    :return: 构建阶段发现的错误列表。
+    """
+    return _backend().build_locale_snapshot(lang_list, locales_path, namespace, audit_terms=audit_terms)
+
+
+def connect_locale_snapshot(namespace: str) -> str:
+    """连接已发布的命名语言快照并同步当前进程的已加载语言集合。
+
+    :param namespace: 快照命名空间。
+    :return: 快照代数标识。
+    """
+    global _loaded_locales
+    backend = _backend()
+    generation = backend.connect_locale_snapshot(namespace)
+    _loaded_locales = set(backend.get_available_locales()) or set(SUPPORTED_LOCALES)
+    _cache.clear()
+    return generation
+
+
+def __getattr__(name: str) -> Any:
+    if name == "Locale":
+        return _backend().Locale
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def locales_dir() -> str:
@@ -81,25 +127,38 @@ def resolve_locale(explicit: str | None = None, instance_locale: str | None = No
     return DEFAULT_LOCALE
 
 
-def _connect() -> None:
-    global _connected
-    if _connected:
+def _snapshot_locales(resolved: str) -> tuple[str, ...]:
+    if resolved == DEFAULT_LOCALE:
+        return (DEFAULT_LOCALE,)
+    return (resolved, DEFAULT_LOCALE)
+
+
+def _connect(target_locale: str | None = None) -> None:
+    global _loaded_locales
+    resolved = normalize(target_locale) if target_locale else _current()
+    needed = _snapshot_locales(resolved)
+    if set(needed).issubset(_loaded_locales):
         return
-    build_locale_snapshot(list(SUPPORTED_LOCALES), [locales_dir()], _NAMESPACE)
-    connect_locale_snapshot(_NAMESPACE)
-    _connected = True
+    combined = tuple(dict.fromkeys((*_loaded_locales, *needed)))
+    namespace = f"{_NAMESPACE}-{'-'.join(combined)}"
+    backend = _backend()
+    backend.build_locale_snapshot(list(combined), [locales_dir()], namespace, audit_terms=False)
+    backend.connect_locale_snapshot(namespace)
+    _loaded_locales = set(combined)
+    _cache.clear()
 
 
-def locale(code: str | None = None) -> Locale:
+def locale(code: str | None = None) -> Any:
     """获取指定语言的 :class:`Locale`。
 
     :param code: 语言代码，省略时使用当前解析结果。
     :return: 可直接调用 ``.t()`` 方法的 :class:`Locale` 对象。
     """
-    _connect()
     resolved = normalize(code) if code else _current()
+    _connect(resolved)
     if resolved not in _cache:
-        _cache[resolved] = Locale(resolved, fallback_lng=[code for code in FALLBACK_LOCALES if code != resolved])
+        locale_cls = _backend().Locale
+        _cache[resolved] = locale_cls(resolved, fallback_lng=[item for item in FALLBACK_LOCALES if item != resolved])
     return _cache[resolved]
 
 

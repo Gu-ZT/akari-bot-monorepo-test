@@ -1,4 +1,4 @@
-"""akaribot.core.utils.petal 花瓣系统单元测试（依赖数据库与配置）。"""
+"""akaribot.core.services.petal 花瓣系统单元测试（依赖数据库与配置）。"""
 
 import time
 from datetime import datetime, timedelta
@@ -39,7 +39,7 @@ async def _other_target_session(msg: MockMessageSession, target_id: str, offset:
 
 async def _test_cost_petal_insufficient_with_mock():
     try:
-        from akaribot.core.utils.petal import cost_petal
+        from akaribot.core.services.petal import cost_petal
 
         await TestDataFactory.ensure_sender(petal=0)
         msg = MockMessageSession("~test")
@@ -57,7 +57,7 @@ async def _test_cost_petal_insufficient_with_mock():
 
 async def _test_petal_session_balance_stays_in_sync():
     from akaribot.core.database.models import SenderUnionInfo
-    from akaribot.core.utils.petal import gained_petal, lost_petal, cost_petal
+    from akaribot.core.services.petal import gained_petal, lost_petal, cost_petal
 
     await TestDataFactory.ensure_sender(petal=0)
     msg = MockMessageSession("~test")
@@ -80,7 +80,7 @@ async def _test_petal_session_balance_stays_in_sync():
 
 async def _test_sign_petal_once_per_day():
     from akaribot.core.database.models import SenderUnionInfo, StoredData
-    from akaribot.core.utils.petal import sign_get_petal
+    from akaribot.core.services.petal import sign_get_petal
 
     await TestDataFactory.ensure_sender(petal=0)
     msg = MockMessageSession("~test")
@@ -109,7 +109,7 @@ async def _test_sign_petal_once_per_day():
 
 
 async def _test_sign_is_shared_across_scenes():
-    from akaribot.core.utils.petal import sign_get_petal
+    from akaribot.core.services.petal import sign_get_petal
 
     await TestDataFactory.ensure_sender(petal=0)
     msg = MockMessageSession("~test")
@@ -129,7 +129,7 @@ async def _test_sign_is_shared_across_scenes():
 
 async def _test_sign_target_offset_change_rolls():
     from akaribot.core.database.models import StoredData
-    from akaribot.core.utils.petal import sign_get_petal
+    from akaribot.core.services.petal import sign_get_petal
 
     await TestDataFactory.ensure_sender(petal=0)
     msg = MockMessageSession("~test")
@@ -193,7 +193,7 @@ async def _test_sign_target_offset_change_rolls():
 
 async def _test_gained_lost_limits_follow_target_offset():
     from akaribot.core.database.models import StoredData
-    from akaribot.core.utils.petal import gained_petal, lost_petal
+    from akaribot.core.services.petal import gained_petal, lost_petal
 
     await TestDataFactory.ensure_sender(petal=10)
     msg = MockMessageSession("~test")
@@ -229,7 +229,7 @@ async def _test_gained_lost_limits_follow_target_offset():
 
 async def _test_petal_reset_runs_once_per_cycle():
     from akaribot.core.database.models import SenderUnionInfo, StoredData
-    from akaribot.core.utils.petal import PETAL_CYCLE_STORE_KEY, reset_petals_if_due
+    from akaribot.core.services.petal import PETAL_CYCLE_STORE_KEY, reset_petals_if_due
 
     sender = await TestDataFactory.ensure_sender(petal=10)
 
@@ -252,7 +252,7 @@ async def _test_petal_reset_runs_once_per_cycle():
 
 @func_case
 async def test_petal(tester: Tester):
-    """akaribot.core.utils.petal 花瓣系统测试"""
+    """akaribot.core.services.petal 花瓣系统测试"""
     await tester.test(_test_cost_petal_insufficient_with_mock, "cost_petal 花瓣不足 Mock 测试")
     await tester.test(_test_petal_session_balance_stays_in_sync, "花瓣变更后会话余额同步测试")
     await tester.test(_test_sign_petal_once_per_day, "签到每日仅一次且跨日重置测试")

@@ -1,5 +1,6 @@
 """出站发送流程敏感信息拦截的元素覆盖与各路径测试。"""
 
+import time
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -218,6 +219,88 @@ def _test_secret_update_registers_batch():
         Secret.data.update(saved)
 
 
+def _test_secret_check_uppercases_once():
+    class CountingStr(str):
+        upper_calls = 0
+
+        def upper(self):
+            type(self).upper_calls += 1
+            return super().upper()
+
+    saved = set(Secret.data)
+    try:
+        Secret.data.clear()
+        Secret.update([f"sec-{i}" for i in range(20)])
+        CountingStr.upper_calls = 0
+        sample = CountingStr("plain message without match")
+        found = Secret.check(sample)
+        return found is False and CountingStr.upper_calls == 1
+    finally:
+        Secret.data.clear()
+        Secret.data.update(saved)
+
+
+def _test_filter_badwords_overlap_and_lazy_i18n():
+    import akaribot.core.builtins.filter as badword_filter
+
+    rules = {
+        "short": ["ab", "bad"],
+        "long": ["bcde", "abcd"],
+        "dup": ["ab"],
+    }
+    with patch.dict(badword_filter.badword_rules, rules, clear=True):
+        # 交错重叠区间按长词优先，短词 ab 与长词 bcde 存在重叠时跳过 ab。
+        staggered = badword_filter.filter_badwords("abcde")
+        if not staggered.startswith("a{I18N:check.redacted") or "reason=long" not in staggered:
+            return False
+
+        # 同起点前缀重叠按长词优先。
+        prefixed = badword_filter.filter_badwords("abcd")
+        if "reason=long" not in prefixed or "ab" in prefixed:
+            return False
+
+        # 重复词按词库声明顺序保留首个分类，AT / KE 保护区间保持原样。
+        protected = badword_filter.filter_badwords("ab <AT:TEST|1|abcd> [KE:foo,key=bad]")
+        if "<AT:TEST|1|abcd>" not in protected or "reason=short" not in protected or "reason=dup" in protected:
+            return False
+
+        # 未命中任何屏蔽词时不得构造 I18NContext。
+        with patch.object(badword_filter, "I18NContext", side_effect=AssertionError("unexpected I18NContext")):
+            if (
+                badword_filter.filter_badwords("clean text without sensitive words")
+                != "clean text without sensitive words"
+            ):
+                return False
+
+        # 词库更新后缓存立即失效。
+        badword_filter.badword_rules["short"] = ["newly_added"]
+        updated = badword_filter.filter_badwords("hit newly_added ok")
+        return "newly_added" not in updated and "reason=short" in updated
+
+
+def _test_filter_badwords_5000_words_fast():
+    import akaribot.core.builtins.filter as badword_filter
+
+    words = [f"敏感词{i:04d}" for i in range(2500)] + [f"badword_{i:04d}" for i in range(2500)]
+    sample_clean = "这是一条常规群聊测试消息，用来验证五千个屏蔽词规模下的匹配性能 hello world 1234567890"
+    sample_hit = "消息里出现敏感词2499和badword_1234需要被准确替换为占位文本"
+
+    with patch.dict(badword_filter.badword_rules, {"cjk": words[:2500], "en": words[2500:]}, clear=True):
+        # 首次调用触发自动机构建并缓存。
+        if badword_filter.filter_badwords(sample_clean) != sample_clean:
+            return False
+        hit_result = badword_filter.filter_badwords(sample_hit)
+        if "敏感词2499" in hit_result or "badword_1234" in hit_result:
+            return False
+
+        iterations = 100
+        start = time.perf_counter()
+        for _ in range(iterations):
+            badword_filter.filter_badwords(sample_clean)
+        elapsed_ms = (time.perf_counter() - start) * 1000.0 / iterations
+        return elapsed_ms < 1.0
+
+
 @func_case
 async def test_secret_filter(tester: Tester):
     """出站发送流程敏感信息拦截测试"""
@@ -227,4 +310,7 @@ async def test_secret_filter(tester: Tester):
     await tester.test(_test_bot_send_private_message_replaces_leaking_chains, "Bot.send_private_message 拦截敏感信息")
     await tester.test(_test_card_text_is_filtered_and_localized, "卡片文案过滤词库并解析本地化，链接保持完整")
     await tester.test(_test_secret_update_registers_batch, "Secret.update 记录批量密钥")
+    await tester.test(_test_secret_check_uppercases_once, "Secret.check 单次调用仅转换一次大写")
+    await tester.test(_test_filter_badwords_overlap_and_lazy_i18n, "filter_badwords 重叠优先级与惰性 I18N 求值")
+    await tester.test(_test_filter_badwords_5000_words_fast, "filter_badwords 5000 词表平均耗时低于 1 ms")
     return tester

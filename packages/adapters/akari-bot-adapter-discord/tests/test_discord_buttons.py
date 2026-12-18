@@ -14,7 +14,7 @@ from akaribot.core.builtins.message.internal import ActionText
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.testing import Tester, func_case
 from akaribot.core.utils.button import build_button_rows
-from akaribot.core.utils.button_runtime import BUTTON_TOKEN_PREFIX, _clear_button_registry
+from akaribot.core.services.button_runtime import BUTTON_TOKEN_PREFIX, _clear_button_registry
 
 
 def _view():

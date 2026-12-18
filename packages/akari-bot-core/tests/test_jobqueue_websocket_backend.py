@@ -1,18 +1,30 @@
 """WebSocket JobQueue 完整后端测试。"""
 
 import asyncio
+import json
 import os
+import subprocess
 import sys
 import time
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from functools import partial
+from unittest.mock import patch
 from uuid import uuid4
 
+import orjson
+from websockets.asyncio.client import connect as ws_connect
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.frames import Close
+
+import akaribot.core.client.init as client_init_module
 from akaribot.core.config.jobqueue import JobQueueConfig, JobQueueSecretConfig
 from akaribot.core.paths import Paths
 from akaribot.core.queue.base import current_peer, JobQueueBase
 from akaribot.core.queue.errors import RpcProtocolError, RpcUnavailableError
-from akaribot.core.queue.peer import PeerSelector, SignalContext
+from akaribot.core.queue.peer import PeerSelector, ServiceRoute, SignalContext
+from akaribot.core.queue.server import JobQueueServer
 from akaribot.core.queue.websocket import (
     WebSocketHub,
     WebSocketJobQueueBackend,
@@ -460,6 +472,375 @@ async def _test_websocket_independent_process_roundtrip(shared_hub: WebSocketHub
             await hub.close()
 
 
+async def _test_websocket_event_driven_wakeup_and_single_encode(shared_hub: WebSocketHub | None = None):
+    owns_hub = shared_hub is None
+    hub = (
+        WebSocketHub(
+            WebSocketSettings(
+                url="ws://127.0.0.1:0/jobqueue",
+                token="wakeup-token",
+                command_timeout=_WS_TIMEOUT_SECONDS,
+                heartbeat_seconds=_WS_HEARTBEAT_SECONDS,
+            )
+        )
+        if shared_hub is None
+        else shared_hub
+    )
+    if owns_hub:
+        await hub.start()
+    settings = WebSocketSettings(
+        url=hub.url,
+        token=hub.settings.token,
+        queue_size=hub.settings.queue_size,
+        max_message_bytes=hub.settings.max_message_bytes,
+        command_timeout=_WS_TIMEOUT_SECONDS,
+        heartbeat_seconds=_WS_HEARTBEAT_SECONDS,
+    )
+    peers = []
+    pollers = []
+    try:
+        for index in range(2):
+            # 保持默认 100 ms 轮询周期，验证事件驱动唤醒无需等待轮询间隔。
+            class DefaultPollPeer(JobQueueBase):
+                name = f"WS-EVENT-{index}-{uuid4()}"
+                backend = WebSocketJobQueueBackend(settings)
+
+            DefaultPollPeer.configure_peer(
+                role="test",
+                service="ws-event-workers" if index else "ws-event-caller",
+                node_id=f"ws-event-node-{index}",
+            )
+            peers.append(DefaultPollPeer)
+        caller, receiver = peers
+
+        @receiver.register("websocket.fast")
+        async def fast(payload):
+            return payload
+
+        pollers = [asyncio.create_task(peer.check_job_queue()) for peer in peers]
+        await asyncio.gather(*(peer.wait_ready(timeout=_WS_WAIT_SECONDS) for peer in peers))
+        await _wait_control_plane_idle(hub, peers, _WS_WAIT_SECONDS)
+
+        # 预热一次后连续执行 5 次串行 RPC。若回退至 100 ms 轮询，5 次往返至少需要约 1000 ms。
+        assert await caller.call(receiver.name, "websocket.fast", "warmup", timeout=_WS_TIMEOUT_SECONDS) == "warmup"
+        dumps_count = 0
+        original_dumps = orjson.dumps
+
+        def counting_dumps(*args, **kwargs):
+            nonlocal dumps_count
+            dumps_count += 1
+            return original_dumps(*args, **kwargs)
+
+        started = time.perf_counter()
+        with patch("akaribot.core.queue.websocket.orjson.dumps", side_effect=counting_dumps):
+            for seq in range(5):
+                assert await caller.call(
+                    receiver.name, "websocket.fast", {"seq": seq}, timeout=_WS_TIMEOUT_SECONDS
+                ) == {"seq": seq}
+        elapsed = time.perf_counter() - started
+        # 每次往返仅编码 5 帧（send_many 命令、Hub 转发请求、command_result 响应、响应帧、Hub 转发响应）。
+        return elapsed < 0.25 * TIME_SCALE and dumps_count == 25
+    finally:
+        for peer in peers:
+            if peer.backend.ready:
+                await peer.begin_shutdown()
+        await asyncio.gather(*(peer.cancel_process_tasks() for peer in peers), return_exceptions=True)
+        for poller in pollers:
+            poller.cancel()
+        await asyncio.gather(*pollers, return_exceptions=True)
+        await asyncio.gather(*(peer.backend.close() for peer in peers), return_exceptions=True)
+        if owns_hub:
+            await hub.close()
+        else:
+            peer_names = {peer.name for peer in peers}
+            async with asyncio.timeout(2):
+                while any(name in hub.connections for name in peer_names):
+                    await asyncio.sleep(0.001)
+            async with hub._lock:
+                for name in peer_names:
+                    hub.peers.pop(name, None)
+                hub.deliveries.clear()
+
+
+async def _test_websocket_peer_states_cache_and_invalidation(shared_hub: WebSocketHub | None = None):
+    async with _websocket_peers(hub=shared_hub) as (_, peers):
+        caller, receiver = peers
+        await _wait_until(
+            lambda: (
+                receiver.name in caller.backend.connection.peer_states
+                and caller.backend.connection.peer_states[receiver.name].state == "ready"
+            ),
+            _WS_TIMEOUT_SECONDS,
+            "Caller did not receive peer_state ready broadcast",
+        )
+
+        command_calls = 0
+        original_command = caller.backend.connection._command_encoded
+
+        async def counting_command(operation: str, command_id: str, payload: bytes):
+            nonlocal command_calls
+            command_calls += 1
+            return await original_command(operation, command_id, payload)
+
+        with patch.object(caller.backend.connection, "_command_encoded", side_effect=counting_command):
+            found = await caller.registry.lookup(receiver.name)
+            resolved = await caller.registry.resolve(PeerSelector.peer(receiver.name))
+            routed = await caller.registry.select_route(ServiceRoute("websocket-workers", "key-1", role="test"))
+
+            # 使用当前节点的 WebSocket 注册表检验服务端目标可用性缓存命中路径。
+            with patch.object(JobQueueServer, "registry", caller.registry):
+                await JobQueueServer.ensure_target_available(receiver.name)
+                await JobQueueServer.ensure_target_available("websocket-workers")
+
+            if (
+                found is None
+                or found.peer_id != receiver.name
+                or [record.peer_id for record in resolved] != [receiver.name]
+                or routed is None
+                or routed.peer_id != receiver.name
+                or command_calls != 0
+            ):
+                return False
+
+            # 模拟缓存租约过期后必须回退至 Hub 查询并刷新本地租约。
+            stale_record = replace(
+                caller.backend.connection.peer_states[receiver.name],
+                lease_until=datetime.now(UTC) - timedelta(seconds=1),
+            )
+            caller.backend.connection.peer_states[receiver.name] = stale_record
+            refreshed = await caller.registry.lookup(receiver.name)
+            if refreshed is None or command_calls != 1:
+                return False
+
+        # 对端断开连接后，Hub 广播 stopped 状态使本地缓存立即失效。
+        await receiver.backend.close()
+        await _wait_until(
+            lambda: (
+                caller.backend.connection.peer_states.get(receiver.name) is not None
+                and caller.backend.connection.peer_states[receiver.name].state == "stopped"
+            ),
+            _WS_TIMEOUT_SECONDS,
+            "Caller did not receive peer_state stopped broadcast",
+        )
+        with patch.object(JobQueueServer, "registry", caller.registry):
+            try:
+                await JobQueueServer.ensure_target_available(receiver.name)
+                return False
+            except RpcUnavailableError:
+                return True
+
+
+async def _test_websocket_oversized_traceback_truncates_to_fit():
+    async with _websocket_peers(max_message_bytes=2048) as (_, peers):
+        caller, receiver = peers
+
+        @receiver.register("websocket.trace-fit")
+        async def trace_fit(payload):
+            return payload
+
+        with patch.object(caller, "_capture_caller_traceback", return_value="T" * 4096):
+            result = await caller.call(receiver.name, "websocket.trace-fit", {"ok": True}, timeout=_WS_TIMEOUT_SECONDS)
+        return result == {"ok": True}
+
+
+async def _test_websocket_hub_startup_skips_fastapi_and_uvicorn():
+    script = (
+        "import asyncio, json, sys\n"
+        "from akaribot.core.queue.websocket import WebSocketHub, WebSocketSettings\n"
+        "async def main():\n"
+        "    hub = WebSocketHub(WebSocketSettings(url='ws://127.0.0.1:0/jobqueue', token='t'))\n"
+        "    await hub.start()\n"
+        "    info = {'port': hub.port, 'url_eq': hub.url == hub.bound_url}\n"
+        "    await hub.close()\n"
+        "    return info\n"
+        "info = asyncio.run(main())\n"
+        "info['fastapi'] = 'fastapi' in sys.modules\n"
+        "info['uvicorn'] = 'uvicorn' in sys.modules\n"
+        "info['httpx'] = 'httpx' in sys.modules\n"
+        "print(json.dumps(info))\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=30)
+    if proc.returncode != 0:
+        raise AssertionError(proc.stderr or proc.stdout)
+    payload = json.loads(proc.stdout)
+    if not (
+        payload["port"] > 0
+        and payload["url_eq"]
+        and not payload["fastapi"]
+        and not payload["uvicorn"]
+        and not payload["httpx"]
+    ):
+        return False
+
+    # 验证无效路径请求返回 404 状态码。
+    hub = WebSocketHub(
+        WebSocketSettings(
+            url="ws://127.0.0.1:0/jobqueue",
+            token="path-check-token",
+            command_timeout=_WS_TIMEOUT_SECONDS,
+            heartbeat_seconds=_WS_HEARTBEAT_SECONDS,
+        )
+    )
+    await hub.start()
+    try:
+        wrong_url = f"ws://127.0.0.1:{hub.port}/other"
+        try:
+            async with ws_connect(wrong_url, proxy=None):
+                return False
+        except InvalidStatus as exc:
+            return exc.response.status_code == 404
+    finally:
+        await hub.close()
+
+
+async def _test_websocket_transient_disconnect_reconnects_and_recovers():
+    token = "reconnect-token"
+    hub = WebSocketHub(
+        WebSocketSettings(
+            url="ws://127.0.0.1:0/jobqueue",
+            token=token,
+            command_timeout=_WS_TIMEOUT_SECONDS,
+            heartbeat_seconds=_WS_HEARTBEAT_SECONDS,
+        )
+    )
+    await hub.start()
+    bound_port = hub.port
+    hub_url = hub.url
+    client_settings = WebSocketSettings(
+        url=hub_url,
+        token=token,
+        command_timeout=_WS_TIMEOUT_SECONDS,
+        heartbeat_seconds=_WS_HEARTBEAT_SECONDS,
+    )
+    peers = []
+    pollers = []
+    hub_restarted: WebSocketHub | None = None
+    try:
+        for index in range(2):
+
+            class ReconnectPeer(JobQueueBase):
+                name = f"WS-RECONNECT-{index}-{uuid4()}"
+                POLL_INTERVAL_SECONDS = 0.005
+                backend = WebSocketJobQueueBackend(client_settings)
+
+            ReconnectPeer.backend.connection.RECONNECT_INITIAL_DELAY = 0.02
+            ReconnectPeer.backend.connection.RECONNECT_MAX_DELAY = 0.08
+            ReconnectPeer.configure_peer(
+                role="test",
+                service="ws-reconnect-workers" if index else "ws-reconnect-caller",
+                node_id=f"ws-reconnect-node-{index}",
+            )
+            peers.append(ReconnectPeer)
+        caller, receiver = peers
+        hang_started = asyncio.Event()
+
+        @receiver.register("websocket.recover")
+        async def recover(payload):
+            return payload
+
+        @receiver.register("websocket.hang-before-restart")
+        async def hang_before_restart(payload):
+            hang_started.set()
+            await asyncio.Event().wait()
+
+        pollers = [asyncio.create_task(peer.check_job_queue()) for peer in peers]
+        await asyncio.gather(*(peer.wait_ready(timeout=_WS_WAIT_SECONDS) for peer in peers))
+        await _wait_control_plane_idle(hub, peers, _WS_WAIT_SECONDS)
+        if await caller.call(receiver.name, "websocket.recover", 1, timeout=_WS_TIMEOUT_SECONDS) != 1:
+            return False
+
+        # 模拟 Hub 重启。执行中的调用应立即抛出 RpcUnavailableError，客户端进入指数退避重连。
+        inflight = asyncio.create_task(
+            caller.call(receiver.name, "websocket.hang-before-restart", None, timeout=_WS_TIMEOUT_SECONDS)
+        )
+        await asyncio.wait_for(hang_started.wait(), _WS_TIMEOUT_SECONDS)
+        await hub.close()
+        try:
+            await asyncio.wait_for(inflight, _WS_TIMEOUT_SECONDS)
+            return False
+        except RpcUnavailableError:
+            pass
+
+        # 同端口重新启动 Hub，双方应自动重连、重新注册并恢复双向 RPC。
+        hub_restarted = WebSocketHub(
+            WebSocketSettings(
+                url=f"ws://127.0.0.1:{bound_port}/jobqueue",
+                token=token,
+                command_timeout=_WS_TIMEOUT_SECONDS,
+                heartbeat_seconds=_WS_HEARTBEAT_SECONDS,
+            )
+        )
+        await hub_restarted.start()
+        await _wait_until(
+            lambda: (
+                caller.backend.ready
+                and receiver.backend.ready
+                and receiver.name in caller.backend.connection.peer_states
+                and caller.backend.connection.peer_states[receiver.name].state == "ready"
+            ),
+            _WS_WAIT_SECONDS,
+            "Peers did not reconnect and re-register after Hub restart",
+        )
+        recovered = await caller.call(receiver.name, "websocket.recover", 42, timeout=_WS_TIMEOUT_SECONDS)
+        if recovered != 42:
+            return False
+
+        # 收到致命策略关闭码 1008 时必须立即中止重连，避免死循环。
+        fatal_peer_conn = caller.backend.connection
+        result = await fatal_peer_conn._reconnect(ConnectionClosed(Close(1008, "Authentication failed"), None))
+        return result is False
+    finally:
+        for peer in peers:
+            if peer.backend.ready:
+                await peer.begin_shutdown()
+        await asyncio.gather(*(peer.cancel_process_tasks() for peer in peers), return_exceptions=True)
+        for poller in pollers:
+            poller.cancel()
+        await asyncio.gather(*pollers, return_exceptions=True)
+        await asyncio.gather(*(peer.backend.close() for peer in peers), return_exceptions=True)
+        await hub.close()
+        if hub_restarted is not None:
+            await hub_restarted.close()
+
+
+async def _test_client_check_queue_backoff_and_healthy_reset():
+    recorded_sleeps: list[float] = []
+    fake_clock = 0.0
+    attempts = 0
+
+    async def fake_check_job_queue():
+        nonlocal attempts, fake_clock
+        attempts += 1
+        if attempts == 4:
+            # 模拟节点稳定运行超过重置阈值后发生偶发异常。
+            fake_clock += client_init_module.QUEUE_HEALTHY_RESET_SECONDS + 1.0
+        raise RuntimeError(f"transient failure #{attempts}")
+
+    async def fake_sleep(seconds: float):
+        recorded_sleeps.append(seconds)
+        if len(recorded_sleeps) >= 5:
+            raise asyncio.CancelledError
+
+    with (
+        patch.object(client_init_module.JobQueueClient, "check_job_queue", new=fake_check_job_queue),
+        patch.object(client_init_module.asyncio, "sleep", new=fake_sleep),
+        patch.object(client_init_module.time, "monotonic", side_effect=lambda: fake_clock),
+        patch.object(client_init_module.random, "uniform", return_value=0.0),
+        patch.object(client_init_module.Logger, "exception"),
+    ):
+        try:
+            await client_init_module.check_queue()
+        except asyncio.CancelledError:
+            pass
+
+    base = client_init_module.QUEUE_RESTART_DELAY
+    factor = client_init_module.QUEUE_RESTART_BACKOFF_FACTOR
+    expected = [base, base * factor, base * (factor**2), base, base * factor]
+    return len(recorded_sleeps) == len(expected) and all(
+        abs(actual - target) < 1e-9 for actual, target in zip(recorded_sleeps, expected)
+    )
+
+
 @func_case
 async def test_jobqueue_websocket_backend(tester: Tester):
     shared_hub = WebSocketHub(
@@ -513,6 +894,30 @@ async def test_jobqueue_websocket_backend(tester: Tester):
         await tester.test(
             partial(_test_websocket_independent_process_roundtrip, shared_hub),
             "WebSocket 独立进程发现、信号、RPC 与反向调用",
+        )
+        await tester.test(
+            partial(_test_websocket_event_driven_wakeup_and_single_encode, shared_hub),
+            "WebSocket 事件驱动低延迟唤醒与单次编码复用",
+        )
+        await tester.test(
+            partial(_test_websocket_peer_states_cache_and_invalidation, shared_hub),
+            "WebSocket 本地节点状态缓存命中与断线失效",
+        )
+        await tester.test(
+            _test_websocket_oversized_traceback_truncates_to_fit,
+            "WebSocket 超长调用栈自动截断并满足帧上限",
+        )
+        await tester.test(
+            _test_websocket_hub_startup_skips_fastapi_and_uvicorn,
+            "WebSocket Hub 轻量启动不加载 FastAPI 与 uvicorn 并拒绝无效路径",
+        )
+        await tester.test(
+            _test_websocket_transient_disconnect_reconnects_and_recovers,
+            "WebSocket 瞬时中断指数退避自动重连并恢复 RPC",
+        )
+        await tester.test(
+            _test_client_check_queue_backoff_and_healthy_reset,
+            "客户端队列监控按指数退避重启并在稳定运行后重置退避",
         )
     finally:
         await shared_hub.close()

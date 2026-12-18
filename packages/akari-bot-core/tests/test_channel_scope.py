@@ -6,11 +6,11 @@ from unittest.mock import patch
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.builtins.session.internal import MessageSession
 from akaribot.core.builtins.session.tasks import SessionTaskManager
-from akaribot.core.utils.cooldown import CoolDown, _cd_dict
+from akaribot.core.services.cooldown import CoolDown, _cd_dict
 from akaribot.core.builtins.parser.hooks import HookPoint, Stop, dispatch_parser_hook
 from akaribot.core.database.models import SenderUnionInfo, StoredData, TargetUnionInfo, TargetUnionBind
-from akaribot.core.utils.game import PlayState
-import akaribot.core.utils.petal as petal_module
+from akaribot.core.services.game import PlayState
+import akaribot.core.services.petal as petal_module
 from akaribot.testing import func_case, Tester
 
 
@@ -187,7 +187,7 @@ async def _test_parser_cooldown_shared_within_channel_and_user_union():
 async def _test_parser_command_cooldown_overrides_global():
     from akaribot.core.loader import ModulesManager
     from akaribot.core.module_runtime import ModuleRuntimeManager
-    from akaribot.core.utils.cooldown import COMMAND_COOLDOWNS_KEY
+    from akaribot.core.services.cooldown import COMMAND_COOLDOWNS_KEY
     from akaribot.testing.mock.session import MockMessageSession
 
     target = await TargetUnionInfo.resolve_union("CDCMDA|Group|1")

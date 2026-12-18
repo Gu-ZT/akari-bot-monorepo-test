@@ -1,5 +1,8 @@
 """Satori 适配器消息转换单元测试。"""
 
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
 from satori import element as sat
 
 from akaribot.adapters.satori.utils import (
@@ -187,4 +190,53 @@ async def test_satori_outbound(tester: Tester):
     await tester.test(_test_outbound_quote_and_mention, "引用与提及元素")
     await tester.test(_test_outbound_self_mention_and_image, "跳过自身提及与图片转换")
     await tester.test(_test_outbound_line_breaks, "换行与元素边界保留")
+    return tester
+
+
+async def _test_guild_member_removed_uses_server_rpc():
+    import akaribot.adapters.satori.bot as satori_bot
+
+    account = SimpleNamespace(self_id="bot-1", platform="qq")
+    event = SimpleNamespace(
+        platform="qq",
+        user=SimpleNamespace(id="bot-1"),
+        guild=SimpleNamespace(id="guild-9"),
+        operator=SimpleNamespace(id="op-7"),
+    )
+    record_action = AsyncMock(
+        side_effect=[
+            {"triggered": False, "muted": False, "sender_superuser": False, "recorded_count": 0, "target_ids": []},
+            {
+                "triggered": True,
+                "muted": False,
+                "sender_superuser": False,
+                "recorded_count": 2,
+                "target_ids": ["Satori|Channel|qq|guild-9|c1", "Satori|Channel|qq|guild-9|c2"],
+            },
+        ]
+    )
+    tos_report = AsyncMock()
+
+    with (
+        patch.object(satori_bot, "enable_tos", True),
+        patch.object(satori_bot, "client_retired", False),
+        patch.object(satori_bot, "_tos_report", new=tos_report),
+        patch.object(satori_bot.ServerAPI, "record_unfriendly_action", new=record_action),
+    ):
+        await satori_bot.guild_member_removed_handler(account, event)
+        await satori_bot.guild_member_removed_handler(account, event)
+
+    return (
+        record_action.await_count == 2
+        and record_action.await_args.kwargs["target_prefix"] == "Satori|Channel|qq|guild-9|"
+        and record_action.await_args.kwargs["action"] == "kick"
+        and tos_report.await_count == 1
+        and tos_report.await_args.args[1] == "Satori|Channel|qq|guild-9|c1"
+    )
+
+
+@func_case
+async def test_satori_events(tester: Tester):
+    """akaribot.adapters.satori.bot Satori 事件策略 RPC 测试。"""
+    await tester.test(_test_guild_member_removed_uses_server_rpc, "退群违规事件通过服务端 RPC 记录并触发报告")
     return tester

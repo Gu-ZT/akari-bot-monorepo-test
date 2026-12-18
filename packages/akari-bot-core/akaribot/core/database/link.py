@@ -1,9 +1,15 @@
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from akaribot.core.config.base import CoreSecretConfig
 from akaribot.core.constants import database_path
 from akaribot.core.paths import Paths
+
+if TYPE_CHECKING:
+    db_link: str
+    db_type: str
+    db_path: str
 
 SQLITE_CONNECTION_DEFAULTS = {
     # Tortoise 按照参数顺序执行 PRAGMA。先延长锁等待时间，再尝试切换至 WAL 模式，
@@ -45,17 +51,37 @@ def _anchor_sqlite_link(link: str) -> str:
     return f"{prefix}://{resolved.as_posix()}{separator}{query}"
 
 
-db_link = CoreSecretConfig.db_path
-db_parts = db_link.split("://")
-db_type = db_parts[0].split("+")[0] if db_parts else "sqlite"
-db_path = database_path
+def get_raw_db_link() -> str:
+    """获取当前配置中的原始数据库连接字符串。"""
+    if "db_link" in globals():
+        return str(globals()["db_link"])
+    return CoreSecretConfig.db_path
 
-_sqlite_file = _resolve_sqlite_path(db_link)
-if _sqlite_file is not None:
-    db_path = _sqlite_file.parent
-# 内存数据库无需创建文件，因此不预先创建目录。其他后端需要预先创建目录，以确保驱动正常打开文件。
-if _sqlite_file is not None or db_type != "sqlite":
-    db_path.mkdir(parents=True, exist_ok=True)
+
+def get_db_type(link: str | None = None) -> str:
+    """解析数据库连接字符串对应的后端类型名称。"""
+    raw = get_raw_db_link() if link is None else link
+    parts = raw.split("://")
+    return parts[0].split("+")[0] if parts else "sqlite"
+
+
+def get_db_path(link: str | None = None) -> Path:
+    """解析数据库连接对应的本机目录路径。"""
+    raw = get_raw_db_link() if link is None else link
+    sqlite_file = _resolve_sqlite_path(raw)
+    if sqlite_file is not None:
+        return sqlite_file.parent
+    return database_path
+
+
+def ensure_db_dir(link: str | None = None) -> Path:
+    """按需为当前数据库连接创建本机存储目录，内存数据库跳过目录创建。"""
+    raw = get_raw_db_link() if link is None else link
+    sqlite_file = _resolve_sqlite_path(raw)
+    target_dir = sqlite_file.parent if sqlite_file is not None else database_path
+    if sqlite_file is not None or get_db_type(raw) != "sqlite":
+        target_dir.mkdir(parents=True, exist_ok=True)
+    return target_dir
 
 
 def prepare_db_link(link: str) -> str:
@@ -77,4 +103,16 @@ def prepare_db_link(link: str) -> str:
 
 
 def get_db_link():
-    return prepare_db_link(db_link)
+    raw = get_raw_db_link()
+    ensure_db_dir(raw)
+    return prepare_db_link(raw)
+
+
+def __getattr__(name: str):
+    if name == "db_link":
+        return CoreSecretConfig.db_path
+    if name == "db_type":
+        return get_db_type()
+    if name == "db_path":
+        return get_db_path()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

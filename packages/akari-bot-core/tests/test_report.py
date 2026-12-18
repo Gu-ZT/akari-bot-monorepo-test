@@ -50,7 +50,7 @@ async def _test_targets_are_used_without_email():
     bot.pick_channel_heads = AsyncMock(return_value=["target-a"])
     with (
         patch.object(SMTPConfig, "enable_email_report", False),
-        patch("akaribot.core.smtp.exports", {"Bot": bot}),
+        patch("akaribot.core.smtp.get_bot", return_value=bot),
     ):
         await send_report("message", "subject", "body", direct_sender=direct_sender, targets=["report"])
 

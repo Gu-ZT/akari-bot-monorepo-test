@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from akaribot.core.builtins.parser.hooks import HookPoint
 from akaribot.core.component import module
 from akaribot.core.database.models import TargetUnionBind
-from akaribot.core.utils.retired import (
+from akaribot.core.services.retired import (
     is_module_allowed_when_retired,
     is_retired_client,
     is_retired_target,

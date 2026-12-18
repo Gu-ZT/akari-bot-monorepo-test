@@ -193,6 +193,7 @@ async def test_session_draft_outgoing(tester: Tester):
     await tester.test(_test_outgoing_message_nodes_isolated, "outgoing MessageNodes isolated")
     await tester.test(_test_apply_from_detaches_draft_reference, "apply_from detaches draft reference")
     await tester.test(_test_draft_messages_type_validated, "draft messages type validated")
+    await tester.test(_test_draft_copy_on_write_skips_unused_clones, "SessionDraft 写时复制跳过未触碰字段克隆测试")
 
 
 def _test_readonly_containers_detached():
@@ -386,6 +387,67 @@ def _test_draft_messages_type_validated():
         draft2.messages = MessageChain.assign("ok")
         draft2.commit()
         assert msg.session_info.messages is not None
+        return True
+    except Exception:
+        import traceback
+
+        traceback.print_exc()
+        return False
+
+
+def _test_draft_copy_on_write_skips_unused_clones():
+    try:
+        from unittest.mock import patch
+
+        from akaribot.core.builtins.message.chain import MessageChain
+        from akaribot.core.builtins.parser.hooks import draft as draft_module
+
+        msg = _FakeMsg()
+        msg.session_info.messages = MessageChain.assign("hello")
+
+        deepcopy_calls = 0
+        copy_messages_calls = 0
+        original_deepcopy = draft_module.deepcopy
+        original_copy_messages = draft_module._copy_messages
+
+        def tracked_deepcopy(value):
+            nonlocal deepcopy_calls
+            deepcopy_calls += 1
+            return original_deepcopy(value)
+
+        def tracked_copy_messages(value):
+            nonlocal copy_messages_calls
+            copy_messages_calls += 1
+            return original_copy_messages(value)
+
+        with (
+            patch.object(draft_module, "deepcopy", side_effect=tracked_deepcopy),
+            patch.object(draft_module, "_copy_messages", side_effect=tracked_copy_messages),
+        ):
+            # 未读取或修改任何字段时，构造与提交均不触发深拷贝或消息链克隆。
+            untouched = build_session_draft(msg.session_info)
+            untouched.commit()
+            assert deepcopy_calls == 0
+            assert copy_messages_calls == 0
+
+            # 仅修改 tmp 时仅克隆 tmp，跳过 messages 克隆。
+            partial = build_session_draft(msg.session_info)
+            assert partial.bot_name == "Bot"
+            assert partial.locale_lang == "zh_cn"
+            partial.set_tmp("b", "2")
+            partial.commit()
+            assert deepcopy_calls == 1
+            assert copy_messages_calls == 0
+            assert msg.session_info.tmp == {"a": "1", "b": "2"}
+            partial._tmp["after"] = "3"
+            assert "after" not in msg.session_info.tmp
+
+            # 触碰 messages 后按写时复制隔离，撤销草稿不污染原始消息链。
+            msg_draft = build_session_draft(msg.session_info)
+            msg_draft.messages.values[0].text = "mutated"
+            msg_draft.revoke()
+            assert copy_messages_calls == 1
+            assert msg.session_info.messages.values[0].text == "hello"
         return True
     except Exception:
         import traceback

@@ -13,7 +13,7 @@ from akaribot.core.builtins.message.elements import MentionElement, VideoElement
 from akaribot.core.builtins.message.internal import Audio, Image, Plain
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.i18n import Locale
-from akaribot.core.utils.session import inject_features
+from akaribot.core.services.session import inject_features
 from akaribot.testing import Tester, func_case
 
 
@@ -157,6 +157,58 @@ async def _test_self_mention_only_message_is_not_sent() -> bool:
     return result == [] and client.send_group_msg.await_count == 0
 
 
+async def _test_policy_and_unfriendly_actions_use_server_rpc() -> bool:
+    fake_client = SimpleNamespace(
+        call_action=AsyncMock(),
+        send=AsyncMock(),
+    )
+    query_policy = AsyncMock(
+        side_effect=[
+            {"target_blocked": False, "sender_blocked": True, "sender_superuser": False, "sender_trusted": False},
+            {"target_blocked": True, "sender_blocked": False, "sender_superuser": False, "sender_trusted": False},
+            {"target_blocked": True, "sender_blocked": False, "sender_superuser": False, "sender_trusted": False},
+        ]
+    )
+    record_action = AsyncMock(
+        side_effect=[
+            {"triggered": True, "muted": True, "sender_superuser": False, "recorded_count": 1, "target_ids": []},
+            {"triggered": True, "muted": False, "sender_superuser": False, "recorded_count": 1, "target_ids": []},
+        ]
+    )
+    tos_report = AsyncMock()
+
+    with (
+        patch.object(onebot_bot, "aiocqhttp_bot", new=fake_client),
+        patch.object(onebot_bot, "enable_tos", True),
+        patch.object(onebot_bot, "client_retired", False),
+        patch.object(onebot_bot, "_tos_report", new=tos_report),
+        patch.object(onebot_bot.AiocqhttpConfig, "qq_allow_approve_friend", True),
+        patch.object(onebot_bot.AiocqhttpConfig, "qq_allow_approve_group_invite", True),
+        patch.object(onebot_bot.ServerAPI, "query_union_policy", new=query_policy),
+        patch.object(onebot_bot.ServerAPI, "record_unfriendly_action", new=record_action),
+    ):
+        friend_res = await onebot_bot._friend_request_handler(SimpleNamespace(user_id=101))
+        invite_res = await onebot_bot._group_invite_handler(SimpleNamespace(user_id=102, group_id=202))
+        await onebot_bot._group_blocklist_handler(SimpleNamespace(group_id=202))
+        await onebot_bot._group_ban_handler(
+            SimpleNamespace(sub_type="ban", user_id=999, self_id=999, operator_id=103, group_id=202, duration=259200)
+        )
+        await onebot_bot._group_decrease_handler(SimpleNamespace(sub_type="kick_me", operator_id=104, group_id=202))
+
+    actions = [(call.args[0], call.kwargs) for call in fake_client.call_action.await_args_list]
+    return (
+        friend_res == {"approve": False}
+        and invite_res == {"approve": False}
+        and fake_client.send.await_count == 1
+        and tos_report.await_count == 2
+        and ("set_group_leave", {"group_id": 202}) in actions
+        and ("delete_friend", {"friend_id": 103}) in actions
+        and ("delete_friend", {"friend_id": 104}) in actions
+        and record_action.await_args_list[0].kwargs["check_mute"] is False
+        and record_action.await_args_list[1].kwargs["action"] == "kick"
+    )
+
+
 @func_case
 async def test_onebot_adapter(tester: Tester):
     """OneBot 适配器跳过不可用的媒体元素。"""
@@ -166,4 +218,7 @@ async def test_onebot_adapter(tester: Tester):
     await tester.test(_test_only_self_mention_falls_back_to_help, "OneBot 仅 @ 自己时回退到帮助")
     await tester.test(_test_self_mentions_are_not_rendered_outbound, "OneBot 出站不 @ 机器人自己")
     await tester.test(_test_self_mention_only_message_is_not_sent, "OneBot 仅提及自己时不发送空消息")
+    await tester.test(
+        _test_policy_and_unfriendly_actions_use_server_rpc, "OneBot 策略查询与违规记录通过服务端 RPC 执行"
+    )
     return tester

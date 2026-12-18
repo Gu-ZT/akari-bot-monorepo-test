@@ -5,7 +5,7 @@ from akaribot.core.builtins.bot import Bot
 from akaribot.core.builtins.message.internal import Image, I18NContext, Plain
 from akaribot.core.builtins.parser.hooks import HookPoint
 from akaribot.core.logger import Logger
-from akaribot.core.utils.image_table import image_table_render, ImageTable
+from akaribot.core.services.image_table import image_table_render, ImageTable
 from akaribot.modules.core.common_tools.setup import setup
 
 

@@ -1,4 +1,4 @@
-"""akaribot.core.utils.retired 公告文案读取、已发送记录与排队单元测试。"""
+"""akaribot.core.services.retired 公告文案读取、已发送记录与排队单元测试。"""
 
 import asyncio
 import tempfile
@@ -6,10 +6,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import akaribot.core.utils.retired as retired_module
+import akaribot.core.services.retired as retired_module
 
 from akaribot.core.database.models import StoredData
-from akaribot.core.utils.retired import (
+from akaribot.core.services.retired import (
     NOTIFIED_STORED_KEY,
     has_notified,
     mark_notified,
@@ -231,7 +231,7 @@ async def _test_notice_cleanup_cancels_retained_delivery():
 
 @func_case
 async def test_retired_notice(tester: Tester):
-    """akaribot.core.utils.retired 公告读取、已发送记录与排队测试"""
+    """akaribot.core.services.retired 公告读取、已发送记录与排队测试"""
     await tester.test(_test_notice_exact_locale, "命中当前语言测试")
     await tester.test(_test_notice_falls_back_to_zh_cn, "回退 zh_cn 测试")
     await tester.test(_test_notice_missing_returns_none, "文案缺失兜底测试")

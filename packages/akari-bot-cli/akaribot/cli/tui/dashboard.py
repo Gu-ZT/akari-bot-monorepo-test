@@ -12,7 +12,17 @@ from akaribot.cli import config_files, i18n
 from akaribot.cli.instances import InstanceRegistry, probe_running
 from akaribot.cli.tui import _compat as compat
 from akaribot.cli.tui import context, layout_tree
-from akaribot.cli.tui.client import CliClient, CliClientError, OperationResult, tail_text
+from akaribot.cli.tui.client import (
+    CliClient,
+    CliClientError,
+    OperationResult,
+    fetch_registry_snapshot,
+    invalidate_registry_cache,
+    local_doctor_payload,
+    run_local_core_json,
+    tail_text,
+    use_local_cli,
+)
 
 STATE_RUNNING = "running"
 STATE_STOPPED = "stopped"
@@ -269,7 +279,15 @@ class SystemServiceControl:
         )
 
     def service_status(self) -> ServiceRow:
-        """通过 ``akaribot service status --json`` 读取当前服务状态。"""
+        """读取当前服务单元状态。默认在进程内查询，测试注入或指定外部 CLI 时通过子进程查询。"""
+        if self._client.is_local:
+            try:
+                from akaribot.cli.service import ServiceBackend, detect_backend
+
+                report = ServiceBackend(kind=detect_backend(), home=Path.home()).status()
+            except Exception as error:  # noqa: BLE001 - 服务状态探测失败仅展示原因，保持界面运行。
+                return ServiceRow(backend="unsupported", installed=False, detail=f"{type(error).__name__}: {error}")
+            return self._row(report.as_dict())
         try:
             payload = self._client.run_json(("service", "status", "--json"), timeout=self.timeout, expect_mapping=True)
         except CliClientError as error:
@@ -599,23 +617,33 @@ class LocalSetupSummarySource:
     def _doctor(self, root: Path) -> tuple[int | None, int | None, int | None, str, str]:
         argv = self._client.argv("doctor", "--json")
         self.last_argv = tuple(argv)
-        # 诊断发现错误时返回非零退出码，但标准输出中仍包含有效统计数据。
-        try:
-            payload = self._client.run_json(
-                (), raw_argv=argv, root=root, timeout=self.timeout, allow_nonzero=True, expect_mapping=True
-            )
-        except CliClientError as error:
-            if error.kind == "timeout":
-                reason = i18n.t("cli.tui.dashboard.setup_cli_timeout", seconds=f"{self.timeout:g}")
+        if self._client.is_local:
+            try:
+                payload: Mapping[str, Any] = local_doctor_payload(root, timeout=self.timeout)
+            except Exception as error:  # noqa: BLE001 - 诊断失败仅记录原因，不中断其余摘要字段。
+                reason = i18n.t("cli.tui.dashboard.setup_doctor_unreadable", code=1)
+                detail = str(error).strip()
+                if detail:
+                    reason = f"{reason}{i18n.t('cli.tui.common.error_separator')}{detail}"
                 return None, None, None, reason, reason
-            if error.kind in ("missing", "oserror") and error.cause is not None:
-                reason = f"{type(error.cause).__name__}: {error.cause}"
+        else:
+            # 诊断发现错误时返回非零退出码，但标准输出中仍包含有效统计数据。
+            try:
+                payload = self._client.run_json(
+                    (), raw_argv=argv, root=root, timeout=self.timeout, allow_nonzero=True, expect_mapping=True
+                )
+            except CliClientError as error:
+                if error.kind == "timeout":
+                    reason = i18n.t("cli.tui.dashboard.setup_cli_timeout", seconds=f"{self.timeout:g}")
+                    return None, None, None, reason, reason
+                if error.kind in ("missing", "oserror") and error.cause is not None:
+                    reason = f"{type(error.cause).__name__}: {error.cause}"
+                    return None, None, None, reason, reason
+                reason = i18n.t("cli.tui.dashboard.setup_doctor_unreadable", code=error.returncode)
+                tail = tail_text(error.stderr) or tail_text(error.stdout)
+                if tail:
+                    reason = f"{reason}{i18n.t('cli.tui.common.error_separator')}{tail}"
                 return None, None, None, reason, reason
-            reason = i18n.t("cli.tui.dashboard.setup_doctor_unreadable", code=error.returncode)
-            tail = tail_text(error.stderr) or tail_text(error.stdout)
-            if tail:
-                reason = f"{reason}{i18n.t('cli.tui.common.error_separator')}{tail}"
-            return None, None, None, reason, reason
         unreadable = i18n.t("cli.tui.dashboard.setup_checks_unreadable")
         checks = payload.get("checks")
         checks = checks if isinstance(checks, Mapping) else {}
@@ -637,9 +665,17 @@ class LocalSetupSummarySource:
 
     def _placeholders(self, root: Path) -> tuple[int | None, str, bool]:
         try:
-            payload = self._client.run_json(
-                ("config", "placeholders", "--json"), root=root, timeout=self.timeout, expect_mapping=True
-            )
+            if self._client.is_local:
+                config_dir = root / CONFIG_DIRNAME
+                tables = sorted({path.stem for path in config_dir.rglob(CONFIG_GLOB)}) if config_dir.is_dir() else []
+                args = (
+                    ("placeholders", "--tables", ",".join(tables), "--json") if tables else ("placeholders", "--json")
+                )
+                payload = run_local_core_json(root, "config", *args, timeout=self.timeout, expect_mapping=True)
+            else:
+                payload = self._client.run_json(
+                    ("config", "placeholders", "--json"), root=root, timeout=self.timeout, expect_mapping=True
+                )
         except CliClientError as error:
             if error.kind == "timeout":
                 detail = i18n.t("cli.tui.dashboard.setup_placeholders_timeout", seconds=f"{self.timeout:g}")
@@ -883,6 +919,19 @@ class LocalDashboardSource:
         }, ""
 
     def _version_from_cli(self, root: Path) -> tuple[str, str]:
+        if self._module_source is None and self._instance_factory is None and use_local_cli(runner=self._runner):
+            try:
+                snapshot = fetch_registry_snapshot(root, timeout=self.timeout)
+                if snapshot.error is not None:
+                    raise snapshot.error
+            except Exception as error:  # noqa: BLE001 - 失败仅写入来源说明。
+                return "", i18n.t("cli.tui.dashboard.src_list_failed", kind=type(error).__name__, error=error)
+            candidates = {name.casefold() for name in CORE_DIST_CANDIDATES}
+            for info in snapshot.packages.values():
+                names = {info.name.casefold(), info.dist.casefold()}
+                if names & candidates:
+                    return info.version or "", "module list --json"
+            return "", i18n.t("cli.tui.dashboard.src_no_core_record")
         source = self._resolve_module_source(root)
         if source is None:
             return "", i18n.t("cli.tui.dashboard.src_modules_unavailable")
@@ -2171,6 +2220,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self.app.show_page(page_key)
 
     def action_refresh(self) -> None:
+        invalidate_registry_cache()
         self.refresh_snapshot(force=True)
         self.refresh_setup()
 

@@ -25,7 +25,7 @@ from akaribot.core.builtins.message.internal import ActionText, Button, Image, M
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.i18n import Locale
 from akaribot.testing import Tester, func_case
-from akaribot.core.utils.image_split import image_split
+from akaribot.core.api.adapters import image_split
 
 
 def _visible(chunks: list[str]) -> str:

@@ -17,11 +17,16 @@ AkariBot 采用多进程与模块化多包架构。`core` 提供运行时与公�
 | --- | --- | --- |
 | BotDaemon | `python -m akaribot.core.entrypoints.run` | 获取实例级锁，运行初始化前阶段（`pre-init`），启动并监控所有子进程 |
 | `pre-init` | 守护进程以 `spawn`（Windows、macOS）或 `forkserver` 启动 | 唯一可写入配置的进程，补充缺失配置项、创建数据表并执行迁移 |
-| 平台进程 | 每个适配器实例对应一个进程，进程名称为 `client_name` | 对接聊天平台 SDK，保存消息上下文与按钮状态 |
+| 平台进程 | 默认每个实例对应 1 个独立进程（名称为 `client_name`），也可合并至共享宿主进程 `adapters-host` | 对接聊天平台 SDK，保存消息上下文与按钮状态 |
 | Server | 进程名称为 `server` | 解析命令与正则，执行模块逻辑，运行计划任务 |
 | jobqueue-hub | 进程名称为 `jobqueue-hub`（仅在启用内置 WebSocket 后端时启动） | 维护节点连接，路由跨进程调用并转发控制信号 |
 
 守护进程在启动子进程前会设置环境变量 `AKARI_CONFIG_READONLY=1`，让平台进程与 Server 以只读方式访问配置。仅 `pre-init` 进程在写入前清除该标记。
+
+适配器进程支持以下 2 种运行机制：
+
+- **无数据库模式**：在 `websocket` 后端下，聊天平台适配器进程默认以无数据库模式运行，通过 `ServerAPI` 获取带 3 秒缓存的 Union 快照，并将策略查询与违规记录交由 Server 执行。需要直接连接数据库的 `web` 适配器与 `database` 后端进程仍按常规流程初始化数据库。
+- **共享宿主模式**：当 `[config].shared_adapter_host` 为 `true` 且轻量化适配器达到 2 个及以上时，守护进程会将它们合并至单个 `adapters-host` 进程并发托管，单个适配器异常仅触发自身独立重启。列在 `isolated_adapters` 中的适配器（默认包含 `telegram`）与 `web` 适配器仍以独立进程运行。
 
 实例根目录下的 `.bot.lock` 用于防止同一实例重复启动。若锁文件已被占用，新进程将以退出码 `1` 退出。
 
@@ -43,8 +48,11 @@ packages/
 说明：
 
 - `akaribot`、`akaribot.modules`、`akaribot.adapters`、`akaribot.assets` 是无 `__init__.py` 的 PEP 420 命名空间目录。
+- 核心业务服务按领域集中在 `akaribot.core.services`（涵盖冷却、花瓣、小游戏、图像与媒体处理、敏感词检测、会话与存储数据等），`akaribot.core.utils` 仅保留通用工具函数。
+- `akaribot.core.runtime` 提供基于 `ContextVar` 的 `CoreRuntime` 运行时容器，以及按当前运行事件循环隔离的 `LoopLocalLock` 与 `LoopLocalEvent` 同步原语。
 - 包发现以 `pyproject.toml` 声明的入口点为准，仅在入口点缺失时才扫描目录。
 - 执行 `akaribot <子命令>` 时，命令行工具（CLI）通过子进程调用 `python -m akaribot.core.entrypoints.{run,registry,config,db,peers,modules,rpc,data,docs}`。
+- 数据查询与 TUI 浏览场景可通过 `python -m akaribot.core.entrypoints.data worker` 启动短驻 NDJSON 工作进程，复用数据库连接并在空闲超时后自动退出。
 - 仓库根目录保留 `bot.py`、`tester.py` 等兼容入口，通过 `sys.modules` 映射至当前实现。
 
 ## 消息收发流程

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-core"
-version = "0.2.0"
+version = "0.3.0"
 readme = "README.md"
 description = "AkariBot 核心运行时，包括机器人主程序、模块加载与公共组件"
 license = "AGPL-3.0-only"
@@ -40,6 +40,7 @@ dependencies = [
     "tomlkit>=0.14.0,<1.0.0",
     "tortoise-orm>=1.1.2,<1.2.0",
     "uvicorn[standard]>=0.38.0,<1.0.0",
+    "websockets>=14.0,<17.0",
 ]
 
 [project.entry-points."akaribot.modules"]

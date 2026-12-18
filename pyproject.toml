@@ -33,7 +33,7 @@ line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
-ignore = ["E402", "F405", "F403", "E741", "E721"]
+ignore = ["E402", "F405", "F403", "E741", "E721", "PLC0415"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -1,3 +1,4 @@
+import asyncio
 from urllib.parse import urlsplit
 
 import orjson
@@ -101,11 +102,19 @@ def _read_cached_languages(api_url: str) -> list | None:
     return None
 
 
+def _write_cached_languages(api_url: str, languages: list) -> None:
+    try:
+        WEBLATE_LANGUAGES_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        WEBLATE_LANGUAGES_CACHE.write_bytes(orjson.dumps({"api": api_url, "languages": languages}))
+    except OSError:
+        pass
+
+
 async def get_weblate_languages() -> list | None:
     api_url = get_weblate_api_url(CoreConfig.locale_url)
     if not api_url:
         return None
-    languages = _read_cached_languages(api_url)
+    languages = await asyncio.to_thread(_read_cached_languages, api_url)
     if languages is not None:
         return languages
     try:
@@ -114,11 +123,7 @@ async def get_weblate_languages() -> list | None:
         return None
     if not isinstance(languages, list):
         return None
-    try:
-        WEBLATE_LANGUAGES_CACHE.parent.mkdir(parents=True, exist_ok=True)
-        WEBLATE_LANGUAGES_CACHE.write_bytes(orjson.dumps({"api": api_url, "languages": languages}))
-    except OSError:
-        pass
+    await asyncio.to_thread(_write_cached_languages, api_url, languages)
     return languages
 
 

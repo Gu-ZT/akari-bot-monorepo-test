@@ -11,14 +11,10 @@ from tomlkit import TOMLDocument, comment as toml_comment, document as toml_docu
 from tomlkit.exceptions import KeyAlreadyPresent
 from tomlkit.items import AoT, Table
 
-from akaribot.core.builtins.config.interface import get_source
 from akaribot.core.constants.default import default_locale
 from akaribot.core.i18n import Locale
 
 I18N_COMMENT_PATTERN = re.compile(r"^#\s*\{I18N:(?P<key>[^}]+)}\s*$")
-
-# 已补充过缺失键的模板。同一模板在进程内仅处理一次，避免重复扫描全部字段。
-_ensured: set[type] = set()
 
 
 def localized_config_text(locale: Locale, key: str) -> str | None:
@@ -168,41 +164,8 @@ def repair_i18n_comments(values: dict[str, TOMLDocument]) -> int:
     return repaired
 
 
-def ensure_fields(cls: type) -> None:
-    """为模板类补充配置文件中缺失的键。
-
-    :param cls: 由配置装饰器处理过的模板类。
-    """
-    source = get_source()
-    if source.readonly:
-        return
-    if cls in _ensured:
-        return
-    # 模板类在导入阶段即补充缺失键，导入方未必已完成初始化（如单独导入某个包的 config 模块）。
-    from akaribot.core.builtins.config.bootstrap import bootstrap_config
-
-    bootstrap_config()
-    for field in cls.__config_fields__.values():
-        if source.has(field["q"], field["secret"], field["table_name"]):
-            continue
-        default = field["default"]
-        source.get(
-            field["q"],
-            default if default != "" else None,
-            field["cfg_type"],
-            field["secret"],
-            field["table_name"],
-            _generate=True,
-            standalone_comment_keys=field["standalone_comment_keys"],
-        )
-        # 逐个字段写入磁盘，因为写入过程会触发 watch() 热重载，整批结束再保存会丢失中途重载前的改动。
-        source.save()
-    _ensured.add(cls)
-
-
 __all__ = [
     "I18N_COMMENT_PATTERN",
-    "ensure_fields",
     "localized_config_text",
     "repair_i18n_comments",
     "resolve_generated_value",

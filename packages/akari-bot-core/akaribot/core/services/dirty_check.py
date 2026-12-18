@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import re
 import time
+from typing import TYPE_CHECKING
 import urllib.parse
 import uuid
 
@@ -18,20 +19,49 @@ from akaribot.core.builtins.message.chain import MessageChain
 from akaribot.core.builtins.message.internal import I18NContext
 from akaribot.core.builtins.session.internal import MessageSession
 from akaribot.core.builtins.types import MessageElement
+from akaribot.core.config import network as network_config
 from akaribot.core.config.base import CoreConfig, CoreSecretConfig
-from akaribot.core.config.network import proxy, ssl_verify
 from akaribot.core.database.local import DirtyWordCache
 from akaribot.core.logger import Logger
 
-access_key_id = CoreSecretConfig.check_access_key_id
-access_key_secret = CoreSecretConfig.check_access_key_secret
-use_textscan_v1 = CoreConfig.check_use_textscan_v1
+if TYPE_CHECKING:
+    access_key_id: str
+    access_key_secret: str
+    use_textscan_v1: bool
 
 ALIYUN_BACKEND = "aliyun"
 ALIYUN_SPLIT_CACHE_KEY = "_akari_split_results"
 ALIYUN_SPLIT_LENGTHS_KEY = "_akari_split_lengths"
 TEXT_CHUNK_SIZE = 600
 TEXTSCAN_V1_CHUNK_SIZE = 10000
+
+
+def _access_key_id() -> str:
+    if "access_key_id" in globals():
+        return globals()["access_key_id"]
+    return CoreSecretConfig.check_access_key_id
+
+
+def _access_key_secret() -> str:
+    if "access_key_secret" in globals():
+        return globals()["access_key_secret"]
+    return CoreSecretConfig.check_access_key_secret
+
+
+def _use_textscan_v1() -> bool:
+    if "use_textscan_v1" in globals():
+        return bool(globals()["use_textscan_v1"])
+    return bool(CoreConfig.check_use_textscan_v1)
+
+
+def __getattr__(name: str):
+    if name == "access_key_id":
+        return CoreSecretConfig.check_access_key_id
+    if name == "access_key_secret":
+        return CoreSecretConfig.check_access_key_secret
+    if name == "use_textscan_v1":
+        return CoreConfig.check_use_textscan_v1
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def hash_hmac(key, code):
@@ -72,7 +102,7 @@ def parse_data(original_content: str, result: dict, confidence: float = 60, addi
     block_all_due_to_empty_context = False
     global_reason_label = None
 
-    if use_textscan_v1:
+    if _use_textscan_v1():
         for itemResult in result.get("results", []):
             if float(itemResult.get("rate", 0)) < confidence:
                 continue
@@ -181,7 +211,7 @@ def parse_aliyun_split_data(
 
 
 def dirty_word_cache_namespace(backend: str) -> str:
-    api_version = "textscan-v1" if use_textscan_v1 else "moderation-plus-v2"
+    api_version = "textscan-v1" if _use_textscan_v1() else "moderation-plus-v2"
     return f"{ALIYUN_BACKEND}:{api_version}"
 
 
@@ -198,7 +228,7 @@ async def _check_aliyun(texts: list[str], confidence: float = 60) -> list[dict]:
                 try:
                     cache = await DirtyWordCache.check(pq, namespace=cache_namespace)
                     if cache:
-                        if use_textscan_v1:
+                        if _use_textscan_v1():
                             if isinstance(cache.result, dict) and ALIYUN_SPLIT_CACHE_KEY in cache.result:
                                 query_list[q][pq] = parse_aliyun_split_data(pq, cache.result, confidence)
                             else:
@@ -220,7 +250,7 @@ async def _check_aliyun(texts: list[str], confidence: float = 60) -> list[dict]:
     Logger.debug(call_api_list_)
 
     if call_api_list_:
-        if use_textscan_v1:
+        if _use_textscan_v1():
             url = "/green/text/scan"
             root = "https://green.cn-shanghai.aliyuncs.com"
             # 单个任务最多检测 10000 个字符，超出上限会被接口拒绝。
@@ -252,10 +282,12 @@ async def _check_aliyun(texts: list[str], confidence: float = 60) -> list[dict]:
             step1 = "\n".join([f"{k}:{v}" for k, v in sorted_header.items()])
             step2 = url
             step3 = f"POST\napplication/json\n{content_md5}\napplication/json\n{date}\n{step1}\n{step2}"
-            sign = f"acs {access_key_id}:{hash_hmac(access_key_secret, step3)}"
+            sign = f"acs {_access_key_id()}:{hash_hmac(_access_key_secret(), step3)}"
             headers["Authorization"] = sign
 
-            async with httpx.AsyncClient(headers=headers, proxy=proxy, verify=ssl_verify) as client:
+            async with httpx.AsyncClient(
+                headers=headers, proxy=network_config.proxy, verify=network_config.ssl_verify
+            ) as client:
                 resp = await client.post(f"{root}{url}", content=orjson.dumps(body))
                 if resp.status_code == 200:
                     result = orjson.loads(resp.content)
@@ -304,7 +336,7 @@ async def _check_aliyun(texts: list[str], confidence: float = 60) -> list[dict]:
                     params = {
                         "Format": "JSON",
                         "Version": "2022-03-02",
-                        "AccessKeyId": access_key_id,
+                        "AccessKeyId": _access_key_id(),
                         "SignatureMethod": "Hmac-SHA1",
                         "Timestamp": date,
                         "SignatureVersion": "1.0",
@@ -322,7 +354,7 @@ async def _check_aliyun(texts: list[str], confidence: float = 60) -> list[dict]:
                         for k, v in sorted_params
                     )
                     step2 = "POST&%2F&" + urllib.parse.quote(step1, safe="-_.~")
-                    step3 = f"{access_key_secret}&"
+                    step3 = f"{_access_key_secret()}&"
                     signature = base64.b64encode(
                         hmac.new(step3.encode("utf-8"), step2.encode("utf-8"), hashlib.sha1).digest()
                     ).decode("utf-8")
@@ -342,7 +374,7 @@ async def _check_aliyun(texts: list[str], confidence: float = 60) -> list[dict]:
                     else:
                         raise ValueError(resp.text)
 
-            async with httpx.AsyncClient(proxy=proxy, verify=ssl_verify) as client:
+            async with httpx.AsyncClient(proxy=network_config.proxy, verify=network_config.ssl_verify) as client:
                 tasks = []
                 for x, chunks in chunks_by_text.items():
                     for idx, chunk in enumerate(chunks):
@@ -410,7 +442,7 @@ async def check(
     if not text:
         return []
 
-    if access_key_id and access_key_secret:
+    if _access_key_id() and _access_key_secret():
         results = await _check_aliyun(text, confidence)
     else:
         results = [{"content": t, "status": True, "original": t} for t in text]

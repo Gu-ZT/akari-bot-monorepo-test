@@ -1,6 +1,7 @@
 """数据库连接参数与初始化职责单元测试。"""
 
 import asyncio
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, parse_qsl, urlsplit
@@ -14,12 +15,30 @@ from akaribot.core.queue.server import JobQueueServer
 from akaribot.core.registry import PackageEntry, PackageManifest, PackageRegistry
 from akaribot.core.queue.transport import PROTOCOL_VERSION
 from akaribot.core.scheduler import Scheduler, SchedulerLifecycle
+from akaribot.core.server.run import (
+    _queue_reload_maintenance_window,
+    _scheduler_reload_maintenance_window,
+    register_server_reload_maintenance_windows,
+)
 from akaribot.testing import Tester, func_case
 from akaribot.core.types import Module
 from akaribot.core.types.module.component_meta import ScheduleMeta
 from tortoise.context import TortoiseContext
 
 from apscheduler.triggers.interval import IntervalTrigger
+
+
+@contextmanager
+def _server_reload_windows():
+    previous = list(database._reload_maintenance_windows)
+    database._reload_maintenance_windows.clear()
+    register_server_reload_maintenance_windows()
+    try:
+        yield
+    finally:
+        database.unregister_reload_maintenance_window(_queue_reload_maintenance_window)
+        database.unregister_reload_maintenance_window(_scheduler_reload_maintenance_window)
+        database._reload_maintenance_windows[:] = previous
 
 
 def _query_fields(link: str) -> dict[str, list[str]]:
@@ -267,6 +286,7 @@ async def _test_reload_waits_for_other_queue_handlers():
     await asyncio.wait_for(started.wait(), timeout=1)
     try:
         with (
+            _server_reload_windows(),
             patch.object(database, "prepare_db_reload", new=prepare),
             patch.object(database, "activate_db_reload"),
             patch.object(database, "close_previous_db_context", new=AsyncMock()),
@@ -318,6 +338,7 @@ async def _test_reload_cancels_scheduler_jobs_before_closing_connections():
     try:
         await asyncio.wait_for(started.wait(), timeout=1)
         with (
+            _server_reload_windows(),
             patch.object(database, "prepare_db_reload", new=prepare),
             patch.object(database, "activate_db_reload"),
             patch.object(database, "close_previous_db_context", new=AsyncMock()),
@@ -361,6 +382,7 @@ async def _test_reload_keeps_pumping_remote_results():
         JobQueueServer.is_running = False
         JobQueueServer.pause_event.set()
         with (
+            _server_reload_windows(),
             patch.object(database, "prepare_db_reload", new=prepare),
             patch.object(database, "activate_db_reload"),
             patch.object(database, "close_previous_db_context", new=AsyncMock()),
@@ -416,6 +438,7 @@ async def _test_cancelled_reload_does_not_publish_partial_context():
 
     try:
         with (
+            _server_reload_windows(),
             patch.object(database, "prepare_db_reload", new=prepare),
             patch.object(database, "activate_db_reload", new=activate),
             patch.object(database, "close_previous_db_context", new=close_previous),
@@ -504,6 +527,38 @@ async def _test_missing_module_dependency_fails_initialization():
     return result is False and init.await_count == 1
 
 
+async def _test_reload_without_registered_windows_runs_directly():
+    previous = list(database._reload_maintenance_windows)
+    database._reload_maintenance_windows.clear()
+    prepared = object()
+    calls = []
+
+    async def prepare(models):
+        calls.append(("prepare", models))
+        return prepared
+
+    def activate(value):
+        calls.append(("activate", value))
+
+    async def close_previous(value):
+        calls.append(("close_previous", value))
+
+    try:
+        with (
+            patch.object(database, "prepare_db_reload", new=prepare),
+            patch.object(database, "activate_db_reload", new=activate),
+            patch.object(database, "close_previous_db_context", new=close_previous),
+        ):
+            result = await database.reload_db(db_models=["akaribot.modules.direct.database.models"])
+        return result is True and calls == [
+            ("prepare", ["akaribot.modules.direct.database.models"]),
+            ("activate", prepared),
+            ("close_previous", prepared),
+        ]
+    finally:
+        database._reload_maintenance_windows[:] = previous
+
+
 @func_case
 async def test_database_init(tester: Tester):
     """SQLite 参数自动补全，且仅 ``pre-init`` 模式创建数据表。"""
@@ -521,6 +576,7 @@ async def test_database_init(tester: Tester):
         _test_reload_activates_prepared_context_before_closing_previous,
         "热重载先准备新 context 再原子切换",
     )
+    await tester.test(_test_reload_without_registered_windows_runs_directly, "未注册维护窗口时热重载直接执行")
     await tester.test(_test_reload_failure_does_not_activate_partial_context, "热重载失败不发布半成品 context")
     await tester.test(_test_reload_waits_for_other_queue_handlers, "热重载等待其它队列处理器")
     await tester.test(_test_reload_cancels_scheduler_jobs_before_closing_connections, "热重载先排空计划任务")

@@ -13,8 +13,7 @@ from starlette.background import BackgroundTask
 
 from akaribot.adapters.web.client import app, get_client_ip, limiter
 from akaribot.core.api import Logger
-from akaribot.core.constants.path import assets_path, cache_path, data_path, modules_path
-from akaribot.core.paths import Paths
+from akaribot.core.api.adapters import Paths, assets_path, cache_path, data_path, modules_path
 from .auth import verify_jwt
 
 # assets、data、cache 目录均位于实例目录下，因此展示路径以实例目录为基准。

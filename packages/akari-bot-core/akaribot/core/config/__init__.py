@@ -17,7 +17,6 @@ from akaribot.core.builtins.config import (
     use_source,
 )
 from akaribot.core.builtins.config.bootstrap import bootstrap_config
-from akaribot.core.exports import add_export
 from akaribot.core.utils.func import format_url
 
 # 模板在类创建时注册字段并补充缺失键，因此加载与迁移必须先于此处的模板导入完成。
@@ -35,9 +34,6 @@ from akaribot.core.config.base import (  # noqa: E402
     SMTPSecretConfig,
     WebRenderConfig,
 )
-
-add_export(Config)
-add_export(CFGManager)
 
 __all__ = [
     "ALLOWED_TYPES",

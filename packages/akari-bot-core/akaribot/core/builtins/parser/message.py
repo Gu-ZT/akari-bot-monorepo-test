@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING, Union, get_args, get_origin
 
 from akaribot.core.builtins.message.internal import I18NContext
 from akaribot.core.builtins.parser.command import (
-    CommandParser,
     command_allows_parallel,
     command_allows_without_enable,
+    command_parse_cache_scope,
+    parse_command_for_message,
 )
 from akaribot.core.builtins.parser.hooks import (
     Continue,
@@ -21,6 +22,7 @@ from akaribot.core.builtins.parser.hooks import (
     Stop,
     StopScope,
     dispatch_parser_hook,
+    get_parser_hook_executor,
     has_hook_subscribers,
 )
 from akaribot.core.builtins.session.lock import ExecutionLockList
@@ -34,7 +36,7 @@ from akaribot.core.constants.exceptions import (
     SendMessageFailed,
     WaitCancelException,
 )
-from akaribot.core.exports import exports
+from akaribot.core.builtins.bot.accessor import get_bot
 from akaribot.core.loader import ModulesManager
 from akaribot.core.logger import Logger
 from akaribot.core.module_runtime import ModuleRuntimeManager
@@ -198,7 +200,6 @@ def _looks_like_command(msg: "Bot.MessageSession", modules) -> bool:
     text = normalize_space(msg.as_display(text_only=True))
     if not text:
         return False
-    aliases = ModulesManager.modules_aliases
     for prefix in msg.session_info.prefixes:
         if prefix and not text.startswith(prefix):
             continue
@@ -208,10 +209,50 @@ def _looks_like_command(msg: "Bot.MessageSession", modules) -> bool:
         first_word = body.split(maxsplit=1)[0]
         if first_word in modules:
             return True
-        for alias, target in aliases.items():
-            if alias.split(maxsplit=1)[0] == first_word and target.split(maxsplit=1)[0] in modules:
+        for _alias, _alias_words, _target, target_first in ModulesManager.get_aliases_for_first_word(first_word):
+            if target_first in modules:
                 return True
     return False
+
+
+# 在常规非命令消息的早期阶段，仅当这些入口未注册其他 Hook 时才延后加载用户 Union。
+_DEFERRED_SENDER_SAFE_HOOKS: dict[HookPoint, frozenset[tuple[str, str | None]]] = {
+    HookPoint.SESSION_READY: frozenset({("parser_policies", "inbound_gate")}),
+    HookPoint.SESSION_BEFORE_WAIT: frozenset({("retired_policy", "wait_task")}),
+    HookPoint.MESSAGE_NORMALIZED: frozenset({("setup", "rewrite")}),
+    HookPoint.REGEX_ROUTE: frozenset({("parser_policies", "route")}),
+    HookPoint.REGEX_CANDIDATE: frozenset({("retired_policy", "regex_gate")}),
+    HookPoint.FINISHED: frozenset({("telemetry", "message_parsed")}),
+}
+
+
+def _can_defer_sender_refresh(msg: "Bot.MessageSession") -> bool:
+    info = msg.session_info
+    if not getattr(info, "sender_id", None):
+        return False
+    if SessionTaskManager._task_list or SessionTaskManager._callback_list:
+        return False
+    executor = get_parser_hook_executor()
+    subscriptions = getattr(executor._modules_manager, "parser_hook_subscriptions", None) or {}
+    for point, allowed in _DEFERRED_SENDER_SAFE_HOOKS.items():
+        for sub in subscriptions.get(point) or ():
+            if (sub.module_name, getattr(sub.meta, "name", None)) not in allowed:
+                return False
+    return True
+
+
+async def _ensure_sender_ready(msg: "Bot.MessageSession") -> bool:
+    info = msg.session_info
+    if not getattr(info, "sender_id", None):
+        return True
+    if info.sender_union_info is not None and not isinstance(info.sender_union_info, type):
+        return True
+    refresh_sender = getattr(info, "refresh_sender_info", None)
+    if not callable(refresh_sender):
+        return True
+    await refresh_sender()
+    ready_result = await _dispatch_stage(HookPoint.SESSION_READY, msg)
+    return not (isinstance(ready_result, Stop) and ready_result.scope == StopScope.MESSAGE)
 
 
 async def parser(msg: "Bot.MessageSession"):
@@ -219,136 +260,164 @@ async def parser(msg: "Bot.MessageSession"):
 
     :param msg: 从监听器接收到的 MessageSession，该会话将通过此预处理器传入下游模块
     """
-    await msg.session_info.refresh_info()
+    info = msg.session_info
+    sender_refresh_deferred = False
+    is_union_fresh = getattr(info, "is_union_fresh", None)
+    if callable(is_union_fresh) and is_union_fresh():
+        info.sync_derived_fields()
+    elif _can_defer_sender_refresh(msg):
+        # 常规非命令消息先刷新场景 Union，命中命令、等待任务或正则时再加载用户 Union。
+        await info.refresh_info(include_sender=False)
+        sender_refresh_deferred = True
+    else:
+        await info.refresh_info()
 
     identify_str = f"[{msg.session_info.sender_id} ({msg.session_info.target_id})]"
-    try:
-        # 入站策略（忽略发送者、互认机器人、封禁或阻断身份）在等待任务投递前统一处理。
-        ready_result = await _dispatch_stage(HookPoint.SESSION_READY, msg)
-        if isinstance(ready_result, Stop) and ready_result.scope == StopScope.MESSAGE:
-            return
-
-        modules = ModulesManager.return_modules_list(*platform_fields(msg.session_info))
-
-        # 入口策略可以避让等待任务调度，使消息直接进入常规命令与正则匹配流程。
-        wait_result = await _dispatch_stage(HookPoint.SESSION_BEFORE_WAIT, msg)
-        if isinstance(wait_result, Stop) and wait_result.scope == StopScope.MESSAGE:
-            return
-        skip_wait_tasks = isinstance(wait_result, Stop) or (
-            isinstance(wait_result, Continue) and wait_result.data.get("skip_wait_tasks", False)
-        )
-        if not skip_wait_tasks:
-            # 独占等待任务或回调会直接取走消息，允许并行分发的等待任务在完成后继续进入命令与正则匹配。
-            # 命令消息不参与并行等待，避免被误当作回答取走或与恢复后的命令争用执行锁。
-            if await SessionTaskManager.check(
-                msg,
-                allow_wait_fallthrough=True,
-                is_command_message=_looks_like_command(msg, modules),
-            ):
+    with command_parse_cache_scope():
+        try:
+            # 入站策略（忽略发送者、互认机器人、封禁或阻断身份）在等待任务投递前统一处理。
+            ready_result = await _dispatch_stage(HookPoint.SESSION_READY, msg)
+            if isinstance(ready_result, Stop) and ready_result.scope == StopScope.MESSAGE:
                 return
 
-        msg.trigger_msg = normalize_space(msg.as_display())
+            modules = ModulesManager.return_modules_list(*platform_fields(msg.session_info))
 
-        normalized_result = await _dispatch_stage(HookPoint.MESSAGE_NORMALIZED, msg)
-        if isinstance(normalized_result, Stop):
-            return
-
-        if len(msg.trigger_msg) == 0:
-            return
-
-        disable_prefix, in_prefix_list = _get_prefixes(msg)
-
-        if in_prefix_list or disable_prefix:
-            # 在移除前缀前记录日志，以保留原始命令前缀。
-            Logger.info(f"{identify_str} -> [Bot]: {msg.trigger_msg}")
-
-            command_first_word = await _process_command(msg, modules, disable_prefix, in_prefix_list)
-
-            routed_command_available = None
-            routed_module_available = False
-            if command_first_word in modules:
-                routed_module_available = _module_available_for_current_session(msg, modules[command_first_word])
-                routed_command_available = _command_available_for_current_session(
-                    msg, modules[command_first_word], command_first_word
-                )
-
-            route_result = await _dispatch_stage(
-                HookPoint.COMMAND_ROUTE,
-                msg,
-                module_name=command_first_word,
-                command_first_word=command_first_word,
-                data={
-                    "routed_command_available": routed_command_available,
-                    "routed_module_available": routed_module_available,
-                },
+            # 入口策略可以避让等待任务调度，使消息直接进入常规命令与正则匹配流程。
+            wait_result = await _dispatch_stage(HookPoint.SESSION_BEFORE_WAIT, msg)
+            if isinstance(wait_result, Stop) and wait_result.scope == StopScope.MESSAGE:
+                return
+            skip_wait_tasks = isinstance(wait_result, Stop) or (
+                isinstance(wait_result, Continue) and wait_result.data.get("skip_wait_tasks", False)
             )
-            if isinstance(route_result, Stop):
-                return
-
-            claim_outcome = await _dispatch_stage(
-                HookPoint.CHANNEL_CLAIM,
-                msg,
-                module_name=command_first_word,
-                command_first_word=command_first_word,
-                data={
-                    "routed_command_available": routed_command_available,
-                    "routed_module_available": routed_module_available,
-                },
-            )
-            if isinstance(claim_outcome, Stop):
-                return
-
-            if command_first_word and not _command_declares_parallel(msg, modules, command_first_word):
-                if not await try_acquire_execution_lock(msg):
-                    await _dispatch_stage(
-                        HookPoint.COMMAND_BEFORE_EXECUTE,
-                        msg,
-                        command_first_word=command_first_word,
-                        data={"locked": True},
-                    )
+            if not skip_wait_tasks:
+                # 独占等待任务或回调会直接取走消息，允许并行分发的等待任务在完成后继续进入命令与正则匹配。
+                # 命令消息不参与并行等待，避免被误当作回答取走或与恢复后的命令争用执行锁。
+                if await SessionTaskManager.check(
+                    msg,
+                    allow_wait_fallthrough=True,
+                    is_command_message=_looks_like_command(msg, modules),
+                ):
                     return
 
-            if command_first_word in modules:
-                if modules[command_first_word]._db_load:
-                    await _execute_module(msg, modules, command_first_word, identify_str)
-                else:
-                    await _dispatch_stage(
-                        HookPoint.COMMAND_UNMATCHED,
-                        msg,
-                        command_first_word=command_first_word,
-                        data={"unmatched_kind": "unloaded"},
+            msg.trigger_msg = normalize_space(msg.as_display())
+
+            normalized_result = await _dispatch_stage(HookPoint.MESSAGE_NORMALIZED, msg)
+            if isinstance(normalized_result, Stop):
+                return
+
+            if len(msg.trigger_msg) == 0:
+                return
+
+            disable_prefix, in_prefix_list = _get_prefixes(msg)
+
+            if in_prefix_list or disable_prefix:
+                if sender_refresh_deferred:
+                    if not await _ensure_sender_ready(msg):
+                        return
+                    sender_refresh_deferred = False
+
+                # 在移除前缀前记录日志，以保留原始命令前缀。
+                Logger.info(f"{identify_str} -> [Bot]: {msg.trigger_msg}")
+
+                command_first_word = await _process_command(msg, modules, disable_prefix, in_prefix_list)
+
+                routed_command_available = None
+                routed_module_available = False
+                if command_first_word in modules:
+                    routed_module_available = _module_available_for_current_session(msg, modules[command_first_word])
+                    routed_command_available = _command_available_for_current_session(
+                        msg, modules[command_first_word], command_first_word
                     )
-            else:
-                await _try_command_recovery(msg, modules, command_first_word, identify_str)
+
+                route_result = await _dispatch_stage(
+                    HookPoint.COMMAND_ROUTE,
+                    msg,
+                    module_name=command_first_word,
+                    command_first_word=command_first_word,
+                    data={
+                        "routed_command_available": routed_command_available,
+                        "routed_module_available": routed_module_available,
+                    },
+                )
+                if isinstance(route_result, Stop):
+                    return
+
+                claim_outcome = await _dispatch_stage(
+                    HookPoint.CHANNEL_CLAIM,
+                    msg,
+                    module_name=command_first_word,
+                    command_first_word=command_first_word,
+                    data={
+                        "routed_command_available": routed_command_available,
+                        "routed_module_available": routed_module_available,
+                    },
+                )
+                if isinstance(claim_outcome, Stop):
+                    return
+
+                if command_first_word and not _command_declares_parallel(msg, modules, command_first_word):
+                    if not await try_acquire_execution_lock(msg):
+                        await _dispatch_stage(
+                            HookPoint.COMMAND_BEFORE_EXECUTE,
+                            msg,
+                            command_first_word=command_first_word,
+                            data={"locked": True},
+                        )
+                        return
+
+                if command_first_word in modules:
+                    if modules[command_first_word]._db_load:
+                        await _execute_module(msg, modules, command_first_word, identify_str)
+                    else:
+                        await _dispatch_stage(
+                            HookPoint.COMMAND_UNMATCHED,
+                            msg,
+                            command_first_word=command_first_word,
+                            data={"unmatched_kind": "unloaded"},
+                        )
+                else:
+                    await _try_command_recovery(msg, modules, command_first_word, identify_str)
+                return msg
+
+            # 存在活跃执行锁且消息提及机器人名称时，需要先加载用户 Union 以准确判定执行锁。
+            if (
+                sender_refresh_deferred
+                and msg.session_info.use_running_mention
+                and msg.session_info.bot_name
+                and msg.session_info.bot_name.lower() in msg.trigger_msg.lower()
+                and ExecutionLockList._list
+            ):
+                if not await _ensure_sender_ready(msg):
+                    return msg
+                sender_refresh_deferred = False
+
+            # 正则匹配策略（禁用前缀、禁止发言、运行中提醒）由核心策略 Hook 确定。
+            regex_route_result = await _dispatch_stage(HookPoint.REGEX_ROUTE, msg)
+            if isinstance(regex_route_result, Stop):
+                return msg
+
+            if not await _confirm_long_regex_message(msg, modules):
+                return msg
+
+            await _execute_regex(msg, modules, identify_str)
             return msg
 
-        # 正则匹配策略（禁用前缀、禁止发言、运行中提醒）由核心策略 Hook 确定。
-        regex_route_result = await _dispatch_stage(HookPoint.REGEX_ROUTE, msg)
-        if isinstance(regex_route_result, Stop):
-            return msg
+        except WaitCancelException:
+            Logger.warning("Waiting task cancelled by user.")
 
-        if not await _confirm_long_regex_message(msg, modules):
-            return msg
-
-        await _execute_regex(msg, modules, identify_str)
-        return msg
-
-    except WaitCancelException:
-        Logger.warning("Waiting task cancelled by user.")
-
-    except Exception:
-        Logger.exception()
-    finally:
-        try:
-            await msg.release_execution_resources()
+        except Exception:
+            Logger.exception()
         finally:
-            # wait_* 的回复会话共享根命令的 ExecutionState，无最终清理所有权。
-            # 当前解析流程获取过租约时由自身释放，根解析器结束时清理共享状态上的残留令牌。
-            if getattr(msg, "_execution_lock_token", None) is not None:
-                ExecutionLockList.remove(msg)
-            elif getattr(msg, "_execution_state_owner", True):
-                ExecutionLockList.remove(msg, force=True)
-            await _dispatch_stage(HookPoint.FINISHED, msg)
+            try:
+                await msg.release_execution_resources()
+            finally:
+                # wait_* 的回复会话共享根命令的 ExecutionState，无最终清理所有权。
+                # 当前解析流程获取过租约时由自身释放，根解析器结束时清理共享状态上的残留令牌。
+                if getattr(msg, "_execution_lock_token", None) is not None:
+                    ExecutionLockList.remove(msg)
+                elif getattr(msg, "_execution_state_owner", True):
+                    ExecutionLockList.remove(msg, force=True)
+                await _dispatch_stage(HookPoint.FINISHED, msg)
 
 
 def _command_declares_parallel(msg: "Bot.MessageSession", modules, command_first_word: str) -> bool:
@@ -360,15 +429,28 @@ def _command_declares_parallel(msg: "Bot.MessageSession", modules, command_first
     return command_allows_parallel(msg, module, command_first_word)
 
 
-def _command_available_for_current_session(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
-    command_parser = CommandParser(
-        module, msg=msg, module_name=command_first_word, command_prefixes=msg.session_info.prefixes
-    )
+def _command_available_without_restricted(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
     try:
-        parsed = command_parser.parse(msg.trigger_msg)
+        parsed = parse_command_for_message(msg, module, command_first_word, include_restricted=False)
     except InvalidCommandFormatError:
         return False
     return bool(parsed and parsed[0])
+
+
+def _command_available_for_current_session(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
+    # 优先复用包含受限命令的解析结果，仅当命中的命令需要更高权限时再以过滤模式复检回退模板。
+    try:
+        parsed = parse_command_for_message(msg, module, command_first_word, include_restricted=True)
+    except InvalidCommandFormatError:
+        return False
+    if not parsed or not parsed[0]:
+        return False
+    command = parsed[0]
+    if command.required_base_superuser and msg.session_info.sender_id not in get_bot().base_superuser_list:
+        return _command_available_without_restricted(msg, module, command_first_word)
+    if command.required_superuser and not msg.check_super_user():
+        return _command_available_without_restricted(msg, module, command_first_word)
+    return True
 
 
 def _module_available_for_current_session(msg: "Bot.MessageSession", module: Module) -> bool:
@@ -376,7 +458,7 @@ def _module_available_for_current_session(msg: "Bot.MessageSession", module: Mod
         module.command_list.get(
             msg.session_info.target_from,
             show_required_superuser=msg.check_super_user(),
-            show_required_base_superuser=msg.session_info.sender_id in exports["Bot"].base_superuser_list,
+            show_required_base_superuser=msg.session_info.sender_id in get_bot().base_superuser_list,
             show_required_admin=True,
         )
     )
@@ -426,38 +508,15 @@ async def _process_command(msg: "Bot.MessageSession", modules, disable_prefix, i
     # 别名改写会覆盖实际输入的首词，退役策略的白名单依赖该首词。
     msg.command_original_word = command_split[0]
 
-    not_alias = False
-    cm = ""
-    for module_name in modules:
-        if command_split[0] == module_name:
-            not_alias = True
-            cm = module_name
-            break
-
-    alias_list = []
-    # 首词未直接匹配模块名称时遍历全部别名，已匹配模块名称时仅检查该模块下的子别名。
-    for alias, _ in ModulesManager.modules_aliases.items():
-        alias_words = alias.split(" ")
-        cmd_words = command_split
-
-        if not not_alias:
-            if cmd_words[: len(alias_words)] == alias_words:
-                alias_list.append(alias)
-        else:
-            if alias.startswith(cm):
-                if cmd_words[: len(alias_words)] == alias_words:
-                    alias_list.append(alias)
-
     first_word = command_split[0]
-    if alias_list:
-        # 选取最长的别名，避免短别名误匹配。
-        max_alias = str(max(alias_list, key=len))
-        real_name = ModulesManager.modules_aliases[max_alias]
-
-        # 仅替换别名词，其后的原始文本与换行均原样保留。
-        alias_word_count = len(max_alias.split(" "))
-        command = real_name + command[words[alias_word_count - 1].end() :]
-        first_word = real_name.split(" ")[0]
+    # 索引按首词分组并按别名长度降序排列，首个词序列匹配项即为最长别名。
+    for _alias, alias_words, real_name, target_first in ModulesManager.get_aliases_for_first_word(first_word):
+        alias_word_count = len(alias_words)
+        if command_split[:alias_word_count] == alias_words:
+            # 仅替换别名词，其后的原始文本与换行均原样保留。
+            command = real_name + command[words[alias_word_count - 1].end() :]
+            first_word = target_first
+            break
 
     msg.trigger_msg = command
 
@@ -715,6 +774,8 @@ def _regex_matches_message(msg: "Bot.MessageSession", modules) -> bool:
 async def _confirm_long_regex_message(msg: "Bot.MessageSession", modules) -> bool:
     if not _regex_matches_message(msg, modules):
         return True
+    if not await _ensure_sender_ready(msg):
+        return False
     return await msg.wait_confirm(
         I18NContext("parser.regex.message_too_long"),
         consume_any_message=True,
@@ -788,6 +849,8 @@ async def _execute_regex(msg: "Bot.MessageSession", modules, identify_str):
                             )
 
                         if matched:
+                            if not await _ensure_sender_ready(msg):
+                                return
                             if rfunc.logging:
                                 Logger.info(f"{identify_str} -> [Bot]: {msg.trigger_msg}")
                             Logger.debug("Matched hash:" + str(matched_hash))
@@ -1035,20 +1098,13 @@ def _build_command_kwargs(command, msg: "Bot.MessageSession", bot) -> dict:
 
 
 async def _execute_module_command(msg: "Bot.MessageSession", module, command_first_word):
-    bot: "Bot" = exports["Bot"]
+    bot = get_bot()
     _typing = False
     try:
-        command_parser = CommandParser(
-            module,
-            msg=msg,
-            module_name=command_first_word,
-            command_prefixes=msg.session_info.prefixes,
-            # 受限命令保留在模板集合中，由 COMMAND_BEFORE_EXECUTE 策略提供权限提示，
-            # 否则无权使用时会误报为语法错误。
-            include_restricted=True,
-        )
+        # 受限命令保留在模板集合中，由 COMMAND_BEFORE_EXECUTE 策略提供权限提示，
+        # 否则无权使用时会误报为语法错误。
         try:
-            parsed_msg = command_parser.parse(msg.trigger_msg)
+            parsed_msg = parse_command_for_message(msg, module, command_first_word, include_restricted=True)
         except InvalidCommandFormatError:
             return False
         command: CommandMeta = parsed_msg[0]

@@ -3,19 +3,27 @@ import smtplib
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.utils import format_datetime
-from typing import Awaitable, Callable
+from typing import TYPE_CHECKING, Awaitable, Callable
 
+from akaribot.core.builtins.bot.accessor import get_bot
 from akaribot.core.builtins.message.chain import Chainable, MessageChain
 from akaribot.core.config.base import BaseConfig, CoreConfig, SMTPConfig, SMTPSecretConfig
-from akaribot.core.exports import exports
 from akaribot.core.i18n import Locale, safe_strftime
 from akaribot.core.logger import Logger
 from akaribot.core.utils.brand import find_brand_asset
 from akaribot.core.utils.timezone import core_now
 
-locale = Locale(BaseConfig.default_locale)
+if TYPE_CHECKING:
+    locale: Locale
+
 # 品牌资产包优先，实例 assets/ 可覆盖。2 处均未提供时为 None，此时不内嵌 Logo。
 LOGO_PATH = find_brand_asset("akaribot_logo.png")
+
+
+def _default_locale() -> Locale:
+    if "locale" in globals():
+        return globals()["locale"]
+    return Locale(BaseConfig.default_locale)
 
 
 DirectSender = Callable[[object, Chainable], Awaitable[None]]
@@ -27,7 +35,7 @@ def email_report_enabled() -> bool:
 
 
 def _report_footer(issue_url: str) -> str:
-    return locale.t("smtp.report.footer", issue_url=issue_url)
+    return _default_locale().t("smtp.report.footer", issue_url=issue_url)
 
 
 def _report_footer_html(issue_url: str) -> str:
@@ -44,7 +52,7 @@ def _build_email_html(body: str, footer: str) -> str:
         <div>{body.replace(chr(10), "<br>")}</div>
         <div style="margin-top:24px">
           <img src="cid:akaribot_logo" height="64" alt="AkariBot Logo"><br>
-          <span>{safe_strftime(core_now(), locale.t_str("{I18N:time.date.format} {I18N:time.time.format}"))}</span>
+          <span>{safe_strftime(core_now(), _default_locale().t_str("{I18N:time.date.format} {I18N:time.time.format}"))}</span>
         </div>
         <div style="margin-top:20px;font-size:12px;color:#808080">{footer}</div>
       </body>
@@ -103,10 +111,11 @@ async def send_report(
 ) -> None:
     """将报告发送至 SMTP 邮件或配置的上报场景。"""
     if email_report_enabled():
-        subject = f"[AkariBot] {locale.t_str(subject)}"
+        current_locale = _default_locale()
+        subject = f"[AkariBot] {current_locale.t_str(subject)}"
         if body is None:
             body = MessageChain.assign(message).as_sendable(enable_markdown=False).to_str()
-        body = locale.t_str(body)
+        body = current_locale.t_str(body)
         try:
             await asyncio.to_thread(send_email, subject, body)
         except Exception:
@@ -118,12 +127,18 @@ async def send_report(
     if not targets:
         return
 
-    bot = exports["Bot"]
+    bot = get_bot()
     sender = direct_sender or (
         lambda target, report: bot.send_direct_message(target, report, disable_secret_check=True)
     )
     for target in await bot.pick_channel_heads(await bot.fetch_union_target_list(targets)):
         await sender(target, message)
+
+
+def __getattr__(name: str):
+    if name == "locale":
+        return Locale(BaseConfig.default_locale)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = ["email_report_enabled", "send_email", "send_report"]

@@ -18,6 +18,8 @@ from akaribot.cli.tui.client import (
     as_flag,
     as_string_tuple,
     as_text,
+    invalidate_registry_cache,
+    local_doctor_payload,
     pick,
     tail_text,
 )
@@ -373,6 +375,15 @@ class SubprocessDoctorSource:
     def load_snapshot(self, *, strict: bool = False) -> DoctorSnapshot:
         """参见 :meth:`DoctorSource.load_snapshot`。"""
         self.calls["load"] += 1
+        if self._client.is_local:
+            try:
+                payload = local_doctor_payload(self.root, timeout=self.timeout)
+            except Exception as error:  # noqa: BLE001 - 本地诊断失败仅展示错误文本，保持界面运行。
+                return DoctorSnapshot(errors=(str(error),))
+            try:
+                return normalize_snapshot(payload)
+            except DoctorSourceError as error:
+                return DoctorSnapshot(errors=(str(error),))
         args = SOURCE_LABEL.split()
         if strict:
             args.insert(1, STRICT_FLAG)
@@ -844,7 +855,7 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
             self.open_selected_conflict()
 
     def action_refresh(self) -> None:
-
+        invalidate_registry_cache()
         self.refresh_report()
 
     def action_open_conflict(self) -> None:

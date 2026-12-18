@@ -21,7 +21,14 @@ from typing import Any, Protocol, runtime_checkable
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
 from akaribot.cli.tui import layout_tree
-from akaribot.cli.tui.client import CliClient, CliClientError, OperationResult, extract_json, tail_text
+from akaribot.cli.tui.client import (
+    CliClient,
+    CliClientError,
+    OperationResult,
+    extract_json,
+    open_local_instance,
+    tail_text,
+)
 
 QUERY_TIMEOUT_SECONDS = 120.0
 ACTION_TIMEOUT_SECONDS = 1800.0
@@ -512,8 +519,107 @@ class SubprocessDocsSource:
     def load(self) -> DocsView:
         """参见 :meth:`DocsSource.load`。"""
         self.calls["load"] += 1
+        if self._client.is_local:
+            return normalize_view(self._local_load_payload())
         payload = self._invoke(("docs", "list", "--json"), timeout=self.query_timeout)
         return normalize_view(payload)
+
+    def _local_load_payload(self) -> dict[str, Any]:
+        from akaribot.cli.docs_engine.catalog import load_catalog
+        from akaribot.cli.docs_engine.config import CONFIG_FILENAME, load_config
+        from akaribot.cli.docs_engine.model import DocsError
+        from akaribot.cli.docs_engine.state import load_state
+        from akaribot.cli.docs_engine.theme import resolve_theme
+        from akaribot.cli.docs_engine.toolchain import detect
+
+        try:
+            target = open_local_instance(self.root)
+            config = load_config(target)
+            theme = resolve_theme(config)
+            catalog = load_catalog(
+                target,
+                labels=config.labels,
+                locales=[locale.tag for locale in config.locales],
+                summary=True,
+            )
+            toolchain = detect(theme.node_major)
+        except DocsError as error:
+            params = dict(error.params)
+            if "key" in params:
+                params["name"] = params.pop("key")
+            raise DocsSourceError(i18n.t(error.key, **params)) from error
+        except Exception as error:  # noqa: BLE001 - 本地文档目录读取失败统一转换为数据源异常。
+            raise DocsSourceError(str(error)) from error
+        state = load_state(target)
+        build_state = state.get("build")
+        deploys = state.get("deploys")
+        config_path = Path(config.root) / CONFIG_FILENAME
+        warnings = list(catalog.warnings)
+        return {
+            "instance": str(target.root),
+            "config": {
+                "path": str(config_path) if config_path.is_file() else None,
+                "site": {
+                    "title": config.site.title,
+                    "lang": config.site.lang,
+                    "base": config.base,
+                    "logo": config.site.logo,
+                    "avatar": config.site.avatar,
+                    "favicon": config.site.favicon,
+                    "command_prefix": config.site.command_prefix,
+                },
+                "locales": [
+                    {"tag": locale.tag, "label": locale.label, "title": locale.title} for locale in config.locales
+                ],
+                "labels": dict(config.labels),
+                "group_titles": dict(config.group_titles),
+                "icons": dict(config.icons),
+                "category_icons": dict(config.category_icons),
+                "assets": dict(config.assets),
+                "out_dir": str(config.out_dir),
+                "theme": {"source": config.theme.source, "color": config.theme.color},
+            },
+            "toolchain": {
+                "node": toolchain.node,
+                "npm": toolchain.npm,
+                "node_version": toolchain.node_version,
+                "npm_version": toolchain.npm_version,
+                "ready": toolchain.ready,
+                "detail": toolchain.detail,
+            },
+            "packages": [
+                {
+                    "key": package.key,
+                    "group": package.group,
+                    "dist": package.dist,
+                    "name": package.name,
+                    "version": package.version,
+                    "title": package.title,
+                    "summary": package.summary,
+                    "order": package.order,
+                    "category": package.category,
+                    "category_order": package.category_order,
+                    "doc_path": str(package.doc_path),
+                    "logo": package.logo,
+                    "avatar": package.avatar,
+                    "editable": package.editable,
+                    "pages": [
+                        {
+                            "path": page.path,
+                            "title": page.title,
+                            "order": page.order,
+                            "description": page.description,
+                        }
+                        for page in package.pages
+                    ],
+                }
+                for package in catalog.packages
+            ],
+            "warnings": warnings,
+            "build": dict(build_state) if isinstance(build_state, Mapping) and build_state else None,
+            "deploys": deploys if isinstance(deploys, list) else [],
+            "instance_warnings": warnings,
+        }
 
     async def build(self, keys: Sequence[str], on_line: Callable[[str], None] | None = None) -> OperationResult:
         """参见 :meth:`DocsSource.build`。``--json`` 输出构建摘要，stderr 逐行返回日志。"""

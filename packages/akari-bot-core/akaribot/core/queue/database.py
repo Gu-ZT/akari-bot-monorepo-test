@@ -56,10 +56,12 @@ class DatabaseMessageTransport:
         return BatchSendResult.accepted_all(requests)
 
     async def receive(self, targets: list[str], peer_id: str | None = None) -> list[RpcRequest]:
+        candidates = await JobQueuesTable.get_all(targets, limit=self.CLAIM_BATCH_SIZE)
+        if not candidates:
+            return []
+        claimed = await JobQueuesTable.claim_batch([row.task_id for row in candidates], peer_id)
         requests = []
-        for row in await JobQueuesTable.get_all(targets, limit=self.CLAIM_BATCH_SIZE):
-            if not await row.claim(peer_id):
-                continue
+        for row in claimed:
             envelope = row.args if isinstance(row.args, dict) else {}
             requests.append(
                 RpcRequest(

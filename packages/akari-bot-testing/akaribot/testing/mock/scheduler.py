@@ -150,7 +150,7 @@ async def force_run_schedule(
     :return: 每个任务的执行结果列表。
     """
     from akaribot.core.builtins.bot import Bot
-    from akaribot.core.utils.storedata import update_stored_list
+    from akaribot.core.services.storedata import update_stored_list
 
     if module_path:
         reset_startup_mute(module_path)

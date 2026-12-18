@@ -1,11 +1,10 @@
 """机器人内置模块，提供核心机器人功能接口与会话管理。"""
 
 import asyncio
-from typing import Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from akaribot.core.alive import Alive
 from akaribot.core.builtins.message.chain import *
-from akaribot.core.builtins.parser.hooks import OutgoingPayload, ParserHookContext, Stop, dispatch_outgoing_before_send
 from akaribot.core.builtins.session.context import ContextManager
 from akaribot.core.builtins.session.features import Features
 from akaribot.core.builtins.session.info import EventInfo, SessionInfo, FetchedSessionInfo, ModuleHookContext
@@ -15,23 +14,41 @@ from akaribot.core.builtins.temp import *
 from akaribot.core.config.base import CoreConfig
 from akaribot.core.constants.info import Info
 from akaribot.core.constants.path import PrivateData, data_path
-from akaribot.core.database.models import (
-    AnalyticsData,
-    UNION_ID_PREFIXES,
-    UNION_SCOPE_TARGET,
-    TargetUnionBind,
-    TargetUnionInfo,
-)
-from akaribot.core.exports import add_export
 from akaribot.core.logger import Logger
-from akaribot.core.utils.retired import filter_retired_targets
+from akaribot.core.services.session import inject_features
 from akaribot.core.utils.func import convert_list
-from akaribot.core.utils.session import inject_features
 
 from akaribot.core.queue.contracts import PlatformAPI, ServerAPI
 from akaribot.core.queue.errors import RpcUnavailableError
 
-enable_analytics = CoreConfig.enable_analytics
+if TYPE_CHECKING:
+    enable_analytics: bool
+
+
+def _target_union_bind():
+    from akaribot.core.database.models import TargetUnionBind
+
+    return TargetUnionBind
+
+
+def _filter_retired_targets():
+    from akaribot.core.services.retired import filter_retired_targets
+
+    return filter_retired_targets
+
+
+class _ClassProperty:
+    def __init__(self, getter: Callable[[type], Any]) -> None:
+        self._getter = getter
+
+    def __get__(self, _instance: Any, owner: type | None = None) -> Any:
+        return self._getter(owner)
+
+
+def _enable_analytics() -> bool:
+    if "enable_analytics" in globals():
+        return bool(globals()["enable_analytics"])
+    return bool(CoreConfig.enable_analytics)
 
 
 class Bot:
@@ -43,8 +60,12 @@ class Bot:
 
     ModuleHookContext = ModuleHookContext
 
-    # Parser 入口 Hook 上下文。控制结果类型可通过 `ctx.Stop` 等访问。
-    ParserHookContext = ParserHookContext
+    # Parser 入口 Hook 上下文，按需导入以避免平台客户端加载服务端模块加载器与数据库依赖。
+    @_ClassProperty
+    def ParserHookContext(_cls):
+        from akaribot.core.builtins.parser.hooks import ParserHookContext
+
+        return ParserHookContext
 
     EventInfo = EventInfo
 
@@ -64,9 +85,12 @@ class Bot:
     # 明确持有任务既避免异常无人获取，也便于平台关闭时统一取消。
     _message_tasks: set[asyncio.Task[None]] = set()
 
-    base_superuser_list = CoreConfig.base_superuser
-    if isinstance(base_superuser_list, str):
-        base_superuser_list = [base_superuser_list]
+    @_ClassProperty
+    def base_superuser_list(cls) -> list[str]:
+        value = CoreConfig.base_superuser
+        if isinstance(value, str):
+            return [value]
+        return list(value)
 
     @classmethod
     async def process_message(cls, session_info: SessionInfo, ctx: Any, features_override: Features | None = None):
@@ -189,6 +213,8 @@ class Bot:
         :param target_list: 场景组 ID 或平台场景 ID 的列表，2 种写法可以混用。
         :return: 去重后的场景组 ID 列表，保持传入顺序。
         """
+        from akaribot.core.database.models import UNION_ID_PREFIXES, UNION_SCOPE_TARGET, TargetUnionInfo
+
         union_ids = []
         for value in target_list:
             if value.startswith(f"{UNION_ID_PREFIXES[UNION_SCOPE_TARGET]}|"):
@@ -214,7 +240,7 @@ class Bot:
         """
         union_ids = await cls.resolve_union_targets(convert_list(target_list))
         # 退役客户端停止一切主动推送，与 get_enabled_this_module() 使用同一判断标准。
-        target_ids = filter_retired_targets(await TargetUnionBind.list_ids(union_ids))
+        target_ids = _filter_retired_targets()(await _target_union_bind().list_ids(union_ids))
         return await cls.fetch_target_list(target_ids, create=create)
 
     @staticmethod
@@ -233,7 +259,7 @@ class Bot:
         for session_ in session_list:
             union_id = session_.target_union_id
             if union_id and union_id not in channel_maps:
-                rows = await TargetUnionBind.list_push_order(union_id)
+                rows = await _target_union_bind().list_push_order(union_id)
                 channel_maps[union_id] = {target_id: channel_id for target_id, channel_id, _ in rows}
                 order_maps[union_id] = {target_id: index for index, (target_id, _, _) in enumerate(rows)}
             channel_id = channel_maps.get(union_id, {}).get(session_.target_id) if union_id else None
@@ -283,6 +309,9 @@ class Bot:
         :param session_list: 目标会话列表，为 None 时自动获取启用该模块的所有场景。
         :param kwargs: 保留的扩展参数。
         """
+        from akaribot.core.builtins.parser.hooks import OutgoingPayload, Stop, dispatch_outgoing_before_send
+        from akaribot.core.database.models import AnalyticsData
+
         if session_list is None:
             session_list = await Bot.get_enabled_this_module(module_name)
 
@@ -324,7 +353,7 @@ class Bot:
                 continue
 
             # 若启用分析功能，则记录统计数据。一条消息通道计为一次推送，因此每组仅记录一条。
-            if enable_analytics and module_name:
+            if _enable_analytics() and module_name:
                 await AnalyticsData.create(
                     target_id=session_.target_id,
                     sender_id=session_.sender_id,
@@ -490,10 +519,12 @@ class Bot:
         :param module: 模块名称。
         :return: 启用该模块的会话列表。
         """
+        from akaribot.core.database.models import TargetUnionInfo
+
         # 从数据库获取启用此模块的所有场景 ID，同一 Union 下绑定的所有平台场景均需要展开。
         lst = await TargetUnionInfo.get_target_id_list_by_module(module)
         # 退役客户端停止一切主动推送。
-        lst = filter_retired_targets(lst)
+        lst = _filter_retired_targets()(lst)
         fetched = []
 
         for target_id in lst:
@@ -531,6 +562,10 @@ class Bot:
             )
 
 
-add_export(Bot)
+def __getattr__(name: str):
+    if name == "enable_analytics":
+        return bool(CoreConfig.enable_analytics)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = ["Bot"]

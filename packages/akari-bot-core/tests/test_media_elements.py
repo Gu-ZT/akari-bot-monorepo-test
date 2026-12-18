@@ -10,9 +10,12 @@ from unittest.mock import AsyncMock, patch
 from PIL import Image as PILImage
 from tenacity import RetryError
 
+from akaribot.core.builtins.converter import converter
+from akaribot.core.builtins.message.chain import MessageChain
 from akaribot.core.builtins.message.elements import AudioElement, ImageElement, VideoElement
+from akaribot.core.builtins.types import MessageElement
+from akaribot.core.services.media import resolve_media_base64, resolve_media_path
 from akaribot.testing import Tester, func_case
-from akaribot.core.utils.media import resolve_media_base64, resolve_media_path
 
 
 def _inner_exception(error: BaseException) -> BaseException:
@@ -137,6 +140,47 @@ async def _test_resolve_media_base64_returns_none_for_unavailable_media() -> boo
     )
 
 
+async def _test_converter_strips_image_cached_b64_when_backed() -> bool:
+    content = _png_bytes()
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as image_file:
+        image_file.write(content)
+        image_path = image_file.name
+    try:
+        local_image = ImageElement.assign(image_path)
+        encoded = await local_image.get_base64()
+        assert local_image.cached_b64 == encoded
+
+        direct = converter.unstructure(local_image)
+        polymorphic = converter.unstructure(local_image, MessageElement)
+        chain_data = converter.unstructure(MessageChain.assign(local_image), MessageChain)
+        remote_image = ImageElement(path="https://example.com/demo.png", need_get=True, cached_b64=encoded)
+        remote_data = converter.unstructure(remote_image)
+
+        return (
+            direct["cached_b64"] is None
+            and polymorphic["cached_b64"] is None
+            and chain_data["values"][0]["cached_b64"] is None
+            and remote_data["cached_b64"] is None
+            # 序列化剥离仅作用于导出副本，不应清空发送进程原对象的本地缓存。
+            and local_image.cached_b64 == encoded
+        )
+    finally:
+        os.unlink(image_path)
+
+
+def _test_converter_preserves_image_cached_b64_for_memory_only() -> bool:
+    memory_image = ImageElement(path="", cached_b64="PURE_MEMORY_BASE64")
+    direct = converter.unstructure(memory_image)
+    polymorphic = converter.unstructure(memory_image, MessageElement)
+    restored = converter.structure(polymorphic, MessageElement)
+    return (
+        direct["cached_b64"] == "PURE_MEMORY_BASE64"
+        and polymorphic["cached_b64"] == "PURE_MEMORY_BASE64"
+        and isinstance(restored, ImageElement)
+        and restored.cached_b64 == "PURE_MEMORY_BASE64"
+    )
+
+
 @func_case
 async def test_media_elements(tester: Tester):
     """媒体元素与 media 工具的错误语义。"""
@@ -151,5 +195,11 @@ async def test_media_elements(tester: Tester):
     await tester.test(_test_resolve_media_base64_encodes_file_content, "resolve_media_base64 编码文件内容")
     await tester.test(
         _test_resolve_media_base64_returns_none_for_unavailable_media, "resolve_media_base64 对不可用元素返回 None"
+    )
+    await tester.test(
+        _test_converter_strips_image_cached_b64_when_backed, "带路径或地址的 ImageElement 序列化时剥离 cached_b64"
+    )
+    await tester.test(
+        _test_converter_preserves_image_cached_b64_for_memory_only, "纯内存 ImageElement 序列化时保留 cached_b64"
     )
     return tester

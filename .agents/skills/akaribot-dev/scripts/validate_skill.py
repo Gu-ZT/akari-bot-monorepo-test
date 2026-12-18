@@ -40,6 +40,7 @@ STALE_PATTERNS = [
     ("旧测试框架目录", r"core/tester"),
     ("旧适配器目录", r"(^|[^a-z])bots/"),
     ("旧 reference 链接", r"references/"),
+    ("旧导出表模块", r"core\.exports"),
 ]
 
 # SKILL.md 必须保留的规则。改动技能正文时若移除了其中任意一条，校验会失败。
@@ -52,7 +53,7 @@ REQUIRED_GUARDS = [
     ("Features instance rule", r"Features\(\.\.\.\).*实例"),
     ("SessionInfo", r"SessionInfo"),
     ("JobQueue", r"JobQueue"),
-    ("core.exports", r"core\.exports"),
+    ("akaribot.core.api", r"akaribot\.core\.api"),
 ]
 
 

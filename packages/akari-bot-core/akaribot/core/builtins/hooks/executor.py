@@ -109,6 +109,7 @@ class HookExecutor:
         session_info: Any = None,
         *,
         check_context: bool = True,
+        scope: set[str] | None = None,
     ) -> tuple[bool, bool]:
         """返回是否可执行与是否版本过期。"""
         if not sub.load:
@@ -118,24 +119,18 @@ class HookExecutor:
             return False, False
         if not self._generation_ok(sub):
             return False, True
-        if session_info is None and ("*" not in tuple(module.available_for) or "*" not in tuple(sub.available_for)):
+        if session_info is None and ("*" not in module.available_for or "*" not in sub.available_for):
             return False, False
-        # 平台 2 段仅存在于会话对象上。无法获取会话时（如 server_scope 的带名称分发）回退为 2 段判定条件。
-        platform_from = getattr(session_info, "platform_from", None) if session_info is not None else None
-        platform_name = getattr(session_info, "platform_name", None) if session_info is not None else None
-        if not platform_allows(
-            tuple(module.available_for),
-            tuple(module.exclude_from),
-            target_from,
-            client_name,
-            platform_from,
-            platform_name,
-        ):
-            return False, False
-        if not platform_allows(
-            sub.available_for, sub.exclude_from, target_from, client_name, platform_from, platform_name
-        ):
-            return False, False
+        if target_from:
+            if scope is None:
+                # 平台 2 段仅存在于会话对象上。无法获取会话时（如 server_scope 的带名称分发）回退为 2 段判定条件。
+                platform_from = getattr(session_info, "platform_from", None) if session_info is not None else None
+                platform_name = getattr(session_info, "platform_name", None) if session_info is not None else None
+                scope = platform_scope(target_from, client_name, platform_from, platform_name)
+            if not scope_allows(scope, module.available_for, module.exclude_from):
+                return False, False
+            if not scope_allows(scope, sub.available_for, sub.exclude_from):
+                return False, False
         if check_context and session_info is not None and not sub.server_scope:
             if not _module_context_enabled(module, sub.module_name, session_info):
                 return False, False
@@ -151,52 +146,52 @@ async def invoke_subscription(
     task_prefix: str = "module-hook",
 ) -> Any:
     """在模块运行时中调用订阅，统一处理超时、取消和任务收尾。"""
-
-    async def call() -> Any:
+    _ = task_prefix
+    if timeout is None or timeout <= 0:
         async with ModuleRuntimeManager.use(sub.module_name):
             result = await sub.function(context)
         return transform(result) if transform is not None else result
 
-    if timeout is None or timeout <= 0:
-        return await call()
-
-    runtime = ModuleRuntimeManager._staging.get(sub.module_name) or ModuleRuntimeManager._current.get(sub.module_name)
-    if runtime is not None and runtime.active:
-        task = runtime.spawn(call(), name=f"{task_prefix}:{sub.subscription_id}")
-    else:
-        task = asyncio.ensure_future(call())
-    try:
-        done, _pending = await asyncio.wait({task}, timeout=timeout)
-    except asyncio.CancelledError:
-        task.cancel()
-        raise
-    if task in done:
-        return task.result()
-
-    task.cancel()
-    try:
-        await asyncio.wait_for(asyncio.shield(task), timeout=0.05)
-    except asyncio.CancelledError:
-        if not task.cancelled():
-            raise
-    except (asyncio.TimeoutError, Exception):
-        pass
-    raise asyncio.TimeoutError()
+    # 常规超时 Hook 直接通过 asyncio.timeout 等待，避免为每次短耗时调用额外创建 Task。
+    async with asyncio.timeout(timeout) as cm:
+        async with ModuleRuntimeManager.use(sub.module_name):
+            result = await sub.function(context)
+    if cm.expired():
+        raise asyncio.TimeoutError()
+    return transform(result) if transform is not None else result
 
 
 class ModuleHookExecutor(HookExecutor):
     """带名称的模块 Hook 分发器。"""
 
-    def _eligible(self, sub: HookSubscription, session_info: Any) -> tuple[bool, bool]:
-        target_from = getattr(session_info, "target_from", None) if session_info is not None else None
-        client_name = getattr(session_info, "client_name", None) if session_info is not None else None
-        # 带名称 Hook 通过明确名称调用，跳过目标场景的模块启用检查。
-        return self.subscription_eligible(sub, target_from, client_name, check_context=False)
+    def __init__(self, modules_manager: Any):
+        super().__init__(modules_manager)
+        self._sorted_cache: dict[tuple[bool, str], tuple[int, tuple[int, ...], tuple[HookSubscription, ...]]] = {}
 
-    def _subscriptions(self, hook_name: str, module_trigger: bool) -> list[HookSubscription]:
+    def _eligible(
+        self,
+        sub: HookSubscription,
+        target_from: str | None,
+        client_name: str | None,
+        scope: set[str] | None = None,
+    ) -> tuple[bool, bool]:
+        # 带名称 Hook 通过明确名称调用，跳过目标场景的模块启用检查。
+        return self.subscription_eligible(sub, target_from, client_name, check_context=False, scope=scope)
+
+    def _subscriptions(self, hook_name: str, module_trigger: bool) -> tuple[HookSubscription, ...]:
         index_name = "module_hook_subscriptions" if module_trigger else "modules_hook_subscriptions"
-        subscriptions = getattr(self._modules_manager, index_name, {}).get(hook_name, ())
-        return sorted(subscriptions, key=subscription_sort_key)
+        raw = getattr(self._modules_manager, index_name, {}).get(hook_name)
+        cache_key = (module_trigger, hook_name)
+        if not raw:
+            self._sorted_cache.pop(cache_key, None)
+            return ()
+        raw_ids = tuple(id(sub) for sub in raw)
+        cached = self._sorted_cache.get(cache_key)
+        if cached is not None and cached[0] == id(raw) and cached[1] == raw_ids:
+            return cached[2]
+        ordered = tuple(sorted(raw, key=subscription_sort_key))
+        self._sorted_cache[cache_key] = (id(raw), raw_ids, ordered)
+        return ordered
 
     async def dispatch_outcome(
         self,
@@ -221,8 +216,11 @@ class ModuleHookExecutor(HookExecutor):
 
         outcome = ModuleHookDispatchOutcome()
         hook_args = dict(args or {})
+        target_from = getattr(session_info, "target_from", None) if session_info is not None else None
+        client_name = getattr(session_info, "client_name", None) if session_info is not None else None
+        scope = platform_scope(target_from, client_name) if target_from else None
         for sub in subscriptions:
-            eligible, stale = self._eligible(sub, session_info)
+            eligible, stale = self._eligible(sub, target_from, client_name, scope)
             outcome.skipped_stale += int(stale)
             if not eligible:
                 continue

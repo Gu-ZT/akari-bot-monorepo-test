@@ -71,7 +71,7 @@ async def _test_bud_refund_on_expiry():
             create_bud,
             find_bud,
         )
-        from akaribot.core.utils.storedata import get_stored_list, update_stored_list
+        from akaribot.core.services.storedata import get_stored_list, update_stored_list
 
         sender = await TestDataFactory.ensure_sender(sender_id="TEST|0", petal=0)
         msg = MockMessageSession("~test")
@@ -117,7 +117,7 @@ async def _test_release_buds():
     try:
         from akaribot.core.database.models import SenderUnionInfo
         from akaribot.modules.core.common_tools._bud import BUD_STORE_KEY, BUD_STORE_SCOPE, create_bud, release_buds
-        from akaribot.core.utils.storedata import get_stored_list, update_stored_list
+        from akaribot.core.services.storedata import get_stored_list, update_stored_list
 
         sender = await TestDataFactory.ensure_sender(sender_id="TEST|release", petal=0)
         empty = await create_bud("TEST|release", sender.union_id, 5, 1, "release-empty")

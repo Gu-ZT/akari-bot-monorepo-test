@@ -265,10 +265,44 @@ async def _test_locale_pages_are_excluded_from_default_catalog():
     ]
 
 
+async def _test_summary_flag_and_legacy_fallback():
+    class _SequentialInstance:
+        def __init__(self, root: Path, replies: list[object]) -> None:
+            self.root = Path(root)
+            self._replies = list(replies)
+            self.calls: list[tuple[str, ...]] = []
+
+        def run_core_capture(self, entrypoint: str, *args: str, timeout: float | None = None, **env: str):
+            self.calls.append((entrypoint, *args))
+            return self._replies.pop(0)
+
+    with TemporaryDirectory(prefix="akari-docs-") as raw:
+        root = Path(raw)
+        summary_ok = _SequentialInstance(root, [_proc(_docs_payload(root))])
+        catalog_ok = docs_catalog.load_catalog(summary_ok, include_cli=False, summary=True)
+
+        fallback = _SequentialInstance(
+            root,
+            [
+                _proc(returncode=2, stderr="error: unrecognized arguments: --summary"),
+                _proc(_docs_payload(root)),
+            ],
+        )
+        catalog_fallback = docs_catalog.load_catalog(fallback, include_cli=False, summary=True)
+    return (
+        summary_ok.calls == [("docs", "list", "--json", "--summary")]
+        and catalog_ok.keys() == ("wiki",)
+        and fallback.calls == [("docs", "list", "--json", "--summary"), ("docs", "list", "--json")]
+        and catalog_fallback.keys() == ("wiki",)
+        and len(catalog_fallback.warnings) == 1
+    )
+
+
 @func_case
 async def test_docs_catalog(tester: Tester):
     """cli.docs.catalog 文档目录解析与回退测试"""
     await tester.test(_test_parse_docs_payload, "解析 docs list 清单与告警并按 order 排序")
+    await tester.test(_test_summary_flag_and_legacy_fallback, "summary 选项传递 --summary 并在不支持时重试常规调用")
     await tester.test(_test_locale_pages_are_excluded_from_default_catalog, "语言目录不进入默认页面清单")
     await tester.test(_test_select_filters_and_rejects_unknown, "select 过滤并拒绝未知 key")
     await tester.test(_test_local_cli_docs_merge, "CLI 本地文档覆盖同名远端条目")

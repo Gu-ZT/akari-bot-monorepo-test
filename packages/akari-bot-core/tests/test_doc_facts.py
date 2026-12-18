@@ -5,8 +5,9 @@
 
 import json
 from pathlib import Path
+from unittest.mock import patch
 
-from akaribot.core.entrypoints import docs
+from akaribot.core.entrypoints import doc_facts, docs
 from akaribot.core.entrypoints.doc_facts import collect_package_facts
 
 
@@ -451,3 +452,73 @@ def test_collect_real_core_brand_color_facts():
         assert len(color_facts["color_catalog"]["css"]["rows"]) == 148
         assert len(color_facts["color_catalog"]["material"]["rows"]) == 256
         assert color_facts["aliases"] == ["colour"]
+
+
+def test_disk_cache_hit_invalidation_and_corrupt_fallback(tmp_path: Path, monkeypatch):
+    """core.entrypoints.doc_facts 磁盘缓存命中、变更失效与损坏回退测试。"""
+    cache_dir = tmp_path / "facts_cache"
+    monkeypatch.setenv("AKARI_DOC_FACTS_CACHE_DIR", str(cache_dir))
+
+    package_dir = tmp_path / "modules" / "cached_demo"
+    _write(
+        package_dir,
+        "config.py",
+        "from akaribot.core.api import on_module_config\n"
+        '\n@on_module_config("cached_demo")\n'
+        "class CachedDemoConfig:\n"
+        "    enable: bool = True\n",
+    )
+    _write(
+        package_dir,
+        "__init__.py",
+        'from akaribot.core.api import module\nm = module("cached_demo", alias="cd")\n',
+    )
+
+    w1: list[str] = []
+    first = collect_package_facts(package_dir, w1)
+    cache_files = list(cache_dir.glob("*.json"))
+    assert len(cache_files) == 1
+    assert first["aliases"] == ["cd"]
+    assert [f["name"] for f in first["config"][0]["fields"]] == ["enable"]
+
+    # 再次读取直接命中磁盘缓存，不触发未缓存全量计算。
+    w2: list[str] = []
+    with patch.object(doc_facts, "_collect_package_facts_uncached", side_effect=AssertionError("should hit cache")):
+        second = collect_package_facts(package_dir, w2)
+    assert second == first and w2 == w1
+
+    # 修改已有文件后缓存自动失效并重新采集。
+    _write(
+        package_dir,
+        "config.py",
+        "from akaribot.core.api import on_module_config\n"
+        '\n@on_module_config("cached_demo")\n'
+        "class CachedDemoConfig:\n"
+        "    enable: bool = True\n"
+        "    timeout: int = 30\n",
+    )
+    third = collect_package_facts(package_dir, [])
+    assert [f["name"] for f in third["config"][0]["fields"]] == ["enable", "timeout"]
+
+    # 新增与删除源码文件后目录指纹变化并触发重新计算。
+    extra = package_dir / "extra.py"
+    _write(package_dir, "extra.py", 'from akaribot.core.api import module\nm2 = module("extra", alias="ex")\n')
+    fourth = collect_package_facts(package_dir, [])
+    assert fourth["aliases"] == ["cd", "ex"]
+
+    extra.unlink()
+    fifth = collect_package_facts(package_dir, [])
+    assert fifth["aliases"] == ["cd"]
+
+    # 缓存文件损坏时静默回退至全量计算并重写有效缓存。
+    cache_files[0].write_text("{corrupt-json", encoding="utf-8")
+    sixth = collect_package_facts(package_dir, [])
+    assert sixth == fifth
+    assert json.loads(cache_files[0].read_text(encoding="utf-8"))["schema"] == doc_facts._CACHE_SCHEMA
+
+    # 缓存路径不可写时静默回退，不影响正常采集结果。
+    blocker = tmp_path / "not_a_dir"
+    blocker.write_text("file", encoding="utf-8")
+    monkeypatch.setenv("AKARI_DOC_FACTS_CACHE_DIR", str(blocker / "nested"))
+    seventh = collect_package_facts(package_dir, [])
+    assert seventh == fifth
