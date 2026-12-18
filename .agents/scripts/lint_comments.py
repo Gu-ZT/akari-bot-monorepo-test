@@ -1,12 +1,12 @@
 """检查行注释与 docstring 是否符合书面语规范。
 
-按 docs/agents/conventions.md 的注释约定，对当前仓库的行注释与 docstring 执行可机械判定的检查。
-既有违规记录在 tools/comment_lint_baseline.txt 中豁免，默认报告全部基准外违规，指定 --diff 时仅检查新增与修改的行。
+按 docs/agents/conventions.md 的注释约定，自动检查当前仓库中行注释与 docstring 的书面语及排版规范。
+既有违规记录在 .agents/scripts/comment_lint_baseline.txt 中豁免，默认报告全部基准外违规，指定 --diff 时仅检查新增与修改的行。
 
 用法：
-    uv run python tools/lint_comments.py                    # 检查全部文件，仅报告基准外违规
-    uv run python tools/lint_comments.py --diff HEAD~1      # 仅检查该提交之后新增或修改的行
-    uv run python tools/lint_comments.py --generate-baseline  # 重建基准文件
+    uv run python .agents/scripts/lint_comments.py                    # 检查全部文件，仅报告基准外违规
+    uv run python .agents/scripts/lint_comments.py --diff HEAD~1      # 仅检查该提交之后新增或修改的行
+    uv run python .agents/scripts/lint_comments.py --generate-baseline  # 重建基准文件
 """
 
 from __future__ import annotations
@@ -21,12 +21,12 @@ import tokenize
 from dataclasses import dataclass
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-BASELINE_PATH = PROJECT_ROOT / "tools" / "comment_lint_baseline.txt"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BASELINE_PATH = PROJECT_ROOT / ".agents" / "scripts" / "comment_lint_baseline.txt"
 
-# 收录仓库自有 Python 源码，即 packages/ 下的成员包源码与 tests/、templates/、tools/。
+# 收录仓库自有 Python 源码，即 packages/ 下的成员包源码与 tests/、templates/、tools/、.agents/scripts/、.github/scripts/。
 # 排除第三方内嵌库与迁移产物。
-SCAN_DIRS = ("packages", "tests", "templates", "tools")
+SCAN_DIRS = ("packages", "tests", "templates", "tools", ".agents/scripts", ".github/scripts")
 SCAN_ROOT_FILES = ("bot.py", "tester.py", "conftest.py")
 EXCLUDED_DIR_NAMES = {"__pycache__", ".venv", ".git"}
 # 内嵌的第三方副本保持上游原样，豁免仓库书写规范检查。
@@ -45,7 +45,7 @@ _DECORATION_CHARS = "=-*~_+"
 DECORATIVE_SEPARATOR_PATTERN = re.compile(rf"^#\s*([{re.escape(_DECORATION_CHARS)}])\1{{2,}}.*?\1{{3,}}\s*$")
 MARKDOWN_HEADING_PATTERN = re.compile(r"^#+\s")
 
-# 规则 4 检查口语词。仅收录在仓库语境下无歧义的搭配，避免误报正常用词（如“处理”“弄清”）。
+# 规则 4 检查口语词。仅收录在仓库语境下无歧义的搭配，避免误报正常用词（例如“处理”“弄清”）。
 COLLOQUIAL_PATTERN = re.compile(
     r"("
     r"踩坑|踩过坑|填坑|大坑"
@@ -119,17 +119,17 @@ LEVEL_WARN = "warn"
 
 # 规则编号与说明文本，供输出与基准文件共同使用。
 RULE_DESCRIPTIONS = {
-    "R1": "行注释超过 120 字符",
-    "R2": "注释含第一/第二人称",
-    "R3": "注释含语气词或情绪标点",
-    "R4": "注释含口语词",
-    "R5": "新增装饰性分隔注释",
-    "R6": "时间性表述",
+    "R1": "行注释超过 120 个字符",
+    "R2": "注释包含第一或第二人称",
+    "R3": "注释包含语气词或情绪标点",
+    "R4": "注释包含口语词",
+    "R5": "装饰性分隔注释",
+    "R6": "注释包含时间性表述",
     "R7": "连续 3 行以上的行注释块",
     "R8": "注释叙述变更而非当前状态",
-    "R9": "中文里使用半角标点",
-    "R10": "中英文之间缺空格",
-    "R11": "非公开符号带 docstring",
+    "R9": "中文中使用半角标点",
+    "R10": "中英文之间缺少空格",
+    "R11": "非公开符号包含 docstring",
 }
 RULE_LEVELS = {
     "R1": LEVEL_ERROR,
@@ -194,7 +194,7 @@ def extract_comments(source: str) -> tuple[dict[int, str], set[int]]:
     """提取行注释。
 
     :param source: 文件源码。
-    :return: 二元组，依次为行号到注释文本的映射，以及包含代码记号的行号集合。
+    :return: 由行号到注释文本的映射与包含代码记号的行号集合组成的二元组。
     """
     comments: dict[int, str] = {}
     code_lines: set[int] = set()
@@ -290,7 +290,7 @@ def check_comment(path: str, line: int, comment: str) -> list[Violation]:
 
 
 def is_private_symbol(name: str) -> bool:
-    """该符号是否属于非公开 API。
+    """判断符号是否属于非公开 API。
 
     双下划线方法实现的是语言协议（`__init__`、`__str__`、`__getattr__`），属于公开接口，
     与模块内部的 `_helper` 不同。
@@ -332,7 +332,7 @@ def extract_docstrings(source: str) -> dict[int, tuple[str, bool]]:
 
 
 def check_docstring(path: str, line: int, text: str) -> list[Violation]:
-    """对 docstring 逐行施加规则 1 至 4 与 8 至 10。
+    """对 docstring 逐行应用规则 1 至 4 与 8 至 10。
 
     :param path: 相对仓库根目录的路径。
     :param line: docstring 起始行号。
@@ -411,7 +411,7 @@ def load_baseline() -> set[str]:
 def changed_lines(base_ref: str) -> set[tuple[str, int]]:
     """获取 `git diff <base_ref>` 中新增或修改的行号集合。
 
-    :param base_ref: 比较基准，如 `HEAD~1` 或提交 SHA。
+    :param base_ref: 比较基准，例如 `HEAD~1` 或提交 SHA。
     :return: `(POSIX 路径, 行号)` 集合，diff 失败时返回空集，调用方应回退至全量检查。
     """
     try:
@@ -423,7 +423,7 @@ def changed_lines(base_ref: str) -> set[tuple[str, int]]:
             check=True,
         )
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
-        print(f"git diff {base_ref} 失败，回退为全量检查：{error}", file=sys.stderr)
+        print(f"git diff {base_ref} 执行失败，回退至全量检查：{error}", file=sys.stderr)
         return set()
 
     lines: set[tuple[str, int]] = set()
@@ -447,22 +447,22 @@ def generate_baseline(violations: list[Violation]) -> None:
     """将当前全部违规项写入基准文件。"""
     keys = sorted({v.key() for v in violations})
     header = [
-        "# 注释书面语检查的基线豁免清单。",
-        "# 每行一条，格式：<路径>\\t<规则编号>\\t<注释文本>。不含行号，代码移动后豁免仍然有效。",
-        "# 键由 tools/lint_comments.py --generate-baseline 生成，随清理逐步缩小。",
+        "# 注释书面语检查的基准豁免清单。",
+        "# 每行一条，格式为 `<路径>\\t<规则编号>\\t<注释文本>`，不包含行号，代码移动后豁免仍然有效。",
+        "# 每条记录由 .agents/scripts/lint_comments.py --generate-baseline 生成，随清理逐步减少。",
         f"# 生成时的违规总数：{len(keys)}",
         "",
     ]
     BASELINE_PATH.write_text("\n".join(header + keys) + "\n", encoding="utf-8")
-    print(f"基线已写入 {BASELINE_PATH.relative_to(PROJECT_ROOT)}，共 {len(keys)} 条。")
+    print(f"基准已写入 {BASELINE_PATH.relative_to(PROJECT_ROOT)}，共 {len(keys)} 条。")
 
 
 def main() -> int:
     """主入口函数，返回进程退出码，0 表示不存在基准外的 error 级违规项。"""
     parser = argparse.ArgumentParser(description="注释书面语检查")
-    parser.add_argument("--diff", metavar="BASE_REF", help="只检查该基准之后新增或修改的行")
-    parser.add_argument("--generate-baseline", action="store_true", help="重建基线豁免文件")
-    parser.add_argument("--show-baseline", action="store_true", help="同时打印基线内的违规")
+    parser.add_argument("--diff", metavar="BASE_REF", help="仅检查该基准之后新增或修改的行")
+    parser.add_argument("--generate-baseline", action="store_true", help="重建基准豁免文件")
+    parser.add_argument("--show-baseline", action="store_true", help="同时输出基准内的违规项")
     args = parser.parse_args()
 
     all_violations: list[Violation] = []
@@ -494,10 +494,10 @@ def main() -> int:
 
     errors = [v for v in reported if RULE_LEVELS[v.rule] == LEVEL_ERROR]
     warns = [v for v in reported if RULE_LEVELS[v.rule] == LEVEL_WARN]
-    scope_note = f"，范围为 {args.diff} 之后的新增/修改行" if args.diff else ""
+    scope_note = f"，范围为 {args.diff} 之后新增或修改的行" if args.diff else ""
     print(
-        f"\n检查文件 {len(iter_source_files())} 个{scope_note}："
-        f"error {len(errors)}，warn {len(warns)}，基线豁免 {baselined}。"
+        f"\n已检查 {len(iter_source_files())} 个文件{scope_note}："
+        f"error {len(errors)}，warn {len(warns)}，基准豁免 {baselined}。"
     )
     return 1 if errors else 0
 

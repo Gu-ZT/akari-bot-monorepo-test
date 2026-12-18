@@ -83,6 +83,10 @@ async def _require_bind(msg: Bot.MessageSession):
     return bind_info
 
 
+def _display_username(msg: Bot.MessageSession, username: str | None) -> str:
+    return username or msg.t("phigros.message.default_username")
+
+
 async def _require_song_info(msg: Bot.MessageSession) -> dict:
     if not song_info_exists():
         await msg.finish(
@@ -161,10 +165,13 @@ async def _(msg: Bot.MessageSession, sessiontoken: str, is_international: Param(
     await PhigrosBindInfo.set_bind_info(
         union_id=msg.session_info.sender_union_id,
         session_token=sessiontoken,
-        username=username or "Guest",
+        username=username or "",
         is_international=is_international,
     )
-    await msg.finish(I18NContext("phigros.message.bind.success", username=username), quote=False)
+    await msg.finish(
+        I18NContext("phigros.message.bind.success", username=_display_username(msg, username)),
+        quote=False,
+    )
 
 
 @phi.command("login {{I18N:phigros.help.login}}")
@@ -222,10 +229,13 @@ async def _(msg: Bot.MessageSession):
     if not await PhigrosBindInfo.set_bind_info(
         union_id=msg.session_info.sender_union_id,
         session_token=session_token,
-        username=username or "Guest",
+        username=username or "",
     ):
         await msg.finish(I18NContext("phigros.message.login.failed"), quote=False)
-    await msg.finish(I18NContext("phigros.message.bind.success", username=username or "Guest"), quote=False)
+    await msg.finish(
+        I18NContext("phigros.message.bind.success", username=_display_username(msg, username)),
+        quote=False,
+    )
 
 
 @phi.command("unbind {{I18N:phigros.help.unbind}}")
@@ -275,7 +285,8 @@ async def _(msg: Bot.MessageSession):
         Logger.exception()
         progress = None
     await msg.finish(
-        [I18NContext("phigros.message.info.player", username=bind_info.username)] + summary_lines(summary, progress)
+        [I18NContext("phigros.message.info.player", username=_display_username(msg, bind_info.username))]
+        + summary_lines(summary, progress)
     )
 
 

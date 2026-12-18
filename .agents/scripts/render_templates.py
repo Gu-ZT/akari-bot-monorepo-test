@@ -1,10 +1,10 @@
-"""使用一组占位值渲染 CLI 包内 templates/ 目录的全部模板，并校验产物语法。
+"""使用样例值渲染 CLI 包内 templates/ 目录的全部模板，并校验产物语法。
 
 模板以 `.j2` 后缀存放，ruff 等工具默认不会读取，因此通过该脚本保证模板与接口约定
 同步，便于及时发现占位符名称失效、括号错误或语法错误。
 
 用法：
-    uv run python tools/render_templates.py
+    uv run python .agents/scripts/render_templates.py
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE_ROOT = PROJECT_ROOT / "packages" / "akari-bot-cli" / "akaribot" / "cli" / "templates"
 
-# 占位值。模块名称采用纯小写与下划线格式，与模板 README 所述的约束保持一致。
+# 样例渲染上下文。模块名称采用纯小写与下划线格式，与模板 README 中的约束一致。
 SAMPLE_CONTEXT = {
     "module_name": "sample",
     "module_class": "Sample",
@@ -75,7 +75,7 @@ def template_names() -> list[str]:
 
 
 def describe_error(name: str, error: Exception) -> str:
-    """将校验异常转换为单行常规文本说明。
+    """将校验异常格式化为单行错误说明。
 
     仅在异常为 `SyntaxError` 时读取其 `lineno` 属性作为行号，其余异常省略行号。
 
@@ -86,8 +86,8 @@ def describe_error(name: str, error: Exception) -> str:
     line = error.lineno if isinstance(error, SyntaxError) else None
     detail = error.message if isinstance(error, RenderError) else str(error)
     if line:
-        return f"{name}: 第 {line} 行：{detail}"
-    return f"{name}: {detail}"
+        return f"{name}（第 {line} 行）：{detail}"
+    return f"{name}：{detail}"
 
 
 class RenderError(Exception):
@@ -129,7 +129,7 @@ def validate_render(name: str, rendered: str, label: str, check) -> None:
     if leftover:
         raise RenderError(f"产物残留未替换的占位符：{', '.join(leftover)}")
     if not rendered.endswith("\n"):
-        raise RenderError("产物缺少末尾换行，检查 Environment 是否设置了 keep_trailing_newline")
+        raise RenderError("产物缺少末尾换行，请检查 Environment 是否设置了 keep_trailing_newline")
 
 
 def main() -> int:
@@ -141,13 +141,13 @@ def main() -> int:
     environment = Environment(
         loader=FileSystemLoader(str(TEMPLATE_ROOT)),
         undefined=StrictUndefined,
-        # 默认会移除模板末尾的换行符，产物将与该项目的 ruff format 结果不符。
+        # Jinja2 默认会移除模板末尾的换行符，开启此项以符合仓库的 ruff format 规范。
         keep_trailing_newline=True,
     )
 
     names = template_names()
     if not names:
-        print("templates/ 下没有任何 .j2 模板。", file=sys.stderr)
+        print("templates/ 目录下未找到任何 .j2 模板。", file=sys.stderr)
         return 1
 
     failures: list[str] = []
@@ -157,7 +157,7 @@ def main() -> int:
         suffix = Path(target).suffix
         validator = VALIDATORS.get(suffix)
         if validator is None:
-            skipped.append(f"{name}（无针对 {suffix or '无后缀'} 的校验器）")
+            skipped.append(f"{name}（无适用于 {suffix or '无后缀'} 的校验器）")
             continue
         label, check = validator
         try:
@@ -173,7 +173,7 @@ def main() -> int:
     for failure in failures:
         print(f"FAIL  {failure}", file=sys.stderr)
     print(
-        f"\n模板 {len(names)} 个：通过 {len(names) - len(failures) - len(skipped)}，跳过 {len(skipped)}，失败 {len(failures)}。"
+        f"\n共检查 {len(names)} 个模板：通过 {len(names) - len(failures) - len(skipped)}，跳过 {len(skipped)}，失败 {len(failures)}。"
     )
     return 1 if failures else 0
 

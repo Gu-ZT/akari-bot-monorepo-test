@@ -333,7 +333,7 @@ async def _test_bad_conditions_are_rejected():
         blank_code, blank = await _call("rows", TABLE, "--search", "   ")
     return (
         unknown_code == 2
-        and "没有列" in _error(unknown)
+        and "不存在列" in _error(unknown)
         and text_code == 2
         and "不支持包含" in _error(text_op)
         and empty_code == 2

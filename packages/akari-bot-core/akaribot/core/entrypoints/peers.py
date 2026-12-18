@@ -13,6 +13,8 @@ import json
 import sys
 from datetime import UTC, datetime
 
+from akaribot.core.i18n import t_core
+
 
 async def _snapshot() -> dict:
     # core 的配置在导入阶段加载，实例配置缺失时导入即会抛出异常，因此将导入纳入回退路径。
@@ -22,12 +24,12 @@ async def _snapshot() -> dict:
 
         await init_db(load_module_db=False, generate_schemas=False)
     except Exception as exc:  # noqa: BLE001 - 数据库不可用属于回退状态。
-        return {"peers": [], "available": False, "note": f"数据库不可用：{exc}"}
+        return {"peers": [], "available": False, "note": t_core("entrypoint.peers.error.db_unavailable", error=exc)}
 
     try:
         rows = await JobQueuePeersTable.all()
     except Exception as exc:  # noqa: BLE001 - 数据表不存在时同样回退。
-        return {"peers": [], "available": False, "note": f"peer 表不可读：{exc}"}
+        return {"peers": [], "available": False, "note": t_core("entrypoint.peers.error.table_unreadable", error=exc)}
     finally:
         await close_db()
 
@@ -59,11 +61,11 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(
         prog="python -m akaribot.core.entrypoints.peers",
-        description="输出 JobQueue peer 快照（连接状态的权威来源）。",
+        description=t_core("entrypoint.peers.help.desc"),
     )
     # 默认输出 JSON，同时保留 --json 选项以与 TUI 数据源的调用方式保持一致。
-    parser.add_argument("--json", action="store_true", help="以 JSON 输出（默认）")
-    parser.add_argument("--text", action="store_true", help="以人类可读文本输出")
+    parser.add_argument("--json", action="store_true", help=t_core("entrypoint.peers.help.json"))
+    parser.add_argument("--text", action="store_true", help=t_core("entrypoint.peers.help.text"))
     args = parser.parse_args(argv)
 
     data = asyncio.run(_snapshot())
@@ -73,10 +75,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     for peer in data["peers"]:
-        mark = "在线" if peer["online"] else "离线"
+        mark = t_core("entrypoint.peers.state.online" if peer["online"] else "entrypoint.peers.state.offline")
         print(f"{peer['peer_id']}\t{peer['service']}\t{peer['state']}\t{mark}")
     if not data["available"]:
-        print(f"不可用：{data['note']}", file=sys.stderr)
+        print(t_core("entrypoint.peers.error.unavailable", note=data["note"]), file=sys.stderr)
     return 0
 
 

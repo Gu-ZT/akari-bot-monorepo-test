@@ -4,7 +4,7 @@
 
 - 分别使用仓库配置与默认配置运行 ``ruff check`` 和 ``ruff format``
 - 使用 ``tomllib`` 解析 ``pyproject.toml`` 与 ``manifest.toml``
-- 校验 entry point 名称不包含连字符，并核对 core 依赖约束完全一致
+- 校验 entry point 名称不包含连字符，并核对 core 依赖版本约束是否匹配
 - 确认导入符号仅使用 ``akaribot.core.api`` 公开接口
 
 该文件是模板维护工具，仅保留在源码仓库内，生成时由生成器跳过。
@@ -87,11 +87,11 @@ def check_metadata(package: Path) -> None:
     project = tomllib.loads((package / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     entry_points = project["entry-points"]["akaribot.adapters"]
     stem = package.name.removeprefix("akari-bot-adapter-")
-    report("entry point 只有一个", len(entry_points) == 1, str(dict(entry_points)))
+    report("entry point 仅有 1 个", len(entry_points) == 1, str(dict(entry_points)))
     for name, value in entry_points.items():
-        report(f"entry point 名不含连字符（{name}）", "-" not in name)
+        report(f"entry point 名称不包含连字符（{name}）", "-" not in name)
         report(f"entry point 指向导入路径（{value}）", value == f"akaribot.adapters.{stem}")
-    report("core 约束字面一致", EXPECTED_CORE in project["dependencies"], str(project["dependencies"]))
+    report("core 依赖版本约束匹配", EXPECTED_CORE in project["dependencies"], str(project["dependencies"]))
 
     manifest = tomllib.loads((package / "akaribot/adapters" / stem / "manifest.toml").read_text(encoding="utf-8"))
     report("manifest 非空", bool(manifest), str(sorted(manifest)))
@@ -122,7 +122,7 @@ def check_package(package: Path) -> None:
         tree = ast.parse(python_file.read_text(encoding="utf-8"))
         for module in core_imports(tree):
             report(
-                f"{python_file.relative_to(package)} 导入面（{module}）",
+                f"{python_file.relative_to(package)} 导入边界（{module}）",
                 module.startswith(ALLOWED_IMPORT_PREFIX) and not DEEP_CORE_PATH.search(module),
             )
 
@@ -137,11 +137,11 @@ def main() -> int:
     for target in targets:
         packages.extend(sorted(path for path in target.glob(PACKAGE_GLOB) if path.is_dir()))
     if not packages:
-        print(f"{', '.join(map(str, targets))} 下没有 {PACKAGE_GLOB} 目录。", file=sys.stderr)
+        print(f"{', '.join(map(str, targets))} 中未找到 {PACKAGE_GLOB} 目录。", file=sys.stderr)
         return 2
     for package in packages:
         check_package(package)
-    print(f"\n检查 {len(packages)} 个生成包：失败 {len(failures)} 项")
+    print(f"\n已检查 {len(packages)} 个生成包，失败 {len(failures)} 项")
     return 1 if failures else 0
 
 

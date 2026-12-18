@@ -31,6 +31,8 @@ from packaging.requirements import InvalidRequirement, Requirement
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
+from akaribot.core.i18n import t_core
+
 # API 目录仅保留 `akaribot.core.api` 模块层直接导入的成员。
 # 按需加载成员在导入时读取配置，路径常量也在导入 core 时固定，因此需要提前设置环境变量。
 _CONFIG_FILENAME = "config.toml"
@@ -132,7 +134,9 @@ def _as_order(value: Any, label: str, warnings: list[str]) -> int:
     try:
         return int(value)
     except (TypeError, ValueError):
-        warnings.append(f"{label}: 排序值 {value!r} 不是整数，按 {DEFAULT_ORDER} 处理。")
+        warnings.append(
+            t_core("entrypoint.docs.warn.invalid_order", label=label, value=repr(value), default=DEFAULT_ORDER)
+        )
         return DEFAULT_ORDER
 
 
@@ -140,7 +144,7 @@ def _as_category(value: Any, label: str, warnings: list[str]) -> str:
     if value is None:
         return ""
     if not isinstance(value, str):
-        warnings.append(f"{label}: category 必须是单个字符串，已忽略。")
+        warnings.append(t_core("entrypoint.docs.warn.invalid_category", label=label))
         return ""
     return value.strip()
 
@@ -310,14 +314,22 @@ def _read_doc_meta(doc_dir: Path, label: str, warnings: list[str]) -> dict[str, 
             text = path.read_text(encoding="utf-8")
             data = json.loads(text) if path.suffix.lower() == ".json" else tomllib.loads(text)
         except (OSError, UnicodeDecodeError, json.JSONDecodeError, tomllib.TOMLDecodeError) as exc:
-            warnings.append(f"{label}: 无法解析 {display}（{exc}），已忽略该文件。")
+            warnings.append(t_core("entrypoint.docs.warn.meta_parse_failed", label=label, file=display, error=exc))
             continue
         if not isinstance(data, Mapping):
-            warnings.append(f"{label}: {display} 不是对象，已忽略该文件。")
+            warnings.append(t_core("entrypoint.docs.warn.meta_not_object", label=label, file=display))
             continue
         schema = data.get("schema", DOC_META_SCHEMA)
         if schema != DOC_META_SCHEMA:
-            warnings.append(f"{label}: {display} 的 schema 为 {schema}，当前为 {DOC_META_SCHEMA}，已忽略该文件。")
+            warnings.append(
+                t_core(
+                    "entrypoint.docs.warn.meta_schema_mismatch",
+                    label=label,
+                    file=display,
+                    schema=schema,
+                    expected=DOC_META_SCHEMA,
+                )
+            )
             continue
         merged = _merge_meta(merged, data)
     return {
@@ -387,7 +399,9 @@ def _read_page(path: Path, relative: Path, label: str, warnings: list[str]) -> d
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        warnings.append(f"{label}: 无法读取文档 {relative.as_posix()}（{exc}），已跳过。")
+        warnings.append(
+            t_core("entrypoint.docs.warn.page_read_failed", label=label, file=relative.as_posix(), error=exc)
+        )
         return None
     front, body = _split_front_matter(text)
     title = _as_text(front.get("title")) or _first_heading(body) or path.stem
@@ -416,7 +430,7 @@ def _collect_pages(doc_dir: Path, label: str, warnings: list[str]) -> list[dict[
             continue
         resolved = path.resolve()
         if not resolved.is_relative_to(root):
-            warnings.append(f"{label}: 文档 {relative.as_posix()} 指向文档目录之外，已跳过。")
+            warnings.append(t_core("entrypoint.docs.warn.page_outside_docs", label=label, file=relative.as_posix()))
             continue
         page = _read_page(resolved, relative, label, warnings)
         if page is not None:
@@ -436,15 +450,27 @@ def _doc_asset(
     if value is None or value == "":
         return None
     if not isinstance(value, str):
-        warnings.append(f"{label}: {DOC_META_DISPLAY} 的 {field} 必须是相对路径字符串，已忽略。")
+        warnings.append(
+            t_core("entrypoint.docs.warn.asset_invalid_type", label=label, meta=DOC_META_DISPLAY, field=field)
+        )
         return None
     package_dir = doc_dir.parent.resolve()
     candidate = (package_dir / value.strip()).resolve()
     if not candidate.is_relative_to(package_dir):
-        warnings.append(f"{label}: {DOC_META_DISPLAY} 的 {field} 指向包目录之外，已忽略。")
+        warnings.append(
+            t_core("entrypoint.docs.warn.asset_outside_package", label=label, meta=DOC_META_DISPLAY, field=field)
+        )
         return None
     if not candidate.is_file():
-        warnings.append(f"{label}: {DOC_META_DISPLAY} 声明的 {field} 不存在（{candidate}），已忽略。")
+        warnings.append(
+            t_core(
+                "entrypoint.docs.warn.asset_missing",
+                label=label,
+                meta=DOC_META_DISPLAY,
+                field=field,
+                path=candidate,
+            )
+        )
         return None
     return candidate
 
@@ -603,7 +629,7 @@ def _api_catalog(warnings: list[str]) -> dict[str, Any]:
         from akaribot.core import api
         from akaribot.core.api import adapters
     except Exception as error:
-        warnings.append(f"core: 无法导入公开接口模块（{error}），API 目录为空。")
+        warnings.append(t_core("entrypoint.docs.warn.api_import_failed", error=error))
         return {}
     groups: list[dict[str, Any]] = []
     for title, module in (("akaribot.core.api", api), ("akaribot.core.api.adapters", adapters)):
@@ -632,8 +658,13 @@ def _api_catalog(warnings: list[str]) -> dict[str, Any]:
                     }
                 )
         if missing:
-            sample = "、".join(missing[:5]) + ("等" if len(missing) > 5 else "")
-            warnings.append(f"core: {title} 有 {len(missing)} 个公开导出无法导入（{sample}），API 目录不完整。")
+            sample = t_core("message.delimiter").join(missing[:5])
+            warn_key = (
+                "entrypoint.docs.warn.api_exports_missing_more"
+                if len(missing) > 5
+                else "entrypoint.docs.warn.api_exports_missing"
+            )
+            warnings.append(t_core(warn_key, module=title, count=len(missing), sample=sample))
         groups.append({"name": title, "entries": entries})
     return {"groups": groups}
 
@@ -654,14 +685,14 @@ def _build_package(
     try:
         doc_dir = _locate_doc_dir(import_path, find_spec)
     except (LookupError, ImportError, ValueError):
-        warnings.append(f"{key}: 无法定位导入路径 {import_path}，已跳过。")
+        warnings.append(t_core("entrypoint.docs.warn.import_path_not_found", doc_key=key, import_path=import_path))
         return None
     meta = _read_doc_meta(doc_dir, key, warnings) if doc_dir.is_dir() else {}
     if meta.get("hidden") is True:
         return None
     pages = _collect_pages(doc_dir, key, warnings) if doc_dir.is_dir() else []
     if not pages:
-        warnings.append(f"{key}: {doc_dir} 下没有 Markdown 文档，已跳过。")
+        warnings.append(t_core("entrypoint.docs.warn.no_markdown_pages", doc_key=key, doc_dir=doc_dir))
         return None
     name = import_path.rpartition(".")[2] or import_path
     assets = {
@@ -710,7 +741,7 @@ def _package_from_entry_point(
     value = str(getattr(entry_point, "value", "") or "")
     import_path = value.partition(":")[0].strip()
     if not key or not import_path:
-        warnings.append(f"{key or value or '?'}: entry point 缺少名称或导入路径，已跳过。")
+        warnings.append(t_core("entrypoint.docs.warn.ep_incomplete", label=key or value or "?"))
         return None
     dist = getattr(entry_point, "dist", None)
     return _build_package(
@@ -826,7 +857,7 @@ def collect(
     try:
         discovered = sorted(load(), key=lambda item: str(getattr(item, "name", "")))
     except Exception as exc:  # noqa: BLE001 - 元数据损坏时改用目录扫描，仍返回可用结果。
-        warnings.append(f"读取 {DOCS_GROUP} entry point 失败（{exc}），改用目录扫描。")
+        warnings.append(t_core("entrypoint.docs.warn.ep_read_failed", group=DOCS_GROUP, error=exc))
         discovered = []
     packages: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -836,7 +867,7 @@ def collect(
             if item is None:
                 continue
             if item["key"] in seen:
-                warnings.append(f"{item['key']}: entry point 重复，已忽略后出现的条目。")
+                warnings.append(t_core("entrypoint.docs.warn.ep_duplicate", doc_key=item["key"]))
                 continue
             seen.add(item["key"])
             packages.append(item)
@@ -852,8 +883,11 @@ def collect(
             refreshed.append(item["key"])
         if refreshed:
             warnings.append(
-                f"{'、'.join(sorted(refreshed))}: 源码已声明 {DOCS_GROUP} 入口，但可编辑安装的元数据未记录，"
-                "已按源码声明补入；重新安装这些包以刷新元数据（工作区实例可执行 akaribot module update --all）。"
+                t_core(
+                    "entrypoint.docs.warn.stale_editable_metadata",
+                    packages=t_core("message.delimiter").join(sorted(refreshed)),
+                    group=DOCS_GROUP,
+                )
             )
     else:
         for key, import_path in _scan_sources(locate):
@@ -878,11 +912,13 @@ def collect(
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m akaribot.core.entrypoints.docs",
-        description="列出各包的文档目录与页面。",
+        description=t_core("entrypoint.docs.help.desc"),
     )
-    parser.add_argument("command", nargs="?", default="list", choices=("list",), help="子命令，目前只有 list")
-    parser.add_argument("--json", action="store_true", help="以 JSON 输出，供 CLI 解析")
-    parser.add_argument("--summary", action="store_true", help="仅输出包清单与页面元数据，跳过 API 目录与结构化数据")
+    parser.add_argument(
+        "command", nargs="?", default="list", choices=("list",), help=t_core("entrypoint.docs.help.command")
+    )
+    parser.add_argument("--json", action="store_true", help=t_core("entrypoint.docs.help.json"))
+    parser.add_argument("--summary", action="store_true", help=t_core("entrypoint.docs.help.summary"))
     return parser
 
 

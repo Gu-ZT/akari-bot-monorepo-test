@@ -35,7 +35,7 @@ core 的发现层按 entry point 记录该包，运行时由守护进程导入 `
 
 ## 待完成
 
-1. `context.py` 的 17 个抽象方法目前均为空实现，请逐个接入平台 SDK。仅保留已实现的能力，其余在 `features.py` 中保持 `False`，模块会据此自动回退。
+1. `context.py` 的 17 个抽象方法均为空实现，请逐个接入平台 SDK。未实现的能力在 `features.py` 中保持 `False`，模块会自动回退。
 2. `bot.py` 的 `handle_message()` 需要完成平台事件到 `SessionInfo` 的字段映射，并在 `main()` 中启动平台 SDK 并注册回调。
 3. `info.py` 的 `target_prefix_list` / `sender_prefix_list` 必须与实际场景类型一致，它们会写入 `target_id` / `sender_id` 前缀。
 
@@ -44,7 +44,7 @@ core 的发现层按 entry point 记录该包，运行时由守护进程导入 `
 
 `config.py` 中以 `on_bot_config("[@module_name@]")` 声明的字段会生成实例配置文件中的 `[bot_[@module_name@]]` 配置表，配置注释读取 `locales/zh_cn.json` 的 `config.comments.bot_[@module_name@].<字段名称>`。
 
-登录信息字段需要新建一个配置类并向装饰器传入 `secret=True`，该表不进入 `~config` 的明文输出，配置注释中的表名带 `_secret` 后缀。
+登录信息字段需要单独定义配置类，并在装饰器中传入 `secret=True`。`~config` 明文输出时默认隐藏该表，对应的配置注释表名带 `_secret` 后缀。
 
 `enable` 是守护进程的启动开关，保持 `False` 时该适配器不会上线。
 {% endif %}

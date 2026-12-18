@@ -9,7 +9,8 @@ on:
       - "packages/**"
       - "pyproject.toml"
       - "uv.lock"
-      - "tools/clean_room_check.py"
+      - ".agents/scripts/clean_room_check.py"
+      - ".github/scripts/changed_packages.py"
       - ".github/workflows/clean-room.yml"
   push:
     branches:
@@ -54,12 +55,12 @@ jobs:
             BASE="${{ github.event.pull_request.base.sha }}"
           fi
           if git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-            uv run python tools/changed_packages.py --base "$BASE"
+            uv run python .github/scripts/changed_packages.py --base "$BASE"
           else
-            uv run python tools/changed_packages.py
+            uv run python .github/scripts/changed_packages.py
           fi
 
       - name: Clean room install check
         shell: bash
         run: |
-          uv run python tools/clean_room_check.py
+          uv run python .agents/scripts/clean_room_check.py

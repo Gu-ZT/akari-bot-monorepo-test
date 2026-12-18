@@ -85,11 +85,24 @@ hero:
 按照 ID 查询歌曲信息与各难度的谱面。`<id>` 可以直接输入数字，也可以添加 `id` 前缀。若 ID 大于 100000，则按照宴谱处理，读取宴会场数据并输出会场信息与物量。
 
 <ChatExample
-  :log="[
-    '用户：~maimai id 834',
-    '机器人：834 - PANDORA PARADOXXX',
-    '艺术家：削除',
-    '难度：7.7/11.5/13.9/14.9/15.0',
+  :messages="[
+    { role: 'user', text: '~maimai id 834' },
+    {
+      role: 'bot',
+      lines: [
+        '834 - PANDORA PARADOXXX',
+        {
+          key: 'maimai.message.song',
+          params: {
+            artist: '削除',
+            genre: 'maimai',
+            bpm: 150,
+            version: 'maimai FiNALE',
+            level: '7.7/11.5/13.9/14.9/15.0',
+          },
+        },
+      ],
+    },
   ]"
 />
 
@@ -100,11 +113,24 @@ hero:
 按照 ID 或别名查询歌曲信息与各难度的谱面。`<id_or_alias>` 携带 `id` 前缀时按照 ID 直接查询，否则按照歌曲名称或别名解析。匹配到多首歌曲时返回候选列表，并提示在命令后补充 ID 重新查询。
 
 <ChatExample
-  :log="[
-    '用户：~maimai song id11207',
-    '机器人：11207 - Ether Strike (DX)',
-    '艺术家：Akira Complex',
-    '分类：GAME & VARIETY',
+  :messages="[
+    { role: 'user', text: '~maimai song id11207' },
+    {
+      role: 'bot',
+      lines: [
+        '11207 - Ether Strike (DX)',
+        {
+          key: 'maimai.message.song',
+          params: {
+            artist: 'Akira Complex',
+            genre: 'GAME & VARIETY',
+            bpm: 156,
+            version: 'maimai でらっくす Splash',
+            level: '4.0/7.7/10.8/13.9',
+          },
+        },
+      ],
+    },
   ]"
 />
 

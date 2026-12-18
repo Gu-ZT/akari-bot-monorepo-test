@@ -30,7 +30,7 @@ TUI 提供实例、模块、适配器、配置与运行环境的管理界面。T
 | `misc.py` | 旧版项目迁移与迁移预览 |
 | `commands/tui.py` | `akaribot tui`、`--self-check`、`--headless`、`--no-mouse`、`--mascot` / `--no-mascot`、`--mascot-size`、`--mascot-render` 与 `--mascot-placement` 命令行入口 |
 
-导入边界由 `tools/lint_boundaries.py` 规则 B12 至 B14 检查，核心约束如下：
+导入边界由 `.agents/scripts/lint_boundaries.py` 规则 B12 至 B14 检查，核心约束如下：
 
 - `akaribot/cli/tui/` 下除 `_compat.py` 外的模块不得直接导入 `textual`、`rich`、`typer` 或 `akaribot.core.*`。
 - 非 TUI 的 CLI 模块除 `commands/tui.py` 外不得导入 `akaribot.cli.tui.*`，常规 CLI 命令无需加载 Textual。

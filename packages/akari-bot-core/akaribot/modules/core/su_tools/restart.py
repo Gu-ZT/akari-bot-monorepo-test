@@ -11,9 +11,9 @@ from akaribot.core.builtins.message.internal import I18NContext
 from akaribot.core.component import module
 from akaribot.core.logger import Logger
 
-# 重启前等待活跃命令自然结束的最长秒数。
+# 重启前等待正在运行的命令自行结束的最长时间（单位为秒）。
 RESTART_WAIT_TIMEOUT_SECONDS = 60.0
-# 等待期间轮询活跃命令数量的间隔秒数。
+# 等待期间检查正在运行的命令数量的轮询间隔（单位为秒）。
 RESTART_WAIT_POLL_SECONDS = 10.0
 
 rst = module("restart", required_superuser=True, base=True, exclude_from=["Web"], load=Bot.Info.subprocess)
@@ -23,7 +23,7 @@ _restart_force_event: asyncio.Event | None = None
 
 
 def write_restart_cache(msg: Bot.MessageSession) -> None:
-    """记录发起重启的会话信息，供新启动的 Server 投递重启完成提示。"""
+    """记录发起重启的会话信息，供重启后的 Server 发送重启完成提示。"""
     update = Bot.PrivateData.path / ".cache_restart_author"
     with open(update, "wb") as write_version:
         write_version.write(orjson.dumps(converter.unstructure(msg.session_info)))
@@ -34,7 +34,7 @@ async def confirm_restart(msg: Bot.MessageSession, *, force: bool = False) -> bo
 
     :param msg: 当前命令会话。
     :param force: 为 ``True`` 时跳过确认直接返回 ``True``。
-    :return: 已确认返回 ``True``，发送者取消或确认消息发送失败返回 ``False``。
+    :return: 获得确认时返回 ``True``，发送者取消或确认消息发送失败时返回 ``False``。
     """
     if force:
         return True
@@ -56,11 +56,11 @@ async def wait_for_restart(
     timeout: float = RESTART_WAIT_TIMEOUT_SECONDS,
     poll_interval: float = RESTART_WAIT_POLL_SECONDS,
 ) -> None:
-    """轮询等待其他活跃命令执行完毕，超时或收到强制升级信号后立即返回。
+    """轮询等待其他正在运行的命令执行完毕，超时或收到强制重启信号后立即返回。
 
     :param msg: 当前重启命令的会话对象。
-    :param timeout: 最长等待秒数。
-    :param poll_interval: 轮询间隔秒数。
+    :param timeout: 最长等待时间（单位为秒）。
+    :param poll_interval: 轮询间隔（单位为秒）。
     """
     deadline = time.monotonic() + max(0.0, timeout)
     force_event = _restart_force_event
@@ -89,10 +89,10 @@ async def wait_for_restart(
 
 
 async def execute_restart_flow(msg: Bot.MessageSession, *, force: bool = False) -> None:
-    """确保同一时间仅执行 1 次重启流程，依次完成等待、写入重启缓存与触发协作式重启。
+    """执行重启流程并防止重复触发，依次完成等待、写入重启缓存与触发服务端重启。
 
     :param msg: 发起重启的命令会话。
-    :param force: 为 ``True`` 时跳过等待，若已有重启在等待中则将其升级为立即重启。
+    :param force: 为 ``True`` 时跳过等待，若当前已有重启处于等待状态，则立即转为强制重启。
     """
     global _restart_in_progress, _restart_force_event
     if _restart_in_progress or is_restart_requested():

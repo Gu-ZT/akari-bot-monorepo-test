@@ -13,6 +13,7 @@ from urllib.parse import urlparse, urlunparse
 import orjson
 
 from akaribot.core.constants.exceptions import OptionalDependencyMissing
+from akaribot.core.i18n import t_core
 from akaribot.core.logger import Logger
 from akaribot.core.config.s3 import S3Config, S3SecretConfig
 
@@ -27,12 +28,6 @@ if TYPE_CHECKING:
     bucket: str
     region: str
 
-# 可选依赖缺失时的修复指引。boto3 与 botocore 同属 extra `s3`，未安装时仅在构建实例时抛出异常。
-_S3_DEPENDENCY_HINT = (
-    "S3 存储需要可选依赖 boto3，当前环境未安装。请安装 akari-bot-core 的 s3 extra："
-    'pip install "akari-bot-core[s3]"（或单独安装 boto3）后重试。'
-)
-
 
 def _load_sdk() -> tuple[Any, Any, type[Exception]]:
     # 默认不需要安装 boto3（extra `s3`），因此导入阶段不引入。仅在实际创建客户端时才需要导入。
@@ -41,7 +36,7 @@ def _load_sdk() -> tuple[Any, Any, type[Exception]]:
         from botocore.config import Config as botocore_config
         from botocore.exceptions import ClientError as botocore_client_error
     except ImportError as error:
-        raise OptionalDependencyMissing(_S3_DEPENDENCY_HINT) from error
+        raise OptionalDependencyMissing(t_core("error.s3.missing_dependency")) from error
     return boto3, botocore_config, botocore_client_error
 
 

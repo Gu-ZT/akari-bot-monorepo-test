@@ -1,8 +1,8 @@
 """数据表迁移。
 
-新模块的初始表结构无需手动编写 DDL。``db upgrade`` 在全部 revision 执行完毕后调用
-``generate_schemas()``，该文件仅作为该包迁移链的起点存在。仅在需要修改既有表的结构时，
-才在 ``upgrade()`` 中编写幂等的 DDL。
+新模块的初始表结构无需手动编写 DDL。``db upgrade`` 会在全部迁移记录（revision）执行完毕后
+调用 ``generate_schemas()``，该文件仅作为迁移起点。仅当需要修改既有表结构时，才在
+``upgrade()`` 中编写幂等的 DDL。
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ DEPENDS_ON: str | None = None
 
 
 async def upgrade(ctx: MigrationContext) -> None:
-    """数据表由 core 的 ``generate_schemas()`` 完成，此处无需额外操作。
+    """初始数据表由 core 的 ``generate_schemas()`` 自动创建，此处无需额外操作。
 
     :param ctx: 迁移上下文。
     """

@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from akaribot.cli import i18n
 from akaribot.cli.docs_engine.config import DocsConfig, load_config, site_asset_path
 from akaribot.cli.docs_engine.model import DocsError
 from akaribot.testing import Tester, func_case
@@ -71,7 +72,7 @@ async def _test_theme_color_must_be_hex():
             error = (str(exc), exc.params.get("reason"))
         else:
             error = ("", "")
-    return error == ("cli.docs.error.bad_config", "theme.color must be #rrggbb")
+    return error == ("cli.docs.error.bad_config", i18n.t("cli.docs.reason.theme_color_hex"))
 
 
 async def _test_icons_must_be_non_empty_strings():
@@ -87,8 +88,8 @@ async def _test_icons_must_be_non_empty_strings():
             else:
                 reasons.append(None)
     return reasons == [
-        "icons.core is not a non-empty string",
-        "category_icons.音游查询 is not a non-empty string",
+        i18n.t("cli.docs.reason.not_non_empty_string", target="icons.core"),
+        i18n.t("cli.docs.reason.not_non_empty_string", target="category_icons.音游查询"),
     ]
 
 
@@ -157,7 +158,10 @@ async def _test_labels_must_be_non_empty_strings():
             error = (str(exc), exc.params.get("reason"))
         else:
             error = ("", "")
-    return error == ("cli.docs.error.bad_config", "labels.home is not a non-empty string")
+    return error == (
+        "cli.docs.error.bad_config",
+        i18n.t("cli.docs.reason.not_non_empty_string", target="labels.home"),
+    )
 
 
 async def _test_command_prefix_comes_from_instance_config():
@@ -366,10 +370,10 @@ async def _test_footer_rejects_bad_values():
             else:
                 reasons.append(None)
     return reasons == [
-        "[footer] text must be a string or an array of strings",
-        "[[footer.links]] must be a table",
-        "[[footer.links]] is missing link",
-        "[footer] enabled must be a boolean",
+        i18n.t("cli.docs.reason.footer_text_invalid"),
+        i18n.t("cli.docs.reason.not_table", target="[[footer.links]]"),
+        i18n.t("cli.docs.reason.footer_link_missing"),
+        i18n.t("cli.docs.reason.not_boolean", target="[footer] enabled"),
     ]
 
 
@@ -387,9 +391,15 @@ async def _test_pyodide_url_config_and_env_override():
     return from_file == "https://mirror.example.test/pyodide/" and from_env == "https://env.example.test/pyodide/"
 
 
+def _use_cli_locale() -> None:
+    i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [i18n.locales_dir()], "akaribot-cli")
+    i18n.connect_locale_snapshot("akaribot-cli")
+
+
 @func_case
 async def test_docs_config(tester: Tester):
     """cli.docs.config 站点品牌、分组与分类图标、资源路径测试"""
+    _use_cli_locale()
     await tester.test(_test_loads_branding_and_icons, "读取 Logo、favicon、一级图标与分类图标")
     await tester.test(_test_theme_color_must_be_hex, "主题色必须是 #rrggbb")
     await tester.test(_test_icons_must_be_non_empty_strings, "图标值必须是非空字符串，错误指出所在表")

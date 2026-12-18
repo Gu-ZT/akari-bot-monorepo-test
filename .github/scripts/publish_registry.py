@@ -1,4 +1,4 @@
-"""通过 PyPI 已发布产物维护发布账本以及稳定、预发布索引。"""
+"""根据 PyPI 已发布产物维护发布账本，并生成稳定与预发布索引。"""
 
 from __future__ import annotations
 
@@ -24,10 +24,10 @@ from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
 from packaging.version import Version
 
-if __package__:
-    from . import build_registry
-else:
-    import build_registry
+_TOOLS_DIR = str(Path(__file__).resolve().parents[2] / "tools")
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+import build_registry
 
 
 DEFAULT_INDEX = "https://pypi.org"
@@ -74,10 +74,10 @@ def _manifest(directory: Path, dist: str, version: str) -> dict:
         if path.suffix != ".whl" and not path.name.endswith(".tar.gz"):
             continue
         if _identity(path.name) != (canonicalize_name(dist), Version(version)):
-            raise ReleaseError(f"产物不是本次分发：{path.name}")
+            raise ReleaseError(f"产物不属于本次发布的包：{path.name}")
         files[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     if not any(name.endswith(".whl") for name in files) or not any(name.endswith(".tar.gz") for name in files):
-        raise ReleaseError("本次发布必须同时具有 wheel 和 sdist")
+        raise ReleaseError("本次发布必须同时包含 wheel 与 sdist")
     return {"dist": canonicalize_name(dist), "version": version, "files": files}
 
 
@@ -86,7 +86,7 @@ RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
 def _retry_delay(error: HTTPError, attempt: int) -> float:
-    # 优先读取响应标头 Retry-After，缺失时采用指数退避机制（起始 30 秒，上限 300 秒）。
+    # 优先按 Retry-After 响应标头等待，缺失时采用指数退避（起始 30 秒，上限 300 秒）。
     header = error.headers.get("Retry-After") if error.headers else None
     if header:
         try:
@@ -107,14 +107,14 @@ def _download(url: str, attempts: int = 6) -> bytes:
             if error.code not in RETRY_STATUS or attempt + 1 >= attempts:
                 raise
             delay = _retry_delay(error, attempt)
-            print(f"索引返回 {error.code}，{delay:.0f}s 后重试（第 {attempt + 1} 次）：{url}", file=sys.stderr)
+            print(f"索引返回 {error.code}，{delay:.0f} 秒后重试（第 {attempt + 1} 次）：{url}", file=sys.stderr)
             time.sleep(delay)
-    raise ReleaseError(f"重试耗尽：{url}")
+    raise ReleaseError(f"已达到最大重试次数：{url}")
 
 
 def _prepare_upload(directory: Path, expected: dict, output: Path, index_url: str = DEFAULT_INDEX) -> int:
     if _manifest(directory, expected["dist"], expected["version"]) != expected:
-        raise ReleaseError("本地产物与保存的构建清单不符")
+        raise ReleaseError("本机产物与保存的构建清单不符")
     url = _api_url(index_url, expected["dist"], expected["version"])
     try:
         payload = json.loads(_download(url))
@@ -127,15 +127,15 @@ def _prepare_upload(directory: Path, expected: dict, output: Path, index_url: st
         if canonicalize_name(info.get("name", "")) != expected["dist"] or Version(info.get("version", "")) != Version(
             expected["version"]
         ):
-            raise ReleaseError("PyPI 版本身份与上传目标不符")
+            raise ReleaseError("PyPI 返回的包名或版本与上传目标不符")
     files = payload["urls"] if payload is not None else []
     if any(item.get("yanked") for item in files):
-        raise ReleaseError("不能补传已撤回版本")
+        raise ReleaseError("无法补充上传已撤回的版本")
     existing = {item["filename"]: item["digests"]["sha256"] for item in files}
     if any(expected["files"].get(name) != digest for name, digest in existing.items()):
-        raise ReleaseError("已存在的 PyPI 文件与保存产物的名称或 SHA256 不符；拒绝补传")
+        raise ReleaseError("PyPI 上已存在的文件与构建清单中的名称或 SHA256 不符，已拒绝补充上传")
     if output.exists():
-        raise ReleaseError("待上传目录必须尚未存在")
+        raise ReleaseError(f"待上传目录已存在：{output}")
     output.mkdir(parents=True)
     missing = set(expected["files"]) - set(existing)
     for name in sorted(missing):
@@ -162,7 +162,7 @@ def _batch_manifest(dist_dir: Path, git_sha: str, batch_id: str) -> dict:
             raise ReleaseError(f"{name} {version} 缺少 wheel 或 sdist")
         dists[canonicalize_name(name)] = {"version": version, "files": files}
     if not dists:
-        raise ReleaseError("产物目录里没有任何 workspace 分发")
+        raise ReleaseError("产物目录中未发现任何 workspace 成员包")
     return {
         "schema": 1,
         "batch_id": batch_id,
@@ -180,7 +180,7 @@ def _published(
     payload = json.loads(_download(_api_url(index_url, name, version)))
     info = payload.get("info", {})
     if canonicalize_name(info.get("name", "")) != name or Version(info.get("version", "")) != Version(version):
-        raise ReleaseError("PyPI 返回的分发或版本与发布目标不符")
+        raise ReleaseError("PyPI 返回的包名或版本与发布目标不符")
     files = payload.get("urls", [])
     if not files or any(item.get("yanked") for item in files):
         raise ReleaseError("发布版本缺少文件或已撤回")
@@ -189,20 +189,20 @@ def _published(
         if expected.get("dist") != name or Version(expected.get("version", "")) != Version(version):
             raise ReleaseError("构建清单与发布目标不符")
         if hashes != expected.get("files"):
-            raise ReleaseError("PyPI 文件集合或 SHA256 与本次构建清单不符")
+            raise ReleaseError("PyPI 文件列表或 SHA256 与本次构建清单不符")
     wheels = [item for item in files if item.get("packagetype") == "bdist_wheel"]
     if len(wheels) != 1 or not any(item.get("packagetype") == "sdist" for item in files):
-        raise ReleaseError("发布版本必须具有一个通用 wheel 和 sdist")
+        raise ReleaseError("发布版本必须包含唯一的通用 wheel 与 sdist")
     wheel = b""
     for item in files:
         if _identity(item["filename"]) != (name, Version(version)):
             raise ReleaseError("PyPI 文件名与发布目标不符")
         host = urlparse(item["url"]).hostname or ""
         if not host.endswith("pythonhosted.org"):
-            raise ReleaseError("索引产物不在官方文件服务上")
+            raise ReleaseError("索引产物下载地址必须指向官方文件服务")
         contents = _download(item["url"])
         if hashlib.sha256(contents).hexdigest() != hashes[item["filename"]]:
-            raise ReleaseError(f"下载产物 SHA256 不符：{item['filename']}")
+            raise ReleaseError(f"下载产物的 SHA256 不符：{item['filename']}")
         if item is wheels[0]:
             wheel = contents
     record = {
@@ -220,7 +220,7 @@ def _entry(record: dict, contents: bytes) -> tuple[str | None, dict | None]:
     with zipfile.ZipFile(io.BytesIO(contents)) as archive:
         metadata_paths = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
         if len(metadata_paths) != 1:
-            raise ReleaseError("wheel 缺少唯一的 METADATA")
+            raise ReleaseError("wheel 必须包含唯一的 METADATA 文件")
         metadata = BytesParser().parsebytes(archive.read(metadata_paths[0]))
         if canonicalize_name(metadata["Name"]) != record["dist"] or Version(metadata["Version"]) != Version(
             record["version"]
@@ -252,7 +252,7 @@ def _entry(record: dict, contents: bytes) -> tuple[str | None, dict | None]:
             for item in archive.infolist():
                 path = base / item.filename
                 if not path.resolve().is_relative_to(base.resolve()):
-                    raise ReleaseError("wheel 含有越界路径")
+                    raise ReleaseError("wheel 包含越界路径")
                 if not item.is_dir() and (item.filename.startswith(root + "/") or record["dist"] == "akari-bot-core"):
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(archive.read(item))
@@ -281,15 +281,15 @@ def _entry(record: dict, contents: bytes) -> tuple[str | None, dict | None]:
 
 def _merge(ledger: dict, record: dict) -> dict:
     if ledger.get("schema") != 1:
-        raise ReleaseError("发布账本 schema 不受支持")
+        raise ReleaseError("不支持该版本的发布账本 schema")
     channel = "prerelease" if Version(record["version"]).is_prerelease else "stable"
     releases = ledger.setdefault("channels", {}).setdefault(channel, {})
     previous = releases.get(record["dist"])
     if previous is not None:
         if Version(previous["version"]) > Version(record["version"]):
-            raise ReleaseError("拒绝用旧版本回退发布账本")
+            raise ReleaseError("不能使用旧版本回退发布账本")
         if Version(previous["version"]) == Version(record["version"]) and previous["files"] != record["files"]:
-            raise ReleaseError("同版本发布产物 SHA256 与账本不符")
+            raise ReleaseError("同版本发布产物的 SHA256 与账本不符")
     releases[record["dist"]] = record
     history = ledger.setdefault("history", {}).setdefault(channel, {}).setdefault(record["dist"], {})
     if previous is not None:
@@ -394,14 +394,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--record", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--index-url", default=DEFAULT_INDEX, help="索引根地址；TestPyPI 用 https://test.pypi.org")
+    parser.add_argument(
+        "--index-url", default=DEFAULT_INDEX, help="索引基础地址，TestPyPI 试运行时使用 https://test.pypi.org"
+    )
     parser.add_argument("--git-sha", default="", help="batch-manifest 记录的候选提交 SHA")
     parser.add_argument("--batch-id", default="", help="batch-manifest 的批次标识")
     args = parser.parse_args(argv)
     try:
         if args.action == "batch-manifest":
             _write(args.output, _batch_manifest(args.dist_dir, args.git_sha, args.batch_id))
-            print(f"批量清单：{len(_json(args.output)['dists'])} 个分发")
+            print(f"已生成批量清单，包含 {len(_json(args.output)['dists'])} 个包。")
             return 0
         if not args.dist or not args.version:
             raise ReleaseError("该操作必须提供 --dist 与 --version")
@@ -416,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
             ):
                 raise ReleaseError("原始构建清单与上传目标不符")
             missing = _prepare_upload(args.dist_dir, expected, args.output, index_url=args.index_url)
-            print(f"本次待上传文件：{missing}")
+            print(f"本次待上传 {missing} 个文件")
         elif args.action != "merge":
             record, contents = _published(
                 args.dist,

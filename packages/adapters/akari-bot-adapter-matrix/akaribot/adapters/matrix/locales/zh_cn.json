@@ -4,5 +4,6 @@
     "config.comments.bot_matrix_secret.matrix_token": "Matrix 机器人令牌。",
     "config.comments.bot_matrix.matrix_device_name": "Matrix 机器人的设备名称，可自定义填写。",
     "config.comments.bot_matrix.matrix_homeserver": "Matrix 机器人的主服务器（Homeserver）地址。",
-    "config.comments.bot_matrix.matrix_user": "Matrix 机器人的完整用户 ID。"
+    "config.comments.bot_matrix.matrix_user": "Matrix 机器人的完整用户 ID。",
+    "matrix.message.in_room_verification_unsupported": "你正在向 AkariBot 发起房间内验证请求，但机器人目前还不支持房间内验证，请使用设备间验证（to-device）！"
 }

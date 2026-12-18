@@ -50,9 +50,9 @@ jobs:
             BASE="${{ github.event.before }}"
           fi
           if git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-            uv run python tools/lint_comments.py --diff "$BASE"
+            uv run python .agents/scripts/lint_comments.py --diff "$BASE"
           else
-            uv run python tools/lint_comments.py
+            uv run python .agents/scripts/lint_comments.py
           fi
 
       - name: Lint import boundaries
@@ -66,9 +66,9 @@ jobs:
             BASE="${{ github.event.before }}"
           fi
           if git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-            uv run python tools/lint_boundaries.py --diff "$BASE"
+            uv run python .agents/scripts/lint_boundaries.py --diff "$BASE"
           else
-            uv run python tools/lint_boundaries.py
+            uv run python .agents/scripts/lint_boundaries.py
           fi
 
       - name: Lint internal version constraints
@@ -76,7 +76,7 @@ jobs:
         run: |
           # workspace 覆盖会丢弃内部依赖的版本约束，而发布的 wheel 仍保留该约束，
           # uv lock 无法发现，因此单独列出一项检查。
-          uv run python tools/lint_versions.py
+          uv run python .agents/scripts/lint_versions.py
 
       - name: Report version bumps
         # 版本号属于发布元数据而非行为正确性，tester 的结论应仅取决于代码与测试。
@@ -94,7 +94,7 @@ jobs:
             BASE="${{ github.event.before }}"
           fi
           if git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-            uv run python tools/check_versions.py --base "$BASE"
+            uv run python .agents/scripts/check_versions.py --base "$BASE"
           else
             echo "无可用 base，跳过版本守卫。"
           fi
@@ -296,8 +296,8 @@ jobs:
         shell: bash
         run: |
           # 各分片分别生成一份 JUnit 报告，合并后与同一份基准对比，基准因此不随分片数量变化。
-          python3 tools/check_test_baseline.py \
-            --junit reports/junit-normal-*.xml --baseline tools/test_baseline.txt
+          python3 .agents/scripts/check_test_baseline.py \
+            --junit reports/junit-normal-*.xml --baseline .agents/scripts/test_baseline.txt
 
       # 常规测试轮次出现新增失败时仍需要对比只读轮次，否则失败清单不完整。
       - name: Check read-only failure set against baseline
@@ -306,8 +306,8 @@ jobs:
         run: |
           # 只读挂载下可能出现与写入磁盘相关的额外失败，因此单独维护一份基准清单。2 轮测试均按名称对比
           # 失败清单，且 2 份清单均仅允许减少。
-          python3 tools/check_test_baseline.py \
-            --junit reports/junit-readonly-*.xml --baseline tools/test_baseline_readonly.txt
+          python3 .agents/scripts/check_test_baseline.py \
+            --junit reports/junit-readonly-*.xml --baseline .agents/scripts/test_baseline_readonly.txt
 
       - name: Generate test report
         uses: dorny/test-reporter@v3

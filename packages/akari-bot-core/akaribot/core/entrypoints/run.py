@@ -49,10 +49,10 @@ LOCK_FILENAME = Paths.lock.name
 
 AKARI_BOT_I18N_CACHE_DIR = str(Paths.data / "i18n_cache")
 
-# 守护进程等待独立适配器与 Hub 自行退出的最长秒数。
+# 守护进程等待独立适配器与 Hub 自行退出的最长时间（单位为秒）。
 ADAPTER_GRACEFUL_TIMEOUT = 10.0
 HUB_GRACEFUL_TIMEOUT = 10.0
-# 守护进程等待 Server 自行退出的最长秒数，需要高于 WebRender 关闭超时（10 秒）与数据库连接收尾耗时。
+# 守护进程等待 Server 自行退出的最长时间（单位为秒），需要大于 WebRender 关闭超时（10 秒）与数据库连接清理的总耗时。
 SERVER_GRACEFUL_TIMEOUT = 25.0
 
 
@@ -119,7 +119,9 @@ def _init_first_run_config() -> None:
         f"config_version = {config_version} # {{I18N:config.comments.config_version}}\n",
         encoding="utf-8",
     )
-    print(f'Config skeleton generated at "{config_path}", it will be completed on this startup.')
+    from akaribot.core.i18n import t_core
+
+    print(t_core("entrypoint.run.config_skeleton_generated", locale=locale, path=config_path))
 
 
 if not (config_path / config_filename).exists():
@@ -685,7 +687,7 @@ def go(
 ):
     bootstrap_readonly_child()
     if sys.platform != "win32":
-        # 为未自行接管 SIGTERM 的适配器注册退出处理器，使守护进程发出的停机信号能触发清理流程。
+        # 为未自行处理 SIGTERM 的适配器注册信号处理器，确保收到守护进程的停止信号时能触发清理流程。
         try:
             signal.signal(signal.SIGTERM, _raise_keyboard_interrupt)
         except ValueError:
@@ -1105,7 +1107,7 @@ def _build_reexec_command() -> tuple[str, list[str]]:
 
 def _reexec_self() -> None:
     global _lock_file
-    # 清除只读环境标记，使新进程按初始状态运行 pre_init 并允许补全配置。
+    # 清除只读环境标记，使新进程按初始状态运行 `pre_init` 并允许补全配置。
     os.environ.pop(CONFIG_READONLY_ENV, None)
     executable, argv = _build_reexec_command()
     Logger.info(f"Re-executing daemon process: {executable} {' '.join(argv[1:])}")
@@ -1172,7 +1174,7 @@ def main():
             except RestartBot:
                 if sys.platform != "win32":
                     _reexec_self()
-                # Windows 下 os.execv 会改变 PID，且子进程均以 spawn 重新启动，因此守护进程仅清除只读标记并刷新导入缓存。
+                # Windows 下 `os.execv` 会改变 PID，且子进程均采用 spawn 模式重新启动，因此守护进程仅清除只读标记并刷新导入缓存。
                 os.environ.pop(CONFIG_READONLY_ENV, None)
                 importlib.invalidate_caches()
                 continue

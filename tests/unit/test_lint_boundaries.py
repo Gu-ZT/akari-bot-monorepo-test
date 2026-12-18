@@ -1,4 +1,4 @@
-"""tools/lint_boundaries.py 的 B8 与 B13 分层检查测试。"""
+""".agents/scripts/lint_boundaries.py 的 B8 与 B13 分层检查测试。"""
 
 import importlib.util
 import sys
@@ -7,7 +7,7 @@ from pathlib import Path
 from akaribot.testing import Tester, func_case
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TOOL_PATH = REPO_ROOT / "tools" / "lint_boundaries.py"
+TOOL_PATH = REPO_ROOT / ".agents" / "scripts" / "lint_boundaries.py"
 
 
 def _tool():
@@ -110,7 +110,7 @@ def _test_b8_checks_adapters_and_allows_public_api() -> bool:
 
 @func_case
 async def test_lint_boundaries(tester: Tester):
-    """tools.lint_boundaries 分层边界规则测试。"""
+    """lint_boundaries 分层边界规则测试。"""
     await tester.test(
         _test_b13_allows_compat_file_and_package_ui_imports, "B13 允许 _compat.py 与 _compat/ 导入界面依赖"
     )

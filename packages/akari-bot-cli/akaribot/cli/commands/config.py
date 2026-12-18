@@ -115,7 +115,9 @@ def show_placeholders(
         grid.add_row(table, str(detail.get("placeholder")), str(detail.get("total")))
     console.print(grid)
     if failed:
-        detail = "、".join(f"{name}（{reason}）" for name, reason in failed.items())
+        detail = i18n.t("cli.common.list_separator").join(
+            i18n.t("cli.config.placeholders.failed_item", name=name, reason=reason) for name, reason in failed.items()
+        )
         console.print(i18n.t("cli.config.placeholders.failed_line", count=len(failed), detail=detail))
 
 

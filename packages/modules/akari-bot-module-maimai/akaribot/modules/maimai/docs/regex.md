@@ -29,11 +29,24 @@ description: 自然语言句式的触发方式、查询内容与账号要求。
 此查询不需要绑定账号，结果与 `maimai song` 一致。常见写法包括 `834是什么歌`、`id834是什么歌` 与 `PANDORA PARADOXXX是什么歌`。
 
 <ChatExample
-  :log="[
-    '用户：834是什么歌',
-    '机器人：834 - PANDORA PARADOXXX',
-    '艺术家：削除',
-    '难度：7.7/11.5/13.9/14.9/15.0',
+  :messages="[
+    { role: 'user', text: '834是什么歌' },
+    {
+      role: 'bot',
+      lines: [
+        '834 - PANDORA PARADOXXX',
+        {
+          key: 'maimai.message.song',
+          params: {
+            artist: '削除',
+            genre: 'maimai',
+            bpm: 150,
+            version: 'maimai FiNALE',
+            level: '7.7/11.5/13.9/14.9/15.0',
+          },
+        },
+      ],
+    },
   ]"
 />
 

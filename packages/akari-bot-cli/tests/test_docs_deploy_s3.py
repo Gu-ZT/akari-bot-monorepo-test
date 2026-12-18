@@ -15,6 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import httpx
 
+from akaribot.cli import i18n
 from akaribot.cli.docs_engine.deploy import get_provider
 from akaribot.cli.docs_engine.deploy.base import DocsDeployError
 from akaribot.cli.docs_engine.deploy.s3 import IMMUTABLE_CACHE
@@ -346,7 +347,7 @@ def _test_http_failures_are_summarized():
         and delete_key == "cli.docs.deploy.s3.delete_failed"
         and "403" in delete_detail
         and xml_key == "cli.docs.deploy.s3.list_failed"
-        and "invalid XML" in xml_detail
+        and i18n.t("cli.docs.reason.invalid_xml", error="").rstrip("：: ") in xml_detail
     )
 
 
@@ -386,9 +387,15 @@ def _test_cache_control_override():
     return put.headers.get("cache-control") == "max-age=120"
 
 
+def _use_cli_locale() -> None:
+    i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [i18n.locales_dir()], "akaribot-cli")
+    i18n.connect_locale_snapshot("akaribot-cli")
+
+
 @func_case
 async def test_docs_deploy_s3(tester: Tester):
     """cli.docs.deploy.s3 的 S3 兼容存储部署提供方测试"""
+    _use_cli_locale()
     await tester.test(_test_lists_pages_and_uploads_changes, "分页列取、跳过未变并上传变化文件")
     await tester.test(_test_delete_only_touches_prefix, "删除只触及前缀内的多余键")
     await tester.test(_test_dry_run_counts_without_writes, "试运行只统计不写入")

@@ -85,8 +85,8 @@ class Conflict:
 
 def _label(config: AdapterInstanceConfig, registry: AdapterRegistry) -> str:
     client_name, inferred = client_name_for(config, registry)
-    suffix = "（推断）" if inferred else ""
-    return f"{config.table}（{client_name}{suffix}）"
+    suffix = i18n.t("cli.doctor.conflict.inferred_suffix") if inferred else ""
+    return i18n.t("cli.doctor.conflict.instance_label", table=config.table, client_name=client_name, suffix=suffix)
 
 
 def _check_ports(scan: AdapterScan, registry: AdapterRegistry) -> list[Conflict]:
@@ -106,17 +106,20 @@ def _check_ports(scan: AdapterScan, registry: AdapterRegistry) -> list[Conflict]
             if not hosts_overlap(endpoint.host, other_endpoint.host):
                 continue
             both_enabled = config.enabled and other.enabled
-            note = "" if both_enabled else "（相关实例未全部启用，启用后即会冲突）"
             first, second = _label(config, registry), _label(other, registry)
+            render_params = {
+                "address": endpoint.display(),
+                "other_address": other_endpoint.display(),
+                "first": first,
+                "second": second,
+                "note": "" if both_enabled else i18n.t("cli.doctor.conflict.not_all_enabled"),
+            }
             conflicts.append(
                 Conflict(
                     kind="port",
                     level="error" if both_enabled else "warning",
                     platform=config.platform if config.platform == other.platform else "",
-                    message=(
-                        f"端口冲突：{endpoint.display()} 与 {other_endpoint.display()} 同时被 "
-                        f"{first} 与 {second} 声明{note}"
-                    ),
+                    message=i18n.t("cli.doctor.conflict.port", **render_params),
                     instances=(config.table, other.table),
                     detail={
                         "address": endpoint.display(),
@@ -124,13 +127,7 @@ def _check_ports(scan: AdapterScan, registry: AdapterRegistry) -> list[Conflict]
                         "port": endpoint.port,
                     },
                     render_key="cli.doctor.conflict.port",
-                    render_params={
-                        "address": endpoint.display(),
-                        "other_address": other_endpoint.display(),
-                        "first": first,
-                        "second": second,
-                        "note": "" if both_enabled else i18n.t("cli.doctor.conflict.not_all_enabled"),
-                    },
+                    render_params=render_params,
                 )
             )
     return conflicts
@@ -173,26 +170,23 @@ def _check_credentials(scan: AdapterScan, registry: AdapterRegistry) -> list[Con
         if len(members) < 2:
             continue
         all_enabled = all(member.enabled for member in members)
-        note = "" if all_enabled else "（相关实例未全部启用，启用后即会冲突）"
-        labels = "、".join(_label(member, registry) for member in members)
+        labels = i18n.t("cli.common.list_separator").join(_label(member, registry) for member in members)
+        render_params = {
+            "labels": labels,
+            "field": name,
+            "length": len(normalized),
+            "note": "" if all_enabled else i18n.t("cli.doctor.conflict.not_all_enabled"),
+        }
         conflicts.append(
             Conflict(
                 kind="credential",
                 level="error" if all_enabled else "warning",
                 platform=platform,
-                message=(
-                    f"登录信息重复：{labels}的 {name} 取值相同（已隐藏，长度 {len(normalized)}）{note}"
-                    "；两个进程会争抢同一账号的消息。"
-                ),
+                message=i18n.t("cli.doctor.conflict.credential", **render_params),
                 instances=tuple(member.table for member in members),
                 detail={"field": name, "length": len(normalized), "tables": [member.table for member in members]},
                 render_key="cli.doctor.conflict.credential",
-                render_params={
-                    "labels": labels,
-                    "field": name,
-                    "length": len(normalized),
-                    "note": "" if all_enabled else i18n.t("cli.doctor.conflict.not_all_enabled"),
-                },
+                render_params=render_params,
             )
         )
     return conflicts
@@ -205,19 +199,17 @@ def _check_orphans(scan: AdapterScan, registry: AdapterRegistry) -> list[Conflic
     for config in scan.instances:
         if config.platform in registry.adapters:
             continue
+        render_params = {"path": config.path, "table": config.table, "platform": config.platform}
         conflicts.append(
             Conflict(
                 kind="orphan",
                 level="warning",
                 platform=config.platform,
-                message=(
-                    f"孤立配置：{config.path} 定义了 {config.table}，但平台 {config.platform} 的适配器包"
-                    "未安装；守护进程会跳过该实例。"
-                ),
+                message=i18n.t("cli.doctor.conflict.orphan", **render_params),
                 instances=(config.table,),
                 detail={"config_file": str(config.path), "table": config.table},
                 render_key="cli.doctor.conflict.orphan",
-                render_params={"path": config.path, "table": config.table, "platform": config.platform},
+                render_params=render_params,
             )
         )
     return conflicts
@@ -249,13 +241,13 @@ def run_checks(
     instance = open_instance()
     scan = scan_adapter_instances(instance)
     registry = fetch_adapters(instance)
-    implementation = "CLI 本地"
+    implementation = i18n.t("cli.doctor.report.implementation_local")
     conflicts = local_conflicts(scan, registry)
     conflicts.extend(
         Conflict(
             kind="config",
             level="error",
-            message=f"配置文件无法解析：{error}",
+            message=i18n.t("cli.doctor.conflict.config", error=error),
             detail={"error": error},
             render_key="cli.doctor.conflict.config",
             render_params={"error": error},
@@ -278,7 +270,7 @@ def run_checks(
         }
         emit_json(payload)
     else:
-        _print_report(instance, scan, registry, conflicts, implementation, errors, warnings)
+        _print_report(instance, scan, registry, conflicts, errors, warnings)
 
     if errors or (strict and warnings):
         raise typer.Exit(1)
@@ -292,7 +284,11 @@ def _check_summary(scan: AdapterScan, registry: AdapterRegistry) -> dict[str, An
         "installed_adapters": sorted(registry.adapters),
         "unconfigured_adapters": unconfigured,
         "orphan_check": "ran" if registry.available else "skipped",
-        "credential_scope": "manifest credential_fields" if registry.available else "全部密钥字段",
+        "credential_scope": (
+            i18n.t("cli.doctor.credential_scope_manifest")
+            if registry.available
+            else i18n.t("cli.doctor.credential_scope_all_secrets")
+        ),
     }
 
 
@@ -301,7 +297,6 @@ def _print_report(
     scan: AdapterScan,
     registry: AdapterRegistry,
     conflicts: Sequence[Conflict],
-    implementation: str,
     errors: Sequence[Conflict],
     warnings: Sequence[Conflict],
 ) -> None:
@@ -323,4 +318,3 @@ def _print_report(
         style = "red" if item.level == "error" else "yellow"
         console.print(f"[{style}]{escape(item.render())}[/{style}]")
     console.print(i18n.t("cli.doctor.report.summary", total=len(conflicts), errors=len(errors), warnings=len(warnings)))
-    console.print(i18n.t("cli.doctor.report.implementation", implementation=escape(implementation)))

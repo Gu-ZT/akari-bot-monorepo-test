@@ -1,4 +1,4 @@
-"""tools/check_versions.py 的跳过豁免解析测试。
+""".agents/scripts/check_versions.py 的跳过豁免解析测试。
 
 正文中提及 token 不视为声明，仅独立 trailer 才视为有效声明。豁免默认绑定至具体包名，
 避免正文中的说明文字意外关闭整段区间的检查。
@@ -14,7 +14,7 @@ from unittest.mock import patch
 from akaribot.testing import func_case, Tester
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TOOL_PATH = REPO_ROOT / "tools" / "check_versions.py"
+TOOL_PATH = REPO_ROOT / ".agents" / "scripts" / "check_versions.py"
 TOKEN = "Skip-Version"
 # 整段区间被放行的提交中，正文中 2 次提及历史标记，但从未包含独立 trailer。
 POISONED_COMMIT = "b337364d3"
@@ -170,7 +170,7 @@ def _test_downgrade_is_a_violation():
 
 @func_case
 async def test_check_versions(tester: Tester):
-    """tools.check_versions 版本检查豁免解析测试。"""
+    """check_versions 版本检查豁免解析测试。"""
     await tester.test(_test_prose_mention_is_not_an_exemption, "正文提到 token 不算声明")
     await tester.test(_test_real_guard_commit_is_not_an_exemption, "真实事故提交不再放行区间")
     await tester.test(_test_only_last_paragraph_counts, "只认最后一段的 trailer")

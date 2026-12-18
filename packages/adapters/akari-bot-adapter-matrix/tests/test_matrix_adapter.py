@@ -13,6 +13,7 @@ from akaribot.core.builtins.message.chain import MessageChain
 from akaribot.core.builtins.message.elements import VideoElement
 from akaribot.core.builtins.message.internal import Audio, Image, Mention, Plain
 from akaribot.core.builtins.session.info import SessionInfo
+from akaribot.core.i18n import Locale
 from akaribot.testing import Tester, func_case
 
 
@@ -372,6 +373,27 @@ async def _test_matrix_preserves_ids_before_send_failure():
     return result == ["$first"] and room_send.await_count == 2
 
 
+async def _test_matrix_in_room_verify_uses_locale():
+    room = SimpleNamespace(room_id="!room:test")
+    event = SimpleNamespace(
+        msgtype="m.key.verification.request",
+        sender="@user:test",
+        content={"from_device": "DEVICE1"},
+    )
+    room_send = AsyncMock()
+    to_device = AsyncMock(return_value=SimpleNamespace())
+    expected = Locale("zh_cn").t("matrix.message.in_room_verification_unsupported")
+    with (
+        patch.object(matrix_bot_module.BaseConfig, "default_locale", "zh_cn"),
+        patch.object(matrix_bot_module.matrix_bot, "room_send", new=room_send),
+        patch.object(matrix_bot_module.matrix_bot, "to_device", new=to_device),
+    ):
+        await matrix_bot_module.on_in_room_verify(room, event)
+    room_body = room_send.await_args.args[2]["body"]
+    cancel_reason = to_device.await_args.args[0].content["reason"]
+    return room_body == expected and cancel_reason == expected and "{I18N:" not in room_body
+
+
 @func_case
 async def test_matrix_adapter(tester: Tester):
     """Matrix 输入与媒体发送必须安全处理缺失字段和 MIME 类型。"""
@@ -394,4 +416,5 @@ async def test_matrix_adapter(tester: Tester):
     await tester.test(_test_matrix_permission_state_error_returns_false, "Matrix 权限状态错误安全返回")
     await tester.test(_test_matrix_upload_error_returns_empty_result, "Matrix 上传错误返回空消息 ID")
     await tester.test(_test_matrix_preserves_ids_before_send_failure, "Matrix 后续失败保留已发送 ID")
+    await tester.test(_test_matrix_in_room_verify_uses_locale, "Matrix 房间内验证拒绝提示使用本地化文案")
     return tester

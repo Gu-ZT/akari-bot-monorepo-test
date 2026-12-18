@@ -63,7 +63,8 @@ async def _test_delivered_confirms_and_unblocks():
         and result.delivered
         and result.status == "delivered"
         and not result.blocks_uninstall
-        and "server.post_package_install" in result.detail
+        and result.detail
+        == i18n.t("cli.instance.notify_delivered", operation=i18n.t("cli.instance.notify_action_install"))
     )
 
 
@@ -139,7 +140,11 @@ async def _test_missing_entrypoint_keeps_reason():
         and not result.delivered
         and result.status == "error"
         and result.blocks_uninstall
-        and "akaribot.core.entrypoints" in result.detail
+        and result.detail
+        == i18n.t(
+            "cli.instance.failure_core_entrypoint",
+            prefix=i18n.t("cli.instance.notify_failed", operation=i18n.t("cli.instance.notify_action_install")),
+        )
     )
 
 

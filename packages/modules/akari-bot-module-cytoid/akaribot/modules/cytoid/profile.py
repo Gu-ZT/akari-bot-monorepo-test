@@ -1,6 +1,6 @@
 import orjson
 
-from akaribot.core.api import Bot, ActionText, I18NContext, Image, Plain, get_url
+from akaribot.core.api import Bot, ActionText, I18NContext, Image, get_url
 from akaribot.modules.cytoid.database.models import CytoidBindInfo
 
 
@@ -67,15 +67,18 @@ async def cytoid_profile(msg: Bot.MessageSession, username):
     f = grade.get("F")
     if f:
         grade_t.append(f"F: {f}")
-    text = (
-        f"UID: {uid}\n"
-        + (f"Nickname: {nick}\n" if nick else "")
-        + f"BasicExp: {basic_exp}\n"
-        + f"LevelExp: {level_exp}\n"
-        + f"TotalExp: {total_exp}\n"
-        + f"CurrentLevel: {current_level}\n"
-        + f"NextLevelExp: {next_level_exp}\n"
-        + f"Rating: {float(rating):.2f}\n"
-        + f"Grade: {', '.join(grade_t)}"
+    lines = [Image(avatar), I18NContext("cytoid.message.profile.uid", uid=uid)]
+    if nick:
+        lines.append(I18NContext("cytoid.message.profile.nickname", nickname=nick))
+    lines.extend(
+        [
+            I18NContext("cytoid.message.profile.basic_exp", exp=basic_exp),
+            I18NContext("cytoid.message.profile.level_exp", exp=level_exp),
+            I18NContext("cytoid.message.profile.total_exp", exp=total_exp),
+            I18NContext("cytoid.message.profile.current_level", level=current_level),
+            I18NContext("cytoid.message.profile.next_level_exp", exp=next_level_exp),
+            I18NContext("cytoid.message.profile.rating", rating=f"{float(rating):.2f}"),
+            I18NContext("cytoid.message.profile.grade", grade=", ".join(grade_t)),
+        ]
     )
-    await msg.finish([Image(avatar), Plain(text)])
+    await msg.finish(lines)

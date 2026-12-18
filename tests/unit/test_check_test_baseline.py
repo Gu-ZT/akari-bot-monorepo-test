@@ -1,4 +1,4 @@
-"""tools/check_test_baseline.py 的失败用例清单对比测试。
+""".agents/scripts/check_test_baseline.py 的失败用例清单对比测试。
 
 失败用例清单必须与基准按名称一一对应，仅在完全一致时通过，新增、消失与错误文本变化均判定失败。
 
@@ -13,7 +13,7 @@ from pathlib import Path
 from akaribot.testing import func_case, Tester
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TOOL_PATH = REPO_ROOT / "tools" / "check_test_baseline.py"
+TOOL_PATH = REPO_ROOT / ".agents" / "scripts" / "check_test_baseline.py"
 
 JUNIT_TEMPLATE = """<?xml version="1.0" encoding="UTF-8"?>
 <testsuites tests="2" failures="{failures}">
@@ -148,7 +148,7 @@ def _test_malformed_baseline_line_is_an_input_error():
 
 @func_case
 async def test_check_test_baseline(tester: Tester):
-    """tools.check_test_baseline 失败用例清单对比测试。"""
+    """check_test_baseline 失败用例清单对比测试。"""
     await tester.test(_test_identical_sets_pass, "逐名一致时通过")
     await tester.test(_test_new_failure_fails, "新增失败判失败")
     await tester.test(_test_vanished_failure_fails, "基线残留判失败")

@@ -24,9 +24,34 @@ order: 58
     {
       role: 'bot',
       lines: [
-        '更新成功：3 个包（CLI：/usr/local/bin/akaribot，退出码 0）。',
-        '成功：akari-bot-core、akari-bot-module-dice、akari-bot-module-petal',
-        '以下包尚未热装载：akari-bot-core；请执行 `~restart` 让新版本生效。',
+        {
+          key: 'core.message.update.report.success',
+          params: {
+            updated: 3,
+            source: {
+              key: 'core.message.update.report.source',
+              params: { path: '/usr/local/bin/akaribot', returncode: 0 },
+            },
+          },
+        },
+        {
+          key: 'core.message.update.report.line_updated',
+          params: {
+            items: {
+              parts: [
+                'akari-bot-core',
+                { key: 'message.delimiter' },
+                'akari-bot-module-dice',
+                { key: 'message.delimiter' },
+                'akari-bot-module-petal',
+              ],
+            },
+          },
+        },
+        {
+          key: 'core.message.update.report.reload_pending',
+          params: { items: 'akari-bot-core' },
+        },
       ],
     },
   ]"

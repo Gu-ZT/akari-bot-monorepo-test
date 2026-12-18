@@ -697,7 +697,7 @@ class LocalSetupSummarySource:
             return self._estimate_placeholders(root, reason)
         failed_tables = payload.get("failed")
         if isinstance(failed_tables, Mapping) and failed_tables:
-            names = "、".join(str(name) for name in failed_tables)
+            names = i18n.t("cli.common.list_separator").join(str(name) for name in failed_tables)
             reason = i18n.t(
                 "cli.tui.dashboard.setup_placeholders_partial_reason",
                 count=len(failed_tables),

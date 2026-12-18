@@ -16,7 +16,7 @@ order: 59
 
 指定 `--force` 选项时跳过确认与等待。未指定该选项时，你需要先完成确认，机器人随后等待其他正在执行的命令结束。
 
-更新报告发送后，进程按 `restart` 流程退出，由守护进程重启全部子进程。
+更新成功并发送报告后，进程按 `restart` 流程退出，由守护进程重启全部子进程。未指定 `--force` 且更新未成功时，机器人会取消重启并输出提示。
 
 <ChatExample
   :messages="[
@@ -24,9 +24,32 @@ order: 59
     {
       role: 'bot',
       lines: [
-        { key: 'core.message.restart.restarting' },
-        '更新成功：3 个包（CLI：/usr/local/bin/akaribot，退出码 0）。',
+        {
+          key: 'core.message.update.report.success',
+          params: {
+            updated: 3,
+            source: {
+              key: 'core.message.update.report.source',
+              params: { path: '/usr/local/bin/akaribot', returncode: 0 },
+            },
+          },
+        },
+        {
+          key: 'core.message.update.report.line_updated',
+          params: {
+            items: {
+              parts: [
+                'akari-bot-core',
+                { key: 'message.delimiter' },
+                'akari-bot-module-dice',
+                { key: 'message.delimiter' },
+                'akari-bot-module-petal',
+              ],
+            },
+          },
+        },
       ],
     },
+    { role: 'bot', key: 'core.message.restart.restarting' },
   ]"
 />

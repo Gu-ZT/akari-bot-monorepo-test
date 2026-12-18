@@ -10,6 +10,7 @@ import argparse
 import json
 import sys
 
+from akaribot.core.i18n import t_core
 from akaribot.core.registry import PackageRegistry, declared_authors
 
 
@@ -64,9 +65,9 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(
         prog="python -m akaribot.core.entrypoints.registry",
-        description="输出已装模块与适配器包清单。",
+        description=t_core("entrypoint.registry.help.desc"),
     )
-    parser.add_argument("--json", action="store_true", help="以 JSON 输出，供 CLI 解析")
+    parser.add_argument("--json", action="store_true", help=t_core("entrypoint.registry.help.json"))
     args = parser.parse_args(argv)
 
     data = collect()

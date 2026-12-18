@@ -233,7 +233,6 @@ async def _test_lists_conflicts_and_summarizes():
             "cli.tui.doctor.status_loaded",
             errors=1,
             warnings=1,
-            implementation=snapshot.implementation_label,
         )
         and observed["verdict"] == i18n.t("cli.tui.doctor.verdict_conflicts", errors=1, warnings=1)
         and source.calls["load"] == 1

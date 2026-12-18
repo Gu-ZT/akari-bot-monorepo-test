@@ -14,6 +14,6 @@ class [@module_class@]Config:
 
 @on_bot_config("[@module_name@]", secret=True)
 class [@module_class@]SecretConfig:
-    """登录信息。该表不进入 ``~config`` 的明文输出。"""
+    """登录信息，``~config`` 明文输出时默认隐藏该表。"""
 {% for field in credential_fields | default([]) %}
     {{ field.name }}: str = ""{% endfor %}{% endif %}{% else %}# 未生成配置模板，需要 enable 开关或平台登录信息时可重新生成并指定 --config。{% endif %}

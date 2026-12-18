@@ -458,14 +458,14 @@ class InstanceMeta:
             f"name = {json.dumps(name)}\n"
             f"created_at = {json.dumps(created_at or now_iso())}\n"
             f"locale = {json.dumps(locale)}\n"
-            f"mode = {json.dumps(mode)}  # installed | workspace（源代码来源，与 venv 托管无关）\n"
+            f"mode = {json.dumps(mode)}  # {i18n.t('cli.instance.meta_comment_mode')}\n"
             "\n"
             "[runtime]\n"
-            f"venv = {json.dumps(venv)}  # 相对实例目录；空串表示使用当前环境\n"
-            "requirements = []  # 记录在清单里的运行库；环境重建时按它补装\n"
+            f"venv = {json.dumps(venv)}  # {i18n.t('cli.instance.meta_comment_venv')}\n"
+            f"requirements = []  # {i18n.t('cli.instance.meta_comment_requirements')}\n"
             "\n"
             "[dev]\n"
-            f"workspace_root = {json.dumps(workspace_root)}  # 非空时安装一律取工作区内的本地路径\n"
+            f"workspace_root = {json.dumps(workspace_root)}  # {i18n.t('cli.instance.meta_comment_workspace_root')}\n"
             "\n"
             "[registry]\n"
             f"sources = [{sources}]\n"
@@ -982,6 +982,9 @@ class Instance:
         remote = {"install": "server.post_package_install", "remove": "server.post_package_remove"}.get(action)
         if remote is None:
             raise CliError(i18n.t("cli.instance.notify_unknown_action", action=action))
+        operation = i18n.t(
+            "cli.instance.notify_action_install" if action == "install" else "cli.instance.notify_action_remove"
+        )
         if not self.is_running():
             return NotifyResult(False, False, i18n.t("cli.instance.notify_not_running"))
         try:
@@ -994,22 +997,22 @@ class Instance:
             status = str(payload.get("status") or "")
             detail = str(payload.get("detail") or "").strip()
             if status == "delivered" and proc.returncode == 0:
-                return NotifyResult(True, True, i18n.t("cli.instance.notify_delivered", remote=remote), status)
+                return NotifyResult(True, True, i18n.t("cli.instance.notify_delivered", operation=operation), status)
             if status == "not_running":
                 return NotifyResult(True, False, i18n.t("cli.instance.notify_server_absent", detail=detail), status)
             if status == "rejected":
                 return NotifyResult(
-                    True, False, i18n.t("cli.instance.notify_rejected", remote=remote, detail=detail), status
+                    True, False, i18n.t("cli.instance.notify_rejected", operation=operation, detail=detail), status
                 )
             if status == "timeout":
                 return NotifyResult(
-                    True, False, i18n.t("cli.instance.notify_timeout", remote=remote, detail=detail), status
+                    True, False, i18n.t("cli.instance.notify_timeout", operation=operation, detail=detail), status
                 )
             if status == "error":
                 return NotifyResult(True, False, i18n.t("cli.instance.notify_not_delivered", error=detail), status)
 
         # 返回内容不可解析（core 版本过旧、入口缺失、进程被信号终止）时回退至退出码与 stderr 的既有解释。
-        detail = self._explain_failure(proc, i18n.t("cli.instance.notify_failed", remote=remote))
+        detail = self._explain_failure(proc, i18n.t("cli.instance.notify_failed", operation=operation))
         return NotifyResult(True, False, detail, "error")
 
     def _run(self, argv: list[str], **env: str) -> int:

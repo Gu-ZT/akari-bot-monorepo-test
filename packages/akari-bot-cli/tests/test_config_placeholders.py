@@ -164,7 +164,8 @@ def _test_placeholders_unparseable_output_is_reported():
     instance = _instance_with_config("config")
     instance.stdout = "不是 JSON"
     result, _text = _invoke(instance, ["placeholders"])
-    return result.exit_code != 0 and "JSON" in str(result.exception)
+    expected_prefix = i18n.t("cli.config.entry_not_json", error="__err__").split("__err__", 1)[0]
+    return result.exit_code != 0 and expected_prefix in str(result.exception)
 
 
 def _test_fragment_covers_command_keys():

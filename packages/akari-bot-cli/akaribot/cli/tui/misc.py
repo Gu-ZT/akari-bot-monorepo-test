@@ -389,7 +389,11 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         if result.ok:
             self.last_result = result.message
             detail = result.detail.splitlines()[-1] if result.detail else ""
-            self._set_status(f"{result.message}｜{detail}" if detail else result.message)
+            self._set_status(
+                i18n.t("cli.tui.misc.status_detail", message=result.message, detail=detail)
+                if detail
+                else result.message
+            )
             compat.notify(self.app, result.message, severity="information", title=label)
             if not dry_run:
                 # 迁移成功后清除路径输入，避免后续操作复用已完成的目标。

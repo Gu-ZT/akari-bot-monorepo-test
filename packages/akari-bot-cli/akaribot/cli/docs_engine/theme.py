@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from akaribot.cli import i18n
+
 from .config import DocsConfig
 from .model import DocsError
 
@@ -151,7 +153,12 @@ def _theme_from_root(root: Path, *, source: str, bundled: bool) -> ThemeSpec:
     manifest = _load_manifest(root, bundled=bundled)
     theme_dir = _inside(root, str(manifest.get("theme_dir") or (DEFAULT_THEME_DIR if bundled else EXTERNAL_THEME_DIR)))
     if not theme_dir.is_dir():
-        raise DocsError("cli.docs.error.theme_invalid", source=source, path=str(theme_dir), reason="theme_dir")
+        raise DocsError(
+            "cli.docs.error.theme_invalid",
+            source=source,
+            path=str(theme_dir),
+            reason=i18n.t("cli.docs.reason.theme_dir_missing"),
+        )
     package_dir = _inside(root, str(manifest.get("package_dir") or "."))
     vitepress_version = str(manifest.get("vitepress") or DEFAULT_VITEPRESS_VERSION)
     node_major = _node_major(str(manifest.get("node") or f">={DEFAULT_NODE_MAJOR}"))
@@ -189,13 +196,18 @@ def _load_manifest(root: Path, *, bundled: bool) -> dict[str, Any]:
         except (OSError, ValueError) as exc:
             raise DocsError("cli.docs.error.theme_invalid", source=str(root), path=str(path), reason=str(exc)) from exc
         if not isinstance(data, Mapping):
-            raise DocsError("cli.docs.error.theme_invalid", source=str(root), path=str(path), reason="manifest")
+            raise DocsError(
+                "cli.docs.error.theme_invalid",
+                source=str(root),
+                path=str(path),
+                reason=i18n.t("cli.docs.reason.theme_manifest_invalid"),
+            )
         if data.get("schema") != 1:
             raise DocsError(
                 "cli.docs.error.theme_invalid",
                 source=str(root),
                 path=str(path),
-                reason=f"schema {data.get('schema')}",
+                reason=i18n.t("cli.docs.reason.theme_schema_unsupported", schema=data.get("schema")),
             )
         return dict(data)
     package_path = root / "package.json"
@@ -219,7 +231,12 @@ def _load_manifest(root: Path, *, bundled: bool) -> dict[str, Any]:
             "cli.docs.error.theme_invalid", source=str(root), path=str(package_path), reason=str(exc)
         ) from exc
     if not isinstance(package, Mapping):
-        raise DocsError("cli.docs.error.theme_invalid", source=str(root), path=str(package_path), reason="package")
+        raise DocsError(
+            "cli.docs.error.theme_invalid",
+            source=str(root),
+            path=str(package_path),
+            reason=i18n.t("cli.docs.reason.theme_package_invalid"),
+        )
     dependencies = {}
     for table_name in ("dependencies", "devDependencies"):
         table = package.get(table_name)
@@ -245,7 +262,12 @@ def _load_manifest(root: Path, *, bundled: bool) -> dict[str, Any]:
 def _inside(root: Path, relative: str) -> Path:
     path = (root / relative).expanduser().resolve()
     if path != root and not path.is_relative_to(root):
-        raise DocsError("cli.docs.error.theme_invalid", source=str(root), path=str(path), reason="outside theme root")
+        raise DocsError(
+            "cli.docs.error.theme_invalid",
+            source=str(root),
+            path=str(path),
+            reason=i18n.t("cli.docs.reason.outside_theme_root"),
+        )
     return path
 
 

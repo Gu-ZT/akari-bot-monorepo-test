@@ -54,6 +54,50 @@ _ATTR_NAME_PATTERN = re.compile(r"[A-Za-z0-9_:@.-]+")
 _IDENT_CHAR_PATTERN = re.compile(r"[A-Za-z0-9_$]")
 _USER_PREFIX = re.compile(r"^(?:用户|user)\s*[：:]\s*", re.IGNORECASE)
 _BOT_PREFIX = re.compile(r"^(?:机器人|bot)\s*[：:]\s*", re.IGNORECASE)
+_CLI_LOCALES_DIR = Path(__file__).resolve().parents[1] / "locales"
+_CLI_MSG_CACHE: dict[str, tuple[tuple[tuple[Path, int, int], ...], dict[str, str]]] = {}
+
+
+def _cli_t(key: str, **params: object) -> str:
+    # 直接按文件读取 CLI 语言表，避免在 ChatExample 编译阶段改动全局 i18n 快照状态。
+    from akaribot.cli import i18n
+
+    tag = normalize_locale_tag(i18n.current_locale())
+    candidates = (
+        (_CLI_LOCALES_DIR / "zh_cn.json",)
+        if tag == "zh_cn"
+        else (_CLI_LOCALES_DIR / "zh_cn.json", _CLI_LOCALES_DIR / f"{tag}.json")
+    )
+    stamps: list[tuple[Path, int, int]] = []
+    for path in candidates:
+        try:
+            if path.is_file():
+                stat = path.stat()
+                stamps.append((path.resolve(), stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            continue
+    stamp = tuple(stamps)
+    cached = _CLI_MSG_CACHE.get(tag)
+    if cached is not None and cached[0] == stamp:
+        messages = cached[1]
+    else:
+        messages = {}
+        for path in candidates:
+            if not path.is_file():
+                continue
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            if isinstance(payload, Mapping):
+                for item_key, item_value in payload.items():
+                    if isinstance(item_key, str) and isinstance(item_value, str):
+                        messages[item_key] = item_value
+        _CLI_MSG_CACHE[tag] = (stamp, messages)
+    template = messages.get(key)
+    if template is None:
+        return key
+    return Template(template).safe_substitute(**{name: str(val) for name, val in params.items()})
 
 
 class JsLiteralError(ValueError):
@@ -242,7 +286,7 @@ class LocaleBundle:
             name = match.group(1)
             found = self._lookup_term(name, candidates)
             if found is None:
-                warnings.append(f'{source}: ChatExample 缺少术语 "{name}"')
+                warnings.append(_cli_t("cli.docs.chat_i18n.missing_term", source=source, name=name))
                 return match.group(0)
             params_str = match.group(2)
             params = dict(TERM_PARAM_PATTERN.findall(params_str)) if params_str else {}
@@ -311,7 +355,7 @@ class LocaleBundle:
         """
         template_text = self._lookup_key(key)
         if template_text is None:
-            warnings.append(f'{source}: ChatExample 缺少本地化键 "{key}"')
+            warnings.append(_cli_t("cli.docs.chat_i18n.missing_key", source=source, locale_key=key))
             return f"{{I18N:{key}}}"
 
         resolved_params: dict[str, str] = {}
@@ -322,13 +366,13 @@ class LocaleBundle:
         missing = [name for name in template.get_identifiers() if name not in resolved_params]
         if missing:
             joined = ", ".join(missing)
-            warnings.append(f'{source}: ChatExample 键 "{key}" 缺少参数: {joined}')
+            warnings.append(_cli_t("cli.docs.chat_i18n.missing_params", source=source, locale_key=key, params=joined))
 
         substituted = template.safe_substitute(**resolved_params)
         with_terms = self._resolve_terms(substituted, candidates, warnings, source)
         rendered = self._resolve_i18n_codes(with_terms, candidates, resolved_params, warnings, source)
         if _UNRESOLVED_VAR_PATTERN.search(rendered) and not missing:
-            warnings.append(f'{source}: ChatExample 键 "{key}" 存在未解析占位符')
+            warnings.append(_cli_t("cli.docs.chat_i18n.unresolved_placeholder", source=source, locale_key=key))
         return rendered
 
 
@@ -365,13 +409,13 @@ def _resolve_text_spec(
     if "parts" in spec:
         items = spec.get("parts")
         if not isinstance(items, list):
-            warnings.append(f"{source}: ChatExample 的 parts 必须是数组")
+            warnings.append(_cli_t("cli.docs.chat_i18n.parts_not_array", source=source))
             return ""
         return "".join(_resolve_text_spec(bundle, item, candidates, warnings, source) for item in items)
     if "lines" in spec:
         items = spec.get("lines")
         if not isinstance(items, list):
-            warnings.append(f"{source}: ChatExample 的 lines 必须是数组")
+            warnings.append(_cli_t("cli.docs.chat_i18n.lines_not_array", source=source))
             return ""
         return "\n".join(_resolve_text_spec(bundle, item, candidates, warnings, source) for item in items)
     if "text" in spec:
@@ -400,7 +444,7 @@ class _JsParser:
         value = self._parse_value()
         self._skip_ws()
         if self.pos != self.length:
-            raise JsLiteralError(f"unexpected trailing characters at offset {self.pos}")
+            raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_trailing", offset=self.pos))
         return value
 
     def _skip_ws(self) -> None:
@@ -419,7 +463,7 @@ class _JsParser:
                 if nxt == "*":
                     end = self.text.find("*/", self.pos + 2)
                     if end < 0:
-                        raise JsLiteralError(f"unterminated block comment at offset {self.pos}")
+                        raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_unterminated_comment", offset=self.pos))
                     self.pos = end + 2
                     continue
             break
@@ -427,7 +471,7 @@ class _JsParser:
     def _parse_value(self) -> Any:
         self._skip_ws()
         if self.pos >= self.length:
-            raise JsLiteralError("unexpected end of expression")
+            raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_unexpected_end"))
         char = self.text[self.pos]
         if char == "{":
             return self._parse_object()
@@ -443,7 +487,7 @@ class _JsParser:
                 if end == self.length or not _IDENT_CHAR_PATTERN.match(self.text[end]):
                     self.pos = end
                     return value
-        raise JsLiteralError(f"unexpected token {char!r} at offset {self.pos}")
+        raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_unexpected_token", token=repr(char), offset=self.pos))
 
     def _parse_array(self) -> list[Any]:
         self.pos += 1
@@ -451,7 +495,7 @@ class _JsParser:
         while True:
             self._skip_ws()
             if self.pos >= self.length:
-                raise JsLiteralError("unterminated array")
+                raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_unterminated_array"))
             if self.text[self.pos] == "]":
                 self.pos += 1
                 return items
@@ -463,7 +507,7 @@ class _JsParser:
             if self.pos < self.length and self.text[self.pos] == "]":
                 self.pos += 1
                 return items
-            raise JsLiteralError(f"expected ',' or ']' at offset {self.pos}")
+            raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_expected_array_sep", offset=self.pos))
 
     def _parse_object(self) -> dict[str, Any]:
         self.pos += 1
@@ -471,14 +515,14 @@ class _JsParser:
         while True:
             self._skip_ws()
             if self.pos >= self.length:
-                raise JsLiteralError("unterminated object")
+                raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_unterminated_object"))
             if self.text[self.pos] == "}":
                 self.pos += 1
                 return result
             key = self._parse_key()
             self._skip_ws()
             if self.pos >= self.length or self.text[self.pos] != ":":
-                raise JsLiteralError(f"expected ':' after key {key!r} at offset {self.pos}")
+                raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_expected_colon", name=repr(key), offset=self.pos))
             self.pos += 1
             result[key] = self._parse_value()
             self._skip_ws()
@@ -488,7 +532,7 @@ class _JsParser:
             if self.pos < self.length and self.text[self.pos] == "}":
                 self.pos += 1
                 return result
-            raise JsLiteralError(f"expected ',' or '}}' at offset {self.pos}")
+            raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_expected_object_sep", offset=self.pos))
 
     def _parse_key(self) -> str:
         char = self.text[self.pos]
@@ -498,7 +542,7 @@ class _JsParser:
         while self.pos < self.length and _IDENT_CHAR_PATTERN.match(self.text[self.pos]):
             self.pos += 1
         if self.pos == start:
-            raise JsLiteralError(f"expected object key at offset {self.pos}")
+            raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_expected_key", offset=self.pos))
         return self.text[start : self.pos]
 
     def _parse_string(self, quote: str) -> str:
@@ -512,7 +556,7 @@ class _JsParser:
             if char == "\\":
                 self.pos += 1
                 if self.pos >= self.length:
-                    raise JsLiteralError("unterminated escape sequence")
+                    raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_unterminated_escape"))
                 esc = self.text[self.pos]
                 self.pos += 1
                 if esc == "\n":
@@ -539,26 +583,28 @@ class _JsParser:
                     try:
                         chars.append(chr(int(hex_digits, 16)))
                     except ValueError as exc:
-                        raise JsLiteralError(f"invalid unicode escape \\u{hex_digits}") from exc
+                        raise JsLiteralError(
+                            _cli_t("cli.docs.chat_i18n.js_invalid_unicode", digits=hex_digits)
+                        ) from exc
                     self.pos += 4
                 elif esc == "x" and self.pos + 2 <= self.length:
                     hex_digits = self.text[self.pos : self.pos + 2]
                     try:
                         chars.append(chr(int(hex_digits, 16)))
                     except ValueError as exc:
-                        raise JsLiteralError(f"invalid hex escape \\x{hex_digits}") from exc
+                        raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_invalid_hex", digits=hex_digits)) from exc
                     self.pos += 2
                 else:
                     chars.append(esc)
                 continue
             chars.append(char)
             self.pos += 1
-        raise JsLiteralError("unterminated string literal")
+        raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_unterminated_string"))
 
     def _parse_number(self) -> int | float:
         match = re.match(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?", self.text[self.pos :])
         if not match:
-            raise JsLiteralError(f"invalid number at offset {self.pos}")
+            raise JsLiteralError(_cli_t("cli.docs.chat_i18n.js_invalid_number", offset=self.pos))
         token = match.group(0)
         self.pos += len(token)
         if "." in token or "e" in token or "E" in token:
@@ -772,7 +818,7 @@ def _rewrite_chat_tag(
             try:
                 default_scope = parse_js_literal(html.unescape(value))
             except JsLiteralError as exc:
-                warnings.append(f"{source}: ChatExample 属性 {name} 解析失败（{exc}）")
+                warnings.append(_cli_t("cli.docs.chat_i18n.attr_parse_failed", source=source, name=name, error=exc))
                 return tag_text
             needs_rewrite = True
         elif (
@@ -792,7 +838,7 @@ def _rewrite_chat_tag(
             try:
                 parsed = parse_js_literal(html.unescape(value))
             except JsLiteralError as exc:
-                warnings.append(f"{source}: ChatExample 属性 {name} 解析失败（{exc}）")
+                warnings.append(_cli_t("cli.docs.chat_i18n.attr_parse_failed", source=source, name=name, error=exc))
                 return tag_text
             canonical = ":" + name.removeprefix("v-bind:") if name.startswith("v-bind:") else name
             parsed_bindings[canonical] = parsed
@@ -811,14 +857,14 @@ def _rewrite_chat_tag(
         if canonical == ":messages" and canonical in parsed_bindings:
             raw_messages = parsed_bindings[canonical]
             if not isinstance(raw_messages, list):
-                warnings.append(f"{source}: ChatExample 的 :messages 必须是数组")
+                warnings.append(_cli_t("cli.docs.chat_i18n.messages_not_array", source=source))
                 return tag_text
             resolved_messages = [_resolve_message(bundle, item, candidates, warnings, source) for item in raw_messages]
             rendered_attrs.append(_encode_json_attr(":messages", resolved_messages))
         elif canonical == ":buttons" and canonical in parsed_bindings:
             raw_buttons = parsed_bindings[canonical]
             if not isinstance(raw_buttons, list):
-                warnings.append(f"{source}: ChatExample 的 :buttons 必须是数组")
+                warnings.append(_cli_t("cli.docs.chat_i18n.buttons_not_array", source=source))
                 return tag_text
             resolved_buttons = [_resolve_button(bundle, item, candidates, warnings, source) for item in raw_buttons]
             rendered_attrs.append(_encode_json_attr(":buttons", resolved_buttons))

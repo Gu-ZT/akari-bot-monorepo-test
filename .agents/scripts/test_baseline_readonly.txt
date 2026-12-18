@@ -1,0 +1,8 @@
+# 预期失败的测试清单，每行格式为 `<用例名称>\t<failure|error>\t<消息>`，由 .agents/scripts/check_test_baseline.py --update 生成。
+#
+# 供只读挂载测试轮次（chmod -R a-w packages）使用，比 .agents/scripts/test_baseline.txt 多出 test_database_migration 的 3 条记录。
+# 该用例在只读包目录下会因测试自身写入文件而触发 OperationalError。
+# 修复测试的写入路径后应同步移除这 3 条记录。常规测试轮次当前全部通过。
+test_database_migration	failure	Function test failed
+test_database_migration::六个旧版本样本库均升到最新结构且重跑为 no-op	failure	Subtest raised OperationalError
+test_database_migration::模块包缺席时跳过其 revision 且不触碰其表	failure	Subtest raised OperationalError

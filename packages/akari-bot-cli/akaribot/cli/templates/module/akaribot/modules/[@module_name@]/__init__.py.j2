@@ -42,7 +42,7 @@ async def _():
 
 @mod.hook(point=HookPoint.MESSAGE_NORMALIZED)
 async def _(ctx: Bot.ModuleHookContext):
-    # 返回 None 表示跳过干预。需要截断或改写消息时返回 HookResult 类型化结果。
+    # 返回 None 表示放行当前消息。需要截断或改写消息时，返回 HookResult 对象。
     return None
 {% endif -%}
 {% if has_event | default(false) %}

@@ -49,16 +49,16 @@ async def _(msg: Bot.MessageSession):
         with open(mai_utage_info_path, "rb") as file:
             utage_data = orjson.loads(file.read())
         if utage_data:
-            try:
-                msg_chain.append(Plain(f"「{utage_data[sid]['comment']}」"))
-            except KeyError:
-                msg_chain.append(Plain("「Let's party!」"))
+            if comment := utage_data.get(sid, {}).get("comment"):
+                msg_chain.append(I18NContext("maimai.message.utage.comment", comment=comment))
+            else:
+                msg_chain.append(I18NContext("maimai.message.utage.default_comment"))
 
         msg_chain.append(
             I18NContext(
                 "maimai.message.song",
                 artist=music["basic_info"]["artist"],
-                genre="宴會場",
+                genre=msg.t("maimai.message.genre.utage"),
                 bpm=music["basic_info"]["bpm"],
                 version=music["basic_info"]["from"],
                 level=music["level"][0],

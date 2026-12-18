@@ -3,6 +3,7 @@ from datetime import timedelta, UTC
 from dateutil.relativedelta import relativedelta
 from tortoise.exceptions import DoesNotExist
 
+from akaribot.core.api import FontNotFoundError, find_font
 from akaribot.core.builtins.bot import Bot
 from akaribot.core.builtins.message.internal import Image, I18NContext, FormattedTime
 from akaribot.core.component import module
@@ -33,6 +34,25 @@ def _pyplot():
     except ImportError:
         return None
     return plt
+
+
+def _axis_font():
+    # matplotlib 默认字体缺少中文字形，加载可用 CJK 字体可避免坐标轴中文标签显示为方框。
+    try:
+        from matplotlib.font_manager import FontProperties
+
+        return FontProperties(fname=str(find_font("Noto Sans CJK DemiLight.otf")))
+    except (FontNotFoundError, ImportError, OSError):
+        return None
+
+
+def _axis_label(msg: Bot.MessageSession, key: str, font_prop) -> tuple[str, dict]:
+    text = msg.t(key)
+    if font_prop is not None:
+        return text, {"fontproperties": font_prop}
+    if text.isascii():
+        return text, {}
+    return msg.session_info.locale.with_locale("en_us").t(key), {}
 
 
 def annotate_points(plt, data_x: list[str], data_y: list[int]) -> None:
@@ -132,8 +152,11 @@ async def _(msg: Bot.MessageSession, module: str | None = None):
             data_y.append(data_[x])
         plt.plot(data_x, data_y, "-o")
         plt.plot(data_x[-1], data_y[-1], "-ro")
-        plt.xlabel("Days")
-        plt.ylabel("Counts")
+        font_prop = _axis_font()
+        xlabel, xlabel_kwargs = _axis_label(msg, "core.message.analytics.axis.days", font_prop)
+        ylabel, ylabel_kwargs = _axis_label(msg, "core.message.analytics.axis.counts", font_prop)
+        plt.xlabel(xlabel, **xlabel_kwargs)
+        plt.ylabel(ylabel, **ylabel_kwargs)
         plt.tick_params(axis="x", labelrotation=45, which="major", labelsize=10)
 
         plt.gca().yaxis.get_major_locator().set_params(integer=True)
@@ -179,8 +202,11 @@ async def _(msg: Bot.MessageSession, module: str | None = None):
             data_y.append(data_[x])
         plt.plot(data_x, data_y, "-o")
         plt.plot(data_x[-1], data_y[-1], "-ro")
-        plt.xlabel("Months")
-        plt.ylabel("Counts")
+        font_prop = _axis_font()
+        xlabel, xlabel_kwargs = _axis_label(msg, "core.message.analytics.axis.months", font_prop)
+        ylabel, ylabel_kwargs = _axis_label(msg, "core.message.analytics.axis.counts", font_prop)
+        plt.xlabel(xlabel, **xlabel_kwargs)
+        plt.ylabel(ylabel, **ylabel_kwargs)
         plt.tick_params(axis="x", labelrotation=45, which="major", labelsize=10)
 
         plt.gca().yaxis.get_major_locator().set_params(integer=True)
@@ -208,8 +234,11 @@ async def _(msg: Bot.MessageSession, rank: int | None = None):
             module_counts = [item[1] for item in top_modules]
             plt.figure(figsize=(10, max(6, len(module_names) * 0.5)))
             plt.barh(module_names, module_counts, color="skyblue")
-            plt.xlabel("Counts")
-            plt.ylabel("Modules")
+            font_prop = _axis_font()
+            xlabel, xlabel_kwargs = _axis_label(msg, "core.message.analytics.axis.counts", font_prop)
+            ylabel, ylabel_kwargs = _axis_label(msg, "core.message.analytics.axis.modules", font_prop)
+            plt.xlabel(xlabel, **xlabel_kwargs)
+            plt.ylabel(ylabel, **ylabel_kwargs)
             plt.gca().invert_yaxis()
 
             for i, v in enumerate(module_counts):

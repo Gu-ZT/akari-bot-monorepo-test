@@ -1,7 +1,7 @@
-"""更新并重启模块，更新交由 CLI 执行，重启复用既有流程。
+"""更新并重启模块，通过 CLI 执行更新，重启复用既有流程。
 
 实例环境中通过包安装运行，``uv sync`` 用于同步实例虚拟环境，更新流程与 ``~update`` 共用
-:func:`delegate_update`。该模块负责编排确认、执行更新，并按结果确定是否进入重启流程。
+:func:`delegate_update`。该模块依次完成确认操作与包更新，并根据更新结果确定是否进入重启流程。
 """
 
 import traceback
@@ -41,8 +41,8 @@ async def _(msg: Bot.MessageSession, force: bool = False):
 
     outcome: UpdateOutcome | None = None
     try:
-        outcome = await delegate_update(force=force)
-        await msg.send_message(Plain(format_update_report(outcome), disable_joke=True))
+        outcome = await delegate_update(force=force, locale=msg.session_info.locale)
+        await msg.send_message(Plain(format_update_report(outcome, locale=msg.session_info.locale), disable_joke=True))
     except Exception:
         Logger.critical("Failed to run or report delegated update.")
         Logger.critical(traceback.format_exc())

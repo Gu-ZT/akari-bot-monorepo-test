@@ -51,9 +51,9 @@ description: AkariBot 开发指南。用于修改核心框架、消息与会话�
 export UV_CACHE_DIR="$PWD/.uvcache"
 uv sync --all-extras --dev
 uv run ruff check . && uv run ruff format --check .
-uv run python tools/lint_comments.py
-uv run python tools/lint_boundaries.py
-uv run python tools/lint_versions.py
+uv run python .agents/scripts/lint_comments.py
+uv run python .agents/scripts/lint_boundaries.py
+uv run python .agents/scripts/lint_versions.py
 CI=1 uv run python -m akaribot.testing
 uv run python tests/run_one.py packages/akari-bot-core/tests/test_registry.py
 ```

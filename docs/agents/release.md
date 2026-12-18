@@ -10,12 +10,12 @@
 
 ## 版本
 
-- 版本检查（`tools/check_versions.py`）要求包内有源码改动即升级 `version`，或在提交信息最后一段添加独立的提交尾注（trailer）。
+- 版本检查（`.agents/scripts/check_versions.py`）要求包内有源码改动即升级 `version`，或在提交信息最后一段添加独立的提交尾注（trailer）。
 - 提交尾注 `Skip-Version: true` 豁免全部成员包，`Skip-Version: <包名>[, <包名>]` 仅豁免列出的成员包。正文中间或缩进处提到该标记不视为声明。
 - 版本检查在 tester 中以目标分支为基准运行，仅报告不阻断（`continue-on-error`），因为版本号是发布元数据，tester 的结论仅取决于代码与测试。
 - 重复版本由 PyPI 在发布时拒绝。发布前按输出的违规清单逐包升级 `version` 或添加提交尾注。
 - 各成员包在 `pyproject.toml` 中声明的内部依赖版本约束必须彼此一致。官方模块包之间不得互相依赖。
-- 包内模块级 `__version__` 常量必须与 `pyproject.toml` 的 `version` 一致（`tools/lint_versions.py` 的 V5）。用 Nuitka 打包后的产物不包含 `.dist-info`，版本查询会回退至该常量。
+- 包内模块级 `__version__` 常量必须与 `pyproject.toml` 的 `version` 一致（`.agents/scripts/lint_versions.py` 的 V5）。用 Nuitka 打包后的产物不包含 `.dist-info`，版本查询会回退至该常量。
 
 ## 移动与重命名
 
@@ -23,6 +23,6 @@
 
 ## 提交前检查
 
-提交前依次执行 `ruff check .`、`ruff format --check .`、`tools/lint_comments.py`、`tools/lint_boundaries.py`、`tools/lint_versions.py`，每一项均覆盖整个仓库，命令参见 `AGENTS.md` 的“六、提交前验证”。
+提交前依次执行 `ruff check .`、`ruff format --check .`、`.agents/scripts/lint_comments.py`、`.agents/scripts/lint_boundaries.py`、`.agents/scripts/lint_versions.py`，每一项均覆盖整个仓库，命令参见 `AGENTS.md` 的“六、提交前验证”。
 
-全量测试的失败清单必须与 `tools/test_baseline.txt` 按名称一一对应。
+全量测试的失败清单必须与 `.agents/scripts/test_baseline.txt` 按名称一一对应。

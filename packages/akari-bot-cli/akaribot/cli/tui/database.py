@@ -618,9 +618,7 @@ class _DataWorkerClient:
             target = open_local_instance(root)
         except CliError as error:
             raise DatabaseSourceError(
-                i18n.t("cli.tui.common.error_separator").join(
-                    [i18n.t("cli.tui.database.err_exit", cmd=cmd, code=1), str(error)]
-                )
+                i18n.t("cli.tui.common.error_separator").join([i18n.t("cli.tui.database.err_exit", code=1), str(error)])
             ) from error
         argv = target.core_argv("data", "worker", "--idle-timeout", str(self._idle_timeout))
         if not target.python_exists:
@@ -707,7 +705,7 @@ class _DataWorkerClient:
                         raise DatabaseSourceError(
                             i18n.t("cli.tui.common.error_separator").join(
                                 [
-                                    i18n.t("cli.tui.database.err_exit", cmd=cmd, code=broken.returncode or 1),
+                                    i18n.t("cli.tui.database.err_exit", code=broken.returncode or 1),
                                     broken.detail or i18n.t("cli.tui.common.no_output"),
                                 ]
                             )
@@ -751,7 +749,7 @@ class _DataWorkerClient:
                         raise DatabaseSourceError(
                             i18n.t("cli.tui.common.error_separator").join(
                                 [
-                                    i18n.t("cli.tui.database.err_exit", cmd=cmd, code=code or 1),
+                                    i18n.t("cli.tui.database.err_exit", code=code or 1),
                                     detail or i18n.t("cli.tui.common.no_output"),
                                 ]
                             )
@@ -771,10 +769,12 @@ class _DataWorkerClient:
                     detail = str(frame.get("error") or "") or self._stderr_text()
                     raise DatabaseSourceError(
                         i18n.t("cli.tui.common.error_separator").join(
-                            [i18n.t("cli.tui.database.err_exit", cmd=cmd, code=code), detail]
+                            [i18n.t("cli.tui.database.err_exit", code=code), detail]
                         )
                     )
-        raise DatabaseSourceError(i18n.t("cli.tui.database.err_exec", cmd=cmd, error="worker retry exhausted"))
+        raise DatabaseSourceError(
+            i18n.t("cli.tui.database.err_exec", cmd=cmd, error=i18n.t("cli.tui.database.err_worker_retry_exhausted"))
+        )
 
 
 _ACTIVE_DB_SOURCES: weakref.WeakSet[SubprocessDatabaseSource] = weakref.WeakSet()
@@ -958,7 +958,7 @@ class SubprocessDatabaseSource:
             raise DatabaseSourceError(
                 i18n.t("cli.tui.common.error_separator").join(
                     [
-                        i18n.t("cli.tui.database.err_exit", cmd=cmd, code=completed.returncode),
+                        i18n.t("cli.tui.database.err_exit", code=completed.returncode),
                         detail,
                     ]
                 )
@@ -967,7 +967,7 @@ class SubprocessDatabaseSource:
             # 解析失败时保留原始输出，供调用方排查诊断。
             raise DatabaseSourceError(
                 i18n.t("cli.tui.common.error_separator").join(
-                    [i18n.t("cli.tui.database.err_bad_json", cmd=cmd), tail_text(stdout, STATUS_TAIL_LIMIT)]
+                    [i18n.t("cli.tui.database.err_bad_json"), tail_text(stdout, STATUS_TAIL_LIMIT)]
                 )
             )
         return payload
@@ -1166,7 +1166,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         color: $background;
         text-style: bold;
     }
-    /* 窄屏保留前后翻页按钮；首末页通过 g / G 跳转。 */
+    /* 窄屏幕终端保留前后翻页按钮，首页和末页通过 g / G 跳转。 */
     DatabasePage #database-body.narrow #db-first-page, DatabasePage #database-body.narrow #db-last-page {
         display: none;
     }
@@ -1705,7 +1705,14 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         list_view = self.query_one("#table-list", compat.ListView)
         width = self._list_width(list_view)
         rows = tuple(
-            compat.fit_cells(f"{table.name}（{table.rows if table.rows is not None else '-'}）", width)
+            compat.fit_cells(
+                i18n.t(
+                    "cli.tui.database.table_item",
+                    name=table.name,
+                    count=table.rows if table.rows is not None else "-",
+                ),
+                width,
+            )
             for table in self.visible_tables
         )
         compat.rebuild_rows(list_view, rows, self._table_index())

@@ -688,7 +688,6 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
                 "cli.tui.doctor.status_loaded",
                 errors=snapshot.error_count,
                 warnings=snapshot.warning_count,
-                implementation=snapshot.implementation_label,
             )
         self._set_busy(False)
         return True

@@ -9,5 +9,14 @@
     "cytoid.message.bind.success": "Linking successfully: ${user}",
     "cytoid.message.unbind.success": "Unlinking successfully.",
     "cytoid.message.user_not_found": "User not found.",
-    "cytoid.message.user_unbound": "The user is not linked. Please link user by \"${cmd}\"."
+    "cytoid.message.user_unbound": "The user is not linked. Please link user by \"${cmd}\".",
+    "cytoid.message.profile.uid": "UID: ${uid}",
+    "cytoid.message.profile.nickname": "Nickname: ${nickname}",
+    "cytoid.message.profile.basic_exp": "Basic Exp: ${exp}",
+    "cytoid.message.profile.level_exp": "Level Exp: ${exp}",
+    "cytoid.message.profile.total_exp": "Total Exp: ${exp}",
+    "cytoid.message.profile.current_level": "Current Level: ${level}",
+    "cytoid.message.profile.next_level_exp": "Next Level Exp: ${exp}",
+    "cytoid.message.profile.rating": "Rating: ${rating}",
+    "cytoid.message.profile.grade": "Grades: ${grade}"
 }

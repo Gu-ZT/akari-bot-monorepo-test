@@ -69,7 +69,11 @@ def format_fatal_report(
     }
     if context:
         meta.update(context)
-    header_lines = ["=== AkariBot TUI Fatal Error ==="]
+    try:
+        fatal_header = i18n.t("cli.tui.runtime.fatal_header")
+    except Exception:  # noqa: BLE001 - 崩溃报告生成期间 i18n 不可用时保留基础标题。
+        fatal_header = "=== AkariBot TUI ==="
+    header_lines = [fatal_header]
     for key, value in meta.items():
         header_lines.append(f"{key}: {value}")
     blocks: list[str] = ["\n".join(header_lines)]

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from akaribot.cli import i18n
 from akaribot.cli.docs_engine import toolchain
 from akaribot.cli.docs_engine.model import DocsError
 from akaribot.cli.docs_engine.theme import ThemeSpec
@@ -68,14 +69,14 @@ async def _test_detect_requires_node_eighteen():
         and ready.node_version == "v24.21.0"
         and ready.npm_version == "11.19.0"
         and not old.ready
-        and "< 18" in old.detail
+        and old.detail == i18n.t("cli.docs.reason.node_version_too_low", version="v16.4.0", min_major=18)
     )
 
 
 async def _test_detect_reports_missing_node():
     with patch.object(toolchain.shutil, "which", return_value=None):
         info = toolchain.detect()
-    return not info.ready and info.detail == "node not found"
+    return not info.ready and info.detail == i18n.t("cli.docs.reason.node_not_found")
 
 
 async def _test_ensure_toolchain_runs_npm_ci():
@@ -227,7 +228,11 @@ async def _test_theme_node_requirement():
         ):
             old = toolchain.detect(22)
             accepted = toolchain.detect(18)
-    return not old.ready and accepted.ready and "< 22" in old.detail
+    return (
+        not old.ready
+        and accepted.ready
+        and old.detail == i18n.t("cli.docs.reason.node_version_too_low", version="v20.11.0", min_major=22)
+    )
 
 
 async def _test_external_theme_installs_dependencies():
@@ -262,9 +267,15 @@ async def _test_external_theme_installs_dependencies():
     )
 
 
+def _use_cli_locale() -> None:
+    i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [i18n.locales_dir()], "akaribot-cli")
+    i18n.connect_locale_snapshot("akaribot-cli")
+
+
 @func_case
 async def test_docs_toolchain(tester: Tester):
     """cli.docs.toolchain 的 Node 工具链探测与命令组装测试"""
+    _use_cli_locale()
     await tester.test(_test_node_version_parsing, "解析 node 主版本号")
     await tester.test(_test_detect_requires_node_eighteen, "node 主版本低于 18 时不可用")
     await tester.test(_test_detect_reports_missing_node, "缺少 node 时报告原因")

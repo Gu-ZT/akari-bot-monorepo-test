@@ -1,6 +1,6 @@
 # bugtracker
 
-此模块可以按漏洞编号查询 Mojira（Mojang 漏洞追踪器）中的记录。查询结果包含标题、类型、状态、项目、优先级、解决状态与关联版本，并提供原文链接与页面截图。简体中文会话还会附带 spx 社区翻译。
+此模块可以按漏洞编号查询 Mojira（Mojang 漏洞追踪器）中的记录。查询结果包含标题、类型、状态、项目、优先级、解决结果与关联版本，并提供原文链接与页面截图。简体中文会话还会附带 spx 社区翻译。
 
 ## 命令
 
@@ -13,12 +13,17 @@
 编号无法解析时返回编号无效的提示。若项目或漏洞不存在，则返回查询失败提示。
 
 <ChatExample
-  :log="[
-    '用户：~bugtracker MCPE-123456',
-    '机器人：[MCPE-123456] Large Mouse Input Lag.',
-    'Type: Bug | Status: Resolved',
-    'Resolution: Duplicate',
-    '![漏洞页面截图](bugtracker-example.webp)',
+  :messages="[
+    { role: 'user', text: '~bugtracker MCPE-123456' },
+    {
+      role: 'bot',
+      lines: [
+        '[MCPE-123456] Large Mouse Input Lag.',
+        { key: 'bugtracker.message.field.type_status', params: { type: 'Bug', status: 'Resolved' } },
+        { key: 'bugtracker.message.field.resolution', params: { resolution: 'Duplicate' } },
+        '![漏洞页面截图](bugtracker-example.webp)',
+      ],
+    },
   ]"
 />
 

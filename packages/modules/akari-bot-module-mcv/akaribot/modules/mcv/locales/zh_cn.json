@@ -12,5 +12,5 @@
     "mcv.message.mcv": "当前启动器内最新版本：\n${launcher_ver}",
     "mcv.message.mcv.jira.failed": "获取 Mojira 信息失败。",
     "mcv.message.mcv.launcher": "最新版：${release}\n发布于：${release_time}\n最新快照：${snapshot}\n发布于：${snapshot_time}",
-    "mcv.message.mcv.launcher.failed": "获取 manifest.json 失败。"
+    "mcv.message.mcv.launcher.failed": "获取 Minecraft 启动器版本清单失败。"
 }

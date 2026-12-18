@@ -2,25 +2,27 @@
 
 将 `git diff --name-only <base>..<head>` 的改动清单映射到 workspace 成员，输出 CI 的构建矩阵，归类规则如下：
 
-- 包内文件改动：该包名进入矩阵。
-- core 包（akari-bot-core）改动：矩阵使用全部成员（full，core 属于公开接口）。
-- 根目录 pyproject.toml、uv.lock、tools/**：矩阵使用全部成员（全局变更）。
-- 其余不属于任何包的路径：矩阵使用全部成员（按全量构建，避免遗漏）。
-- 仅文档类路径：跳过矩阵（如 *.md、generated_docs/**、LICENSE）。
+- 包内文件改动：将该包加入矩阵。
+- core 包（akari-bot-core）改动：触发全量构建（core 属于公开接口）。
+- 根目录 pyproject.toml、uv.lock、tools/**、.agents/scripts/**、.github/scripts/**：触发全量构建（全局变更）。
+- 其余不属于任何成员包的路径：触发全量构建，避免遗漏。
+- 仅文档类路径（例如 *.md、generated_docs/**、LICENSE）：直接跳过构建。
 
-成员清单与包名的判定标准与 tools/lint_versions.py 一致。成员由根目录 pyproject.toml 的
-[tool.uv.workspace].members 展开，包名直接从各成员的 [project].name 读取。
-`--json` 输出的 packages 在 full 为 true 时同样是全部成员，CI 使用 matrix 时无需区分。
+成员清单与包名的判定标准与 .agents/scripts/lint_versions.py 一致。成员列表根据根目录 pyproject.toml 的
+[tool.uv.workspace].members 匹配展开，包名直接从各成员的 [project].name 读取。
+`--json` 输出的 packages 在 full 为 true 时同样包含全部成员，CI 使用 matrix 时无需区分。
 
-未提供 `--base` 或无法解析为提交时输出全部成员并将 full 设为 true，对应 workflow_dispatch 这类手动触发场景。
+未指定 `--base` 或该引用无法解析为提交时，输出全部成员并将 full 设为 true，适用于 workflow_dispatch 等手动触发场景。
 
-PR 与 push 事件传入的基准是目标分支的最新提交而非共同祖先，因此先获取 merge-base 再比对。直接双点对比会将
-目标分支自身的改动视为 head 的改动（反向误报）。当基准为 head 的祖先时，merge-base 即基准本身，结果与双点对比等价。
+拉取请求（PR）与 push 事件传入的基准是目标分支的最新提交而非共同祖先，因此先获取 merge-base 再比对。直接双点对比会将
+目标分支自身的改动视为 head 的改动（反向误报）。
+
+当基准为 head 的祖先时，merge-base 即基准本身，结果与双点对比等价。
 
 用法：
-    uv run python tools/changed_packages.py --base <sha> --json   # PR base / push before
-    uv run python tools/changed_packages.py --base <sha>          # 常规文本输出
-    uv run python tools/changed_packages.py --json                # 无基准时返回全部成员且 full=true
+    uv run python .github/scripts/changed_packages.py --base <sha> --json   # PR base / push before
+    uv run python .github/scripts/changed_packages.py --base <sha>          # 常规文本输出
+    uv run python .github/scripts/changed_packages.py --json                # 无基准时返回全部成员且 full=true
 
 退出码为 0 表示正常，2 表示 workspace 成员无法解析。git 调用失败按全量处理并返回 0。
 """
@@ -35,18 +37,18 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ROOT_PYPROJECT = PROJECT_ROOT / "pyproject.toml"
 
-# core 为公开接口层，其改动将影响全部包，矩阵随即转为全量执行。
+# core 为公开接口层，其改动会影响全部成员包，因此按全量构建。
 CORE_DISTRIBUTION = "akari-bot-core"
 PACKAGES_ROOT = "packages"
 
-# 全局变更涵盖根目录配置、锁文件与全仓库通用的工具，均会改变每个包的构建与测试前提。
+# 全局变更涵盖根目录配置、锁文件与整个仓库通用的工具，均会改变每个包的构建与测试前提。
 GLOBAL_FILES = {"pyproject.toml", "uv.lock"}
-GLOBAL_PREFIXES = ("tools/",)
+GLOBAL_PREFIXES = ("tools/", ".agents/scripts/", ".github/scripts/")
 
-# 文档类路径随源码维护，未打包进 wheel 且非测试前提，变更时不触发构建。
+# 文档类路径未打包进 wheel 且不影响测试，变更时不触发构建。
 DOC_FILES = {"LICENSE", ".gitignore", ".gitattributes", ".editorconfig", ".pre-commit-config.yaml"}
 DOC_PREFIXES = ("generated_docs/",)
 DOC_SUFFIXES = (".md",)
@@ -56,7 +58,7 @@ MAX_REASONS = 20
 
 
 class ConfigError(RuntimeError):
-    """根目录 pyproject.toml 或成员包 pyproject.toml 不满足检查对应的结构要求。"""
+    """根目录或成员包的 pyproject.toml 不符合结构要求。"""
 
 
 @dataclass(frozen=True)
@@ -77,7 +79,7 @@ class Matrix:
 
     :param packages: 需要构建的包名列表，按包目录排序。full 为 True 时表示全部成员。
     :param full: 是否需要全量构建。
-    :param reasons: 触发全量的触发点与原因，供常规文本输出。
+    :param reasons: 触发全量构建的原因列表，用于文本输出。
     :param member_files: 包名到包内改动文件数的映射，仅定向构建时有意义。
     :param doc_files: 判定为无构建影响的文档类路径数。
     :param total_files: 改动路径总数。
@@ -102,7 +104,7 @@ def load_toml(path: Path) -> dict:
 
 
 def discover_members() -> list[Member]:
-    """按照根目录 pyproject.toml 的 members glob 展开成员，并从各成员的 [project].name 读取包名。"""
+    """根据根目录 pyproject.toml 的 members 配置匹配成员，并从各成员的 [project].name 读取包名。"""
     workspace = load_toml(ROOT_PYPROJECT).get("tool", {}).get("uv", {}).get("workspace", {})
     excluded = {path for pattern in workspace.get("exclude", []) for path in PROJECT_ROOT.glob(pattern)}
     found: dict[str, Member] = {}
@@ -118,17 +120,17 @@ def discover_members() -> list[Member]:
                 raise ConfigError(f"{pyproject.relative_to(PROJECT_ROOT).as_posix()} 缺少 [project].name")
             directory = candidate.relative_to(PROJECT_ROOT).as_posix()
             if name in found:
-                raise ConfigError(f"成员名重复：{name} 同时出现在 {found[name].directory} 与 {directory}")
+                raise ConfigError(f"成员名称重复：{name} 同时出现在 {found[name].directory} 与 {directory}")
             found[name] = Member(name=name, directory=directory)
     if not found:
-        raise ConfigError(f"{ROOT_PYPROJECT.name} 的 [tool.uv.workspace].members 未展开出任何成员")
+        raise ConfigError(f"{ROOT_PYPROJECT.name} 的 [tool.uv.workspace].members 未匹配到任何成员")
     return sorted(found.values(), key=lambda member: member.directory)
 
 
 def git_output(arguments: list[str], *, nul: bool = False) -> list[str]:
     """运行 git 并返回输出项，nul 为 True 时按 NUL 分隔。
 
-    统一关闭 core.quotePath，避免包含中文的路径转为八进制转义，并使用 NUL 分隔以完整保留包含空格的路径。
+    统一关闭 core.quotePath，避免中文路径被转义为八进制序列，并使用 NUL 分隔以完整保留包含空格的路径。
     """
     command = ["git", "-c", "core.quotePath=false", *arguments]
     result = subprocess.run(command, cwd=PROJECT_ROOT, capture_output=True, text=True, check=True)
@@ -160,7 +162,7 @@ def changed_files(base: str, head: str) -> list[str]:
 
 
 def package_directory(path: str) -> str | None:
-    """从 packages/ 下的路径推断包目录，用于未包含在 workspace 中的包（已删除或已重命名）。"""
+    """从 packages/ 下的路径推断包目录，用于识别未列入 workspace 的包（可能已删除或重命名）。"""
     parts = path.split("/")
     if len(parts) >= 2 and parts[0] == PACKAGES_ROOT and parts[1].startswith("akari-bot-"):
         return "/".join(parts[:2])
@@ -174,7 +176,7 @@ def classify(path: str, members: list[Member]) -> tuple[str, str]:
 
     :param path: 相对仓库根目录的 POSIX 路径。
     :param members: workspace 成员清单。
-    :return: 由类别（member / core / global / doc / unknown）与常规文本原因组成的二元组。
+    :return: 由归类结果（member / core / global / doc / unknown）与说明文本组成的二元组。
     """
     for member in sorted(members, key=lambda item: len(item.directory), reverse=True):
         if path.startswith(member.directory + "/"):
@@ -185,10 +187,10 @@ def classify(path: str, members: list[Member]) -> tuple[str, str]:
         return "global", f"{path}（全局变更）"
     directory = package_directory(path)
     if directory is not None:
-        return "unknown", f"{directory}（包已不在当前 workspace 成员内，可能是删除或改名）"
+        return "unknown", f"{directory}（该包不在当前 workspace 成员中，可能已删除或重命名）"
     if path in DOC_FILES or path.endswith(DOC_SUFFIXES) or path.startswith(DOC_PREFIXES):
         return "doc", f"{path}（文档）"
-    return "unknown", f"{path}（无法归属到任何包）"
+    return "unknown", f"{path}（不属于任何成员包）"
 
 
 def build_matrix(paths: list[str], members: list[Member], note: str | None, base: str | None, head: str) -> Matrix:
@@ -196,7 +198,7 @@ def build_matrix(paths: list[str], members: list[Member], note: str | None, base
 
     :param paths: 改动路径清单。
     :param members: workspace 成员清单。
-    :param note: 未比对的原因（未提供基准、基准无法解析、git 失败）。非空即全量。
+    :param note: 未比对的原因（未提供基准、基准无法解析、git 失败）。非空时触发全量构建。
     :param base: 实际使用的比较基准 SHA，未比对时为 None。
     :param head: 比较终点引用。
     :return: 构建矩阵。
@@ -214,7 +216,7 @@ def build_matrix(paths: list[str], members: list[Member], note: str | None, base
         elif kind == "doc":
             doc_files += 1
         elif kind == "core":
-            triggers["core"] = f"{CORE_DISTRIBUTION}（公共面，例如 {detail}）"
+            triggers["core"] = f"{CORE_DISTRIBUTION}（公开接口，例如 {detail}）"
         else:
             triggers[detail] = detail
     if triggers:
@@ -246,11 +248,11 @@ def print_matrix(matrix: Matrix) -> None:
     print(f"比较范围：{scope}，改动路径 {matrix.total_files} 个，其中文档类 {matrix.doc_files} 个。")
     if matrix.full:
         print(f"构建矩阵：全量（full=true），共 {len(matrix.packages)} 个包。")
-        print("触发全量的路径：")
+        print("触发全量的原因：")
         for reason in matrix.reasons[:MAX_REASONS]:
             print(f"  {reason}")
         if len(matrix.reasons) > MAX_REASONS:
-            print(f"  ……另有 {len(matrix.reasons) - MAX_REASONS} 项")
+            print(f"  另外省略了 {len(matrix.reasons) - MAX_REASONS} 项")
         print("全量矩阵包含全部成员：")
     else:
         print(f"构建矩阵：定向（full=false），共 {len(matrix.packages)} 个包。")
@@ -264,14 +266,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="变更检测与选择性构建矩阵",
         epilog=(
-            "core 是公共面，它的改动与根配置、锁文件、tools/ 一样转全量；其余无法归属到任何包的路径\n"
-            "同样转全量，宁可多构建不可漏构建。文档类路径不影响任何 wheel 与测试前提，不进矩阵。"
+            "core 属于公开接口，修改 core、根目录配置、锁文件或工具与脚本目录均会触发全量构建。\n"
+            "其余不属于任何成员包的路径同样触发全量构建，以避免遗漏。\n"
+            "仅改动文档类路径时，检测会直接跳过。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--base", metavar="REV", help="比较基准。缺失或无法解析时输出全部成员并设置 full=true")
-    parser.add_argument("--head", metavar="REV", default="HEAD", help="比较终点，默认 HEAD")
-    parser.add_argument("--json", action="store_true", help='输出 {"packages": [...], "full": bool}')
+    parser.add_argument(
+        "--base", metavar="REV", help="比较基准。省略或无法解析为提交时，输出全部成员并将 full 设为 true"
+    )
+    parser.add_argument("--head", metavar="REV", default="HEAD", help="比较终点，默认为 HEAD")
+    parser.add_argument("--json", action="store_true", help='以 JSON 格式输出 {"packages": [...], "full": bool}')
     return parser
 
 
@@ -295,14 +300,14 @@ def main() -> int:
         resolved_base = resolve_commit(args.base)
         resolved_head = resolve_commit(args.head)
         if resolved_base is None or resolved_head is None:
-            note = f"基准 {args.base} 或终点 {args.head} 无法解析为提交，按全量处理"
+            note = f"无法将 {args.base} 或 {args.head} 解析为有效提交，按全量处理"
             print(note + "。", file=sys.stderr)
         else:
             base = resolve_base(resolved_base, resolved_head)
             try:
                 paths = changed_files(base, resolved_head)
             except (subprocess.CalledProcessError, FileNotFoundError) as error:
-                note = "git diff 失败，按全量处理"
+                note = "git diff 执行失败，按全量处理"
                 base = None
                 print(f"{note}：{error}", file=sys.stderr)
 

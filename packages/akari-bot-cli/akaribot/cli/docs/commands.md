@@ -332,7 +332,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 ### `venv add`
 
-安装运行库并默认记入实例清单，供重建环境时恢复。
+安装运行库并默认写入实例清单，供重建环境时恢复。
 
 <CliCommandOptions command="venv add" />
 

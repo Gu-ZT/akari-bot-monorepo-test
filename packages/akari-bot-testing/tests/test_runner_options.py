@@ -3,7 +3,7 @@
 CLI 将路径、``--case``、``-j / --workers``、``--ci`` 与 ``--coverage`` 传入 ``sys.argv``，由 runner 解析。
 ``--ci`` 切换至 CI 模式（避免人工复核用例阻塞），``--coverage`` 启用覆盖率，位置参数与 ``--case`` 参与筛选。
 
-``IS_CI`` 与 ``ENABLE_COVERAGE`` 在导入阶段读取，因此 2 个模式开关必须先于导入阶段识别。
+``IS_CI`` 与 ``ENABLE_COVERAGE`` 在导入阶段读取，因此 2 个模式开关必须在导入前识别。
 该文件同时验证参数解析、导入阶段取值、LPT 调度、环境隔离与多进程执行一致性。
 """
 
@@ -63,7 +63,7 @@ def _test_import_time_flags_follow_argv():
         )
         return proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else f"ERR {proc.stderr[-200:]}"
 
-    # 4 次冷启动子进程互无依赖，并发执行以压缩总等待时间。
+    # 4 次冷启动子进程互无依赖，并发执行以缩短总等待时间。
     with ThreadPoolExecutor(max_workers=len(argvs)) as pool:
         results = list(pool.map(_probe, argvs))
     return results == [
@@ -346,16 +346,16 @@ async def test_testing_options(tester: Tester):
     """akaribot.testing.runner 命令行选项与筛选测试"""
     await tester.test(_test_parse_paths_and_cases, "位置参数与 --case 收集")
     await tester.test(_test_parse_mode_flags, "--ci 与 --coverage 各自独立")
-    await tester.test(_test_parse_workers_option_and_validation, "-j / --workers 参数解析与非法值拦截")
-    await tester.test(_test_resolve_worker_count_policy, "默认与显式并发数决策策略")
-    await tester.test(_test_lpt_schedule_prefers_junit_history, "LPT 调度优先采用历史 junit 耗时")
+    await tester.test(_test_parse_workers_option_and_validation, "-j / --workers 参数解析与无效值拦截")
+    await tester.test(_test_resolve_worker_count_policy, "默认与指定并发数的计算策略")
+    await tester.test(_test_lpt_schedule_prefers_junit_history, "LPT 调度优先使用历史 JUnit 耗时")
     await tester.test(_test_worker_env_isolates_all_required_paths, "工作进程 8 项隔离环境变量完整独立")
     await tester.test(_test_prescan_ignores_unrelated_arguments, "预扫描忽略无关参数")
-    await tester.test(_test_import_time_flags_follow_argv, "导入期取值跟随 argv")
-    await tester.test(_test_explicit_path_selects_single_file, "文件路径只收该文件")
-    await tester.test(_test_directory_path_expands_to_python_files, "目录递归收 *.py")
-    await tester.test(_test_unmatched_path_yields_nothing, "不存在的路径收不到文件")
-    await tester.test(_test_default_collection_is_unchanged_without_paths, "无位置参数时按默认根收集")
-    await tester.test(_test_cli_test_command_passes_modes_as_environment, "CLI 经环境变量传模式")
+    await tester.test(_test_import_time_flags_follow_argv, "导入阶段取值跟随 argv")
+    await tester.test(_test_explicit_path_selects_single_file, "指定文件路径时仅收集该文件")
+    await tester.test(_test_directory_path_expands_to_python_files, "指定目录时递归收集 *.py 文件")
+    await tester.test(_test_unmatched_path_yields_nothing, "不存在的路径返回空列表")
+    await tester.test(_test_default_collection_is_unchanged_without_paths, "无位置参数时从默认根目录收集")
+    await tester.test(_test_cli_test_command_passes_modes_as_environment, "CLI 通过环境变量传递模式")
     await tester.test(_test_parallel_and_serial_match_junit_and_isolate_workers, "串行与并行 JUnit 一致且环境隔离")
     return tester

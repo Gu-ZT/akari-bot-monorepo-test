@@ -181,7 +181,12 @@ def _inspect(root: Path, *, dry_run: bool = False) -> LegacyProject:
 def _inspect_stopped(root: Path) -> LegacyProject:
     library = _read_config_facts(root)
     if library.failures:
-        raise CliError(i18n.t("cli.migrate.error.config_unreadable", errors="；".join(library.failures)))
+        raise CliError(
+            i18n.t(
+                "cli.migrate.error.config_unreadable",
+                errors=i18n.t("cli.common.clause_separator").join(library.failures),
+            )
+        )
     primary = _sqlite_database_file(root, library.db_path)
     database_dir = root / OLD_DATABASE_DIR
     files = {path.resolve() for path in database_dir.glob("*.db") if path.is_file()}
@@ -222,7 +227,7 @@ def _read_config_facts(root: Path) -> _ConfigFacts:
         try:
             data = tomllib.loads(path.read_text(encoding="utf-8"))
         except (OSError, tomllib.TOMLDecodeError) as exc:
-            failures.append(f"{path.relative_to(root)}：{exc}")
+            failures.append(i18n.t("cli.migrate.error.config_item", path=path.relative_to(root), error=exc))
             continue
         if path.name == "config.toml":
             main = data
@@ -643,7 +648,7 @@ def _install_packages(
         try:
             if not force and instance.find_package(target.dist) is not None:
                 # install_skipped 条目会直接写入迁移报告，此处附带状态说明。
-                log.install_skipped.append(f"{target.dist}（已安装）")
+                log.install_skipped.append(i18n.t("cli.migrate.report.already_installed_item", dist=target.dist))
                 ok(i18n.t("cli.migrate.already_installed", dist=target.dist))
                 continue
         except CliError:
@@ -653,7 +658,7 @@ def _install_packages(
             log.installed.append(target.dist)
         except typer.Exit as exc:
             # 安装流程失败时自行回滚并以非零退出码终止，迁移流程继续执行，失败项记录至报告以便人工重试。
-            log.install_failed.append((target.dist, f"安装流水线以退出码 {exc.exit_code} 结束"))
+            log.install_failed.append((target.dist, i18n.t("cli.migrate.report.install_exit_code", code=exc.exit_code)))
             warn(i18n.t("cli.migrate.install_failed", dist=target.dist))
 
 

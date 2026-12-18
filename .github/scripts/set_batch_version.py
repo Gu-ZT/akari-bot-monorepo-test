@@ -8,8 +8,8 @@
 
 用法：
 
-    python tools/set_batch_version.py 0.1.0.post1
-    python tools/set_batch_version.py 0.1.0.post1 --dry-run
+    python .github/scripts/set_batch_version.py 0.1.0.post1
+    python .github/scripts/set_batch_version.py 0.1.0.post1 --dry-run
     git checkout -- packages            # 本机试运行结束后恢复
 
 CI 在临时克隆的仓库中运行，运行结束后自动丢弃工作区。
@@ -23,7 +23,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 VERSION_LINE = re.compile(r'^version = "[^"]*"$', re.MULTILINE)
 
 
@@ -49,7 +49,7 @@ def set_version(path: Path, version: str, dry_run: bool) -> str:
     if not current:
         raise SystemExit(f"{path} 缺少 project.version")
     if VERSION_LINE.search(text) is None:
-        raise SystemExit(f"{path} 的 version 行格式不受支持")
+        raise SystemExit(f"不支持 {path} 中的 version 行格式")
     if not dry_run:
         updated = VERSION_LINE.sub(f'version = "{version}"', text, count=1)
         path.write_text(updated, encoding="utf-8")
@@ -62,14 +62,14 @@ def main(argv: list[str] | None = None) -> int:
     :param argv: 命令行参数，默认读取 `sys.argv[1:]`。
     :return: 进程退出码。
     """
-    parser = argparse.ArgumentParser(description="把全部分发切到同一批次版本。")
-    parser.add_argument("version", help="目标版本，如 0.1.0.post1")
-    parser.add_argument("--dry-run", action="store_true", help="只列出将改动的包")
+    parser = argparse.ArgumentParser(description="将全部成员包切换至同一批次版本")
+    parser.add_argument("version", help="目标版本，例如 0.1.0.post1")
+    parser.add_argument("--dry-run", action="store_true", help="仅列出待修改的成员包")
     args = parser.parse_args(argv)
 
     files = workspace_pyprojects()
     if not files:
-        print("没有发现 packages/ 下的 pyproject", file=sys.stderr)
+        print("packages/ 目录下未找到任何 pyproject.toml", file=sys.stderr)
         return 1
     changed = 0
     for path in files:
@@ -77,8 +77,8 @@ def main(argv: list[str] | None = None) -> int:
         if current != args.version:
             changed += 1
             print(f"{path.relative_to(REPO_ROOT)}: {current} -> {args.version}")
-    action = "将改动" if args.dry_run else "已改动"
-    print(f"{action} {changed} 个分发（共 {len(files)} 个）")
+    action = "将修改" if args.dry_run else "已修改"
+    print(f"{action} {changed} 个成员包（共 {len(files)} 个）")
     return 0
 
 

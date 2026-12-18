@@ -1131,28 +1131,24 @@ class EmbedElement(BaseElement):
         if self.url:
             text_lst.append(self.url)
 
+        locale = session_info.locale if session_info else None
+        if locale is None and (self.fields or self.author or self.footer):
+            from akaribot.core.i18n import get_core_locale
+
+            locale = get_core_locale()
+
         if self.fields:
+            assert locale is not None
             for f in self.fields if isinstance(self.fields, list) else [self.fields] if self.fields else []:
-                if session_info:
-                    text_lst.append(
-                        f"{session_info.locale.t('message.colon', name=session_info.locale.t_str(f.name), value=session_info.locale.t_str(f.value))}"
-                    )
-                else:
-                    text_lst.append(f"{f.name}: {f.value}")
+                text_lst.append(f"{locale.t('message.colon', name=locale.t_str(f.name), value=locale.t_str(f.value))}")
 
         if self.author:
-            if session_info:
-                text_lst.append(
-                    f"{session_info.locale.t('message.embed.author')}{session_info.locale.t_str(self.author)}"
-                )
-            else:
-                text_lst.append(f"Author: {self.author}")
+            assert locale is not None
+            text_lst.append(f"{locale.t('message.embed.author')}{locale.t_str(self.author)}")
 
         if self.footer:
-            if session_info:
-                text_lst.append(session_info.locale.t_str(self.footer))
-            else:
-                text_lst.append(self.footer)
+            assert locale is not None
+            text_lst.append(locale.t_str(self.footer))
 
         message_chain = []
         if text_lst:

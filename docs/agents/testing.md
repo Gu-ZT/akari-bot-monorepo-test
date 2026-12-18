@@ -11,7 +11,7 @@
 - 必须设置 `CI=1`，否则运行器中无 `Expectation` 的用例会调用 `input()` 等待人工复核。设置 `CI=1` 时这些用例转为 SKIP，全量测试运行结束后输出 `junit.xml`。
 - 并发执行通过 `-j / --workers <N|auto>` 控制（`python -m akaribot.testing` 与 `akaribot test` 均支持，接受正整数或 `auto`）。非交互模式或 `CI=1` 下待执行入口多于 1 个时默认启用 `auto`，交互模式或单入口回退为 `1`，传入 `-j 1` 可强制单进程串行。
 - pytest 前端的单个用例超时时间通过 `@pytest.mark.akari_timeout` 或 `AKARI_TEST_TIMEOUT` 调整。测试中途需要重建内存数据库与模块注册表时请求 `fresh_db` fixture。
-- 全量测试的失败清单必须与基准按名称一一对应，基准是 `tools/test_baseline.txt`，通过 `tools/check_test_baseline.py` 对比。只读测试使用独立的基准文件 `tools/test_baseline_readonly.txt`。
+- 全量测试的失败清单必须与基准按名称一一对应，基准是 `.agents/scripts/test_baseline.txt`，通过 `.agents/scripts/check_test_baseline.py` 对比。只读测试使用独立的基准文件 `.agents/scripts/test_baseline_readonly.txt`。
 - CI 通过 `.github/scripts/test_shard.py` 按加权最长耗时优先（LPT）策略将用例拆分为多个分片并行执行，支持传入 `--junit` 复用历史耗时。各分片的 JUnit 报告合并后与同一份基准对比，因此基准不随分片数量变化。
 - 避免使用固定 `sleep` 等待，需要超时等待时改用 `akaribot.testing.timing.TIME_SCALE`。
 

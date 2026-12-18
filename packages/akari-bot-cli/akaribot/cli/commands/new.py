@@ -30,7 +30,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from akaribot.cli import i18n, invocation
 
-app = typer.Typer(help="脚手架")
+app = typer.Typer(help=i18n.t("cli.new.help"))
 
 # 模板目录依次按命令行参数、环境变量、当前目录向上的 templates/module、CLI 源码目录定位。
 TEMPLATE_DIR_ENV = "AKARIBOT_TEMPLATE_DIR"
@@ -43,9 +43,15 @@ COMMAND_SEPARATOR = "::"
 COMPONENT_CHOICES = ("command", "regex", "schedule", "hook", "event")
 GIT_AUTHOR_FALLBACK = "AkariBot"
 DEFAULT_LICENSE = "AGPL-3.0"
-DEFAULT_COMMAND_DOC = "执行 {name} 的默认命令。"
 DEFAULT_MESSAGE = "Hello World!"
 MODULE_ADD_TIMEOUT = 120.0
+# 脚手架生成的 locales/zh_cn.json 与示例文档固定使用简体中文文案。
+SCAFFOLD_LOCALE = "zh_cn"
+
+
+def _scaffold_t(key: str, **kwargs: object) -> str:
+    return i18n.locale(SCAFFOLD_LOCALE).t(key, **kwargs)
+
 
 # 由交互选项控制的模板文件，未启用时跳过渲染及对应目录创建。
 OPTIONAL_TEMPLATES: dict[str, str] = {
@@ -266,7 +272,7 @@ def command_example(template: str) -> str:
 
 
 def fill_placeholders(text: str, values: dict[str, str]) -> str:
-    """还原 HTML 实体并替换占位符，与 ``tools/render_templates.py`` 使用同一套规则。
+    """还原 HTML 实体并替换占位符，与 ``.agents/scripts/render_templates.py`` 使用同一套规则。
 
     :param text: 模板路径或渲染后的文本。
     :param values: 占位符取值。
@@ -322,7 +328,7 @@ def template_root(
             return candidate.resolve()
     if missing_message is not None:
         raise typer.BadParameter(missing_message)
-    raise typer.BadParameter(f"未找到模块模板目录（应包含 {marker}），请用 --template-dir 或 {TEMPLATE_DIR_ENV} 指定。")
+    raise typer.BadParameter(i18n.t("cli.new.module.template_missing", marker=marker, env=TEMPLATE_DIR_ENV))
 
 
 def split_entries(answer: str) -> list[str]:
@@ -378,9 +384,9 @@ def validate_module_name(name: str) -> None:
     :raises typer.BadParameter: 名称不符合规范。
     """
     if not MODULE_NAME_PATTERN.match(name):
-        raise typer.BadParameter("模块名须为小写字母开头的 [a-z0-9_]+，长度不超过 48，且不得含连字符。")
+        raise typer.BadParameter(i18n.t("cli.new.module.invalid_name"))
     if keyword.iskeyword(name):
-        raise typer.BadParameter(f"{name} 是 Python 关键字，不能用作模块名。")
+        raise typer.BadParameter(i18n.t("cli.new.module.keyword_name", name=name))
 
 
 def validate_components(components: list[str]) -> list[str]:
@@ -392,7 +398,13 @@ def validate_components(components: list[str]) -> list[str]:
     """
     unknown = [item for item in components if item not in COMPONENT_CHOICES]
     if unknown:
-        raise typer.BadParameter(f"未知组件：{', '.join(unknown)}；可选：{', '.join(COMPONENT_CHOICES)}。")
+        raise typer.BadParameter(
+            i18n.t(
+                "cli.new.module.unknown_components",
+                unknown=", ".join(unknown),
+                choices=", ".join(COMPONENT_CHOICES),
+            )
+        )
     return list(dict.fromkeys(components))
 
 
@@ -451,10 +463,10 @@ def ask_commands(module_name: str) -> list[CommandEntry]:
     :return: 命令条目列表，可能为空。
     """
     entries: list[CommandEntry] = []
-    while typer.confirm("是否添加一条命令？", default=not entries):
-        template = typer.prompt("命令模板（如 echo <word>；留空生成默认命令）", default="").strip()
+    while typer.confirm(i18n.t("cli.new.module.prompt_add_command"), default=not entries):
+        template = typer.prompt(i18n.t("cli.new.module.prompt_command_template"), default="").strip()
         default_help = command_doc(module_name, template)
-        help_text = typer.prompt("命令说明", default=default_help).strip()
+        help_text = typer.prompt(i18n.t("cli.new.module.prompt_command_help"), default=default_help).strip()
         entries.append(CommandEntry(template=template, help_text=help_text))
     return entries
 
@@ -467,8 +479,8 @@ def command_doc(module_name: str, template: str) -> str:
     :return: 帮助文本。
     """
     if not template:
-        return DEFAULT_COMMAND_DOC.format(name=module_name)
-    return f"执行 ~{module_name} {template.split()[0]} 命令。"
+        return _scaffold_t("cli.new.scaffold.default_command_doc", name=module_name)
+    return _scaffold_t("cli.new.scaffold.subcommand_doc", module=module_name, subcommand=template.split()[0])
 
 
 def build_commands(module_name: str, entries: list[CommandEntry]) -> list[CommandEntry]:
@@ -482,7 +494,9 @@ def build_commands(module_name: str, entries: list[CommandEntry]) -> list[Comman
     for entry in entries:
         token = entry.token
         help_text = entry.help_text or command_doc(module_name, entry.template)
-        message_text = entry.message_text or (DEFAULT_MESSAGE if not entry.template else f"{token} 命令的返回文本。")
+        message_text = entry.message_text or (
+            DEFAULT_MESSAGE if not entry.template else _scaffold_t("cli.new.scaffold.command_reply", token=token)
+        )
         built.append(CommandEntry(entry.template, help_text, message_text))
     return built
 
@@ -511,24 +525,29 @@ def collect_plan(
     """
     if name is None:
         if non_interactive:
-            raise typer.BadParameter("非交互模式必须给出模块名：akaribot new module <name> --non-interactive")
-        name = typer.prompt("模块名")
+            raise typer.BadParameter(i18n.t("cli.new.module.name_required"))
+        name = typer.prompt(i18n.t("cli.new.module.prompt_name"))
     validate_module_name(name)
 
-    desc = prompt_text(desc, "模块说明（写入 desc 与帮助文档）", f"{name} 模块。", non_interactive)
+    desc = prompt_text(
+        desc,
+        i18n.t("cli.new.module.prompt_desc"),
+        i18n.t("cli.new.module.desc_default", name=name),
+        non_interactive,
+    )
     default_author = detect_author()
-    author = prompt_text(author, "作者", default_author, non_interactive)
-    license = prompt_text(license, "许可证标识", DEFAULT_LICENSE, non_interactive)
+    author = prompt_text(author, i18n.t("cli.new.module.prompt_author"), default_author, non_interactive)
+    license = prompt_text(license, i18n.t("cli.new.module.prompt_license"), DEFAULT_LICENSE, non_interactive)
 
-    aliases = prompt_list(aliases, "命令别名（逗号分隔，可留空）", [], non_interactive)
+    aliases = prompt_list(aliases, i18n.t("cli.new.module.prompt_aliases"), [], non_interactive)
     if not platforms and not excluded_platforms and not non_interactive:
-        answer = typer.prompt("支持平台（逗号分隔，留空表示全部，条目以 - 开头表示排除）", default="")
+        answer = typer.prompt(i18n.t("cli.new.module.prompt_platforms"), default="")
         platforms, excluded_platforms = split_platforms(answer)
 
     components = validate_components(
         prompt_list(
             components,
-            f"需要的组件（逗号分隔，可选：{', '.join(COMPONENT_CHOICES)}）",
+            i18n.t("cli.new.module.prompt_components", choices=", ".join(COMPONENT_CHOICES)),
             ["command"],
             non_interactive,
         )
@@ -551,11 +570,11 @@ def collect_plan(
         exclude_from=list(excluded_platforms),
         components=components,
         commands=build_commands(name, entries),
-        has_config=prompt_flag(has_config, "是否需要配置？", False, non_interactive),
-        has_database=prompt_flag(has_database, "是否需要数据库？", False, non_interactive),
-        has_assets=prompt_flag(has_assets, "是否需要包内资源目录？", False, non_interactive),
-        has_data_dir=prompt_flag(has_data_dir, "是否需要运行时数据目录示例？", False, non_interactive),
-        with_tests=prompt_flag(with_tests, "是否生成测试？", True, non_interactive),
+        has_config=prompt_flag(has_config, i18n.t("cli.new.module.prompt_config"), False, non_interactive),
+        has_database=prompt_flag(has_database, i18n.t("cli.new.module.prompt_database"), False, non_interactive),
+        has_assets=prompt_flag(has_assets, i18n.t("cli.new.module.prompt_assets"), False, non_interactive),
+        has_data_dir=prompt_flag(has_data_dir, i18n.t("cli.new.module.prompt_data_dir"), False, non_interactive),
+        with_tests=prompt_flag(with_tests, i18n.t("cli.new.module.prompt_tests"), True, non_interactive),
     )
 
 
@@ -642,11 +661,11 @@ def prepare_test_cases(plan: ModulePlan, commands: list[dict[str, object]]) -> l
         # 默认命令不包含模板后缀，直接以模块名称调用，附加 default 会作为多余参数被忽略。
         example = command_example(str(command["suffix"])) or ("" if token == "default" else token)
         message_text = str(command["message_text"])
-        note = f"{plan.name} 的 {token} 命令应返回预期文案"
+        note = _scaffold_t("cli.new.scaffold.test_note", module=plan.name, token=token)
         cases.append(
             {
                 "token": token,
-                "docs": f"{token} 命令返回预期文案。",
+                "docs": _scaffold_t("cli.new.scaffold.test_doc", token=token),
                 "input_literal": python_literal(f"~{plan.name} {example}".strip()),
                 "expected_literal": python_literal(message_text),
                 "note_literal": python_literal(note),
@@ -667,11 +686,13 @@ def locale_entries(plan: ModulePlan, commands: list[dict[str, object]]) -> dict[
         entries[str(command["help_key"])] = entry.help_text
         entries[str(command["message_key"])] = entry.message_text
     if "regex" in plan.components:
-        entries[f"{plan.name}.message.reply"] = "请回复本条消息。"
+        entries[f"{plan.name}.message.reply"] = _scaffold_t("cli.new.scaffold.regex_reply")
     if "schedule" in plan.components:
-        entries[f"{plan.name}.message.scheduled"] = "定时任务已触发。"
+        entries[f"{plan.name}.message.scheduled"] = _scaffold_t("cli.new.scaffold.schedule_triggered")
     if plan.has_config:
-        entries[f"config.comments.module_{plan.name}.{plan.name}_example"] = f"{plan.name} 模块的示例配置项。"
+        entries[f"config.comments.module_{plan.name}.{plan.name}_example"] = _scaffold_t(
+            "cli.new.scaffold.example_config_comment", name=plan.name
+        )
     return dict(sorted(entries.items()))
 
 
@@ -768,7 +789,7 @@ def render_tree(
         keep_trailing_newline=True,
     )
     if target.exists() and any(target.iterdir()) and not force:
-        raise typer.BadParameter(conflict_message or f"目标目录非空：{target}；确认覆盖请加 --force。")
+        raise typer.BadParameter(conflict_message or i18n.t("cli.new.module.target_not_empty", target=target))
     written: list[Path] = []
     for source in sorted(root.rglob("*")):
         if not source.is_file():
@@ -804,7 +825,7 @@ def write_package(plan: ModulePlan, root: Path, target: Path, force: bool) -> li
         context=template_context(plan),
         enabled=lambda relative: template_enabled(relative, plan),
         force=force,
-        conflict_message=f"目标目录非空：{target}；确认覆盖请加 --force。",
+        conflict_message=i18n.t("cli.new.module.target_not_empty", target=target),
     )
 
 
@@ -832,14 +853,12 @@ def run_module_add(target: Path, failure_message: str | None = None) -> bool:
             timeout=MODULE_ADD_TIMEOUT,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
-        typer.echo(f"跳过 akaribot module add（{error}）。")
+        typer.echo(i18n.t("cli.new.module.add_skipped", error=error))
         return False
     if result.returncode != 0:
-        if failure_message is not None:
-            typer.echo(failure_message)
-            return False
-        typer.echo("akaribot module add 未成功，该子命令可能尚未实现；请稍后手动执行：")
-        typer.echo(f"  cd {target} && akaribot module add -e .")
+        typer.echo(
+            failure_message if failure_message is not None else i18n.t("cli.new.module.add_failed", target=target)
+        )
         return False
     if result.stdout.strip():
         typer.echo(result.stdout.strip())
@@ -1075,9 +1094,13 @@ def adapter_locale_entries(plan: AdapterPlan) -> dict[str, str]:
     """
     entries: dict[str, str] = {}
     for item in plan.config_fields:
-        entries[f"config.comments.bot_{plan.name}.{item.name}"] = f"{plan.platform_name} 平台的 {item.name} 配置项。"
+        entries[f"config.comments.bot_{plan.name}.{item.name}"] = _scaffold_t(
+            "cli.new.scaffold.adapter_config_comment", platform=plan.platform_name, field=item.name
+        )
     for item in plan.credential_fields:
-        entries[f"config.comments.bot_{plan.name}_secret.{item.name}"] = f"{plan.platform_name} 平台的登录信息。"
+        entries[f"config.comments.bot_{plan.name}_secret.{item.name}"] = _scaffold_t(
+            "cli.new.scaffold.adapter_credential_comment", platform=plan.platform_name
+        )
     return dict(sorted(entries.items()))
 
 
@@ -1189,31 +1212,35 @@ def new_adapter(
     typer.echo(i18n.t("cli.new.adapter.next_steps"))
 
 
-@app.command("module")
+@app.command("module", help=i18n.t("cli.new.module.help"))
 def new_module(
-    name: str | None = typer.Argument(None, help="模块名：小写字母、数字与下划线，如 dice"),
-    directory: Path = typer.Option(
-        Path("."), "--dir", "-d", help="生成目录，包目录为 <生成目录>/akari-bot-module-<name>"
+    name: str | None = typer.Argument(None, help=i18n.t("cli.new.module.name_argument")),
+    directory: Path = typer.Option(Path("."), "--dir", "-d", help=i18n.t("cli.new.module.dir_option")),
+    template_dir: Path | None = typer.Option(None, "--template-dir", help=i18n.t("cli.new.module.template_dir_option")),
+    alias: list[str] = typer.Option([], "--alias", help=i18n.t("cli.new.module.alias_option")),
+    desc: str | None = typer.Option(None, "--desc", help=i18n.t("cli.new.module.desc_option")),
+    author: str | None = typer.Option(None, "--author", help=i18n.t("cli.new.module.author_option")),
+    license: str | None = typer.Option(None, "--license", help=i18n.t("cli.new.module.license_option")),
+    platform: list[str] = typer.Option([], "--platform", help=i18n.t("cli.new.module.platform_option")),
+    exclude_platform: list[str] = typer.Option(
+        [], "--exclude-platform", help=i18n.t("cli.new.module.exclude_platform_option")
     ),
-    template_dir: Path | None = typer.Option(None, "--template-dir", help="模板目录，默认自动定位"),
-    alias: list[str] = typer.Option([], "--alias", help="命令别名，可重复"),
-    desc: str | None = typer.Option(None, "--desc", help="一句话说明，写入 module() 的 desc 与 zh_cn 的 help.desc"),
-    author: str | None = typer.Option(None, "--author", help="作者名，写入 pyproject 的 authors；模块作者取自该字段"),
-    license: str | None = typer.Option(None, "--license", help="许可证标识，写入 pyproject"),
-    platform: list[str] = typer.Option([], "--platform", help="支持平台（available_for），可重复；留空表示全部平台"),
-    exclude_platform: list[str] = typer.Option([], "--exclude-platform", help="排除平台（exclude_from），可重复"),
-    component: list[str] = typer.Option(
-        [], "--component", help="组件：command / regex / schedule / hook / event，可重复"
+    component: list[str] = typer.Option([], "--component", help=i18n.t("cli.new.module.component_option")),
+    command: list[str] = typer.Option([], "--command", help=i18n.t("cli.new.module.command_option")),
+    with_config: bool | None = typer.Option(None, "--config/--no-config", help=i18n.t("cli.new.module.config_option")),
+    with_database: bool | None = typer.Option(
+        None, "--database/--no-database", help=i18n.t("cli.new.module.database_option")
     ),
-    command: list[str] = typer.Option([], "--command", help="命令模板，可重复；模板与说明用 :: 分隔"),
-    with_config: bool | None = typer.Option(None, "--config/--no-config", help="生成 config.py 与配置注释键"),
-    with_database: bool | None = typer.Option(None, "--database/--no-database", help="生成 database/ 与 migrations/"),
-    with_assets: bool | None = typer.Option(None, "--assets/--no-assets", help="生成包内只读资源目录 assets/"),
-    with_data_dir: bool | None = typer.Option(None, "--data-dir/--no-data-dir", help="生成 data_dir() 使用示例"),
-    with_tests: bool | None = typer.Option(None, "--tests/--no-tests", help="生成 tests/test_<name>.py"),
-    non_interactive: bool = typer.Option(False, "--non-interactive", help="不提问，未给出的选项取默认值"),
-    add: bool = typer.Option(True, "--add/--no-add", help="生成后执行 akaribot module add -e ."),
-    force: bool = typer.Option(False, "--force", help="目标目录非空时覆盖"),
+    with_assets: bool | None = typer.Option(None, "--assets/--no-assets", help=i18n.t("cli.new.module.assets_option")),
+    with_data_dir: bool | None = typer.Option(
+        None, "--data-dir/--no-data-dir", help=i18n.t("cli.new.module.data_dir_option")
+    ),
+    with_tests: bool | None = typer.Option(None, "--tests/--no-tests", help=i18n.t("cli.new.module.tests_option")),
+    non_interactive: bool = typer.Option(
+        False, "--non-interactive", help=i18n.t("cli.new.module.non_interactive_option")
+    ),
+    add: bool = typer.Option(True, "--add/--no-add", help=i18n.t("cli.new.module.add_option")),
+    force: bool = typer.Option(False, "--force", help=i18n.t("cli.new.module.force_option")),
 ) -> None:
     """生成模块包。"""
     plan = collect_plan(
@@ -1234,17 +1261,17 @@ def new_module(
         non_interactive=non_interactive,
     )
     if plan.with_tests and not plan.commands:
-        typer.echo("未勾选 command 组件，没有可断言的命令，跳过测试文件。")
+        typer.echo(i18n.t("cli.new.module.skip_tests_no_command"))
         plan.with_tests = False
 
     root = template_root(template_dir)
     target = (directory / f"akari-bot-module-{plan.name}").resolve()
     written = write_package(plan, root, target, force)
-    typer.echo(f"已生成 {len(written)} 个文件：{target}")
+    typer.echo(i18n.t("cli.new.module.generated", count=len(written), target=target))
     for path in written:
         typer.echo(f"  {path.relative_to(target)}")
-    if add and not run_module_add(target):
-        typer.echo(f"  cd {target} && akaribot module add -e .")
+    if add:
+        run_module_add(target)
 
 
 if __name__ == "__main__":

@@ -116,7 +116,7 @@ jobs:
       - name: Resolve highest available stable image
         run: |
           git fetch origin --tags
-          uv run --no-project --with packaging python tools/promote_docker.py \
+          uv run --no-project --with packaging python .github/scripts/promote_docker.py \
             --image dorowolf/akari-bot --output promotion.json
           python - <<'PY'
           import json, os
@@ -129,7 +129,7 @@ jobs:
       - name: Promote exact stable digest
         run: |
           docker buildx imagetools create --prefer-index=false --tag dorowolf/akari-bot:latest "$PROMOTION_SOURCE"
-          uv run --no-project --with packaging python tools/promote_docker.py \
+          uv run --no-project --with packaging python .github/scripts/promote_docker.py \
             --image dorowolf/akari-bot --output promotion.json --verify-latest
 
       - uses: actions/upload-artifact@v4

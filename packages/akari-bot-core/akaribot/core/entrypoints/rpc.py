@@ -25,6 +25,8 @@ import json
 import sys
 from dataclasses import dataclass
 
+from akaribot.core.i18n import t_core
+
 # 等待 Server 确认包变更的最长时间（单位为秒）。接口约定为 7200 秒，但 Server 离线且租约未过期时
 # 无人认领任务，此处缩短上限以避免 CLI 长时间阻塞。
 RPC_TIMEOUT_SECONDS = 300
@@ -136,7 +138,7 @@ async def _deliver(remote: str, dist: str, timeout: float) -> bool:
             CliPeer.configure_backend(create_jobqueue_backend())
             CliPeer.configure_peer(role="cli", service="CLI", capabilities=["rpc"])
         except Exception as exc:  # noqa: BLE001 - 配置未生成或后端不可用，均视为实例不可用。
-            raise InstanceUnreachable(f"JobQueue 后端不可用：{exc}") from exc
+            raise InstanceUnreachable(t_core("entrypoint.jobqueue.unavailable", error=exc)) from exc
         poller = asyncio.create_task(CliPeer.check_job_queue())
         try:
             await CliPeer.wait_ready(timeout=PEER_READY_TIMEOUT_SECONDS)
@@ -144,7 +146,7 @@ async def _deliver(remote: str, dist: str, timeout: float) -> bool:
         except Exception as exc:  # noqa: BLE001 - 无法连接 JobQueue 与实例未运行在表现上一致。
             raise InstanceUnreachable(str(exc) or exc.__class__.__name__) from exc
         if not servers:
-            raise InstanceUnreachable("JobQueue 注册表里没有在线的 Server 实例")
+            raise InstanceUnreachable(t_core("entrypoint.jobqueue.no_online_server"))
         return bool(await endpoints[remote].using(CliPeer).with_timeout(timeout)(dist=dist))
     finally:
         if poller is not None:
@@ -158,25 +160,43 @@ async def _deliver(remote: str, dist: str, timeout: float) -> bool:
 
 async def _run(remote: str, dist: str, *, timeout: float = RPC_TIMEOUT_SECONDS) -> Outcome:
     if remote not in REMOTE_METHODS:
-        return Outcome(remote, dist, STATUS_USAGE, None, f"未知的 remote：{remote!r}，不在固定白名单内。")
+        return Outcome(
+            remote,
+            dist,
+            STATUS_USAGE,
+            None,
+            t_core("entrypoint.rpc.error.unknown_remote_whitelist", remote=repr(remote)),
+        )
 
     from akaribot.core.queue.errors import RpcError, RpcTimeoutError
 
     try:
         result = await _deliver(remote, dist, timeout)
     except InstanceUnreachable as exc:
-        return Outcome(remote, dist, STATUS_NOT_RUNNING, None, f"实例未运行：{exc}")
+        return Outcome(remote, dist, STATUS_NOT_RUNNING, None, t_core("entrypoint.rpc.error.not_running", error=exc))
     except RpcTimeoutError as exc:
         # 超时表示结果未知，远端可能已完成状态修改，调用方不得视为未执行。
-        return Outcome(remote, dist, STATUS_TIMEOUT, None, f"已投递，但 {timeout:g} 秒内未收到实例确认：{exc}")
+        return Outcome(
+            remote,
+            dist,
+            STATUS_TIMEOUT,
+            None,
+            t_core("entrypoint.rpc.error.timeout", seconds=f"{timeout:g}", error=exc),
+        )
     except RpcError as exc:
-        return Outcome(remote, dist, STATUS_ERROR, None, f"投递失败：{exc}")
+        return Outcome(remote, dist, STATUS_ERROR, None, t_core("entrypoint.rpc.error.delivery_failed", error=exc))
     except Exception as exc:  # noqa: BLE001 - 入口层捕获全部异常，错误信息面向调用方展示。
-        return Outcome(remote, dist, STATUS_ERROR, None, f"投递失败：{exc.__class__.__name__}: {exc}")
+        return Outcome(
+            remote,
+            dist,
+            STATUS_ERROR,
+            None,
+            t_core("entrypoint.rpc.error.delivery_failed", error=f"{exc.__class__.__name__}: {exc}"),
+        )
 
     if not result:
-        return Outcome(remote, dist, STATUS_REJECTED, False, "实例拒绝本次变更：包未注册，或另有热重载正在进行。")
-    return Outcome(remote, dist, STATUS_DELIVERED, True, "实例已确认完成本次变更。")
+        return Outcome(remote, dist, STATUS_REJECTED, False, t_core("entrypoint.rpc.error.rejected"))
+    return Outcome(remote, dist, STATUS_DELIVERED, True, t_core("entrypoint.rpc.delivered"))
 
 
 def _emit(outcome: Outcome) -> int:
@@ -194,16 +214,18 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(
         prog="python -m akaribot.core.entrypoints.rpc",
-        description="把模块包的安装或卸载事件交给运行中的 Server 热装载/热拆卸。",
+        description=t_core("entrypoint.rpc.help.desc"),
     )
-    parser.add_argument("remote", help="固定契约名：server.post_package_install 或 server.post_package_remove")
-    parser.add_argument("dist", help="分发名，如 akari-bot-module-wiki")
+    parser.add_argument("remote", help=t_core("entrypoint.rpc.help.remote"))
+    parser.add_argument("dist", help=t_core("entrypoint.rpc.help.dist"))
     args = parser.parse_args(argv)
 
     # 在导入 core 之前校验白名单，防止误用触发运行时初始化或动态拼接方法名称。
     if args.remote not in REMOTE_METHODS:
-        accepted = "、".join(sorted(REMOTE_METHODS))
-        print(f"未知的 remote {args.remote!r}：只接受 {accepted}。", file=sys.stderr)
+        accepted = t_core("message.delimiter").join(sorted(REMOTE_METHODS))
+        print(
+            t_core("entrypoint.rpc.error.unknown_remote", remote=repr(args.remote), accepted=accepted), file=sys.stderr
+        )
         return EXIT_USAGE
 
     return _emit(asyncio.run(_run(args.remote, args.dist)))

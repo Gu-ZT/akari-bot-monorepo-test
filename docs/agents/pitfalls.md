@@ -31,4 +31,4 @@
 ## 资产与依赖
 
 - 品牌资产（立绘、标志、制作人员名单）是画师提供的原件，禁止为压缩体积重新编码。它们随 `akari-bot-assets-brand` 安装，该包属于 core 的 `full` 可选依赖组（extra）。该包未安装时由使用方平稳回退处理。
-- `uv.lock` 是唯一来源。workspace 覆盖会忽略内部版本约束，仅在从 wheel 安装时才会由依赖解析器校验该约束（通过 `tools/clean_room_check.py` 执行）。
+- `uv.lock` 是唯一来源。workspace 覆盖会忽略内部版本约束，仅在从 wheel 安装时才会由依赖解析器校验该约束（通过 `.agents/scripts/clean_room_check.py` 执行）。

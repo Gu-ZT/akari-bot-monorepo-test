@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from akaribot.cli import i18n
 from akaribot.cli.commands.new import collect_plan, template_root, write_package
 from akaribot.core.loader import ModulesManager
 from akaribot.testing import Tester, func_case
@@ -99,9 +100,15 @@ def _test_scaffold_module_auto_detects_docs():
     return without_docs is False and with_docs is True
 
 
+def _use_cli_locale() -> None:
+    i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [i18n.locales_dir()], "akaribot-cli")
+    i18n.connect_locale_snapshot("akaribot-cli")
+
+
 @func_case
 async def test_new_module_scaffold(tester: Tester):
     """new module 脚手架渲染测试"""
+    _use_cli_locale()
     await tester.test(_test_readme_documents_default_command, "README 列出默认命令")
     await tester.test(_test_generated_test_file_calls_module_name, "用例以模块名调用默认命令")
     await tester.test(_test_generated_module_omits_doc_param, "生成的模块定义省略 doc 参数")

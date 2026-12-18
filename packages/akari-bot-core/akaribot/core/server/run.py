@@ -60,7 +60,7 @@ def register_server_reload_maintenance_windows() -> None:
 
 
 async def main(process_stop_event=None) -> int:
-    """服务器主函数，返回退出码（正常停机为 0，协作式重启为 33）。"""
+    """服务器主函数，返回进程退出码（正常退出为 0，请求重启为 33）。"""
     Logger.info("Starting AkariBot Server...")
     reset_restart_state()
     register_restart_trigger(stop_event.set)
@@ -74,7 +74,7 @@ async def main(process_stop_event=None) -> int:
         await init_async(send_prompt=False)
         queue_task = asyncio.create_task(JobQueueServer.check_job_queue(), name="server-queue-poller")
         await JobQueueServer.wait_ready()
-        # 重启提示在后台投递，避免等待客户端上线期间阻塞主循环响应停机与重启事件。
+        # 重启提示在后台发送，避免等待客户端上线期间阻塞主循环响应停止与重启事件。
         prompt_task = asyncio.create_task(load_prompt(locale_loaded_err), name="server-restart-prompt")
         await asyncio.sleep(0)
         while not stop_event.is_set() and not (process_stop_event and process_stop_event.is_set()):

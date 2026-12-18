@@ -17,6 +17,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from akaribot.core.i18n import t_core
+
 # 每个元素为 (旧路径, 新路径) 二元组，均相对仓库根目录解析。
 MOVES = [
     ("assets/i18n_cache", "data/i18n_cache"),
@@ -64,12 +66,13 @@ def migrate(root: Path, dry_run: bool = False) -> int:
     moved = 0
     for src, dst, source, target in pairs:
         if not src.exists():
-            print(f"skip (not found): {source}")
+            print(t_core("script.migrate_assets.skip_missing", source=source))
             continue
         if dst.exists():
-            print(f"skip (target exists): {source} -> {target}")
+            print(t_core("script.migrate_assets.skip_exists", source=source, target=target))
             continue
-        print(f"{'would move' if dry_run else 'move'}: {source} -> {target}")
+        key = "script.migrate_assets.would_move" if dry_run else "script.migrate_assets.move"
+        print(t_core(key, source=source, target=target))
         moved += 1
         if dry_run:
             continue
@@ -81,4 +84,5 @@ def migrate(root: Path, dry_run: bool = False) -> int:
 if __name__ == "__main__":
     dry_run = "--dry-run" in sys.argv[1:]
     count = migrate(Path("."), dry_run=dry_run)
-    print(f"{'Would move' if dry_run else 'Moved'} {count} entr{'y' if count == 1 else 'ies'}.")
+    summary_key = "script.migrate_assets.summary_dry_run" if dry_run else "script.migrate_assets.summary_moved"
+    print(t_core(summary_key, count=count))

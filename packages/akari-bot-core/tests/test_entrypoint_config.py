@@ -120,7 +120,7 @@ async def _test_missing_table_and_separator_are_rejected():
         code == 0
         and payload["scanned"] == ["config"]
         and "读取失败" in payload["failed"]["absent"]
-        and payload["failed"]["../outside"] == "表名含路径分隔符"
+        and payload["failed"]["../outside"] == "表名包含路径分隔符"
         and "outside" not in payload["tables"]
     )
 
@@ -201,7 +201,7 @@ async def _test_sync_reloads_new_adapter_table():
             timeout=60,
             check=False,
         )
-    return result.returncode == 0 and "bot_demo" in result.stdout and "占位 1 项" in result.stdout
+    return result.returncode == 0 and "bot_demo" in result.stdout and "待填写 1 项" in result.stdout
 
 
 async def _test_sync_core_generates_localized_comments():

@@ -10,5 +10,14 @@
     "cytoid.message.unbind.success": "解绑成功。",
     "cytoid.message.user_not_found": "未检索到对应用户。",
     "cytoid.message.user_unbound": "未绑定账号，请使用“${cmd}”绑定账号。",
-    "cytoid.message.fetch_failed": "获取用户信息失败。"
+    "cytoid.message.fetch_failed": "获取用户信息失败。",
+    "cytoid.message.profile.uid": "UID：${uid}",
+    "cytoid.message.profile.nickname": "昵称：${nickname}",
+    "cytoid.message.profile.basic_exp": "基础经验：${exp}",
+    "cytoid.message.profile.level_exp": "关卡经验：${exp}",
+    "cytoid.message.profile.total_exp": "总经验：${exp}",
+    "cytoid.message.profile.current_level": "当前等级：${level}",
+    "cytoid.message.profile.next_level_exp": "下一级经验：${exp}",
+    "cytoid.message.profile.rating": "Rating：${rating}",
+    "cytoid.message.profile.grade": "评级分布：${grade}"
 }

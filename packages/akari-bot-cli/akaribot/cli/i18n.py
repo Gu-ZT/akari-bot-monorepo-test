@@ -25,6 +25,7 @@ LOCALE_ENV = "AKARIBOT_LANG"
 _NAMESPACE = "akaribot-cli"
 
 _loaded_locales: set[str] = set()
+_connected_namespace: str | None = None
 _cache: dict[str, Any] = {}
 
 
@@ -59,10 +60,11 @@ def connect_locale_snapshot(namespace: str) -> str:
     :param namespace: 快照命名空间。
     :return: 快照代数标识。
     """
-    global _loaded_locales
+    global _loaded_locales, _connected_namespace
     backend = _backend()
     generation = backend.connect_locale_snapshot(namespace)
     _loaded_locales = set(backend.get_available_locales()) or set(SUPPORTED_LOCALES)
+    _connected_namespace = namespace
     _cache.clear()
     return generation
 
@@ -134,17 +136,20 @@ def _snapshot_locales(resolved: str) -> tuple[str, ...]:
 
 
 def _connect(target_locale: str | None = None) -> None:
-    global _loaded_locales
+    global _loaded_locales, _connected_namespace
     resolved = normalize(target_locale) if target_locale else _current()
     needed = _snapshot_locales(resolved)
-    if set(needed).issubset(_loaded_locales):
-        return
-    combined = tuple(dict.fromkeys((*_loaded_locales, *needed)))
-    namespace = f"{_NAMESPACE}-{'-'.join(combined)}"
     backend = _backend()
+    active_namespace = getattr(backend, "_connected_namespace", None)
+    same_namespace = _connected_namespace is not None and active_namespace == _connected_namespace
+    if same_namespace and set(needed).issubset(_loaded_locales):
+        return
+    combined = tuple(dict.fromkeys((*_loaded_locales, *needed))) if same_namespace else needed
+    namespace = f"{_NAMESPACE}-{'-'.join(combined)}"
     backend.build_locale_snapshot(list(combined), [locales_dir()], namespace, audit_terms=False)
     backend.connect_locale_snapshot(namespace)
     _loaded_locales = set(combined)
+    _connected_namespace = namespace
     _cache.clear()
 
 

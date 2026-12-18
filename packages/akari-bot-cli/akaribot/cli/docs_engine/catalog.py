@@ -13,7 +13,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from packaging.requirements import InvalidRequirement, Requirement
 
-from akaribot.cli import __version__
+from akaribot.cli import __version__, i18n
 
 from .config import default_labels
 from .model import DEFAULT_ORDER, DocCatalog, DocPackage, DocPage, read_doc_meta
@@ -87,20 +87,20 @@ def _fetch_docs(instance: Any, warnings: list[str], *, summary: bool = False) ->
     try:
         proc = instance.run_core_capture(*args, timeout=60.0)
     except Exception as exc:  # noqa: BLE001 - 子进程行为取决于实例实现，任何失败均仅影响目录来源。
-        warnings.append(f"docs 入口不可用，已回退 registry：{_reason(exc)}")
+        warnings.append(i18n.t("cli.docs.catalog.docs_fallback", reason=_reason(exc)))
         return None
     if summary and proc.returncode == 2 and "--summary" in (proc.stderr or ""):
         # 目标实例的 core 不支持 --summary 时，重新执行常规 docs list 调用。
         return _fetch_docs(instance, warnings, summary=False)
     if proc.returncode != 0:
-        warnings.append(f"docs 入口不可用，已回退 registry：{_reason(proc)}")
+        warnings.append(i18n.t("cli.docs.catalog.docs_fallback", reason=_reason(proc)))
         return None
     payload = _decode_json(proc.stdout or "")
     if not isinstance(payload, Mapping) or payload.get("schema") != SCHEMA_VERSION:
-        warnings.append("docs 入口返回的清单版本不受支持，已回退 registry")
+        warnings.append(i18n.t("cli.docs.catalog.unsupported_schema"))
         return None
     if not isinstance(payload.get("packages"), list):
-        warnings.append("docs 入口未返回 packages 列表，已回退 registry")
+        warnings.append(i18n.t("cli.docs.catalog.missing_packages"))
         return None
     return payload
 
@@ -188,10 +188,10 @@ def _fallback_registry(
     try:
         proc = instance.run_core_capture("registry", "--json")
     except Exception as exc:  # noqa: BLE001 - 回退本身失败时目录为空，由警告说明原因。
-        warnings.append(f"registry 入口也不可用：{_reason(exc)}")
+        warnings.append(i18n.t("cli.docs.catalog.registry_unavailable", reason=_reason(exc)))
         return []
     if proc.returncode != 0:
-        warnings.append(f"registry 入口返回非零退出码：{_reason(proc)}")
+        warnings.append(i18n.t("cli.docs.catalog.registry_failed", reason=_reason(proc)))
         return []
     payload = _decode_json(proc.stdout or "")
     packages: list[DocPackage] = []

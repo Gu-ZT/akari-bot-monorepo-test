@@ -1,3 +1,4 @@
+import importlib.util
 import io
 import json
 import sys
@@ -7,7 +8,20 @@ from urllib.error import HTTPError
 from unittest.mock import patch
 
 from akaribot.testing import Tester, func_case
-from tools import promote_docker as tool
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TOOL_PATH = REPO_ROOT / ".github" / "scripts" / "promote_docker.py"
+
+
+def _load_tool():
+    spec = importlib.util.spec_from_file_location("promote_docker_under_test", TOOL_PATH)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+tool = _load_tool()
 
 
 def _test_old_run_selects_highest_available_image():

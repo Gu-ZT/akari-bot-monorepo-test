@@ -17,7 +17,9 @@ from akaribot.adapters.matrix.events import (
 )
 from akaribot.adapters.matrix.info import *
 from akaribot.core.api import (
+    BaseConfig,
     Bot,
+    Locale,
     MessageChain,
     Plain,
     Image,
@@ -249,7 +251,7 @@ async def on_verify(event: nio.KeyVerificationEvent):
 async def on_in_room_verify(room: nio.MatrixRoom, event: nio.RoomMessageUnknown):
     if event.msgtype == "m.key.verification.request":
         Logger.info(f"Cancelling in-room verification in {room.room_id}")
-        msg = "You are requesting a in-room verification to AkariBot. But I does not support in-room-verification at this time, please use to-device verification!"
+        msg = Locale(BaseConfig.default_locale).t("matrix.message.in_room_verification_unsupported")
         await matrix_bot.room_send(room.room_id, "m.room.message", {"msgtype": "m.notice", "body": msg})
         tx_id = str(uuid4())
         resp = await matrix_bot.to_device(

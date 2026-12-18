@@ -146,7 +146,7 @@ async def _test_generate_site_layout():
             "custom_css": True,
             "components": True,
         }
-        and config.startswith("// 由 akaribot docs 生成，请勿手工修改。")
+        and config.startswith("// 由 akaribot docs 生成，请勿手动修改。")
         and '"cleanUrls": true' in config
         and '"provider": "local"' in config
         and '"base": "/"' in config

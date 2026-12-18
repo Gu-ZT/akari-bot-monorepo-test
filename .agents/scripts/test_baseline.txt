@@ -1,0 +1,1 @@
+# 预期失败的测试清单，每行格式为 `<用例名称>\t<failure|error>\t<消息>`，由 .agents/scripts/check_test_baseline.py --update 生成。

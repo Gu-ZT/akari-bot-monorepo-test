@@ -1,5 +1,6 @@
 import re
 
+from akaribot.core.api import I18NContext
 from .ctr_results import modules as ctr_results_modules
 from .types import (
     Module,
@@ -405,29 +406,52 @@ def is_valid(error: str):
 
 def construct_result(ret, mod, desc):
     module = ctr_results_modules.get(mod, Module(""))
-    ret.add_field(ConsoleErrorField("模组", message_str=module.name, supplementary_value=mod))
+    ret.add_field(
+        ConsoleErrorField(
+            str(I18NContext("nintendo_err.message.field.module")),
+            message_str=module.name,
+            supplementary_value=mod,
+        )
+    )
     description = module.get_error(desc)
     if not description or not description.description:
         description = ctr_results_modules[0].get_error(desc)
         if not description or not description.description:
-            ret.add_field(ConsoleErrorField("描述", supplementary_value=desc))
+            ret.add_field(
+                ConsoleErrorField(
+                    str(I18NContext("nintendo_err.message.field.description")),
+                    supplementary_value=desc,
+                )
+            )
         else:
             ret.add_field(
                 ConsoleErrorField(
-                    "描述",
+                    str(I18NContext("nintendo_err.message.field.description")),
                     message_str=description.description,
                     supplementary_value=desc,
                 )
             )
     else:
-        ret.add_field(ConsoleErrorField("描述", message_str=description.description, supplementary_value=desc))
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.description")),
+                message_str=description.description,
+                supplementary_value=desc,
+            )
+        )
 
     return ret
 
 
 def construct_result_range(ret, mod, range_desc):
     module = ctr_results_modules.get(mod, Module(""))
-    ret.add_field(ConsoleErrorField("模组", message_str=module.name, supplementary_value=mod))
+    ret.add_field(
+        ConsoleErrorField(
+            str(I18NContext("nintendo_err.message.field.module")),
+            message_str=module.name,
+            supplementary_value=mod,
+        )
+    )
     found_descs = []
     unknown_descs = []
     for desc in range_desc:
@@ -442,7 +466,7 @@ def construct_result_range(ret, mod, range_desc):
             else:
                 found_descs.append(
                     ConsoleErrorField(
-                        "描述",
+                        str(I18NContext("nintendo_err.message.field.description")),
                         message_str=description.description,
                         supplementary_value=desc,
                     ).message
@@ -450,16 +474,26 @@ def construct_result_range(ret, mod, range_desc):
         else:
             found_descs.append(
                 ConsoleErrorField(
-                    "描述",
+                    str(I18NContext("nintendo_err.message.field.description")),
                     message_str=description.description,
                     supplementary_value=desc,
                 ).message
             )
 
     if found_descs:
-        ret.add_field(ConsoleErrorField("可能已知描述", message_str="\n".join(found_descs)))
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.possible_known_descriptions")),
+                message_str="\n".join(found_descs),
+            )
+        )
     if unknown_descs:
-        ret.add_field(ConsoleErrorField("可能未知描述", message_str=", ".join(unknown_descs)))
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.possible_unknown_descriptions")),
+                message_str=", ".join(unknown_descs),
+            )
+        )
 
     return ret
 
@@ -467,14 +501,34 @@ def construct_result_range(ret, mod, range_desc):
 def construct_support(ret, mod, desc):
     category = modules.get(mod, Module(""))
     if category.name:
-        ret.add_field(ConsoleErrorField("分类", message_str=category.name))
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.category")),
+                message_str=category.name,
+            )
+        )
     else:
-        ret.add_field(ConsoleErrorField("分类", supplementary_value=mod))
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.category")),
+                supplementary_value=mod,
+            )
+        )
     description = category.get_error(desc)
     if description and description.description:
-        ret.add_field(ConsoleErrorField("描述", message_str=description.description))
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.description")),
+                message_str=description.description,
+            )
+        )
         if description.support_url:
-            ret.add_field(ConsoleErrorField("更多描述", message_str=description.support_url))
+            ret.add_field(
+                ConsoleErrorField(
+                    str(I18NContext("nintendo_err.message.field.further_information")),
+                    message_str=description.support_url,
+                )
+            )
         if description.is_ban:
             ret.add_field(BANNED_FIELD)
             ret.color = WARNING_COLOR
@@ -498,27 +552,63 @@ def nim_handler(ret, description):
         description -= 4200
         construct_result(ret, 40, description)  # http result module, not support category
         if description == 199:
-            ret.add_field(ConsoleErrorField("扩展信息", message_str="或者超过199的http描述会被NIM截断为199。"))
+            ret.add_field(
+                ConsoleErrorField(
+                    str(I18NContext("nintendo_err.message.field.extra_info")),
+                    message_str=str(I18NContext("nintendo_err.message.nim.http_truncated")),
+                )
+            )
 
     elif 4400 <= description < 5000:
         description -= 4400
-        ret.add_field(ConsoleErrorField("分类", message_str="nim"))
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.category")),
+                message_str="nim",
+            )
+        )
         if description < 100:
-            ret.add_field(ConsoleErrorField("HTTP状态码", message_str=f"{description + 100}"))
+            ret.add_field(
+                ConsoleErrorField(
+                    str(I18NContext("nintendo_err.message.field.http_status_code")),
+                    message_str=f"{description + 100}",
+                )
+            )
         elif description < 500:
             ret.add_field(
                 ConsoleErrorField(
-                    "HTTP状态码",
-                    message_str=f"{description + 100}或{description}由于NIM中的编程错误。",
+                    str(I18NContext("nintendo_err.message.field.http_status_code")),
+                    message_str=str(
+                        I18NContext(
+                            "nintendo_err.message.nim.http_status_bug",
+                            code_plus_100=description + 100,
+                            code=description,
+                        )
+                    ),
                 )
             )
         else:
-            ret.add_field(ConsoleErrorField("HTTP状态码", message_str=f"{description}"))
+            ret.add_field(
+                ConsoleErrorField(
+                    str(I18NContext("nintendo_err.message.field.http_status_code")),
+                    message_str=f"{description}",
+                )
+            )
 
     elif 5000 <= description < 7000:
         description -= 5000
-        ret.add_field(ConsoleErrorField("分类", message_str="nim"))
-        ret.add_field(ConsoleErrorField("描述", message_str=f"NIM活动时SOAP消息返回了状态码{description}"))
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.category")),
+                message_str="nim",
+            )
+        )
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.description")),
+                message_str=str(I18NContext("nintendo_err.message.nim.soap_status", code=description)),
+            )
+        )
 
     # >= 7000 range is compacted
     elif description >= 7000:
@@ -529,7 +619,12 @@ def nim_handler(ret, description):
         return construct_result_range(ret, module, range(0 + description, 1024 + description, 32))
 
     else:
-        ret.add_field(ConsoleErrorField("分类", message_str="nim"))
+        ret.add_field(
+            ConsoleErrorField(
+                str(I18NContext("nintendo_err.message.field.category")),
+                message_str="nim",
+            )
+        )
         ret.add_field(UNKNOWN_CATEGORY_DESCRIPTION)
 
     return ret

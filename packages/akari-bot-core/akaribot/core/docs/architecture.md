@@ -90,11 +90,13 @@ packages/
 
 <FactList source="core.exit_codes" />
 
-执行 `~restart` 时，系统先将发起重启的会话写入 `data/private/<client>/.cache_restart_author`，再调用 `core.server.terminate.restart()` 唤醒主循环完成单次清理并以退出码 `33` 退出。WebUI 发起的重启优先通过 `ServerAPI.request_restart` 交由 Server 统一执行。若 Server 不可达，则回退为由 Web 进程以退出码 `33` 退出。
+执行 `~restart` 时，系统先将发起重启的会话写入 `data/private/<client>/.cache_restart_author`，再调用 `core.server.terminate.restart()` 通知主循环清理资源，随后以退出码 `33` 退出。
 
-守护进程收到退出码 `33` 后，按“平台进程 → Server → Hub”的顺序逐级优雅停机。在 POSIX 系统上，守护进程通过 `os.execv` 原地替换自身进程镜像，保持 PID 不变并加载最新代码与全新 `forkserver`。在 Windows 上，守护进程刷新导入缓存后重新启动子进程。
+通过 WebUI 发起重启时，Web 进程会优先调用 `ServerAPI.request_restart`，由 Server 统一执行。若无法连接 Server，则由 Web 进程直接以退出码 `33` 退出。
 
-新启动的 Server 在后台任务中等待目标平台进程以新 `peer_id` 注册为 `ready` 状态（最长 60 秒），随后发送重启完成提示。等待期间，主循环仍可正常响应停机信号。
+守护进程收到退出码 `33` 后，按“平台进程 → Server → Hub”的顺序依次停止各子进程。在 POSIX 系统上，守护进程通过 `os.execv` 原地替换自身，保持 PID 不变并加载最新代码、重建 `forkserver`。在 Windows 上，守护进程会刷新导入缓存并重新启动子进程。
+
+新启动的 Server 会在后台任务中等待目标平台进程以新的 `peer_id` 注册为 `ready` 状态（最长 60 秒），随后发送重启完成提示。等待期间，主循环仍可正常响应停机信号。
 
 模块加载失败的详情记录在 `.cache_loader` 中。
 

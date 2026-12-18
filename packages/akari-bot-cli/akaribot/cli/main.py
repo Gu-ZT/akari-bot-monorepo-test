@@ -32,13 +32,18 @@ _LAZY_SUBCOMMANDS: tuple[tuple[str, str, str | None, str], ...] = (
     ("workspace", "akaribot.cli.commands.workspace", "cli.workspace.help", ""),
     ("doctor", "akaribot.cli.commands.doctor", "cli.doctor.help", ""),
     ("docs", "akaribot.cli.commands.docs", "cli.docs.help", ""),
-    ("new", "akaribot.cli.commands.new", None, "脚手架"),
+    ("new", "akaribot.cli.commands.new", "cli.new.help", ""),
     ("tui", "akaribot.cli.commands.tui", "cli.tui_cmd.help", ""),
     ("logs", "akaribot.cli.commands.logs", "cli.logs.help", ""),
     ("migrate", "akaribot.cli.commands.migrate", "cli.migrate.help", ""),
 )
 _LAZY_SPEC_BY_NAME: dict[str, tuple[str, str | None, str]] = {
     name: (module_path, help_key, literal_help) for name, module_path, help_key, literal_help in _LAZY_SUBCOMMANDS
+}
+_ROOT_HELP_KEY = "cli.app.help"
+_OPTION_HELP_KEYS: dict[str, str] = {
+    "version": "cli.app.version",
+    "lang": "cli.common.lang_option",
 }
 
 DIST_NAME = "akari-bot-cli"
@@ -51,7 +56,7 @@ def version_string() -> str:
     """返回 CLI 版本号。
 
     版本号以包 metadata 为唯一来源，``pyproject.toml`` 仅需维护一处。包内常量与 ``pyproject.toml``
-    的一致性由 ``tools/lint_versions.py`` 的 V5 规则校验。
+    的一致性由 ``.agents/scripts/lint_versions.py`` 的 V5 规则校验。
 
     用 Nuitka onefile 打包后，``.dist-info`` 可能未随产物保留，查询会抛出 PackageNotFoundError
     或发生其他读取异常。此时统一回退至包内常量，仍无法获取时返回 ``unknown``。
@@ -142,7 +147,24 @@ class _LazyTyperGroup(TyperGroup):
             return self._help_stub(cmd_name)
         return self._lazy_commands.get(cmd_name)
 
+    def _ensure_localized_help(self) -> None:
+        # 延迟至渲染帮助时再解析文案，避免 --version 等路径在导入阶段加载底层 i18n 快照。
+        self.help = i18n.t(_ROOT_HELP_KEY)
+        for param in self.params:
+            help_key = _OPTION_HELP_KEYS.get(getattr(param, "name", "") or "")
+            if help_key:
+                param.help = i18n.t(help_key)
+
+    def get_help(self, ctx: Any) -> str:
+        self._ensure_localized_help()
+        return super().get_help(ctx)
+
+    def get_short_help_str(self, limit: int = 45) -> str:
+        self._ensure_localized_help()
+        return super().get_short_help_str(limit=limit)
+
     def format_help(self, ctx: Any, formatter: Any) -> None:
+        self._ensure_localized_help()
         self._formatting_help = True
         try:
             super().format_help(ctx, formatter)
@@ -153,7 +175,7 @@ class _LazyTyperGroup(TyperGroup):
 app = typer.Typer(
     name="akaribot",
     cls=_LazyTyperGroup,
-    help="AkariBot 实例管理工具。",
+    help="",
     # 禁用 click 的 no_args_is_help，避免 click 8.2 及以上版本通过异常面板输出帮助文本。
     # 无参数调用由下方回调直接输出帮助，确保输出通道与退出码可控。
     no_args_is_help=False,
@@ -164,8 +186,8 @@ app = typer.Typer(
 @app.callback(invoke_without_command=True)
 def main(
     ctx: typer.Context,
-    version: bool = typer.Option(False, "--version", callback=_version_callback, is_eager=True, help="打印版本后退出"),
-    lang: str | None = typer.Option(None, "--lang", help="界面语言，如 zh_cn / en_us"),
+    version: bool = typer.Option(False, "--version", callback=_version_callback, is_eager=True, help=""),
+    lang: str | None = typer.Option(None, "--lang", help=""),
 ) -> None:
     """AkariBot 实例管理工具。"""
     i18n.set_locale(lang)

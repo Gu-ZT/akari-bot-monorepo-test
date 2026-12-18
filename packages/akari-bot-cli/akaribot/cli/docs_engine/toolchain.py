@@ -14,6 +14,8 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Sequence
 
+from akaribot.cli import i18n
+
 from .model import DocsError, ToolchainInfo
 from .theme import ThemeSpec
 
@@ -44,13 +46,27 @@ def detect(min_major: int = MIN_NODE_MAJOR) -> ToolchainInfo:
     npm_version = _probe(npm, "--version") if npm else ""
     major = parse_node_major(node_version)
     if not node:
-        return ToolchainInfo(node, npm, node_version, npm_version, False, "node not found")
+        return ToolchainInfo(node, npm, node_version, npm_version, False, i18n.t("cli.docs.reason.node_not_found"))
     if major is None:
-        return ToolchainInfo(node, npm, node_version, npm_version, False, f"node version unreadable: {node_version}")
+        return ToolchainInfo(
+            node,
+            npm,
+            node_version,
+            npm_version,
+            False,
+            i18n.t("cli.docs.reason.node_version_unreadable", version=node_version),
+        )
     if major < min_major:
-        return ToolchainInfo(node, npm, node_version, npm_version, False, f"node {node_version} < {min_major}")
+        return ToolchainInfo(
+            node,
+            npm,
+            node_version,
+            npm_version,
+            False,
+            i18n.t("cli.docs.reason.node_version_too_low", version=node_version, min_major=min_major),
+        )
     if not npm:
-        return ToolchainInfo(node, npm, node_version, npm_version, False, "npm not found")
+        return ToolchainInfo(node, npm, node_version, npm_version, False, i18n.t("cli.docs.reason.npm_not_found"))
     return ToolchainInfo(node, npm, node_version, npm_version, True, f"node {node_version}, npm {npm_version}")
 
 
@@ -90,7 +106,7 @@ def ensure_toolchain(
         if offline:
             raise DocsError(
                 "cli.docs.error.install_failed",
-                reason=f"offline mode requires vitepress {spec.vitepress_version}",
+                reason=i18n.t("cli.docs.reason.offline_vitepress_missing", version=spec.vitepress_version),
                 path=str(target / "node_modules"),
             )
         proc = _execute(package_argv("npm", *NPM_INSTALL_ARGS), target, runner, log)
@@ -107,18 +123,22 @@ def ensure_toolchain(
         if offline:
             raise DocsError(
                 "cli.docs.error.install_failed",
-                reason=f"offline mode requires theme {spec.name} {spec.version}",
+                reason=i18n.t("cli.docs.reason.offline_theme_missing", name=spec.name, version=spec.version),
                 path=str(target / "node_modules"),
             )
         proc = _execute(package_argv("npm", *NPM_INSTALL_PLAIN_ARGS), target, runner, log)
     if proc.returncode != 0:
         raise DocsError("cli.docs.error.install_failed", reason=_tail(proc.stderr or proc.stdout), path=str(target))
     if not (target / VITEPRESS_BIN).is_file():
-        raise DocsError("cli.docs.error.install_failed", reason="vitepress binary is missing", path=str(target))
+        raise DocsError(
+            "cli.docs.error.install_failed",
+            reason=i18n.t("cli.docs.reason.vitepress_missing"),
+            path=str(target),
+        )
     if _installed_version(target) != spec.vitepress_version:
         raise DocsError(
             "cli.docs.error.install_failed",
-            reason=f"installed vitepress is not {spec.vitepress_version}",
+            reason=i18n.t("cli.docs.reason.vitepress_version_mismatch", version=spec.vitepress_version),
             path=str(target / VITEPRESS_PACKAGE),
         )
     if spec.install_mode != "ci":
@@ -131,7 +151,11 @@ def _copy_bundled_package(theme: ThemeSpec, target: Path) -> None:
     for name in ("package.json", "package-lock.json"):
         origin = package_dir / name
         if not origin.is_file():
-            raise DocsError("cli.docs.error.install_failed", reason=f"template is missing {name}", path=str(origin))
+            raise DocsError(
+                "cli.docs.error.install_failed",
+                reason=i18n.t("cli.docs.reason.template_missing_file", name=name),
+                path=str(origin),
+            )
         shutil.copy2(origin, target / name)
 
 
@@ -216,7 +240,11 @@ def run_build(
     """
     binary = Path(docs_dir) / VITEPRESS_BIN
     if not binary.is_file():
-        raise DocsError("cli.docs.error.install_failed", reason="vitepress binary is missing", path=str(binary))
+        raise DocsError(
+            "cli.docs.error.install_failed",
+            reason=i18n.t("cli.docs.reason.vitepress_missing"),
+            path=str(binary),
+        )
     argv = build_argv(docs_dir, src_dir, out_dir)
     proc = _execute(argv, Path(docs_dir), runner, log)
     if proc.returncode != 0:
@@ -319,4 +347,4 @@ def _default_runner(argv: Sequence[str], cwd: Path) -> subprocess.CompletedProce
 
 def _tail(text: str | None) -> str:
     content = (text or "").strip()
-    return content[-_LOG_TAIL_LIMIT:] if content else "command failed"
+    return content[-_LOG_TAIL_LIMIT:] if content else i18n.t("cli.docs.reason.command_failed")

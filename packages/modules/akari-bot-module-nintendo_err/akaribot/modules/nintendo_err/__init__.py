@@ -1,7 +1,7 @@
 # ported from kurisu(https://github.com/nh-server/Kurisu/tree/main/cogs/results)
 import discord
 
-from akaribot.core.api import Bot, EmbedElement, Embed, EmbedField, I18NContext, module
+from akaribot.core.api import BaseConfig, Bot, EmbedElement, Embed, EmbedField, I18NContext, Locale, module
 
 
 class Results:
@@ -23,7 +23,7 @@ class Results:
         # Console name, module name, result, color
         return None
 
-    def err2hex(self, error, suppress_error=False):
+    def err2hex(self, error, suppress_error=False, locale: Locale | None = None):
         from . import switch
 
         # If it's already hex, just return it.
@@ -35,10 +35,10 @@ class Results:
             return switch.err2hex(error, suppress_error)
 
         if not suppress_error:
-            return "Invalid or unsupported error code format. \
-Only Nintendo Switch XXXX-YYYY formatted error codes are supported."
+            resolved_locale = locale or Locale(BaseConfig.default_locale, term_candidates=None)
+            return resolved_locale.t("nintendo_err.message.err2hex.invalid_format")
 
-    def hex2err(self, error, suppress_error=False):
+    def hex2err(self, error, suppress_error=False, locale: Locale | None = None):
         from . import switch
 
         # Don't bother processing anything if it's not hex.
@@ -46,7 +46,8 @@ Only Nintendo Switch XXXX-YYYY formatted error codes are supported."
             if switch.is_valid(error):
                 return switch.hex2err(error)
         if not suppress_error:
-            return "This isn't a hexadecimal value!"
+            resolved_locale = locale or Locale(BaseConfig.default_locale, term_candidates=None)
+            return resolved_locale.t("nintendo_err.message.hex2err.not_hex")
 
     @staticmethod
     def fixup_input(user_input):
@@ -130,11 +131,15 @@ async def _(msg: Bot.MessageSession, err_code: str):
         ret = None
 
     if ret:
-        embed = discord.Embed(title=ret.get_title())
+        embed = discord.Embed(title=msg.t_str(ret.get_title()))
         if ret.extra_description:
-            embed.description = ret.extra_description
+            embed.description = msg.t_str(ret.extra_description)
         for field in ret:
-            embed.add_field(name=field.field_name, value=field.message, inline=False)
+            embed.add_field(
+                name=msg.t_str(field.field_name),
+                value=msg.t_str(field.message),
+                inline=False,
+            )
         await msg.finish(_convert_discord_embed(embed))
     else:
         await msg.finish(I18NContext("nintendo_err.message.invalid"))

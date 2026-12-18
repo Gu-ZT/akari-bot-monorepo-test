@@ -12,5 +12,5 @@
     "mcv.message.mcv": "The latest version in the current launcher:\n${launcher_ver}",
     "mcv.message.mcv.jira.failed": "Failed to get Mojira information.",
     "mcv.message.mcv.launcher": "The latest release: ${release}\nRelease time: ${release_time}\nThe latest snapshot: ${snapshot}\nRelease time: ${snapshot_time}",
-    "mcv.message.mcv.launcher.failed": "Failed to get manifest.json."
+    "mcv.message.mcv.launcher.failed": "Failed to fetch the Minecraft launcher version manifest."
 }

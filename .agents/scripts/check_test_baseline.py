@@ -1,22 +1,22 @@
-"""将失败的用例清单与基准对比，仅允许基准中按名称列出的失败存在。
+"""对比实际失败用例与基准清单，仅当两者按名称与错误内容完全一致时通过。
 
-基准将既有失败记录为一份可提交的清单，便于单独识别新增失败。
+基准文件用于记录当前允许的既有失败条目，便于识别新增失败。
 
-测试运行器发现任何失败即以非 0 退出码退出，CI 仅记录退出码。
-最终判定由该工具按名称对比得出，仓库内仅提交精简后的基准清单。
+测试运行器遇到任何失败都会返回非 0 退出码。CI 会将 JUnit 报告传入该工具与基准清单逐项比对，
+最终成败以退出码为准。
 
-新增、消失与错误文本变化均判定为失败，因此 `|| true` 与“失败数量未变化”均无法作为通过依据。
-既有失败修复后基准必须同步缩小，否则基准中残留的已修复条目会使该工具判定失败。
+新增失败、基准中已修复的残留条目，以及同名用例的失败类型或错误消息变化，均会判定为检查失败。
+既有失败修复后必须同步从基准清单中移除对应条目。
 
-CI 将用例拆分为多个分片并行执行，每个分片分别生成一份 JUnit 报告。该工具先合并多份报告再对比，
-基准因此始终保持唯一，与分片数量无关。
+CI 将用例拆分为多个分片并行执行，每个分片各生成 1 份 JUnit 报告。该工具会先合并多份报告再与基准对比，
+因此整个仓库仅需维护 1 份基准清单，与分片数量无关。
 
 用法：
-    python tools/check_test_baseline.py --junit junit.xml --baseline tools/test_baseline.txt
-    python tools/check_test_baseline.py --junit junit-1.xml --junit junit-2.xml --baseline tools/test_baseline.txt
-    python tools/check_test_baseline.py --junit junit.xml --baseline tools/test_baseline.txt --update
+    python .agents/scripts/check_test_baseline.py --junit junit.xml --baseline .agents/scripts/test_baseline.txt
+    python .agents/scripts/check_test_baseline.py --junit junit-1.xml --junit junit-2.xml --baseline .agents/scripts/test_baseline.txt
+    python .agents/scripts/check_test_baseline.py --junit junit.xml --baseline .agents/scripts/test_baseline.txt --update
 
-退出码为 0 表示一致，1 表示清单不一致，2 表示输入不可读。
+返回退出码 0 表示清单一致或基准更新成功，1 表示清单不一致，2 表示文件不可读、格式无效或写入失败。
 """
 
 from __future__ import annotations
@@ -27,13 +27,13 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_JUNIT = PROJECT_ROOT / "junit.xml"
-DEFAULT_BASELINE = PROJECT_ROOT / "tools" / "test_baseline.txt"
+DEFAULT_BASELINE = PROJECT_ROOT / ".agents" / "scripts" / "test_baseline.txt"
 
 FAILURE_TAGS = ("failure", "error")
 SEPARATOR = "\t"
-HEADER = "# 期望失败的测试：<用例名>\\t<failure|error>\\t<消息>，由 tools/check_test_baseline.py --update 生成。"
+HEADER = "# 预期失败的测试清单，每行格式为 `<用例名称>\\t<failure|error>\\t<消息>`，由 .agents/scripts/check_test_baseline.py --update 生成。"
 
 
 @dataclass(frozen=True)
@@ -55,12 +55,12 @@ class Failure:
 
 
 def read_failures(path: Path) -> list[Failure]:
-    """从 junit.xml 读取全部失败与错误记录。
+    """从 JUnit XML 报告读取全部失败与错误记录。
 
-    :param path: junit.xml 路径。
+    :param path: JUnit XML 报告路径。
     :return: 失败记录列表，按用例名称、类型与消息排序。
     :raises OSError: 文件不可读。
-    :raises ET.ParseError: 不是有效的 XML。
+    :raises ET.ParseError: 文件内容不是有效的 XML。
     """
     root = ET.parse(path).getroot()
     found: list[Failure] = []
@@ -79,7 +79,7 @@ def read_baseline(path: Path) -> list[Failure]:
     :param path: 基准文件路径。
     :return: 基准中的失败记录。
     :raises OSError: 文件不可读。
-    :raises ValueError: 某行不满足 3 段格式。
+    :raises ValueError: 文件中存在不符合 3 列制表符分隔格式的行。
     """
     entries: list[Failure] = []
     for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
@@ -88,22 +88,22 @@ def read_baseline(path: Path) -> list[Failure]:
             continue
         parts = line.split(SEPARATOR)
         if len(parts) != 3:
-            raise ValueError(f"{path}:{number} 不是「用例名\\t类型\\t消息」三段制：{line!r}")
+            raise ValueError(f"{path}:{number} 不符合“用例名称\\t类型\\t消息”的 3 列格式：{line!r}")
         entries.append(Failure(name=parts[0], kind=parts[1], message=parts[2]))
     return sorted(entries, key=lambda item: (item.name, item.kind, item.message))
 
 
 def compare(baseline: list[Failure], actual: list[Failure]) -> tuple[list[str], list[str], list[str]]:
-    """比较基准与实际失败的用例清单。
+    """比较基准清单与实际失败记录。
 
-    结果分为 3 类。基准中有、实际没有的条目应当从基准中删除。实际有、基准没有的条目属于新增失败。
-    同名但类型或消息不同的条目属于错误文本变化。
+    对比结果分为 3 类，依次为仅存在于基准中的已修复条目、仅存在于实际结果中的新增失败，
+    以及同名但失败类型或错误消息有变化的条目。
 
-    同名用例仅归入第三类，避免同一条变化被报告 3 次而掩盖真正的“新增”与“消失”。
+    同名用例的内容变化仅归入第 3 类，避免同一条变动同时出现在已修复和新增列表中。
 
     :param baseline: 基准记录。
     :param actual: 实际记录。
-    :return: 消失、新增与文本变化 3 类记录列表组成的三元组，元素为常规文本行。
+    :return: 由已修复、新增失败与内容变化 3 组格式化文本行列表组成的三元组。
     """
     by_name_baseline: dict[str, list[Failure]] = {}
     by_name_actual: dict[str, list[Failure]] = {}
@@ -126,7 +126,7 @@ def compare(baseline: list[Failure], actual: list[Failure]) -> tuple[list[str], 
         before = sorted((item.kind, item.message) for item in by_name_baseline[name])
         after = sorted((item.kind, item.message) for item in by_name_actual[name])
         if before != after:
-            changed.append(f"{name}：基线 {before} → 实际 {after}")
+            changed.append(f"{name}：基准 {before} → 实际 {after}")
     return vanished, added, changed
 
 
@@ -142,22 +142,22 @@ def write_baseline(path: Path, failures: list[Failure]) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     """配置命令行入口参数。"""
-    parser = argparse.ArgumentParser(description="测试失败清单与基准按名称对比")
+    parser = argparse.ArgumentParser(description="将测试失败用例与基准清单按名称对比")
     parser.add_argument(
         "--junit",
         metavar="PATH",
         type=Path,
         nargs="+",
         action="extend",
-        help="junit.xml 路径，省略时读取 junit.xml，可给出多份并在对比前合并",
+        help="JUnit XML 报告路径，省略时默认读取 junit.xml，可多次指定并在对比前合并",
     )
-    parser.add_argument("--baseline", metavar="PATH", type=Path, default=DEFAULT_BASELINE, help="基线清单路径")
-    parser.add_argument("--update", action="store_true", help="用本次实际失败集合重写基线，不判定成败")
+    parser.add_argument("--baseline", metavar="PATH", type=Path, default=DEFAULT_BASELINE, help="基准清单路径")
+    parser.add_argument("--update", action="store_true", help="使用本次实际失败记录更新基准文件，跳过对比检查")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    """主入口函数，返回进程退出码，0 表示失败的用例清单与基准按名称一一对应。"""
+    """主入口函数，返回进程退出码，0 表示清单一致或基准更新成功，1 表示清单不一致，2 表示文件不可读、格式无效或写入失败。"""
     args = build_parser().parse_args(argv)
     junit_paths = args.junit or [DEFAULT_JUNIT]
     actual: list[Failure] = []
@@ -175,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as error:
             print(f"无法写入 {args.baseline}：{error}", file=sys.stderr)
             return 2
-        print(f"已用 {len(actual)} 条失败记录重写 {args.baseline}。")
+        print(f"已将 {len(actual)} 条失败记录写入 {args.baseline}。")
         return 0
 
     try:
@@ -185,23 +185,23 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     vanished, added, changed = compare(baseline, actual)
-    print(f"基线 {len(baseline)} 条，实际 {len(actual)} 条（{len(junit_paths)} 份 junit）。")
+    print(f"基准 {len(baseline)} 条，实际 {len(actual)} 条（共合并 {len(junit_paths)} 份 JUnit 报告）。")
     if not (vanished or added or changed):
-        print("失败集合与基线逐名一致。")
+        print("实际失败用例与基准清单按名称一一对应。")
         return 0
     if added:
-        print(f"新增失败 {len(added)} 条（基线里没有，必须修掉或说明后更新基线）：")
+        print(f"新增 {len(added)} 条失败（未在基准中列出，请修复或在说明原因后更新基准）：")
         for line in added:
             print(f"  + {line}")
     if vanished:
-        print(f"基线里有 {len(vanished)} 条本次未失败（修好了就同步缩小基线）：")
+        print(f"基准中有 {len(vanished)} 条用例本次未失败（已修复的条目应同步从基准中移除）：")
         for line in vanished:
             print(f"  - {line}")
     if changed:
-        print(f"{len(changed)} 条同名用例的错误文本变化：")
+        print(f"有 {len(changed)} 条同名用例的失败类型或错误消息发生变化：")
         for line in changed:
             print(f"  ~ {line}")
-    print("失败集合与基线不一致，退出码 1。")
+    print("失败用例与基准清单不一致，退出码 1。")
     return 1
 
 

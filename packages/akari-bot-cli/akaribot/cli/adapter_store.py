@@ -316,8 +316,8 @@ class CoreCall:
     def failure_reason(self) -> str:
         """调用失败时的简短原因。"""
         detail = (self.stderr or self.stdout).strip().splitlines()
-        summary = detail[-1] if detail else "无输出"
-        return f"退出码 {self.returncode}：{summary}"
+        summary = detail[-1] if detail else i18n.t("cli.common.no_output")
+        return i18n.t("cli.adapter.core_exit_reason", code=self.returncode, summary=summary)
 
     def json(self) -> Any:
         """解析标准输出中的 JSON。
@@ -326,12 +326,14 @@ class CoreCall:
         :return: 解析结果。
         """
         if self.returncode != 0:
-            raise CoreCallError(f"{self.command} 失败（{self.failure_reason()}）")
+            raise CoreCallError(i18n.t("cli.adapter.core_failed", command=self.command, reason=self.failure_reason()))
         try:
             return json.loads(self.stdout or "null")
         except ValueError as error:
             snippet = (self.stdout or "").strip().replace("\n", " ")[:200]
-            raise CoreCallError(f"{self.command} 的输出不是 JSON：{snippet}（{error}）") from error
+            raise CoreCallError(
+                i18n.t("cli.adapter.core_not_json", command=self.command, snippet=snippet, error=error)
+            ) from error
 
 
 def spawn_core(instance: InstanceLike, *args: str, timeout: float = CORE_TIMEOUT_SECONDS) -> CoreCall:
@@ -359,7 +361,7 @@ def spawn_core(instance: InstanceLike, *args: str, timeout: float = CORE_TIMEOUT
         except TypeError:
             completed = None
         except Exception as error:
-            raise CoreCallError(f"core 入口 {entrypoint} 调用失败：{error}") from error
+            raise CoreCallError(i18n.t("cli.adapter.core_call_failed", entrypoint=entrypoint, error=error)) from error
         if completed is not None:
             return CoreCall(
                 tuple(str(item) for item in completed.args),
@@ -381,9 +383,11 @@ def spawn_core(instance: InstanceLike, *args: str, timeout: float = CORE_TIMEOUT
             check=False,
         )
     except subprocess.TimeoutExpired as error:
-        raise CoreCallError(f"core 入口 {entrypoint} 超时（{timeout:.0f} 秒）。") from error
+        raise CoreCallError(
+            i18n.t("cli.adapter.core_timeout", entrypoint=entrypoint, seconds=f"{timeout:.0f}")
+        ) from error
     except OSError as error:
-        raise CoreCallError(f"无法启动实例解释器 {argv[0]}：{error}") from error
+        raise CoreCallError(i18n.t("cli.adapter.python_start_failed", python=argv[0], error=error)) from error
     return CoreCall(tuple(argv), completed.returncode, completed.stdout or "", completed.stderr or "")
 
 
@@ -527,7 +531,7 @@ def fetch_adapters(instance: InstanceLike) -> AdapterRegistry:
         adapters[adapter.name] = adapter
     note = ""
     if undetermined:
-        note = f"registry 返回的 {undetermined} 条条目无法判定为适配器，已忽略。"
+        note = i18n.t("cli.adapter.registry_undetermined", count=undetermined)
     return AdapterRegistry(adapters=adapters, available=True, note=note)
 
 
@@ -619,7 +623,7 @@ def _read_adapter_config(path: Path, *, legacy_layout: bool) -> tuple[list[Adapt
     try:
         document = tomlkit.parse(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
-        return [], f"{path} 无法解析：{error}"
+        return [], i18n.t("cli.adapter.config_parse_failed", path=path, error=error)
     plain: dict[str, Mapping[str, Any]] = {}
     secrets: dict[str, Mapping[str, Any]] = {}
     for key, value in document.items():
@@ -929,7 +933,9 @@ def fetch_schema(instance: InstanceLike, table: str) -> list[SchemaField]:
     else:
         raw_entries = payload
     if not isinstance(raw_entries, Sequence) or isinstance(raw_entries, (str, bytes)):
-        raise CoreCallError(f"{call.command} 的输出结构无法识别：{str(payload)[:200]}")
+        raise CoreCallError(
+            i18n.t("cli.adapter.core_payload_unrecognized", command=call.command, payload=str(payload)[:200])
+        )
     fields = [field for entry in raw_entries if isinstance(entry, Mapping) and (field := _parse_schema_field(entry))]
     return fields
 
@@ -1046,14 +1052,14 @@ def fetch_peers(
         return {"peers": [], "available": False, "note": str(error)}
     if call.returncode != 0:
         lines = [line.strip() for line in (call.stderr or call.stdout or "").splitlines() if line.strip()]
-        detail = lines[-1] if lines else f"exit {call.returncode}"
+        detail = lines[-1] if lines else i18n.t("cli.adapter.core_exit_code", code=call.returncode)
         return {"peers": [], "available": False, "note": detail}
     text = (call.stdout or "").strip()
     if not text:
         return {
             "peers": [],
             "available": False,
-            "note": i18n.t("cli.adapter.peers.parse_failed", error="empty output"),
+            "note": i18n.t("cli.adapter.peers.parse_failed", error=i18n.t("cli.common.no_output")),
         }
     try:
         payload = json.loads(text)
@@ -1067,7 +1073,7 @@ def fetch_peers(
         return {
             "peers": [],
             "available": False,
-            "note": i18n.t("cli.adapter.peers.parse_failed", error="not an object"),
+            "note": i18n.t("cli.adapter.peers.parse_failed", error=i18n.t("cli.common.json_not_object")),
         }
     return dict(payload)
 

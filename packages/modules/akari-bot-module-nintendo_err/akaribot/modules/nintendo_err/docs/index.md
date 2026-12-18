@@ -24,10 +24,27 @@
 解析成功时，机器人以嵌入卡片回复标题、补充说明与相关字段。输入无法识别或不属于受支持的主机时，机器人返回无效代码的提示。
 
 <ChatExample
-  :log="[
-    '用户：~nintendo-err 011-3021',
-    '机器人：011-3021 (Nintendo 2DS/3DS)',
-    '分类：eshop (website?)',
-    '描述：无法在eShop找到这个应用（错误的区域或者这个东西就根本不存在）',
+  :messages="[
+    { role: 'user', text: '~nintendo-err 011-3021' },
+    {
+      role: 'bot',
+      lines: [
+        '011-3021 (Nintendo 2DS/3DS)',
+        {
+          key: 'message.colon',
+          params: {
+            name: { key: 'nintendo_err.message.field.category' },
+            value: 'eshop (website?)',
+          },
+        },
+        {
+          key: 'message.colon',
+          params: {
+            name: { key: 'nintendo_err.message.field.description' },
+            value: '无法在eShop找到这个应用（错误的区域或者这个东西就根本不存在）',
+          },
+        },
+      ],
+    },
   ]"
 />

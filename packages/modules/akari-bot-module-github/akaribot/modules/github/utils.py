@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from akaribot.core.api import Bot, check_bool
+from akaribot.core.api import BaseConfig, Bot, Locale, check_bool
 
 
 def dark_check(message: str):
@@ -21,23 +21,23 @@ def dark_check(message: str):
     return any(message.find(i) != -1 for i in blacklist)
 
 
-def time_diff(time: str):
+def time_diff(time: str, locale: Locale | None = None) -> str:
     datetimed = datetime.strptime(time, "%Y-%m-%dT%H:%M:%SZ").timestamp()
     now = datetime.now().timestamp()
     diff = now - datetimed
     t = diff / 60 / 60 / 24
-    dw = " day(s)"
+    key = "github.message.time_ago.days"
     if t < 1:
         t = diff / 60 / 60
-        dw = " hour(s)"
+        key = "github.message.time_ago.hours"
         if t < 1:
             t = diff / 60
-            dw = " minute(s)"
+            key = "github.message.time_ago.minutes"
             if t < 1:
                 t = diff
-                dw = " second(s)"
-    diff = str(int(t)) + dw
-    return diff
+                key = "github.message.time_ago.seconds"
+    resolved_locale = locale or Locale(BaseConfig.default_locale, term_candidates=None)
+    return resolved_locale.t(key, count=int(t))
 
 
 async def dirty_check(msg: Bot.MessageSession, text: str, *allowlist_check):

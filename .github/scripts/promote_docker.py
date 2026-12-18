@@ -1,4 +1,4 @@
-"""解析已构建的最高稳定版本产品镜像及其确切摘要。"""
+"""查找已构建的最高稳定版本镜像及其摘要。"""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def _digest(image: str, version: str, token: str) -> str | None:
                 return None
         raise
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-        raise ValueError("镜像服务没有提供有效的 manifest SHA256")
+        raise ValueError("镜像仓库未返回有效的 manifest SHA256")
     return digest
 
 
@@ -59,21 +59,21 @@ def _resolve(image: str, tags: list[str]) -> dict:
         digest = _digest(image, version, token)
         if digest is not None:
             return {"image": image, "version": version, "digest": digest}
-    raise ValueError("没有已构建的稳定产品镜像")
+    raise ValueError("未找到已构建的稳定版本镜像")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="选择 Docker latest 应指向的稳定镜像")
+    parser = argparse.ArgumentParser(description="确定 Docker latest 标签应指向的稳定版本镜像")
     parser.add_argument("--image", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--verify-latest", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*", args.image):
-        parser.error("必须提供 Docker Hub 的组织与镜像名")
+        parser.error("请以“组织/镜像名称”格式提供 Docker Hub 镜像地址")
     if args.verify_latest:
         expected = json.loads(args.output.read_text(encoding="utf-8"))
         if expected["image"] != args.image or _digest(args.image, "latest", _token(args.image)) != expected["digest"]:
-            raise ValueError("latest 的远端摘要与本次 promotion 不符")
+            raise ValueError("latest 的远端摘要与本次发布记录不符")
     else:
         tags = subprocess.check_output(["git", "tag", "--list"], text=True).splitlines()
         args.output.write_text(json.dumps(_resolve(args.image, tags), indent=2) + "\n", encoding="utf-8")

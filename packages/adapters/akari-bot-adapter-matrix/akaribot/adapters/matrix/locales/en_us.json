@@ -4,5 +4,6 @@
     "config.comments.bot_matrix_secret.matrix_token": "Matrix bot token.",
     "config.comments.bot_matrix.matrix_device_name": "Matrix bot device name, which can be set to any value.",
     "config.comments.bot_matrix.matrix_homeserver": "Matrix bot homeserver.",
-    "config.comments.bot_matrix.matrix_user": "Matrix bot fully-qualified user ID."
+    "config.comments.bot_matrix.matrix_user": "Matrix bot fully-qualified user ID.",
+    "matrix.message.in_room_verification_unsupported": "You are requesting a in-room verification to AkariBot. But I does not support in-room-verification at this time, please use to-device verification!"
 }

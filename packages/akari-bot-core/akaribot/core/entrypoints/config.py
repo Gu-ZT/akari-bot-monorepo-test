@@ -15,6 +15,8 @@ import sys
 from collections.abc import Mapping
 from typing import Any
 
+from akaribot.core.i18n import t_core
+
 PLACEHOLDER_PATTERN = re.compile(r"^<Replace me.*?>$")
 
 # 标记 i18n 快照是否已关联，子进程仅在需要读取注释时初始化一次。
@@ -187,15 +189,15 @@ def _placeholder_report(tables: str | None) -> dict[str, Any]:
     for table in dict.fromkeys(requested):
         # 表名仅用于拼接配置目录下的文件名。包含路径分隔符的名称一律拒绝，避免读取目录之外的文件。
         if "/" in table or "\\" in table:
-            failed[table] = "表名含路径分隔符"
+            failed[table] = t_core("entrypoint.config.error.table_separator")
             continue
         try:
             document = _read_table_file(table)
         except (OSError, UnicodeDecodeError) as error:
-            failed[table] = f"读取失败：{type(error).__name__}: {error}"
+            failed[table] = t_core("entrypoint.config.error.read_failed", error_type=type(error).__name__, error=error)
             continue
         except Exception as error:  # noqa: BLE001 - 解析异常类型取决于 tomlkit，逐表记录后继续。
-            failed[table] = f"解析失败：{type(error).__name__}: {error}"
+            failed[table] = t_core("entrypoint.config.error.parse_failed", error_type=type(error).__name__, error=error)
             continue
         values = _table_values(table, document)
         placeholder = sum(1 for item in values if item["is_placeholder"])
@@ -316,33 +318,35 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(
         prog="python -m akaribot.core.entrypoints.config",
-        description="读取、写入与补全实例配置。",
+        description=t_core("entrypoint.config.help.desc"),
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    schema = sub.add_parser("schema", help="列出某表的全部配置项")
+    schema = sub.add_parser("schema", help=t_core("entrypoint.config.help.schema"))
     schema.add_argument("--table", required=True)
     schema.add_argument("--json", action="store_true")
 
-    get = sub.add_parser("get", help="读取单个配置项")
+    get = sub.add_parser("get", help=t_core("entrypoint.config.help.get"))
     get.add_argument("key")
     get.add_argument("--table", required=True)
     get.add_argument("--json", action="store_true")
 
-    set_ = sub.add_parser("set", help="写入单个配置项")
+    set_ = sub.add_parser("set", help=t_core("entrypoint.config.help.set"))
     set_.add_argument("key")
     set_.add_argument("value")
     set_.add_argument("--table", required=True)
     set_.add_argument("--json", action="store_true")
 
-    sync = sub.add_parser("sync", help="导入分发包的配置模板并补全实例配置")
+    sync = sub.add_parser("sync", help=t_core("entrypoint.config.help.sync"))
     sync_target = sync.add_mutually_exclusive_group(required=True)
-    sync_target.add_argument("--package", help="同步单个分发包的配置模板")
-    sync_target.add_argument("--packages", nargs="+", metavar="PACKAGE", help="批量同步多个分发包的配置模板")
+    sync_target.add_argument("--package", help=t_core("entrypoint.config.help.sync_package"))
+    sync_target.add_argument(
+        "--packages", nargs="+", metavar="PACKAGE", help=t_core("entrypoint.config.help.sync_packages")
+    )
     sync.add_argument("--json", action="store_true")
 
-    placeholders = sub.add_parser("placeholders", help="统计各表的待填写占位符")
-    placeholders.add_argument("--tables", help="逗号分隔的表名。默认统计配置目录下的全部表")
+    placeholders = sub.add_parser("placeholders", help=t_core("entrypoint.config.help.placeholders"))
+    placeholders.add_argument("--tables", help=t_core("entrypoint.config.help.placeholders_tables"))
     placeholders.add_argument("--json", action="store_true")
 
     args = parser.parse_args(argv)
@@ -360,10 +364,19 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 for table, counts in report["tables"].items():
                     print(f"{table}\t{counts['placeholder']}/{counts['total']}")
-                print(f"待填写 {report['count']} 项，统计 {len(report['scanned'])} 张表。")
+                print(
+                    t_core(
+                        "entrypoint.config.placeholders.summary",
+                        count=report["count"],
+                        scanned=len(report["scanned"]),
+                    )
+                )
                 if report["failed"]:
-                    detail = "、".join(f"{name}（{reason}）" for name, reason in report["failed"].items())
-                    print(f"未统计 {len(report['failed'])} 张表：{detail}")
+                    delimiter = t_core("message.delimiter")
+                    detail = delimiter.join(
+                        f"{name}{t_core('message.brackets', msg=reason)}" for name, reason in report["failed"].items()
+                    )
+                    print(t_core("entrypoint.config.placeholders.failed", count=len(report["failed"]), detail=detail))
             return 0
 
         if args.command == "schema":
@@ -413,7 +426,9 @@ def main(argv: list[str] | None = None) -> int:
         for package_name in requested:
             entry = _entry_for_dist(package_name)
             if entry is None:
-                print(f"未安装分发包 {package_name!r}。", file=sys.stderr)
+                print(
+                    t_core("entrypoint.config.error.package_not_installed", package=repr(package_name)), file=sys.stderr
+                )
                 return 2
             resolved_entries.append((package_name, entry))
         cfg_manager = _cfg_manager()
@@ -436,7 +451,7 @@ def main(argv: list[str] | None = None) -> int:
                 # 包未提供模块配置模板时属于正常状态，例如无专属配置表的内置模块。
                 if exc.name != module_name:
                     raise
-                print(f"{package_name} 没有模块配置模板，无需补写。", file=sys.stderr)
+                print(t_core("entrypoint.config.sync.no_template", package=package_name), file=sys.stderr)
                 synced.append((package_name, None, False))
                 continue
             synced.append((package_name, entry.manifest.config_table, True))
@@ -465,21 +480,27 @@ def main(argv: list[str] | None = None) -> int:
                 if not has_template:
                     continue
                 placeholders = item["placeholders"]
-                print(f"{package_name}\t表 {table}\t共 {item['keys']} 项\t占位 {len(placeholders)} 项")
+                print(
+                    t_core(
+                        "entrypoint.config.sync.row",
+                        package=package_name,
+                        table=table,
+                        keys=item["keys"],
+                        placeholders=len(placeholders),
+                    )
+                )
                 for key in placeholders:
-                    print(f"  待填写：{key}")
+                    print(t_core("entrypoint.config.sync.placeholder_item", field=key))
         return 0
     except ConfigInputError as exc:
-        _connect_locale()
-        locale = _locale_cls()((_cfg_manager().document("config") or {}).get("default_locale") or "zh_cn")
         message_key = "config.error.unknown_field" if exc.unknown else "config.error.invalid_value"
-        print(locale.t(message_key, field=exc.field), file=sys.stderr)
+        print(t_core(message_key, field=exc.field), file=sys.stderr)
         return 2
     except KeyError as exc:
-        print(f"配置表不存在：{exc}", file=sys.stderr)
+        print(t_core("entrypoint.config.error.table_not_found", error=exc), file=sys.stderr)
         return 2
     except Exception as exc:  # noqa: BLE001 - 入口层捕获全部异常，错误信息面向调用方展示。
-        print(f"配置操作失败：{exc}", file=sys.stderr)
+        print(t_core("entrypoint.config.error.operation_failed", error=exc), file=sys.stderr)
         return 1
 
 

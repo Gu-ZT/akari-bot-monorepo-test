@@ -458,9 +458,9 @@ async def request_url(
                     raise ValueError(f"No such method: {fmt}")
                 return resp.text
             except (httpx.ConnectError, httpx.TimeoutException):
-                raise ExternalException("Request timeout")
+                raise ExternalException("{I18N:error.http.timeout}")
             except socket.gaierror as e:
-                raise ExternalException(f"DNS resolution failed: {e}") from e
+                raise ExternalException(f"{{I18N:error.http.dns_failed}}{e}") from e
             except Exception as e:
                 if logging_err_resp:
                     Logger.error(f"Error while requesting {url}: {e}")

@@ -12,12 +12,12 @@ async def repo(msg: Bot.MessageSession, name: str, pat: str):
             fmt="json",
             headers={"Authorization": f"Bearer {pat}"} if pat else {},
         )
-        rlicense = "Unknown"
+        rlicense = msg.t("github.message.repo.license_unknown")
         if "license" in result and result.get("license"):
             if "spdx_id" in result["license"]:
                 rlicense = result["license"]["spdx_id"]
         is_fork = result.get("fork", False)
-        parent = False
+        parent = ""
 
         if result.get("homepage"):
             website = str(Url(result["homepage"])) + "\n"
@@ -25,13 +25,13 @@ async def repo(msg: Bot.MessageSession, name: str, pat: str):
             website = ""
 
         if result.get("mirror_url"):
-            mirror = f" (This is a mirror of {str(Url(result['mirror_url']))})"
+            mirror = msg.t("github.message.repo.mirror", url=str(Url(result["mirror_url"])))
         else:
             mirror = ""
 
         if is_fork:
             parent_name = result.get("parent", {}).get("name", "")
-            parent = f" (This is a fork of {parent_name})"
+            parent = msg.t("github.message.repo.fork", parent=parent_name)
 
         desc = result.get("description")
         if not desc:
@@ -39,11 +39,30 @@ async def repo(msg: Bot.MessageSession, name: str, pat: str):
         else:
             desc = "\n" + desc
 
-        message = f"""{result.get("full_name", "")} ({result.get("id", "")}){desc}
-Fork · {result.get("forks_count", 0)} | Star · {result.get("stargazers_count", 0)} | Watch · {result.get("subscribers_count", 0)}
-Language: {result.get("language", "")} | License: {rlicense}
-Created {time_diff(result.get("created_at", ""))} ago | Updated {time_diff(result.get("updated_at", ""))} ago
-{website}{str(Url(result.get("html_url", "")))}"""
+        locale = msg.session_info.locale
+        stats_line = msg.t(
+            "github.message.repo.stats",
+            forks=result.get("forks_count", 0),
+            stars=result.get("stargazers_count", 0),
+            watchers=result.get("subscribers_count", 0),
+        )
+        meta_line = msg.t(
+            "github.message.repo.meta",
+            language=result.get("language", ""),
+            license=rlicense,
+        )
+        time_line = msg.t(
+            "github.message.repo.time",
+            created=time_diff(result.get("created_at", ""), locale),
+            updated=time_diff(result.get("updated_at", ""), locale),
+        )
+        message = (
+            f"{result.get('full_name', '')} ({result.get('id', '')}){desc}\n"
+            f"{stats_line}\n"
+            f"{meta_line}\n"
+            f"{time_line}\n"
+            f"{website}{str(Url(result.get('html_url', '')))}"
+        )
 
         if mirror:
             message += "\n" + mirror

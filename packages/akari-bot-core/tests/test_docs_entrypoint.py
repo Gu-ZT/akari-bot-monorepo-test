@@ -467,7 +467,7 @@ def _test_missing_documentation_is_reported():
     return (
         payload["packages"] == []
         and "module-empty" in warnings
-        and "没有 Markdown 文档" in warnings
+        and "未发现 Markdown 文档" in warnings
         and "module-absent" in warnings
         and "module-unknown" in warnings
         and "无法定位导入路径" in warnings
@@ -563,7 +563,7 @@ def _test_stale_editable_metadata_is_supplemented():
     return (
         keys == ["core", "module-coin"]
         and _item(payload, "module-coin")["editable"] is True
-        and any(warning.startswith("module-coin:") for warning in payload["warnings"])
+        and any(warning.startswith("module-coin：") for warning in payload["warnings"])
     )
 
 

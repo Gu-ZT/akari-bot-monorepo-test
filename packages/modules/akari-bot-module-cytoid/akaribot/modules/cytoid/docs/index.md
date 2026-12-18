@@ -22,6 +22,21 @@ hero:
 
 <ChatExample
   :messages="[
+    { role: 'user', text: '~cytoid profile wdljt' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'cytoid.message.profile.uid', params: { uid: 'wdljt' } },
+        { key: 'cytoid.message.profile.nickname', params: { nickname: 'wdljt' } },
+        { key: 'cytoid.message.profile.basic_exp', params: { exp: 18420 } },
+        { key: 'cytoid.message.profile.level_exp', params: { exp: 42650 } },
+        { key: 'cytoid.message.profile.total_exp', params: { exp: 61070 } },
+        { key: 'cytoid.message.profile.current_level', params: { level: 82 } },
+        { key: 'cytoid.message.profile.next_level_exp', params: { exp: 62500 } },
+        { key: 'cytoid.message.profile.rating', params: { rating: '15.42' } },
+        { key: 'cytoid.message.profile.grade', params: { grade: 'MAX: 18, SSS: 94, SS: 41, S: 12' } },
+      ],
+    },
     { role: 'user', text: '~cytoid profile' },
     { role: 'bot', key: 'cytoid.message.user_unbound', params: { cmd: '`~cytoid bind`' } },
   ]"
@@ -36,7 +51,7 @@ hero:
 <ChatExample
   :log="[
     '用户：~cytoid b30 wdljt',
-    '机器人：![B30 成绩图](b30-wdljt.webp)',
+    '机器人：![B30 成绩图片](b30-wdljt.webp)',
   ]"
 />
 
@@ -49,7 +64,7 @@ hero:
 <ChatExample
   :log="[
     '用户：~cytoid r10 skisk',
-    '机器人：![R10 成绩图](r10-skisk.webp)',
+    '机器人：![R10 成绩图片](r10-skisk.webp)',
   ]"
 />
 

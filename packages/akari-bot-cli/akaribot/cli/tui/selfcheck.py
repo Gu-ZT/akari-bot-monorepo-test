@@ -361,7 +361,7 @@ def _check_page_navigation(sources: dict[str, Any] | None = None) -> CheckResult
                 await pilot.pause()
                 failure = await _page_failure(app_instance.page(key), pilot)
                 if failure:
-                    broken.append(f"{i18n.t(title_key)}：{failure}")
+                    broken.append(i18n.t("cli.tui_cmd.check_page_failure", title=i18n.t(title_key), error=failure))
                 nav = app_instance.query_one("#nav", compat.ListView)
                 visible = app_instance.query_one(f"#page-{key}").display
                 # 侧边栏包含分组标题，且默认折叠的分组高亮位于标题行上。

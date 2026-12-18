@@ -11,11 +11,24 @@
 此命令用于按照参数格式自动识别对象类型。参数包含 `/` 时查询仓库，未包含 `/` 时查询用户或组织。
 
 <ChatExample
-  :log="[
-    '用户：~github python/cpython',
-    '机器人：python/cpython (81598961)',
-    'Fork · 32000 | Star · 66000 | Watch · 2100',
-    'Language: Python | License: MIT',
+  :messages="[
+    { role: 'user', text: '~github python/cpython' },
+    {
+      role: 'bot',
+      lines: [
+        'python/cpython (81598961)',
+        { key: 'github.message.repo.stats', params: { forks: 32000, stars: 66000, watchers: 2100 } },
+        { key: 'github.message.repo.meta', params: { language: 'Python', license: 'MIT' } },
+        {
+          key: 'github.message.repo.time',
+          params: {
+            created: { key: 'github.message.time_ago.days', params: { count: 3280 } },
+            updated: { key: 'github.message.time_ago.hours', params: { count: 2 } },
+          },
+        },
+        'https://github.com/python/cpython',
+      ],
+    },
   ]"
 />
 
@@ -26,12 +39,26 @@
 此命令用于查询仓库的 Star 数、Fork 数、语言与许可证，并附带 OpenGraph 预览图。仓库不存在时返回未找到仓库的提示。
 
 <ChatExample
-  :log="[
-    '用户：~github repo tiangolo/fastapi',
-    '机器人：tiangolo/fastapi (160919119)',
-    'FastAPI framework, high performance, easy to learn, fast to code, ready for production',
-    'Fork · 6500 | Star · 85000 | Watch · 1300',
-    '![仓库预览图](github-repo-example.png)',
+  :messages="[
+    { role: 'user', text: '~github repo tiangolo/fastapi' },
+    {
+      role: 'bot',
+      lines: [
+        'tiangolo/fastapi (160919119)',
+        'FastAPI framework, high performance, easy to learn, fast to code, ready for production',
+        { key: 'github.message.repo.stats', params: { forks: 6500, stars: 85000, watchers: 1300 } },
+        { key: 'github.message.repo.meta', params: { language: 'Python', license: 'MIT' } },
+        {
+          key: 'github.message.repo.time',
+          params: {
+            created: { key: 'github.message.time_ago.days', params: { count: 2680 } },
+            updated: { key: 'github.message.time_ago.minutes', params: { count: 15 } },
+          },
+        },
+        'https://github.com/tiangolo/fastapi',
+        '![仓库预览图](github-repo-example.png)',
+      ],
+    },
   ]"
 />
 
@@ -42,11 +69,19 @@
 此命令用于查询用户或组织的关注数、公开仓库数与最近活跃时间。目标用户或组织不存在时，命令返回未找到用户的提示。
 
 <ChatExample
-  :log="[
-    '用户：~github user torvalds',
-    '机器人：torvalds aka Linus Torvalds (1024025)',
-    'Type · User | Follower · 234000 | Following · 0',
-    'Repo · 8 | Gist · 0',
+  :messages="[
+    { role: 'user', text: '~github user torvalds' },
+    {
+      role: 'bot',
+      lines: [
+        { key: 'github.message.user.header', params: { login: 'torvalds', name: 'Linus Torvalds', id: 1024025 } },
+        { key: 'github.message.user.stats', params: { type: 'User', followers: 234000, following: 0 } },
+        { key: 'github.message.user.counts', params: { repos: 8, gists: 0 } },
+        { key: 'github.message.user.created', params: { created: { key: 'github.message.time_ago.days', params: { count: 5500 } } } },
+        { key: 'github.message.user.updated', params: { updated: { key: 'github.message.time_ago.hours', params: { count: 6 } } } },
+        'https://github.com/torvalds',
+      ],
+    },
   ]"
 />
 

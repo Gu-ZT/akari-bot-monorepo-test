@@ -30,7 +30,7 @@ class PhigrosBindInfo(DBModel):
         cls,
         union_id: str,
         session_token: str,
-        username: str = "Guest",
+        username: str = "",
         is_international: bool = False,
     ):
         async with union_mutation():

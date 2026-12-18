@@ -303,7 +303,7 @@ class InstanceRegistry:
 
     def _write(self, entries: dict[str, InstanceEntry], default: str) -> None:
         document = tomlkit.document()
-        document.add(tomlkit.comment("本机已知的 AkariBot 实例。由 akaribot instance 子命令维护。"))
+        document.add(tomlkit.comment(i18n.t("cli.instance_registry.file_header")))
         document["default"] = default
         section = tomlkit.table(is_super_table=True)
         for name in sorted(entries):

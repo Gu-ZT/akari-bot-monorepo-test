@@ -1,7 +1,9 @@
 import copy
 import hashlib
+import importlib.util
 import io
 import json
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -9,7 +11,20 @@ from urllib.error import HTTPError
 from unittest.mock import patch
 
 from akaribot.testing import Tester, func_case
-from tools import publish_registry as tool
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TOOL_PATH = REPO_ROOT / ".github" / "scripts" / "publish_registry.py"
+
+
+def _load_tool():
+    spec = importlib.util.spec_from_file_location("publish_registry_under_test", TOOL_PATH)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+tool = _load_tool()
 
 
 def _wheel(dist="akari-bot-module-sample", version="0.1.0", *, console=False):

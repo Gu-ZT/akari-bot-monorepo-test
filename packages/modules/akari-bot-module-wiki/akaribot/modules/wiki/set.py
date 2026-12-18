@@ -141,7 +141,15 @@ async def _(msg: Bot.MessageSession, legacy: bool = False):
     if query != {}:
         if not legacy and msg.session_info.support_image:
             columns = [[x, query[x]] for x in query]
-            imgs = await image_table_render(ImageTable(columns, ["Interwiki", "Url"]))
+            imgs = await image_table_render(
+                ImageTable(
+                    columns,
+                    [
+                        msg.t("wiki.message.table.header.interwiki"),
+                        msg.t("wiki.message.table.header.url"),
+                    ],
+                )
+            )
         else:
             imgs = None
         if imgs:

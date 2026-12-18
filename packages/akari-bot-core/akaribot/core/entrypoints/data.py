@@ -17,6 +17,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
+from akaribot.core.i18n import t_core
+
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 200
 DEFAULT_IDLE_TIMEOUT = 60.0
@@ -72,14 +74,16 @@ def _table_or_fail(name: str) -> tuple[str, Any]:
     for table, model in _registered_tables():
         if table == name:
             return table, model
-    raise DataError(f"未注册的表 {name!r}；请先执行 tables 查看可用表。")
+    raise DataError(t_core("entrypoint.data.error.unregistered_table", table=repr(name)))
 
 
 def _column_or_fail(fields: Mapping[str, Any], table: str, name: str) -> Any:
     field = fields.get(name)
     if field is None:
         declared = ", ".join(fields) or "-"
-        raise DataError(f"表 {table} 没有列 {name!r}；该表声明的列为：{declared}。")
+        raise DataError(
+            t_core("entrypoint.data.error.unknown_column", table=table, column=repr(name), declared=declared)
+        )
     return field
 
 
@@ -134,7 +138,7 @@ def _coerce_bool(text: str) -> bool:
         return True
     if lowered in _FALSE_WORDS:
         return False
-    raise ValueError(f"布尔取值应为 true 或 false，实际为 {text!r}")
+    raise ValueError(t_core("entrypoint.data.error.invalid_bool", value=repr(text)))
 
 
 def _coerce(field: Any, text: str, *, table: str, column: str) -> Any:
@@ -161,7 +165,16 @@ def _coerce(field: Any, text: str, *, table: str, column: str) -> Any:
         if kind == "BinaryField":
             return bytes.fromhex(text)
     except (ValueError, TypeError, InvalidOperation) as exc:
-        raise DataError(f"表 {table} 的列 {column} 无法按 {kind} 解析 {text!r}：{exc}") from exc
+        raise DataError(
+            t_core(
+                "entrypoint.data.error.parse_value_failed",
+                table=table,
+                column=column,
+                kind=kind,
+                value=repr(text),
+                error=exc,
+            )
+        ) from exc
     return text
 
 
@@ -169,20 +182,20 @@ def _parse_assignment(raw: str, *, table: str) -> tuple[str, str]:
     column, separator, value = raw.partition("=")
     column = column.strip()
     if not separator or not column:
-        raise DataError(f"表 {table} 的赋值 {raw!r} 不是 <列>=<值> 形式。")
+        raise DataError(t_core("entrypoint.data.error.invalid_assignment", table=table, raw=repr(raw)))
     return column, value
 
 
 def _split_condition(raw: str, *, table: str) -> tuple[str, str, str]:
     text = raw.strip()
     if not text:
-        raise DataError(f"表 {table} 的筛选条件不能为空。")
+        raise DataError(t_core("entrypoint.data.error.empty_filter", table=table))
     for operator in _CONDITION_OPERATORS:
         column, found, value = text.partition(operator)
         if found:
             column = column.strip()
             if not column:
-                raise DataError(f"表 {table} 的筛选条件 {raw!r} 缺少列名。")
+                raise DataError(t_core("entrypoint.data.error.filter_missing_column", table=table, raw=repr(raw)))
             return column, operator, value
     # 仅提供列名时按“该列非空”解析，比默认视为等值空字符串更符合预期。
     return text, "!=", "null"
@@ -198,7 +211,7 @@ def _condition_query(fields: Mapping[str, Any], table: str, raw: str) -> Any:
         empty = q_expr(**{f"{column}__isnull": True})
         return empty if operator == "=" else ~empty
     if operator in _TEXT_LOOKUPS and kind not in _TEXT_FIELDS:
-        raise DataError(f"表 {table} 的列 {column} 是 {kind}，不支持包含或前后缀匹配；改用 =、!= 或大小比较。")
+        raise DataError(t_core("entrypoint.data.error.text_op_unsupported", table=table, column=column, kind=kind))
     coerced = _coerce(field, value, table=table, column=column)
     # Tortoise 的等值筛选直接使用列名，跳过拼接 `__exact` 后缀。
     lookup = _COMPARISON_LOOKUPS[operator] if operator in _COMPARISON_LOOKUPS else _TEXT_LOOKUPS[operator]
@@ -212,10 +225,10 @@ def _search_query(fields: Mapping[str, Any], table: str, keyword: str) -> Any:
 
     text = keyword.strip()
     if not text:
-        raise DataError("搜索关键词不能为空。")
+        raise DataError(t_core("entrypoint.data.error.empty_search"))
     names = [name for name, field in fields.items() if type(field).__name__ in _TEXT_FIELDS]
     if not names:
-        raise DataError(f"表 {table} 没有可搜索的文本列；请改用 --filter 指定条件。")
+        raise DataError(t_core("entrypoint.data.error.no_text_columns", table=table))
     combined = q_expr(**{f"{names[0]}__icontains": text})
     for name in names[1:]:
         combined |= q_expr(**{f"{name}__icontains": text})
@@ -234,7 +247,7 @@ def _order_terms(fields: Mapping[str, Any], table: str, pk_name: str, order_by: 
     elif keyword in ("desc", "d"):
         term = f"-{column}"
     else:
-        raise DataError(f"排序方向 {direction!r} 不是 asc 或 desc。")
+        raise DataError(t_core("entrypoint.data.error.invalid_order_direction", direction=repr(direction)))
     # 将主键作为次级排序键，确保分页时同值行顺序稳定，避免翻页出现重复或遗漏。
     return [term] if column == pk_name else [term, f"-{pk_name}"]
 
@@ -250,7 +263,7 @@ async def _write(coro: Any, table: str) -> Any:
     try:
         return await coro
     except IntegrityError as exc:
-        raise DataError(f"表 {table} 的写入被数据库拒绝：{exc}") from exc
+        raise DataError(t_core("entrypoint.data.error.write_rejected", table=table, error=exc)) from exc
 
 
 async def _table_rows(model: Any) -> int | None:
@@ -328,15 +341,15 @@ async def _set(table_name: str, *, key: str, assignments: Sequence[str]) -> dict
     fields = _fields(model)
     pk_name = _pk_name(model)
     if not assignments:
-        raise DataError("至少要给出一处 --set <列>=<值>。")
+        raise DataError(t_core("entrypoint.data.error.set_required"))
     values: dict[str, Any] = {}
     for raw in assignments:
         column, value = _parse_assignment(raw, table=table)
         if column == pk_name:
-            raise DataError(f"列 {column!r} 是表 {table} 的主键，主键不可修改；如需更换请删除后新建。")
+            raise DataError(t_core("entrypoint.data.error.pk_immutable", column=repr(column), table=table))
         field = _column_or_fail(fields, table, column)
         if column in values:
-            raise DataError(f"表 {table} 的列 {column!r} 被重复赋值。")
+            raise DataError(t_core("entrypoint.data.error.duplicate_column", table=table, column=repr(column)))
         values[column] = _coerce(field, value, table=table, column=column)
     converted_key = _coerce(_column_or_fail(fields, table, pk_name), key, table=table, column=pk_name)
     from tortoise.transactions import in_transaction
@@ -345,7 +358,7 @@ async def _set(table_name: str, *, key: str, assignments: Sequence[str]) -> dict
     async with in_transaction("default"):
         updated = await _write(model.filter(**{pk_name: converted_key}).update(**values), table)
     if not updated:
-        raise DataError(f"表 {table} 中不存在主键 {pk_name}={key!r} 的数据项。")
+        raise DataError(t_core("entrypoint.data.error.row_not_found", table=table, pk=pk_name, pk_value=repr(key)))
     return {"table": table, "key": key, "columns": sorted(values), "updated": updated}
 
 
@@ -357,11 +370,11 @@ async def _insert(table_name: str, assignments: Sequence[str]) -> dict[str, Any]
         column, value = _parse_assignment(raw, table=table)
         field = _column_or_fail(fields, table, column)
         if column in values:
-            raise DataError(f"表 {table} 的列 {column!r} 被重复赋值。")
+            raise DataError(t_core("entrypoint.data.error.duplicate_column", table=table, column=repr(column)))
         values[column] = _coerce(field, value, table=table, column=column)
     missing = [name for name, field in fields.items() if _is_required(field) and name not in values]
     if missing:
-        raise DataError(f"表 {table} 缺少必填字段：{', '.join(missing)}。")
+        raise DataError(t_core("entrypoint.data.error.missing_required_fields", table=table, fields=", ".join(missing)))
     created = await _write(model.create(**values), table)
     pk_name = _pk_name(model)
     return {"table": table, "inserted": 1, "key": _json_safe(getattr(created, pk_name, None))}
@@ -374,7 +387,7 @@ async def _delete(table_name: str, *, key: str) -> dict[str, Any]:
     converted_key = _coerce(_column_or_fail(fields, table, pk_name), key, table=table, column=pk_name)
     deleted = await model.filter(**{pk_name: converted_key}).delete()
     if not deleted:
-        raise DataError(f"表 {table} 中不存在主键 {pk_name}={key!r} 的数据项。")
+        raise DataError(t_core("entrypoint.data.error.row_not_found", table=table, pk=pk_name, pk_value=repr(key)))
     return {"table": table, "key": key, "deleted": deleted}
 
 
@@ -384,12 +397,12 @@ def _worker_assignments(req_args: Mapping[str, Any], *, table: str) -> tuple[str
         raw = req_args.get("set")
     if raw is not None:
         if isinstance(raw, str) or not isinstance(raw, Sequence):
-            raise DataError(f"表 {table} 的赋值列表必须是字符串数组。")
+            raise DataError(t_core("entrypoint.data.error.assignments_must_be_array", table=table))
         return tuple(str(item) for item in raw)
     values = req_args.get("values")
     if values is not None:
         if not isinstance(values, Mapping):
-            raise DataError(f"表 {table} 的 values 必须是列名到取值的对象。")
+            raise DataError(t_core("entrypoint.data.error.values_must_be_object", table=table))
         return tuple(f"{column}={value}" for column, value in values.items())
     return ()
 
@@ -397,14 +410,14 @@ def _worker_assignments(req_args: Mapping[str, Any], *, table: str) -> tuple[str
 def _require_str(req_args: Mapping[str, Any], name: str) -> str:
     value = req_args.get(name)
     if not isinstance(value, str) or not value:
-        raise DataError(f"参数 {name!r} 必须是非空字符串。")
+        raise DataError(t_core("entrypoint.data.error.arg_non_empty_str", name=repr(name)))
     return value
 
 
 def _parse_int_arg(req_args: Mapping[str, Any], name: str, default: int) -> int:
     value = req_args.get(name, default)
     if isinstance(value, bool) or not isinstance(value, int):
-        raise DataError(f"参数 {name!r} 必须是整数。")
+        raise DataError(t_core("entrypoint.data.error.arg_int", name=repr(name)))
     return value
 
 
@@ -418,16 +431,16 @@ async def _handle_worker_op(op: Any, req_args: Mapping[str, Any]) -> Any:
         limit = _parse_int_arg(req_args, "limit", DEFAULT_LIMIT)
         offset = _parse_int_arg(req_args, "offset", 0)
         if limit < 0 or offset < 0:
-            raise DataError("limit 与 offset 不可为负数。")
+            raise DataError(t_core("entrypoint.data.error.negative_paging"))
         raw_filters = req_args.get("filters", ())
         if isinstance(raw_filters, str) or not isinstance(raw_filters, Sequence):
-            raise DataError("参数 'filters' 必须是字符串数组。")
+            raise DataError(t_core("entrypoint.data.error.arg_filters_array"))
         order_by = req_args.get("order_by")
         if order_by is not None and not isinstance(order_by, str):
-            raise DataError("参数 'order_by' 必须是字符串或 null。")
+            raise DataError(t_core("entrypoint.data.error.arg_order_by_type"))
         search = req_args.get("search", "")
         if not isinstance(search, str):
-            raise DataError("参数 'search' 必须是字符串。")
+            raise DataError(t_core("entrypoint.data.error.arg_search_type"))
         count = bool(req_args["count"]) if "count" in req_args else not bool(req_args.get("no_count", False))
         return await _rows(
             table,
@@ -442,7 +455,7 @@ async def _handle_worker_op(op: Any, req_args: Mapping[str, Any]) -> Any:
         table = _require_str(req_args, "table")
         key = req_args.get("key")
         if key is None or str(key) == "":
-            raise DataError("参数 'key' 不能为空。")
+            raise DataError(t_core("entrypoint.data.error.arg_key_empty"))
         assignments = _worker_assignments(req_args, table=table)
         return await _set(table, key=str(key), assignments=assignments)
     if op == "insert":
@@ -453,9 +466,9 @@ async def _handle_worker_op(op: Any, req_args: Mapping[str, Any]) -> Any:
         table = _require_str(req_args, "table")
         key = req_args.get("key")
         if key is None or str(key) == "":
-            raise DataError("参数 'key' 不能为空。")
+            raise DataError(t_core("entrypoint.data.error.arg_key_empty"))
         return await _delete(table, key=str(key))
-    raise DataError(f"不支持的操作 {op!r}。")
+    raise DataError(t_core("entrypoint.data.error.unsupported_op", op=repr(op)))
 
 
 def _start_stdin_reader(stream: Any, loop: asyncio.AbstractEventLoop, queue: asyncio.Queue[str | None]) -> None:
@@ -483,7 +496,7 @@ def _start_stdin_reader(stream: Any, loop: asyncio.AbstractEventLoop, queue: asy
 
 async def _run_worker(*, idle_timeout: float, stdin: Any = None, stdout: Any = None) -> None:
     if idle_timeout < 0:
-        raise DataError("idle_timeout 不可为负数。")
+        raise DataError(t_core("entrypoint.data.error.negative_idle_timeout"))
     init_db, close_db = _db_lifecycle()
 
     in_stream = sys.stdin if stdin is None else stdin
@@ -516,10 +529,24 @@ async def _run_worker(*, idle_timeout: float, stdin: Any = None, stdout: Any = N
             try:
                 request = json.loads(text)
             except json.JSONDecodeError as exc:
-                _write_line({"id": None, "ok": False, "error": f"无效的请求 JSON：{exc}", "code": 2})
+                _write_line(
+                    {
+                        "id": None,
+                        "ok": False,
+                        "error": t_core("entrypoint.data.error.invalid_request_json", error=exc),
+                        "code": 2,
+                    }
+                )
                 continue
             if not isinstance(request, Mapping):
-                _write_line({"id": None, "ok": False, "error": "请求必须是 JSON 对象。", "code": 2})
+                _write_line(
+                    {
+                        "id": None,
+                        "ok": False,
+                        "error": t_core("entrypoint.data.error.request_must_be_object"),
+                        "code": 2,
+                    }
+                )
                 continue
             req_id = request.get("id")
             op = request.get("op")
@@ -527,7 +554,14 @@ async def _run_worker(*, idle_timeout: float, stdin: Any = None, stdout: Any = N
             if req_args is None:
                 req_args = {}
             if not isinstance(req_args, Mapping):
-                _write_line({"id": req_id, "ok": False, "error": "args 必须是 JSON 对象。", "code": 2})
+                _write_line(
+                    {
+                        "id": req_id,
+                        "ok": False,
+                        "error": t_core("entrypoint.data.error.args_must_be_object"),
+                        "code": 2,
+                    }
+                )
                 continue
             if op == "shutdown":
                 _write_line({"id": req_id, "ok": True, "data": {"shutdown": True}})
@@ -553,7 +587,7 @@ async def _dispatch(args: argparse.Namespace) -> Any:
             return await _tables()
         if args.command == "rows":
             if args.limit < 0 or args.offset < 0:
-                raise DataError("limit 与 offset 不可为负数。")
+                raise DataError(t_core("entrypoint.data.error.negative_paging"))
             return await _rows(
                 args.table,
                 limit=min(args.limit, MAX_LIMIT),
@@ -575,62 +609,61 @@ async def _dispatch(args: argparse.Namespace) -> Any:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m akaribot.core.entrypoints.data",
-        description="浏览实例数据库的表与数据项，并按主键写入。",
+        description=t_core("entrypoint.data.help.desc"),
     )
     # 该入口始终输出 JSON，保留 `--json` 选项以与其他入口的命令行形式保持一致。
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--json", action="store_true", help="兼容开关，输出恒为 JSON")
+    common.add_argument("--json", action="store_true", help=t_core("entrypoint.data.help.json"))
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("tables", parents=[common], help="列出已注册模型对应的表与列")
+    sub.add_parser("tables", parents=[common], help=t_core("entrypoint.data.help.tables"))
 
-    rows = sub.add_parser("rows", parents=[common], help="按表名分页读取数据项")
-    rows.add_argument("table", help="表标识，取自 tables 的 table 字段")
+    rows = sub.add_parser("rows", parents=[common], help=t_core("entrypoint.data.help.rows"))
+    rows.add_argument("table", help=t_core("entrypoint.data.help.rows_table"))
     rows.add_argument(
-        "--limit", type=int, default=DEFAULT_LIMIT, help=f"每页条数，默认 {DEFAULT_LIMIT}，上限 {MAX_LIMIT}"
+        "--limit",
+        type=int,
+        default=DEFAULT_LIMIT,
+        help=t_core("entrypoint.data.help.rows_limit", default=DEFAULT_LIMIT, max=MAX_LIMIT),
     )
-    rows.add_argument("--offset", type=int, default=0, help="起始偏移，默认 0")
-    rows.add_argument("--order-by", default=None, help="排序列，可带 :asc 或 :desc 后缀。默认按主键倒序")
+    rows.add_argument("--offset", type=int, default=0, help=t_core("entrypoint.data.help.rows_offset"))
+    rows.add_argument("--order-by", default=None, help=t_core("entrypoint.data.help.rows_order_by"))
     rows.add_argument(
         "--filter",
         action="append",
         default=[],
-        help=(
-            "筛选条件，形如 <列><运算符><值>，可重复（多条之间是 AND）："
-            "= 等值、!= 不等、> >= < <= 比较、~ 包含、!~ 不包含、^ 前缀、$ 后缀；"
-            "值写 null 表示判空，只写列名表示该列非空"
-        ),
+        help=t_core("entrypoint.data.help.rows_filter"),
     )
     rows.add_argument(
         "--no-count",
         action="store_true",
-        help="不统计满足条件的总条数（total 回 null）：翻页时省掉一次全表扫描，调用方沿用上次的条数",
+        help=t_core("entrypoint.data.help.rows_no_count"),
     )
     rows.add_argument(
         "--search",
         default="",
-        help="在所有文本列上做包含匹配（不区分大小写），与 --filter 同时给出时取 AND；大表上会全表扫描",
+        help=t_core("entrypoint.data.help.rows_search"),
     )
 
-    setter = sub.add_parser("set", parents=[common], help="按主键改写一行的若干列，一次 UPDATE 下发")
-    setter.add_argument("table", help="表标识")
-    setter.add_argument("--key", required=True, help="主键值")
-    setter.add_argument("--set", action="append", default=[], help="列赋值，形如 <列>=<值>，可重复")
+    setter = sub.add_parser("set", parents=[common], help=t_core("entrypoint.data.help.set"))
+    setter.add_argument("table", help=t_core("entrypoint.data.help.table_arg"))
+    setter.add_argument("--key", required=True, help=t_core("entrypoint.data.help.key_arg"))
+    setter.add_argument("--set", action="append", default=[], help=t_core("entrypoint.data.help.set_arg"))
 
-    insert = sub.add_parser("insert", parents=[common], help="新建一条数据项")
-    insert.add_argument("table", help="表标识")
-    insert.add_argument("--set", action="append", default=[], help="列赋值，形如 <列>=<值>，可重复")
+    insert = sub.add_parser("insert", parents=[common], help=t_core("entrypoint.data.help.insert"))
+    insert.add_argument("table", help=t_core("entrypoint.data.help.table_arg"))
+    insert.add_argument("--set", action="append", default=[], help=t_core("entrypoint.data.help.set_arg"))
 
-    delete = sub.add_parser("delete", parents=[common], help="按主键删除数据项")
-    delete.add_argument("table", help="表标识")
-    delete.add_argument("--key", required=True, help="主键值")
+    delete = sub.add_parser("delete", parents=[common], help=t_core("entrypoint.data.help.delete"))
+    delete.add_argument("table", help=t_core("entrypoint.data.help.table_arg"))
+    delete.add_argument("--key", required=True, help=t_core("entrypoint.data.help.key_arg"))
 
-    worker = sub.add_parser("worker", parents=[common], help="启动短驻 NDJSON 工作进程复用数据库连接")
+    worker = sub.add_parser("worker", parents=[common], help=t_core("entrypoint.data.help.worker"))
     worker.add_argument(
         "--idle-timeout",
         type=float,
         default=DEFAULT_IDLE_TIMEOUT,
-        help=f"闲置超时秒数，默认 {DEFAULT_IDLE_TIMEOUT:g}，设为 0 表示不限制",
+        help=t_core("entrypoint.data.help.worker_idle_timeout", default=f"{DEFAULT_IDLE_TIMEOUT:g}"),
     )
     return parser
 
@@ -644,7 +677,7 @@ def _emit(payload: Any) -> None:
 def _fail(message: str, code: int) -> int:
     # 调用方（CLI 与界面）仅解析标准输出，失败原因必须同步写入标准输出的 JSON，避免丢失结构化原因。
     _emit({"error": message})
-    print(f"数据操作失败：{message}", file=sys.stderr)
+    print(t_core("entrypoint.data.error.operation_failed", message=message), file=sys.stderr)
     return code
 
 

@@ -61,7 +61,7 @@ def _test_clean_instance_json_uses_local_implementation():
     return (
         result.exit_code == 0
         and fetch_calls == 1
-        and payload["implementation"] == "CLI 本地"
+        and payload["implementation"] == i18n.t("cli.doctor.report.implementation_local")
         and payload["registry_available"] is True
         and payload["conflicts"] == []
         and payload["summary"] == {"error": 0, "warning": 0}
@@ -114,7 +114,7 @@ def _test_strict_treats_warnings_as_failure():
     return normal.exit_code == 0 and strict.exit_code == 1 and payload["summary"] == {"error": 0, "warning": 1}
 
 
-def _test_human_output_renders_summary_and_implementation():
+def _test_human_output_renders_summary():
     registry = _registry(InstalledAdapter(name="telegram"))
     buffer = io.StringIO()
     console = Console(file=buffer, width=400, force_terminal=False)
@@ -133,7 +133,7 @@ def _test_human_output_renders_summary_and_implementation():
     output = buffer.getvalue()
     return (
         result.exit_code == 0
-        and i18n.t("cli.doctor.report.implementation", implementation="CLI 本地") in output
+        and i18n.t("cli.doctor.report.implementation_local") not in output
         and i18n.t("cli.doctor.report.summary", total=0, errors=0, warnings=0) in output
     )
 
@@ -145,5 +145,5 @@ async def test_doctor_cli(tester: Tester):
     await tester.test(_test_clean_instance_json_uses_local_implementation, "正常实例仅使用 CLI 本地检查")
     await tester.test(_test_detects_port_credential_orphan_and_config_conflicts, "检出端口、登录信息、孤立与损坏配置")
     await tester.test(_test_strict_treats_warnings_as_failure, "指定 --strict 时警告触发非零退出码")
-    await tester.test(_test_human_output_renders_summary_and_implementation, "常规文本输出包含摘要与实现标识")
+    await tester.test(_test_human_output_renders_summary, "常规文本输出包含摘要且不暴露内部实现标识")
     return tester

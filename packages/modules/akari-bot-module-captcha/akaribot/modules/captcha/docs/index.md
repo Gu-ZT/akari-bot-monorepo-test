@@ -71,7 +71,7 @@
   :one-shot="true"
   :messages="[
     { role: 'bot', text: '![小可手持麦克风](microphone.gif){natural}' },
-    { role: 'bot', parts: ['@Akaribot: NextsTep ', { key: 'captcha.message.emote_welcome' }, { key: 'captcha.message.emote_challenge', params: { bot_name: '小可', command: '~captcha token 49yqgZw-4xWRhfPHh9Q-N8UI', minutes: 60 } }], markdown: true },
+    { role: 'bot', parts: ['@Akaribot: NextsTep ', { key: 'captcha.message.emote_welcome' }, { key: 'captcha.message.emote_challenge', params: { bot_name: { key: 'bot_name' }, command: '~captcha token 49yqgZw-4xWRhfPHh9Q-N8UI', minutes: 60 } }], markdown: true },
   ]"
   :buttons="[
     { label: { key: 'captcha.emote.microphone' }, reply: { key: 'token.message.success' } },

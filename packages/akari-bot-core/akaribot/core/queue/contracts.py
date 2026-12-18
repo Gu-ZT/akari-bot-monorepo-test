@@ -133,7 +133,7 @@ class ServerAPI:
     @staticmethod
     @remote("server.request_restart", timeout=15)
     async def request_restart() -> bool:
-        """请求服务端以协作方式清理资源并通知守护进程重启全部子进程。"""
+        """请求服务端清理资源后正常退出，由守护进程重启全部子进程。"""
         ...
 
     @staticmethod

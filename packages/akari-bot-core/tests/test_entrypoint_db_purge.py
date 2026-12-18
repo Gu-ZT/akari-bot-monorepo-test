@@ -84,7 +84,7 @@ def _test_package_without_declared_tables_is_rejected():
         try:
             db._owned_tables(KNOWN_DIST)
         except db.PurgeError as error:
-            return "owned_tables" in str(error)
+            return str(error) == db.t_core("entrypoint.db.error.no_owned_tables", dist=KNOWN_DIST)
     return False
 
 
@@ -137,7 +137,7 @@ def _test_human_output_reports_missing_tables():
     with redirect_stdout(stdout):
         db._emit_purge({"dist": KNOWN_DIST, "dropped": ["a"], "missing": ["b"]}, False)
     text = stdout.getvalue()
-    return "已删除 1 张表" in text and "b" in text
+    return "已删除 1 张数据表" in text and "b" in text
 
 
 @func_case

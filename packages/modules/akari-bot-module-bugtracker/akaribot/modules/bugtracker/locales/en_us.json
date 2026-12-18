@@ -3,5 +3,16 @@
     "bugtracker.help.regex.desc": "Send the Mojira ticket ID to query info.",
     "bugtracker.message.error.server": "Server error. Please try again later.",
     "bugtracker.message.get_failed": "Failed to get info. The ticket may not exist or set to private.",
-    "bugtracker.message.invalid_mojira_id": "Invalid Mojira ticket ID."
+    "bugtracker.message.invalid_mojira_id": "Invalid Mojira ticket ID.",
+    "bugtracker.message.resolution.unresolved": "Unresolved",
+    "bugtracker.message.field.version": "Version: ${version}",
+    "bugtracker.message.field.versions": "Versions: ${start} – ${end}",
+    "bugtracker.message.field.mojang_priority": "Mojang Priority: ${priority}",
+    "bugtracker.message.field.priority": "Priority: ${priority}",
+    "bugtracker.message.field.type": "Type: ${type}",
+    "bugtracker.message.field.type_status": "Type: ${type} | Status: ${status}",
+    "bugtracker.message.field.project": "Project: ${project}",
+    "bugtracker.message.field.status": "Status: ${status}",
+    "bugtracker.message.field.resolution": "Resolution: ${resolution}",
+    "bugtracker.message.field.fixed_version": "Fixed Version: ${version}"
 }

@@ -1007,7 +1007,9 @@ class SubprocessDocsSource:
         except ValueError:
             raise DocsSourceError(i18n.t("cli.tui.docs.src_empty_output", label=label)) from None
         if not isinstance(payload, Mapping):
-            raise DocsSourceError(i18n.t("cli.tui.docs.src_bad_json", label=label, error="not an object"))
+            raise DocsSourceError(
+                i18n.t("cli.tui.docs.src_bad_json", label=label, error=i18n.t("cli.common.json_not_object"))
+            )
         return payload
 
 

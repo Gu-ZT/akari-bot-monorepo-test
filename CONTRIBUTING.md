@@ -144,7 +144,7 @@ CI 在 PR 阶段执行 `uv sync --locked`（参见 [`.github/workflows/run-built
 
 该检查存在 2 处边界：
 
-- 仅覆盖 workspace 内成员包之间的**第三方**依赖互斥，**内部**版本约束不一致另由专用工具检查。例如某个包声明 `akari-bot-core>=2.0,<3.0`，而 core 的当前版本不在该区间内，此时 `uv lock` 仍然通过，约束却会原样写入发布的 wheel。内部版本约束由 `uv run python tools/lint_versions.py` 检查。
+- 仅覆盖 workspace 内成员包之间的**第三方**依赖互斥，**内部**版本约束不一致另由专用工具检查。例如某个包声明 `akari-bot-core>=2.0,<3.0`，而 core 的当前版本不在该区间内，此时 `uv lock` 仍然通过，约束却会原样写入发布的 wheel。内部版本约束由 `uv run python .agents/scripts/lint_versions.py` 检查。
 - 若包使用独立 workspace，依赖关系不会参与联合求解，互斥仅能通过干净环境安装验证发现。
 
 `uv lock` 失败时应调整 `pyproject.toml` 中的约束，使冲突双方的区间重新相容并说明原因。禁止通过 `--no-verify` 绕过检查、手动编辑 `uv.lock` 或放宽约束来规避失败，这类做法仅会将冲突推迟至用户安装阶段显现。
@@ -215,8 +215,8 @@ akaribot module add -e .          # 在生成的包目录内执行，脚手架 -
 
 - 代码一律使用 `from akaribot.core.api import ...`，避免引用 `akaribot.core.builtins.*` 这类内部路径。
 - 本地化文件**仅提交 `locales/zh_cn.json`**，其余语言交由 Weblate 自动提交。键名前缀必须与模块名称一致。
-- 对 core 的约束统一填写 `akari-bot-core>=0.1.0,<1.0`，全部官方包的这一版本约束必须**完全一致**，由 `uv run python tools/lint_versions.py` 检查。
-- 官方模块包之间**不得存在任何依赖**（`tools/lint_boundaries.py` 的 B10）。
+- 对 core 的约束统一填写 `akari-bot-core>=0.1.0,<1.0`，全部官方包的这一版本约束必须**完全一致**，由 `uv run python .agents/scripts/lint_versions.py` 检查。
+- 官方模块包之间**不得存在任何依赖**（`.agents/scripts/lint_boundaries.py` 的 B10）。
 - 若模块需要创建数据表，迁移文件应放在 `migrations/` 中并保证可重复执行。某条迁移记录（revision）是否已应用，仅通过查询 `schema_migrations` 表判断。
 - 包内不得包含 `akaribot/__init__.py`，因为 `akaribot` 是命名空间包（B7）。
 
@@ -224,9 +224,9 @@ akaribot module add -e .          # 在生成的包目录内执行，脚手架 -
 
 ```sh
 uv run ruff check . && uv run ruff format --check .
-uv run python tools/lint_comments.py      # 注释书面语与块长
-uv run python tools/lint_boundaries.py    # 分层、命名空间、依赖声明
-uv run python tools/lint_versions.py      # 内部版本约束一致性
+uv run python .agents/scripts/lint_comments.py      # 注释书面语与块长
+uv run python .agents/scripts/lint_boundaries.py    # 分层、命名空间、依赖声明
+uv run python .agents/scripts/lint_versions.py      # 内部版本约束一致性
 ```
 
 ## 文字排版
@@ -461,8 +461,8 @@ source of truth for both. After generating, check the hard requirements:
 - Import from the facade only: `from akaribot.core.api import ...`, never deep paths such as `akaribot.core.builtins.*`.
 - Only `locales/zh_cn.json` is committed; other languages come from Weblate. Locale keys are prefixed with the module name.
 - Declare the core constraint as `akari-bot-core>=0.1.0,<1.0`. This string must be **byte-for-byte identical**
-  across all first-party packages; `python tools/lint_versions.py` checks it.
-- Official module packages must not depend on each other (`tools/lint_boundaries.py`, rule B10).
+  across all first-party packages; `python .agents/scripts/lint_versions.py` checks it.
+- Official module packages must not depend on each other (`.agents/scripts/lint_boundaries.py`, rule B10).
 - Database migrations live in `migrations/` and must be repeatable; whether a revision has been applied is
   decided solely by the `schema_migrations` table.
 - Never add `akaribot/__init__.py`: `akaribot` is a namespace package (rule B7).
@@ -471,9 +471,9 @@ Run all gates before committing:
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run python tools/lint_comments.py      # comment style and block length
-uv run python tools/lint_boundaries.py    # layering, namespaces, dependency declarations
-uv run python tools/lint_versions.py      # internal version constraint consistency
+uv run python .agents/scripts/lint_comments.py      # comment style and block length
+uv run python .agents/scripts/lint_boundaries.py    # layering, namespaces, dependency declarations
+uv run python .agents/scripts/lint_versions.py      # internal version constraint consistency
 ```
 
 ## Text Typography (for Chinese)

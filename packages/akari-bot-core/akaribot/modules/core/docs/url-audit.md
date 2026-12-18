@@ -72,7 +72,7 @@ order: 62
     {
       role: 'bot',
       key: 'core.message.url-audit.allowlist.query.allowed',
-      params: { url: 'https://zh.minecraft.wiki/w/红石', rules: '[用户规则] regex:https://zh.minecraft.wiki/w/.*' },
+      params: { url: 'https://zh.minecraft.wiki/w/红石', rules: { parts: ['[', { key: 'core.message.url-audit.allowlist.source.user' }, '] regex:https://zh.minecraft.wiki/w/.*'] } },
     },
   ]"
 />
@@ -172,7 +172,7 @@ order: 62
     {
       role: 'bot',
       key: 'core.message.url-audit.blocklist.query.blocked',
-      params: { url: 'https://promo.ad-network.test/banner', rules: '[用户规则] https://promo.ad-network.test/banner' },
+      params: { url: 'https://promo.ad-network.test/banner', rules: { parts: ['[', { key: 'core.message.url-audit.blocklist.source.user' }, '] https://promo.ad-network.test/banner'] } },
     },
   ]"
 />

@@ -7,7 +7,7 @@ on:
       - "packages/akari-bot-cli/**"
       - "packages/akari-bot-core/akaribot/core/entrypoints/run.py"
       - "packages/akari-bot-core/akaribot/core/utils/process_control.py"
-      - "tools/check_instance_lifecycle.py"
+      - ".agents/scripts/check_instance_lifecycle.py"
       - ".github/workflows/instance-lifecycle.yml"
   push:
     branches: [master]
@@ -15,7 +15,7 @@ on:
       - "packages/akari-bot-cli/**"
       - "packages/akari-bot-core/akaribot/core/entrypoints/run.py"
       - "packages/akari-bot-core/akaribot/core/utils/process_control.py"
-      - "tools/check_instance_lifecycle.py"
+      - ".agents/scripts/check_instance_lifecycle.py"
       - ".github/workflows/instance-lifecycle.yml"
 
 permissions:
@@ -42,4 +42,4 @@ jobs:
           uv pip install --no-deps -e packages/akari-bot-core
       - name: Validate instance lifecycle
         shell: bash
-        run: uv run --no-sync python tools/check_instance_lifecycle.py
+        run: uv run --no-sync python .agents/scripts/check_instance_lifecycle.py

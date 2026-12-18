@@ -27,10 +27,10 @@ _CLI_FACTS_CACHE: dict[str, tuple[tuple[tuple[Path, int, int], ...], dict[str, d
 
 # 顶层命令的文档分类与展示顺序，新注册但未归类的顶层命令自动追加至末尾。
 _CLI_GROUP_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("实例与运行", ("init", "run", "service", "instance", "logs")),
-    ("扩展与配置", ("module", "adapter", "config", "db")),
-    ("环境与诊断", ("venv", "workspace", "doctor", "migrate")),
-    ("开发与界面", ("tui", "test", "new", "docs")),
+    ("cli.docs.facts.group_instance", ("init", "run", "service", "instance", "logs")),
+    ("cli.docs.facts.group_extension", ("module", "adapter", "config", "db")),
+    ("cli.docs.facts.group_environment", ("venv", "workspace", "doctor", "migrate")),
+    ("cli.docs.facts.group_dev", ("tui", "test", "new", "docs")),
 )
 
 _TUI_KEY_DISPLAY: dict[str, str] = {
@@ -45,21 +45,21 @@ _TUI_KEY_DISPLAY: dict[str, str] = {
     "tab": "Tab",
 }
 
-_TUI_KEY_SYNTAX_ROWS: tuple[tuple[str, str], ...] = (
-    ("刷新", "r"),
-    ("搜索 / 过滤", "/"),
-    ("返回上一级（清空搜索，搜索框为空时焦点返回列表）", "Esc"),
-    ("列表项默认操作", "Enter"),
-    ("选择 / 全选 / 清空选择（多选页）", "Space / a / c"),
-    ("新建 / 新增", "n"),
-    ("安装 / 卸载 / 更新", "i / u / U"),
-    ("删除 / 移除（弹出模态确认框）", "Ctrl+D"),
-    ("保存", "Ctrl+S"),
-    ("在外部打开", "o"),
-    ("开关切换（启用、加载）", "e"),
-    ("预览 / 试运行", "p"),
-    ("当前页低频操作菜单", "m"),
-    ("翻页 / 首页与末页", "[ / ]、g / G"),
+_TUI_KEY_SYNTAX_ROWS: tuple[tuple[str, str, bool], ...] = (
+    ("cli.docs.facts.key_refresh", "r", False),
+    ("cli.docs.facts.key_search", "/", False),
+    ("cli.docs.facts.key_back", "Esc", False),
+    ("cli.docs.facts.key_default", "Enter", False),
+    ("cli.docs.facts.key_select", "Space / a / c", False),
+    ("cli.docs.facts.key_new", "n", False),
+    ("cli.docs.facts.key_pkg", "i / u / U", False),
+    ("cli.docs.facts.key_delete", "Ctrl+D", False),
+    ("cli.docs.facts.key_save", "Ctrl+S", False),
+    ("cli.docs.facts.key_open", "o", False),
+    ("cli.docs.facts.key_toggle", "e", False),
+    ("cli.docs.facts.key_preview", "p", False),
+    ("cli.docs.facts.key_menu", "m", False),
+    ("cli.docs.facts.key_page", "cli.docs.facts.key_page_keys", True),
 )
 
 
@@ -81,16 +81,26 @@ def collect_cli_commands() -> dict[str, dict[str, Any]]:
         return {}
 
 
-def collect_cli_groups(commands: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, list[dict[str, str]]]:
+def collect_cli_groups(
+    commands: Mapping[str, Mapping[str, Any]] | None = None,
+    *,
+    locale: str = "zh_cn",
+) -> dict[str, list[dict[str, str]]]:
     """按顶层命令整理 CLI 子命令清单，并在 ``"*"`` 键下汇总顶层命令导航。
 
     :param commands: 由 :func:`collect_cli_commands` 采集的命令映射，默认现场采集。
+    :param locale: 目标语言标识，默认 ``zh_cn``。
     :return: 以顶层命令名及 ``"*"`` 为键的命令概要列表，供 ``<CliCommandList />`` 渲染。
     """
     resolved = dict(commands) if commands is not None else collect_cli_commands()
     if not resolved:
         return {}
-    category_by_top = {command_name: group_label for group_label, names in _CLI_GROUP_ORDER for command_name in names}
+    messages = _load_cli_locale(locale)
+    category_by_top = {
+        command_name: messages.get(group_key, group_key)
+        for group_key, names in _CLI_GROUP_ORDER
+        for command_name in names
+    }
     by_group: dict[str, list[dict[str, str]]] = {}
     for full_path, info in resolved.items():
         parts = full_path.split(" ", 1)
@@ -107,7 +117,8 @@ def collect_cli_groups(commands: Mapping[str, Mapping[str, Any]] | None = None) 
     top_summaries = _collect_top_level_summaries(by_group)
     overview: list[dict[str, str]] = []
     seen_tops: set[str] = set()
-    for group_label, names in _CLI_GROUP_ORDER:
+    for group_key, names in _CLI_GROUP_ORDER:
+        group_label = messages.get(group_key, group_key)
         for top in names:
             if top not in by_group and top not in top_summaries:
                 continue
@@ -121,6 +132,7 @@ def collect_cli_groups(commands: Mapping[str, Mapping[str, Any]] | None = None) 
                     "usage": f"akaribot {top}",
                 }
             )
+    other_group = messages.get("cli.docs.facts.group_other", "cli.docs.facts.group_other")
     for top in by_group:
         if top in seen_tops:
             continue
@@ -128,7 +140,7 @@ def collect_cli_groups(commands: Mapping[str, Mapping[str, Any]] | None = None) 
             {
                 "command": top,
                 "subcommand": "",
-                "group": "其他",
+                "group": other_group,
                 "summary": top_summaries.get(top, ""),
                 "usage": f"akaribot {top}",
             }
@@ -158,11 +170,11 @@ def collect_cli_facts(locale: str = "zh_cn") -> dict[str, dict[str, Any]]:
         return copy.deepcopy(cached[1])
     messages = _load_cli_locale(tag)
     result = {
-        "cli.env_vars": _collect_env_vars_dataset(),
-        "cli.exit_codes": _collect_exit_codes_dataset(),
+        "cli.env_vars": _collect_env_vars_dataset(messages),
+        "cli.exit_codes": _collect_exit_codes_dataset(messages),
         "tui.pages": _collect_tui_pages_dataset(messages),
         "tui.global_bindings": _collect_tui_global_bindings_dataset(messages),
-        "tui.key_syntax": _collect_tui_key_syntax_dataset(),
+        "tui.key_syntax": _collect_tui_key_syntax_dataset(messages),
     }
     _CLI_FACTS_CACHE[tag] = (stamp, copy.deepcopy(result))
     return result
@@ -371,7 +383,7 @@ def _read_string_constant(path: Path, name: str, default: str) -> str:
     return default
 
 
-def _collect_env_vars_dataset() -> dict[str, Any]:
+def _collect_env_vars_dataset(messages: Mapping[str, str]) -> dict[str, Any]:
     from akaribot.cli.docs_engine.config import BASE_ENV, PYODIDE_URL_ENV
     from akaribot.cli.docs_engine.theme import THEME_ENV
     from akaribot.cli.i18n import LOCALE_ENV
@@ -382,25 +394,26 @@ def _collect_env_vars_dataset() -> dict[str, Any]:
 
     template_dir_env = _read_string_constant(_NEW_COMMAND_PATH, "TEMPLATE_DIR_ENV", "AKARIBOT_TEMPLATE_DIR")
     tui_graphics_env = _read_string_constant(_TUI_GRAPHICS_PATH, "GRAPHICS_ENV_OVERRIDE", "AKARIBOT_TUI_GRAPHICS")
-    rows = [
-        {"name": INSTANCE_DIR_ENV, "description": "未传入 `--instance` 时的默认实例根目录（命令行参数优先）。"},
-        {"name": HOME_ENV, "description": "本机实例注册表与界面偏好文件所在目录，默认为 `~/.akaribot`。"},
-        {"name": PYTHON_ENV, "description": "非托管模式下启动实例子进程所用的 Python 解释器。"},
-        {"name": CLI_BIN_ENV, "description": "TUI 调用 CLI 时使用的可执行文件路径（打包产物可据此指向二进制文件）。"},
-        {"name": "VISUAL / EDITOR", "description": "`config open` 打开配置文件时按此顺序选择的外部编辑器。"},
-        {"name": LOCALE_ENV, "description": "界面与提示文案默认语言，优先级低于 `--lang`。"},
-        {"name": UV_ENV_VAR, "description": "覆盖包安装与虚拟环境管理调用的 `uv` 可执行文件路径。"},
-        {"name": CACHE_DIR_ENV, "description": "覆盖包索引缓存目录，默认为 `~/.cache/akaribot`。"},
-        {"name": BASE_ENV, "description": "覆盖文档站点部署基础路径，优先级高于 `docs.toml` 的 `[site].base`。"},
-        {"name": THEME_ENV, "description": "覆盖文档站点主题来源，优先级高于 `docs.toml` 的 `[theme].source`。"},
-        {"name": PYODIDE_URL_ENV, "description": "覆盖像素动画预览使用的 Pyodide 镜像基础地址。"},
-        {"name": template_dir_env, "description": "覆盖 `new` 命令查找脚手架模板的目录。"},
-        {"name": tui_graphics_env, "description": "覆盖终端界面原生图像协议的自动探测结果。"},
-    ]
+    specs = (
+        (INSTANCE_DIR_ENV, "cli.docs.facts.env_instance_dir"),
+        (HOME_ENV, "cli.docs.facts.env_home"),
+        (PYTHON_ENV, "cli.docs.facts.env_python"),
+        (CLI_BIN_ENV, "cli.docs.facts.env_cli_bin"),
+        ("VISUAL / EDITOR", "cli.docs.facts.env_editor"),
+        (LOCALE_ENV, "cli.docs.facts.env_locale"),
+        (UV_ENV_VAR, "cli.docs.facts.env_uv"),
+        (CACHE_DIR_ENV, "cli.docs.facts.env_cache_dir"),
+        (BASE_ENV, "cli.docs.facts.env_docs_base"),
+        (THEME_ENV, "cli.docs.facts.env_docs_theme"),
+        (PYODIDE_URL_ENV, "cli.docs.facts.env_pyodide_url"),
+        (template_dir_env, "cli.docs.facts.env_template_dir"),
+        (tui_graphics_env, "cli.docs.facts.env_tui_graphics"),
+    )
+    rows = [{"name": name, "description": messages.get(key, key)} for name, key in specs]
     return {
         "columns": [
-            {"key": "name", "label": "变量", "code": True},
-            {"key": "description", "label": "作用"},
+            {"key": "name", "label": messages.get("cli.docs.facts.col_var", "cli.docs.facts.col_var"), "code": True},
+            {"key": "description", "label": messages.get("cli.docs.facts.col_purpose", "cli.docs.facts.col_purpose")},
         ],
         "rows": rows,
         "labelKey": "name",
@@ -408,18 +421,23 @@ def _collect_env_vars_dataset() -> dict[str, Any]:
     }
 
 
-def _collect_exit_codes_dataset() -> dict[str, Any]:
+def _collect_exit_codes_dataset(messages: Mapping[str, str]) -> dict[str, Any]:
     from akaribot.cli.main import NO_COMMAND_EXIT_CODE
 
-    rows = [
-        {"code": "0", "description": "命令执行成功（`doctor` 存在告警且未指定 `--strict` 时同样返回 `0`）。"},
-        {"code": "1", "description": "命令执行失败（参数无效、实例不存在、配置或子进程错误等）。"},
-        {"code": str(NO_COMMAND_EXIT_CODE), "description": "命令行用法错误，或在非交互终端下未指定子命令。"},
-    ]
+    specs = (
+        ("0", "cli.docs.facts.exit_ok"),
+        ("1", "cli.docs.facts.exit_fail"),
+        (str(NO_COMMAND_EXIT_CODE), "cli.docs.facts.exit_usage"),
+    )
+    rows = [{"code": code, "description": messages.get(key, key)} for code, key in specs]
     return {
         "columns": [
-            {"key": "code", "label": "退出码", "code": True},
-            {"key": "description", "label": "含义"},
+            {
+                "key": "code",
+                "label": messages.get("cli.docs.facts.col_exit_code", "cli.docs.facts.col_exit_code"),
+                "code": True,
+            },
+            {"key": "description", "label": messages.get("cli.docs.facts.col_meaning", "cli.docs.facts.col_meaning")},
         ],
         "rows": rows,
         "labelKey": "code",
@@ -470,9 +488,9 @@ def _collect_tui_pages_dataset(messages: Mapping[str, str]) -> dict[str, Any]:
             )
     return {
         "columns": [
-            {"key": "group", "label": "分组"},
-            {"key": "page", "label": "页面"},
-            {"key": "description", "label": "用途"},
+            {"key": "group", "label": messages.get("cli.docs.facts.col_group", "cli.docs.facts.col_group")},
+            {"key": "page", "label": messages.get("cli.docs.facts.col_page", "cli.docs.facts.col_page")},
+            {"key": "description", "label": messages.get("cli.docs.facts.col_usage", "cli.docs.facts.col_usage")},
         ],
         "rows": rows,
         "labelKey": "page",
@@ -507,8 +525,8 @@ def _collect_tui_global_bindings_dataset(messages: Mapping[str, str]) -> dict[st
     rows = [{"keys": " / ".join(keys_list), "action": action_text} for _action, keys_list, action_text in grouped]
     return {
         "columns": [
-            {"key": "keys", "label": "键", "code": True},
-            {"key": "action", "label": "操作"},
+            {"key": "keys", "label": messages.get("cli.docs.facts.col_key", "cli.docs.facts.col_key"), "code": True},
+            {"key": "action", "label": messages.get("cli.docs.facts.col_action", "cli.docs.facts.col_action")},
         ],
         "rows": rows,
         "labelKey": "keys",
@@ -516,13 +534,19 @@ def _collect_tui_global_bindings_dataset(messages: Mapping[str, str]) -> dict[st
     }
 
 
-def _collect_tui_key_syntax_dataset() -> dict[str, Any]:
+def _collect_tui_key_syntax_dataset(messages: Mapping[str, str]) -> dict[str, Any]:
     return {
         "columns": [
-            {"key": "semantic", "label": "语义"},
-            {"key": "keys", "label": "键", "code": True},
+            {"key": "semantic", "label": messages.get("cli.docs.facts.col_semantic", "cli.docs.facts.col_semantic")},
+            {"key": "keys", "label": messages.get("cli.docs.facts.col_key", "cli.docs.facts.col_key"), "code": True},
         ],
-        "rows": [{"semantic": semantic, "keys": keys} for semantic, keys in _TUI_KEY_SYNTAX_ROWS],
+        "rows": [
+            {
+                "semantic": messages.get(semantic_key, semantic_key),
+                "keys": messages.get(keys_or_key, keys_or_key) if keys_is_i18n else keys_or_key,
+            }
+            for semantic_key, keys_or_key, keys_is_i18n in _TUI_KEY_SYNTAX_ROWS
+        ],
         "labelKey": "keys",
         "codeLabel": True,
     }

@@ -79,9 +79,34 @@ async def _test_cli_output_uses_utf8():
     return code == 0 and not timed_out and json.loads(stdout) == {"message": "更新完成"}
 
 
+async def _test_update_report_supports_english_locale():
+    from akaribot.core.i18n import Locale
+
+    en_locale = Locale("en_us", term_candidates=None)
+    dry_run_outcome = update.UpdateOutcome(
+        location=update.CliLocation("akaribot"),
+        returncode=0,
+        payload={"dry_run": True, "planned": ["akari-bot-module-dice"]},
+    )
+    missing_outcome = update.UpdateOutcome(
+        location=update.CliLocation(None, [en_locale.t("core.message.update.cli_locate.path_missing")]),
+        error=en_locale.t("core.message.update.cli_not_found_error"),
+    )
+    dry_report = update.format_update_report(dry_run_outcome, locale=en_locale)
+    missing_report = update.format_update_report(missing_outcome, locale=en_locale)
+    return (
+        "Dry-run mode" in dry_report
+        and "akari-bot-module-dice" in dry_report
+        and "CLI not found" in missing_report
+        and "{I18N:" not in dry_report
+        and "{I18N:" not in missing_report
+    )
+
+
 @func_case
 async def test_update_delegation(tester: Tester):
     await tester.test(_test_chat_update_defers_runtime_and_reports_restart, "聊天内更新延迟维护并回报重启")
     await tester.test(_test_cancelled_update_reaps_cli_subprocess, "取消更新委托时清收 CLI 子进程")
     await tester.test(_test_cli_output_uses_utf8, "更新子进程与结果解析统一使用 UTF-8")
+    await tester.test(_test_update_report_supports_english_locale, "更新报告按会话语言输出英文")
     return tester

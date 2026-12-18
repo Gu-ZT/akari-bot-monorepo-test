@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from akaribot.cli import i18n
 from akaribot.cli.docs_engine.deploy import get_provider
 from akaribot.cli.docs_engine.deploy.base import DocsDeployError
 from akaribot.cli.docs_engine.deploy.vercel import VercelProvider
@@ -189,7 +190,7 @@ def _test_failure_tail_is_redacted():
                 missing_url = error.key
     return (
         key == "cli.docs.deploy.vercel.failed"
-        and "exit 1" in detail
+        and i18n.t("cli.docs.reason.exit_detail", code=1, output="").rstrip("：: ") in detail
         and "***" in detail
         and TOKEN not in detail
         and missing_url == "cli.docs.deploy.vercel.failed"
@@ -230,9 +231,15 @@ def _test_windows_wraps_batch_launchers():
     )
 
 
+def _use_cli_locale() -> None:
+    i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [i18n.locales_dir()], "akaribot-cli")
+    i18n.connect_locale_snapshot("akaribot-cli")
+
+
 @func_case
 async def test_docs_deploy_vercel(tester: Tester):
     """cli.docs.deploy.vercel 的 Vercel 部署提供方测试"""
+    _use_cli_locale()
     await tester.test(_test_plan_and_dry_run_start_nothing, "计划与试运行不启动子进程")
     await tester.test(_test_deploy_sends_token_only_through_env, "令牌只经环境变量传递")
     await tester.test(_test_project_is_linked_before_deploy, "仅配置项目名时先 link 再 deploy")

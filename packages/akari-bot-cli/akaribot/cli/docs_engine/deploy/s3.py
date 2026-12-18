@@ -21,6 +21,8 @@ from urllib.parse import quote, urlsplit, urlunsplit
 
 import httpx
 
+from akaribot.cli import i18n
+
 from .base import DeployResult, DeployTarget, DocsDeployError, Reporter
 from .sigv4 import Credentials, canonical_query, sha256_hex, sign_request
 
@@ -168,7 +170,7 @@ class S3Provider:
             try:
                 root = ET.fromstring(response.text)
             except ET.ParseError as exc:
-                raise DocsDeployError(LIST_FAILED, detail=f"invalid XML: {exc}") from exc
+                raise DocsDeployError(LIST_FAILED, detail=i18n.t("cli.docs.reason.invalid_xml", error=exc)) from exc
             for node in root.iter():
                 if _local_name(node.tag) != "Contents":
                     continue

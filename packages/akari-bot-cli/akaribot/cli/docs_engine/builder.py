@@ -12,6 +12,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from akaribot.cli import i18n
+
 from .catalog import load_catalog
 from .chat_i18n import locale_files_for_package
 from .config import DocsConfig, load_config, site_asset_path
@@ -88,7 +90,11 @@ def build(
     notify("build")
     output = run_build(docs_dir, src_dir, out_dir, log=log)
     if not (out_dir / "index.html").is_file():
-        raise DocsError("cli.docs.error.build_failed", reason="index.html is missing after build", path=str(out_dir))
+        raise DocsError(
+            "cli.docs.error.build_failed",
+            reason=i18n.t("cli.docs.reason.index_missing"),
+            path=str(out_dir),
+        )
     save_build_state(
         instance,
         fingerprint=fingerprint,

@@ -58,7 +58,7 @@ jobs:
 
       - name: Apply batch version override
         if: inputs.version_override != ''
-        run: python tools/set_batch_version.py "${{ inputs.version_override }}"
+        run: python .github/scripts/set_batch_version.py "${{ inputs.version_override }}"
 
       - name: Build all workspace distributions
         run: |
@@ -72,7 +72,7 @@ jobs:
           BATCH_INPUT: ${{ inputs.batch_id }}
         run: |
           BATCH_ID="${BATCH_INPUT:-run-$GITHUB_RUN_NUMBER}"
-          uv run --no-project --with packaging python tools/publish_registry.py batch-manifest \
+          uv run --no-project --with packaging python .github/scripts/publish_registry.py batch-manifest \
             --dist-dir dist --output release-batch.json \
             --git-sha "$GITHUB_SHA" --batch-id "$BATCH_ID"
           echo "batch_id=$BATCH_ID" >> "$GITHUB_OUTPUT"
@@ -132,7 +132,7 @@ jobs:
           TESTPYPI_TOKEN: ${{ secrets.TESTPYPI_TOKEN }}
           MAX_NEW_PROJECTS: ${{ inputs.max_new_projects }}
         run: |
-          python tools/testpypi_publish.py \
+          python .github/scripts/testpypi_publish.py \
             --manifest release-batch.json --dist-dir dist \
             --index-url "$TESTPYPI_INDEX" --repository-url https://test.pypi.org/legacy/ \
             --token "$TESTPYPI_TOKEN" --delay 3 --max-new-projects "$MAX_NEW_PROJECTS" \
@@ -209,7 +209,7 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
               handle.write(f"version={entry['version']}\n")
           PY
-          uv run --no-project --with packaging python tools/publish_registry.py prepare-upload \
+          uv run --no-project --with packaging python .github/scripts/publish_registry.py prepare-upload \
             --dist "$RELEASE_DIST" --version "${{ steps.stage.outputs.version }}" \
             --dist-dir one-dist --manifest one-expected.json \
             --index-url "$TESTPYPI_INDEX" --output upload-dist
@@ -271,9 +271,9 @@ jobs:
             exit 1
           fi
           echo "索引自证通过：files/$probe"
-          uv run --no-project --with packaging python tools/clean_room_check.py \
+          uv run --no-project --with packaging python .agents/scripts/clean_room_check.py \
             --local-index-url http://127.0.0.1:8123 --combo index-all
-          uv run --no-project --with packaging python tools/clean_room_check.py \
+          uv run --no-project --with packaging python .agents/scripts/clean_room_check.py \
             --local-index-url http://127.0.0.1:8123 --combo index
 
   verify:
@@ -352,7 +352,7 @@ jobs:
               *) echo "TestPyPI 尚未传完（${{ steps.present.outputs.present }} 个），跳过 $COMBO"; exit 0 ;;
             esac
           fi
-          uv run --no-project --with packaging python tools/clean_room_check.py \
+          uv run --no-project --with packaging python .agents/scripts/clean_room_check.py \
             --index-url "$TESTPYPI_INDEX" --manifest release-batch-present.json \
             --download-dir indexed-files --combo "$SELECTED"
 

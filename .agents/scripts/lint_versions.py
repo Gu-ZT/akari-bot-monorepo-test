@@ -9,22 +9,22 @@
 - V5（error）：包内模块级 __version__ 常量与 [project].version 不一致。
 
 uv lock 无法发现这类问题。workspace 内部的 [tool.uv.sources] 仅在开发阶段生效，
-uv.lock 记录的是 editable 路径，成员声明的版本约束被丢弃，uv lock 与 uv sync 均不会失败。
+uv.lock 记录的是 editable 路径，成员声明的版本约束会被忽略，uv lock 与 uv sync 均不会失败。
 
-uv build 生成的 wheel METADATA 仍原样携带这些约束，用户的解析器会照此拒绝安装。
-该检查覆盖开发阶段不生效、发布阶段才生效的约束校验，避免 PR 阶段遗漏比对。
+uv build 生成的 wheel METADATA 仍原样携带这些约束，安装时包管理器会据此拒绝安装。
+该检查覆盖开发阶段不生效、发布阶段才生效的约束校验，避免拉取请求（PR）阶段遗漏比对。
 
-成员清单由根目录 pyproject.toml 的 [tool.uv.workspace].members 动态推导。
+成员列表根据根目录 pyproject.toml 的 [tool.uv.workspace].members 匹配展开。
 V2 保证 core 升级主版本时仅需一次全局替换与一次 lint 复核，避免遗漏成员包。
 
 V5 针对用 Nuitka 打包后的产物。Nuitka onefile 不包含 .dist-info，版本查询会回退至包内常量。
 若常量未与 [project].version 同步更新，二进制产物返回的版本就会与实际发布版本不符。
 
 用法：
-    uv run python tools/lint_versions.py                  # 全量检查
-    uv run python tools/lint_versions.py --diff HEAD~1    # 仅报告该基准之后改动所触发或所在的违规
+    uv run python .agents/scripts/lint_versions.py                  # 全量检查
+    uv run python .agents/scripts/lint_versions.py --diff HEAD~1    # 仅报告该基准之后改动涉及的违规项
 
-无 error 级违规时返回退出码 0（warn 不影响退出码），存在 error 级违规时返回 1，工具自身无法运行时返回 2。
+无 error 级违规时返回退出码 0（warn 不影响退出码），存在 error 级违规时返回 1，工具运行出错时返回 2。
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ROOT_PYPROJECT = PROJECT_ROOT / "pyproject.toml"
 
 # V2 仅约束对 core 的写法。名称以规范化形式比较，大小写与下划线差异不参与判断。
@@ -55,10 +55,10 @@ LEVEL_ERROR = "error"
 LEVEL_WARN = "warn"
 
 RULE_DESCRIPTIONS = {
-    "V1": "内部依赖约束不含目标成员的实际版本",
+    "V1": "内部依赖约束不包含目标成员的实际版本",
     "V2": f"对 {CORE_DISTRIBUTION} 的约束字符串不一致",
-    "V3": "内部依赖约束钉到了具体版本",
-    "V4": "条目无法解析或目标成员无静态版本，校验跳过",
+    "V3": "内部依赖约束固定为具体版本",
+    "V4": "依赖条目无法解析或目标成员缺少静态版本，已跳过校验",
     "V5": "包内 __version__ 常量与 [project].version 不一致",
 }
 RULE_LEVELS = {
@@ -72,14 +72,14 @@ RULE_LEVELS = {
 # 依赖字符串在 pyproject.toml 中以字面量形式出现，用于反向查找行号，跨行书写时定位至 dependencies 数组所在行。
 QUOTED_PATTERN = re.compile(r'"([^"]*)"|\'([^\']*)\'')
 DEPENDENCIES_ARRAY_PATTERN = re.compile(r"^dependencies\s*=\s*\[")
-# 报告保留原始书写形式，因为 SpecifierSet 的 str 会按照字典序重新排列（如 >=0.1.0,<1.0 变成 <1.0,>=0.1.0）。
+# 报告保留原始书写形式，因为 SpecifierSet 的 str 会按照字典序重新排列（例如 >=0.1.0,<1.0 会变为 <1.0,>=0.1.0）。
 NAME_EXTRAS_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\])?\s*")
 # 包内 tests/ 与缓存目录未打包进 wheel，其中的常量跳过 V5 检查。
 NON_SHIPPED_SEGMENTS = {"tests", "__pycache__", ".pytest_cache"}
 
 
 class ConfigError(RuntimeError):
-    """根目录 pyproject.toml 或成员包 pyproject.toml 不满足检查对应的结构要求。"""
+    """根目录或成员包的 pyproject.toml 不符合检查要求。"""
 
 
 @dataclass(frozen=True)
@@ -148,7 +148,7 @@ def load_toml(path: Path) -> dict:
 
 
 def member_pyprojects() -> list[Path]:
-    """按照根目录 pyproject.toml 的 members glob 展开成员清单，排除 exclude 项。"""
+    """根据根目录 pyproject.toml 的 members 配置匹配成员清单，排除 exclude 项。"""
     workspace = load_toml(ROOT_PYPROJECT).get("tool", {}).get("uv", {}).get("workspace", {})
     excluded = {path for pattern in workspace.get("exclude", []) for path in PROJECT_ROOT.glob(pattern)}
     found: set[Path] = set()
@@ -160,27 +160,27 @@ def member_pyprojects() -> list[Path]:
             if pyproject.is_file():
                 found.add(pyproject)
     if not found:
-        raise ConfigError(f"{ROOT_PYPROJECT.name} 的 [tool.uv.workspace].members 未展开出任何成员")
+        raise ConfigError(f"{ROOT_PYPROJECT.name} 的 [tool.uv.workspace].members 未匹配到任何成员")
     return sorted(found)
 
 
 def discover_members() -> dict[str, Member]:
-    """读取全部成员的 [project] 名称与版本，返回规范化名称至成员对象的映射。"""
+    """读取全部成员的 [project] 名称与版本，返回规范化名称到成员对象的映射。"""
     members: dict[str, Member] = {}
     for pyproject in member_pyprojects():
         project = load_toml(pyproject).get("project", {})
         display = project.get("name")
         if not display:
             raise ConfigError(f"{pyproject.relative_to(PROJECT_ROOT).as_posix()} 缺少 [project].name")
+        relative = pyproject.relative_to(PROJECT_ROOT).as_posix()
         name = canonicalize_name(display)
         if name in members:
-            raise ConfigError(f"成员名重复：{display} 同时出现在 {members[name].path}")
+            raise ConfigError(f"成员名称重复：{display} 同时出现在 {members[name].path} 与 {relative}")
         raw_version = project.get("version")
         try:
             version = Version(raw_version) if isinstance(raw_version, str) else None
         except InvalidVersion:
             version = None
-        relative = pyproject.relative_to(PROJECT_ROOT).as_posix()
         members[name] = Member(name=name, display=display, version=version, path=relative)
     return members
 
@@ -267,8 +267,8 @@ def check_version_constants(members: dict[str, Member]) -> list[Violation]:
                     path,
                     line,
                     "V5",
-                    f"__version__ 为 {value}，{member.path} 的版本是 {member.version}。"
-                    "冻结产物没有 .dist-info，版本查询会回退到这个常量，两者必须一致。",
+                    f"__version__ 为 {value}，{member.path} 中的版本为 {member.version}。"
+                    "用 Nuitka 打包后的产物不包含 .dist-info，版本查询会回退至该常量，两者必须一致。",
                     frozenset({member.path}),
                 )
             )
@@ -312,7 +312,7 @@ def collect_dependencies(
                         member.path,
                         dependency.line,
                         "V4",
-                        f"无法解析为 PEP 508 依赖：{dependency.raw}",
+                        f"无法按 PEP 508 格式解析该依赖：{dependency.raw}",
                         frozenset({member.path}),
                     )
                 )
@@ -340,21 +340,21 @@ def collect_dependencies(
                         member.path,
                         dependency.line,
                         "V1",
-                        f"{target.display} 实际版本 {target.version}，约束 {written} 不含该版本；"
-                        f"应改为 {suggest_constraint(target.version)}",
+                        f"{target.display} 的实际版本为 {target.version}，约束 {written} 不包含该版本，"
+                        f"应修改为 {suggest_constraint(target.version)}",
                         frozenset({member.path, target.path}),
                     )
                 )
 
             pinned = pinned_version(specifiers)
             if pinned:
-                hint = f"，建议改为 {suggest_constraint(target.version)}" if target.version else ""
+                hint = f"，建议修改为 {suggest_constraint(target.version)}" if target.version else ""
                 violations.append(
                     Violation(
                         member.path,
                         dependency.line,
                         "V3",
-                        f"对 {target.display} 的约束 {pinned} 钉到具体版本，该成员一升版即失配{hint}",
+                        f"对 {target.display} 的约束 {pinned} 固定为具体版本，目标包升级后会导致依赖不匹配{hint}",
                         frozenset({member.path}),
                     )
                 )
@@ -387,9 +387,9 @@ def check_core_consistency(core_specs: dict[str, list[tuple[Member, Dependency]]
                     member.path,
                     dependency.line,
                     "V2",
-                    f"本包写 {dependency.display()}，其余 {len(reference_edges)} 处写 {example_dependency.display()}"
-                    f"（如 {example_member.path}:{example_dependency.line}）；"
-                    f"{CORE_DISTRIBUTION} 升版靠一次全局替换，写法须全仓一致",
+                    f"该包声明为 {dependency.display()}，其余 {len(reference_edges)} 处声明为 {example_dependency.display()}"
+                    f"（例如 {example_member.path}:{example_dependency.line}）。"
+                    f"{CORE_DISTRIBUTION} 升级版本时需要通过全局替换统一更新，整个仓库的约束写法必须保持一致",
                     scope,
                 )
             )
@@ -399,7 +399,7 @@ def check_core_consistency(core_specs: dict[str, list[tuple[Member, Dependency]]
 def changed_pyprojects(base_ref: str) -> set[str] | None:
     """获取 `git diff <base_ref>` 与未跟踪文件中改动过的 pyproject.toml。
 
-    :param base_ref: 比较基准，如 `HEAD~1` 或提交 SHA。
+    :param base_ref: 比较基准，例如 `HEAD~1` 或提交 SHA。
     :return: 相对仓库根目录的 POSIX 路径集合。git 调用失败时返回 None，调用方回退至全量检查。
     """
     commands = (
@@ -411,7 +411,7 @@ def changed_pyprojects(base_ref: str) -> set[str] | None:
         try:
             result = subprocess.run(command, cwd=PROJECT_ROOT, capture_output=True, text=True, check=True)
         except (subprocess.CalledProcessError, FileNotFoundError) as error:
-            print(f"{' '.join(command[:2])} 失败，回退为全量检查：{error}", file=sys.stderr)
+            print(f"{' '.join(command[:2])} 执行失败，回退至全量检查：{error}", file=sys.stderr)
             return None
         names.update(line.strip() for line in result.stdout.splitlines() if line.strip())
     return names
@@ -422,20 +422,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="内部版本约束一致性检查",
         epilog=(
-            "为什么 uv lock 发现不了：workspace 内部的 [tool.uv.sources] 只在开发期生效，"
-            "uv.lock 记的是 editable 路径、\n"
-            "成员声明的版本约束被丢弃，因此 uv lock / uv sync 对约束漂移一概不报；"
-            "而 uv build 出的 wheel METADATA\n"
-            "仍原样发布 Requires-Dist，用户的解析器会照此拒绝安装。本检查在 PR 阶段比对"
-            "「声明」与「成员实际版本」，\n"
-            "正是补这段开发期不生效、发布期才生效的空档。"
+            "workspace 内部的 [tool.uv.sources] 仅在开发阶段生效，uv.lock 仅记录 editable 路径，\n"
+            "成员声明的版本约束会被忽略，因此 uv lock 与 uv sync 无法发现约束不一致。\n"
+            "uv build 生成的 wheel METADATA 仍会原样写入 Requires-Dist，安装时包管理器会据此拒绝安装。\n"
+            "该检查在拉取请求（PR）阶段对比依赖声明与成员实际版本，覆盖开发阶段不生效、发布阶段才生效的约束校验。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--diff",
         metavar="BASE_REF",
-        help="只报告由该基准之后改动的 pyproject.toml 触发或所在的违规（含 core 版本变化殃及的下游包）",
+        help="仅报告该基准之后改动的 pyproject.toml 涉及的违规项（包含受 core 版本变化影响的下游包）",
     )
     return parser
 
@@ -471,13 +468,13 @@ def main() -> int:
     warns = [v for v in reported if RULE_LEVELS[v.rule] == LEVEL_WARN]
     specs = "，".join(f"{edges[0][1].display()}×{len(edges)}" for _, edges in sorted(core_specs.items()))
 
-    scope_note = f"，范围为 {args.diff} 之后改动的 pyproject.toml 触发或所在的违规" if args.diff else ""
-    print(f"规则命中（本次报告/全量）：{detail}。")
+    scope_note = f"，范围为 {args.diff} 之后改动的 pyproject.toml 涉及的违规项" if args.diff else ""
+    print(f"规则违规统计（本次报告/全量）：{detail}。")
     print(
-        f"检查成员 {len(members)} 个，内部依赖边 {internal_edges} 条，其中 {core_edges} 条指向 {CORE_DISTRIBUTION}：{specs}。"
+        f"已检查 {len(members)} 个成员、{internal_edges} 条内部依赖边，其中 {core_edges} 条指向 {CORE_DISTRIBUTION}：{specs}。"
     )
     print(f"检查结果{scope_note}：error {len(errors)}，warn {len(warns)}。")
-    print("warn 是否使检查失败：否。钉版本只影响下游跟随升级，不构成发布阻塞。")
+    print("仅 error 级违规会导致检查失败。固定具体版本仅影响下游跟随升级，因此归为 warn 级。")
     return 1 if errors else 0
 
 

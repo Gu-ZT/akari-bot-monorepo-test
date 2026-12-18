@@ -104,7 +104,7 @@ _DEMO_MODULES = (
     },
 )
 
-# “加载状态”列依据模块加载状态映射展示，缺失时展示为未知，因此演示数据一并提供该映射。
+# “加载状态”列根据模块加载状态映射生成，缺失时展示为未知，因此演示数据一并提供该映射。
 _DEMO_LOAD_STATES = {"wiki": True, "mcmod": True, "arcaea": True, "arcaea-rss": False, "bilibili": True}
 
 
@@ -118,7 +118,7 @@ def parse_size(value: str) -> tuple[int, int]:
     try:
         size = (int(columns), int(rows))
     except ValueError as error:
-        raise argparse.ArgumentTypeError("尺寸格式应为 列x行，例如 110x30") from error
+        raise argparse.ArgumentTypeError("尺寸格式应为“列x行”，例如 110x30") from error
     if size[0] < 40 or size[1] < 12:
         raise argparse.ArgumentTypeError("尺寸过小，至少为 40x12")
     return size
@@ -236,7 +236,7 @@ async def capture(
     :param size: 虚拟终端尺寸。
     :param theme: ``dark`` 或 ``light``。
     :param live: 为 True 时读取当前实例的真实数据，否则使用自检快照。
-    :param keys: 页面就绪后依次按下的按键，用于截取弹窗与 2 级界面。
+    :param keys: 页面就绪后依次按下的按键，用于截取弹窗与子页面。
     :return: SVG 文本。
     """
     from akaribot.cli import i18n
@@ -275,7 +275,7 @@ async def capture(
             await pilot.press(key)
             await pilot.pause()
         if keys:
-            # 弹窗与 2 级界面在按键处理返回后才完成初始化，此处等待界面加载完成。
+            # 弹窗与子页面在按键处理返回后才完成初始化，此处等待界面加载完成。
             await asyncio.sleep(0.3)
             await pilot.pause()
         return reflow_text(app.export_screenshot(title=f"{TuiApp.TITLE} — {i18n.t(title_key)}"))
@@ -363,19 +363,20 @@ def _rasterize(svg_path: Path, png_path: Path, *, scale: int) -> str:
             if command is None:
                 if _render_cairosvg(svg_path, png_path, scale=scale):
                     return name
-                failures.append(f"{name}: 不可用")
+                failures.append(f"{name}：不可用")
                 continue
             result = subprocess.run(command, capture_output=True, text=True, check=False)
             if png_path.exists() and png_path.stat().st_size > 0:
                 return name
             detail = (result.stderr.strip().splitlines() or [str(result.returncode)])[-1]
-            failures.append(f"{name}: {detail}")
+            failures.append(f"{name}：{detail}")
     finally:
         if profile is not None:
             shutil.rmtree(profile, ignore_errors=True)
+    tried = "\n".join(f"  - {item}" for item in failures)
     raise SystemExit(
-        "找不到可用的位图渲染器，请安装 resvg、rsvg-convert 或 cairosvg，"
-        f"或用 {_CHROME_ENV} 指定 Chromium 系浏览器。已尝试：{'；'.join(failures)}"
+        "未找到可用的位图渲染器，请安装 resvg、rsvg-convert 或 cairosvg，"
+        f"或通过 {_CHROME_ENV} 指定 Chromium 系浏览器。\n已尝试：\n{tried}"
     )
 
 
@@ -401,12 +402,12 @@ async def _run(args: argparse.Namespace) -> int:
 
     page_keys = [key for key, _, _ in PAGES]
     if args.page not in page_keys:
-        raise SystemExit(f"未知页面 {args.page}，可选：{', '.join(page_keys)}")
+        raise SystemExit(f"未知页面 {args.page}，可选页面：{', '.join(page_keys)}")
     if args.lang not in SUPPORTED_LOCALES:
-        raise SystemExit(f"未知语言 {args.lang}，可选：{', '.join(SUPPORTED_LOCALES)}")
+        raise SystemExit(f"未知语言 {args.lang}，可选语言：{', '.join(SUPPORTED_LOCALES)}")
     # 按键可能触发新建、删除这类改动，批量截图时不允许按下。
     if args.all and args.keys:
-        raise SystemExit("--keys 仅用于单页截图，不能与 --all 同时使用")
+        raise SystemExit("不能同时指定 --all 与 --keys，因为 --keys 仅适用于单页截图")
     set_locale(args.lang)
 
     selected = page_keys if args.all else [args.page]
@@ -432,16 +433,16 @@ async def _run(args: argparse.Namespace) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="无界面截取 AkariBot TUI 页面并导出 SVG 与 PNG")
-    parser.add_argument("--page", default="dashboard", help="页面键，默认 dashboard")
-    parser.add_argument("--all", action="store_true", help="截取全部页面，此时 --out 视为目录")
-    parser.add_argument("--size", type=parse_size, default=DEFAULT_SIZE, help="终端尺寸，默认 110x30")
-    parser.add_argument("--theme", choices=("dark", "light"), default="dark", help="主题，默认 dark")
-    parser.add_argument("--lang", default="zh_cn", help="界面语言，默认 zh_cn")
-    parser.add_argument("--live", action="store_true", help="读取当前实例的真实数据，默认使用自检快照")
-    parser.add_argument("--keys", type=parse_keys, default=(), help="页面就绪后依次按下的按键，以逗号分隔")
-    parser.add_argument("--format", choices=("svg", "png", "both"), default="both", help="输出格式，默认 both")
-    parser.add_argument("--scale", type=int, default=2, help="位图像素倍数，默认 2")
-    parser.add_argument("-o", "--out", default=None, help="输出文件或目录，文件后缀决定格式，默认 tui-<页面>")
+    parser.add_argument("--page", default="dashboard", help="页面键，默认为 dashboard")
+    parser.add_argument("--all", action="store_true", help="截取全部页面，此时 --out 视为输出目录")
+    parser.add_argument("--size", type=parse_size, default=DEFAULT_SIZE, help="终端尺寸，默认为 110x30")
+    parser.add_argument("--theme", choices=("dark", "light"), default="dark", help="界面主题，默认为 dark")
+    parser.add_argument("--lang", default="zh_cn", help="界面语言，默认为 zh_cn")
+    parser.add_argument("--live", action="store_true", help="读取当前实例的真实数据，省略时使用自检快照")
+    parser.add_argument("--keys", type=parse_keys, default=(), help="页面就绪后依次按下的按键序列，以逗号分隔")
+    parser.add_argument("--format", choices=("svg", "png", "both"), default="both", help="输出格式，默认为 both")
+    parser.add_argument("--scale", type=int, default=2, help="位图像素倍数，默认为 2")
+    parser.add_argument("-o", "--out", default=None, help="输出文件或目录，按文件后缀自动识别格式，默认为 tui-<页面>")
     return parser
 
 

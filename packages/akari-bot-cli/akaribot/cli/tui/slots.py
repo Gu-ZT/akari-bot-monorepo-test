@@ -13,6 +13,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+from akaribot.cli import i18n
+
 _logger = logging.getLogger(__name__)
 
 TUI_SLOT_GROUP = "akaribot.tui.slots"
@@ -247,7 +249,7 @@ def probe_mascot_slot(
             loaded = entry_point.load()
             provider = _instantiate_provider(loaded, seed=resolved_seed)
             if not _has_minimal_interface(provider):
-                errors.append(f"{label}: provider missing descriptor, advance, or render")
+                errors.append(i18n.t("cli.tui.slots.missing_interface", label=label))
                 continue
             descriptor = provider.descriptor
             title = str(getattr(descriptor, "title", "") or getattr(descriptor, "provider_id", "") or label)

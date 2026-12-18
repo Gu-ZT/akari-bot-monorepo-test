@@ -56,7 +56,8 @@ async def get_b30(msg: Bot.MessageSession, bind_info) -> str:
     best = getBest(filtered, phi_count=3, best_count=27)
 
     Logger.debug(f"Phigros phi count: {len(best['phi'])}, best count: {len(best['best'])}")
-    return draw_b30(bind_info.username, summary["rks"], best["phi"], best["best"], song_info)
+    display_name = bind_info.username or msg.t("phigros.message.default_username")
+    return draw_b30(display_name, summary["rks"], best["phi"], best["best"], song_info)
 
 
 def draw_b30(

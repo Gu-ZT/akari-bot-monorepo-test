@@ -295,7 +295,11 @@ class CliClient:
             raise CliClientError("missing", argv, f"{argv[0]}: {error}", cause=error) from error
         except subprocess.TimeoutExpired as error:
             raise CliClientError(
-                "timeout", argv, f"{' '.join(argv)} timed out after {limit:g}s", timeout=limit, cause=error
+                "timeout",
+                argv,
+                i18n.t("cli.tui.client.timeout", command=" ".join(argv), seconds=f"{limit:g}"),
+                timeout=limit,
+                cause=error,
             ) from error
         except OSError as error:
             raise CliClientError("oserror", argv, f"{' '.join(argv)}: {error}", cause=error) from error
@@ -331,7 +335,7 @@ class CliClient:
             raise CliClientError(
                 "exit",
                 argv,
-                tail_text(stderr) or tail_text(stdout) or f"exit {completed.returncode}",
+                tail_text(stderr) or tail_text(stdout) or i18n.t("cli.tui.client.exit_code", code=completed.returncode),
                 returncode=completed.returncode,
                 stdout=stdout,
                 stderr=stderr,
@@ -352,7 +356,7 @@ class CliClient:
             raise CliClientError(
                 "empty",
                 argv,
-                "empty output",
+                i18n.t("cli.common.no_output"),
                 returncode=completed.returncode,
                 stdout=stdout,
                 stderr=stderr,
@@ -361,7 +365,7 @@ class CliClient:
             raise CliClientError(
                 "bad_payload",
                 argv,
-                "not an object",
+                i18n.t("cli.common.json_not_object"),
                 returncode=completed.returncode,
                 stdout=stdout,
                 stderr=stderr,
@@ -591,7 +595,11 @@ def run_local_core(
         raise CliClientError("missing", argv, f"{argv[0]}: {error}", cause=error) from error
     except subprocess.TimeoutExpired as error:
         raise CliClientError(
-            "timeout", argv, f"{' '.join(argv)} timed out after {timeout:g}s", timeout=timeout, cause=error
+            "timeout",
+            argv,
+            i18n.t("cli.tui.client.timeout", command=" ".join(argv), seconds=f"{timeout:g}"),
+            timeout=timeout,
+            cause=error,
         ) from error
     except OSError as error:
         raise CliClientError("oserror", argv, f"{' '.join(argv)}: {error}", cause=error) from error
@@ -624,7 +632,7 @@ def run_local_core_json(
         raise CliClientError(
             "exit",
             argv,
-            tail_text(stderr) or tail_text(stdout) or f"exit {completed.returncode}",
+            tail_text(stderr) or tail_text(stdout) or i18n.t("cli.tui.client.exit_code", code=completed.returncode),
             returncode=completed.returncode,
             stdout=stdout,
             stderr=stderr,
@@ -645,7 +653,7 @@ def run_local_core_json(
         raise CliClientError(
             "empty",
             argv,
-            "empty output",
+            i18n.t("cli.common.no_output"),
             returncode=completed.returncode,
             stdout=stdout,
             stderr=stderr,
@@ -654,7 +662,7 @@ def run_local_core_json(
         raise CliClientError(
             "bad_payload",
             argv,
-            "not an object",
+            i18n.t("cli.common.json_not_object"),
             returncode=completed.returncode,
             stdout=stdout,
             stderr=stderr,
@@ -749,7 +757,7 @@ def _adapters_from_registry_payload(payload: Any) -> Any:
             credential_fields=as_string_tuple(entry.get("credential_fields") or manifest.get("credential_fields")),
             listen_fields=as_string_tuple(entry.get("listen_fields") or manifest.get("listen_fields")),
         )
-    note = f"registry 返回的 {undetermined} 条条目无法判定为适配器，已忽略。" if undetermined else ""
+    note = i18n.t("cli.adapter.registry_undetermined", count=undetermined) if undetermined else ""
     return store.AdapterRegistry(adapters=adapters, available=True, note=note)
 
 
@@ -967,8 +975,8 @@ def local_available_payload(
 def _doctor_instance_label(config: Any, registry: Any) -> str:
     store = _adapter_store_mod()
     client_name, inferred = store.client_name_for(config, registry)
-    suffix = "（推断）" if inferred else ""
-    return f"{config.table}（{client_name}{suffix}）"
+    suffix = i18n.t("cli.doctor.conflict.inferred_suffix") if inferred else ""
+    return i18n.t("cli.doctor.conflict.instance_label", table=config.table, client_name=client_name, suffix=suffix)
 
 
 def _local_doctor_conflicts(scan: Any, registry: Any) -> list[dict[str, Any]]:
@@ -988,7 +996,6 @@ def _local_doctor_conflicts(scan: Any, registry: Any) -> list[dict[str, Any]]:
             if not store.hosts_overlap(endpoint.host, other_endpoint.host):
                 continue
             both_enabled = config.enabled and other.enabled
-            note = "" if both_enabled else "（相关实例未全部启用，启用后即会冲突）"
             first = _doctor_instance_label(config, registry)
             second = _doctor_instance_label(other, registry)
             conflicts.append(
@@ -997,9 +1004,13 @@ def _local_doctor_conflicts(scan: Any, registry: Any) -> list[dict[str, Any]]:
                     "level": "error" if both_enabled else "warning",
                     "platform": config.platform if config.platform == other.platform else "",
                     "instances": [config.table, other.table],
-                    "message": (
-                        f"端口冲突：{endpoint.display()} 与 {other_endpoint.display()} 同时被 "
-                        f"{first} 与 {second} 声明{note}"
+                    "message": i18n.t(
+                        "cli.doctor.conflict.port",
+                        address=endpoint.display(),
+                        other_address=other_endpoint.display(),
+                        first=first,
+                        second=second,
+                        note="" if both_enabled else i18n.t("cli.doctor.conflict.not_all_enabled"),
                     ),
                     "detail": {
                         "address": endpoint.display(),
@@ -1035,8 +1046,9 @@ def _local_doctor_conflicts(scan: Any, registry: Any) -> list[dict[str, Any]]:
         if len(members) < 2:
             continue
         all_enabled = all(member.enabled for member in members)
-        note = "" if all_enabled else "（相关实例未全部启用，启用后即会冲突）"
-        labels = "、".join(_doctor_instance_label(member, registry) for member in members)
+        labels = i18n.t("cli.common.list_separator").join(
+            _doctor_instance_label(member, registry) for member in members
+        )
         tables = [member.table for member in members]
         conflicts.append(
             {
@@ -1044,9 +1056,12 @@ def _local_doctor_conflicts(scan: Any, registry: Any) -> list[dict[str, Any]]:
                 "level": "error" if all_enabled else "warning",
                 "platform": platform,
                 "instances": tables,
-                "message": (
-                    f"登录信息重复：{labels}的 {name} 取值相同（已隐藏，长度 {len(normalized)}）{note}"
-                    "；两个进程会争抢同一账号的消息。"
+                "message": i18n.t(
+                    "cli.doctor.conflict.credential",
+                    labels=labels,
+                    field=name,
+                    length=len(normalized),
+                    note="" if all_enabled else i18n.t("cli.doctor.conflict.not_all_enabled"),
                 ),
                 "detail": {"field": name, "length": len(normalized), "tables": tables},
             }
@@ -1062,9 +1077,11 @@ def _local_doctor_conflicts(scan: Any, registry: Any) -> list[dict[str, Any]]:
                     "level": "warning",
                     "platform": config.platform,
                     "instances": [config.table],
-                    "message": (
-                        f"孤立配置：{config.path} 定义了 {config.table}，但平台 {config.platform} 的适配器包"
-                        "未安装；守护进程会跳过该实例。"
+                    "message": i18n.t(
+                        "cli.doctor.conflict.orphan",
+                        path=config.path,
+                        table=config.table,
+                        platform=config.platform,
                     ),
                     "detail": {"config_file": str(config.path), "table": config.table},
                 }
@@ -1077,7 +1094,7 @@ def _local_doctor_conflicts(scan: Any, registry: Any) -> list[dict[str, Any]]:
             "level": "error",
             "platform": "",
             "instances": [],
-            "message": f"配置文件无法解析：{error}",
+            "message": i18n.t("cli.doctor.conflict.config", error=error),
             "detail": {"error": error},
         }
         for error in scan.errors
@@ -1105,7 +1122,7 @@ def local_doctor_payload(root: Path | str, *, timeout: float = 60.0) -> dict[str
     return {
         "instance_root": str(target.root),
         "config_root": str(store.config_root(target)),
-        "implementation": "CLI 本地",
+        "implementation": i18n.t("cli.doctor.report.implementation_local"),
         "registry_available": registry.available,
         "registry_note": registry.note,
         "conflicts": conflicts,
@@ -1115,6 +1132,10 @@ def local_doctor_payload(root: Path | str, *, timeout: float = 60.0) -> dict[str
             "installed_adapters": sorted(registry.adapters),
             "unconfigured_adapters": unconfigured,
             "orphan_check": "ran" if registry.available else "skipped",
-            "credential_scope": "manifest credential_fields" if registry.available else "全部密钥字段",
+            "credential_scope": (
+                i18n.t("cli.doctor.credential_scope_manifest")
+                if registry.available
+                else i18n.t("cli.doctor.credential_scope_all_secrets")
+            ),
         },
     }

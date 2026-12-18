@@ -64,13 +64,13 @@
 
 ```bash
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
-.venv/bin/python tools/lint_comments.py
-.venv/bin/python tools/lint_boundaries.py
-.venv/bin/python tools/lint_versions.py
+.venv/bin/python .agents/scripts/lint_comments.py
+.venv/bin/python .agents/scripts/lint_boundaries.py
+.venv/bin/python .agents/scripts/lint_versions.py
 ```
 
 - 5 道检查均覆盖整个仓库，任何一项未通过都不提交。
-- 全量用例的失败清单与 `tools/test_baseline.txt` 按名称一一对应。
+- 全量用例的失败清单与 `.agents/scripts/test_baseline.txt` 按名称一一对应。
 - 包内有源码改动即升级该包 `version`，或在提交信息最后一段添加 `Skip-Version: true`、`Skip-Version: <包名>[, <包名>]`。
 - 修改 `pyproject.toml` 中的 `version` 后必须执行 `uv lock`，使 `uv.lock` 记录的成员包版本保持同步。
 - 禁止擅自提交，改动保留在工作区，等待用户检视（参见 `docs/agents/release.md`）。
@@ -116,7 +116,7 @@
 不写比喻、拟人、感叹号与表情符号。
 ```
 
-编写完成后运行 `.venv/bin/python tools/lint_comments.py`，该脚本检查新增与修改的行。机械项由脚本拦截，语义项在第五步“文风审核”中按压缩风格卡复核。
+编写完成后运行 `.venv/bin/python .agents/scripts/lint_comments.py`，该脚本检查新增与修改的行。机械项由脚本拦截，语义项在第五步“文风审核”中按压缩风格卡复核。
 
 ## 常用命令
 

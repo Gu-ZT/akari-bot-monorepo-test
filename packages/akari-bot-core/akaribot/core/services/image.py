@@ -13,6 +13,7 @@ from akaribot.core.builtins.message.chain import MessageChain, MessageNodes
 from akaribot.core.builtins.message.elements import PlainElement, ImageElement, EmbedElement
 from akaribot.core.config.base import CoreConfig
 from akaribot.core.constants.path import templates_path
+from akaribot.core.i18n import get_core_locale
 from akaribot.core.logger import Logger
 from akaribot.core.utils.cache import random_cache_path
 from akaribot.core.utils.web_render import web_render, ElementScreenshotOptions
@@ -106,12 +107,15 @@ async def msgchain2image(
                     Logger.exception(f"Unable to get embed image {m.image.path}, skipping the image: ")
                     m.image = None
         renderable_list.append(m)
-    title = "Message List"
-    if session and session.locale:
-        title = session.locale.t("message.list")
+    locale = session.locale if session and session.locale else get_core_locale()
+    title = locale.t("message.list")
+    embed_link_text = locale.t("message.embed.link")
+    embed_inline_text = locale.t("message.embed.inline")
 
     html_content = await env.get_template("msgchain_to_image.html").render_async(
         title=title,
+        embed_link_text=embed_link_text,
+        embed_inline_text=embed_inline_text,
         message_list=renderable_list,
         isinstance=isinstance,
         PlainElement=PlainElement,

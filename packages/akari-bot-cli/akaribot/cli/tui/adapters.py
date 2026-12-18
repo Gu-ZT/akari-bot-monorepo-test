@@ -746,8 +746,6 @@ class SubprocessAdapterSource:
                     available=False,
                     note=i18n.t(
                         "cli.tui.adapters.peer_entrypoint_unavailable",
-                        entry="adapter peers",
-                        cmd=error.command,
                         code=error.returncode,
                         tail=tail,
                     ),
@@ -1757,7 +1755,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
                 self.app,
                 i18n.t("cli.tui.adapters.pick_toggle"),
                 severity="warning",
-                title="enable",
+                title=i18n.t("cli.tui.adapters.action_toggle"),
             )
             return
         if record.installable:

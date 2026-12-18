@@ -401,12 +401,12 @@ async def test_webui_update(tester: Tester):
     await tester.test(_test_update_skips_git_outside_repository, "非 Git 部署跳过拉取测试")
     await tester.test(_test_update_rejects_binary_mode, "二进制部署拒绝更新测试")
     await tester.test(_test_update_rejects_concurrent_request, "并发更新拦截测试")
-    await tester.test(_test_update_rejects_invalid_force, "非法参数拦截测试")
+    await tester.test(_test_update_rejects_invalid_force, "无效参数拦截测试")
     await tester.test(_test_restart_waits_for_active_sessions, "重启等待活跃会话测试")
     await tester.test(_test_restart_force_skips_waiting, "强制重启跳过等待测试")
     await tester.test(_test_restart_wait_times_out, "重启等待超时测试")
     await tester.test(
-        _test_restart_falls_back_to_local_exit_when_server_unreachable, "服务端不可达时回退本地重启退出测试"
+        _test_restart_falls_back_to_local_exit_when_server_unreachable, "服务端不可达时回退至当前进程重启测试"
     )
     await tester.test(_test_schedule_restart_force_upgrades_pending_wait, "强制重启升级等待任务测试")
     await tester.test(_test_restart_endpoint_passes_force, "重启接口传递参数测试")

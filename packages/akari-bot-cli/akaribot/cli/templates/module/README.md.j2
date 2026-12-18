@@ -45,7 +45,7 @@ tests/test_[@module_name@].py  # 集成测试（可选）
 
 `config.py` 中以 `on_module_config` 声明的字段会生成实例配置文件中的 `[module_[@module_name@]]` 配置表。字段名称一律以模块名称作前缀，配置注释读取 `locales/zh_cn.json` 的 `config.comments.module_[@module_name@].<字段名称>`。
 
-登录信息字段需要新建一个配置类并向装饰器传入 `secret=True`，该表不进入 `~config` 的明文输出。
+登录信息字段需要单独定义配置类，并在装饰器中传入 `secret=True`。`~config` 明文输出时默认隐藏该表。
 {% endif %}
 {% if has_database | default(false) %}
 

@@ -70,7 +70,7 @@
     </style>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Message Chain</title>
+    <title>{{ title }}</title>
 </head>
 <body>
     <div class="botbox mdui-prose">
@@ -100,7 +100,7 @@
 
                     {% if value.url %}
                     <p>
-                        <a href="{{ value.url }}" target="_blank">Link</a>
+                        <a href="{{ value.url }}" target="_blank">{{ embed_link_text }}</a>
                     </p>
                     {% endif %}
 
@@ -109,7 +109,7 @@
                         {% for field in value.fields %}
                             <li>
                                 <strong>{{ field.name }}</strong>: {{ field.value }}
-                                {% if field.inline %} (inline) {% endif %}
+                                {% if field.inline %} {{ embed_inline_text }} {% endif %}
                             </li>
                         {% endfor %}
                     </ul>

@@ -646,19 +646,19 @@ def _perform_update(
         if workspace_root is not None:
             resolved = engine.workspace_target(workspace_root, info.dist, index=workspace_idx)
             if resolved is None:
-                # 三元组第二项为 --json 结果数据中的 reason 字段，属于格式约定而保留原文，第三项仅供文本展示。
-                skipped.append((info.dist, "工作区里没有该包", i18n.t("cli.module.update.skip_no_workspace")))
+                reason = i18n.t("cli.module.update.skip_no_workspace")
+                skipped.append((info.dist, reason, reason))
                 continue
             plans.append(resolved)
             continue
         latest = catalog.latest(info.dist) if catalog else None
         if not latest:
-            skipped.append((info.dist, "registry 里没有该分发", i18n.t("cli.module.update.skip_no_registry")))
+            reason = i18n.t("cli.module.update.skip_no_registry")
+            skipped.append((info.dist, reason, reason))
             continue
         if latest == info.version and not force:
-            skipped.append(
-                (info.dist, f"已是最新（{latest}）", i18n.t("cli.module.update.skip_up_to_date", version=latest))
-            )
+            reason = i18n.t("cli.module.update.skip_up_to_date", version=latest)
+            skipped.append((info.dist, reason, reason))
             continue
         plans.append(
             engine.InstallTarget(dist=info.dist, version=latest, specs=(f"{info.dist}=={latest}",), source="registry")
@@ -687,10 +687,9 @@ def _perform_update(
     completed = engine.CommandRunner(verbose=verbose).run_streaming(argv, env=engine.uv_environment(target_instance))
     if completed.returncode != 0:
         summary = engine.summarize_uv_error(completed.stderr or completed.stdout or "")
-        # failed_details[].reason 是 --json 输出格式约定的一部分，保持原文。面向用户的提示另行本地化。
-        failures = [(plan.dist, f"更新包失败：{summary}") for plan in plans]
-        payload = _update_payload(updated=[], plans=plans, failed=failures, skipped=skipped, notified=[], dry_run=False)
         message = i18n.t("cli.module.update.failed", detail=summary)
+        failures = [(plan.dist, message) for plan in plans]
+        payload = _update_payload(updated=[], plans=plans, failed=failures, skipped=skipped, notified=[], dry_run=False)
         if not json_mode:
             fail(message)
         warn(message)

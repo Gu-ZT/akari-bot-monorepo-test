@@ -10,7 +10,7 @@
 | `[@author@]` | 作者名称 |
 | `[@license@]` | 许可证标识 |
 
-该目录沿用 `templates/module/` 的 5 个占位符名称，`tools/render_templates.py` 的样例渲染无需修改即可覆盖。
+该目录沿用 `templates/module/` 的 5 个占位符名称，`.agents/scripts/render_templates.py` 的样例渲染无需修改即可覆盖。
 
 该脚本仅识别这 5 个占位符名称，其余取值通过 Jinja2 变量传入并带有 `default` 过滤器，样例渲染不会因缺少字段而失败。
 

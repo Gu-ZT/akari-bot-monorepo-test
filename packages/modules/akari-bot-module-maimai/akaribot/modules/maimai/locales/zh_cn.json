@@ -69,6 +69,7 @@
     "maimai.message.friend_code_invalid": "好友码应为数字，请检查输入。",
     "maimai.message.forbidden": "无法获取数据，请检查隐私设置。",
     "maimai.message.forbidden.eula": "无法获取数据，请前往查分器并同意用户协议。\n查分器地址：https://www.diving-fish.com/maimaidx/prober",
+    "maimai.message.genre.utage": "宴会场",
     "maimai.message.goal_invalid": "无效的目标评级，请检查输入。",
     "maimai.message.grade": "以下为“${grade}”段位认定列表：\n${content}\n生命上限：${life}\n${condition}",
     "maimai.message.grade_invalid": "无效的段位，请检查输入。",
@@ -125,5 +126,7 @@
     "maimai.message.user_not_found.df": "未找到用户，请确保此玩家的用户名与查分器中的用户名一致。",
     "maimai.message.user_not_found.lx": "未找到用户，请确认落雪咖啡屋账号是否已上传成绩记录。",
     "maimai.message.user_unbound": "未绑定账号，请使用“${cmd}”完成账号绑定。",
-    "maimai.message.user_unbound.qq": "未绑定用户，请访问查分器并绑定你的 QQ 号。\n查分器地址：https://www.diving-fish.com/maimaidx/prober"
+    "maimai.message.user_unbound.qq": "未绑定用户，请访问查分器并绑定你的 QQ 号。\n查分器地址：https://www.diving-fish.com/maimaidx/prober",
+    "maimai.message.utage.comment": "“${comment}”",
+    "maimai.message.utage.default_comment": "“Let's party!”"
 }

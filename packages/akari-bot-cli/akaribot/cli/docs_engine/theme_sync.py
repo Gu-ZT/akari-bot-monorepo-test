@@ -13,6 +13,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from akaribot.cli import i18n
+
 from .model import DocsError
 
 THEME_SUBMODULE = "vendor/akari-bot-docs-template"
@@ -206,4 +208,4 @@ def _run(argv: Sequence[str], cwd: Path, runner: Runner | None) -> subprocess.Co
 
 def _tail(text: str) -> str:
     content = (text or "").strip()
-    return content[-_LOG_TAIL_LIMIT:] if content else "git command failed"
+    return content[-_LOG_TAIL_LIMIT:] if content else i18n.t("cli.docs.reason.git_failed")

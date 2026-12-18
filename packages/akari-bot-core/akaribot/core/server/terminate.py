@@ -14,9 +14,9 @@ from akaribot.core.utils.web_render import close_web_render
 from .background_tasks import stop_background_task
 from .lifecycle import BackgroundTaskLifecycle
 
-# 通知守护进程重启全部子进程的约定退出码，与 core.entrypoints.run 保持一致。
+# 通知守护进程重启全部子进程的退出码，与 core.entrypoints.run 保持一致。
 RESTART_EXIT_CODE = 33
-# 延迟触发主循环停止的秒数，为发起重启的 RPC 任务预留返回响应的时间窗口。
+# 延迟触发主循环停止的时间（单位为秒），为发起重启的 RPC 请求预留返回响应的时间窗口。
 RESTART_TRIGGER_DELAY_SECONDS = 0.05
 
 _restart_task: asyncio.Task | None = None
@@ -26,9 +26,9 @@ _restart_trigger_handle: asyncio.TimerHandle | None = None
 
 
 def register_restart_trigger(trigger: Callable[[], None] | None) -> None:
-    """注册或清除用于唤醒服务端主循环执行重启退出的回调函数。
+    """注册或清除用于触发服务端主循环重启退出的回调函数。
 
-    :param trigger: 唤醒服务端主循环的无参数回调函数，传入 ``None`` 表示清除注册。
+    :param trigger: 触发服务端主循环退出的无参数回调函数，传入 ``None`` 时清除已注册的回调。
     """
     global _restart_trigger
     _restart_trigger = trigger
@@ -57,10 +57,10 @@ def _invoke_restart_trigger() -> None:
 
 
 def request_restart(*, delay: float = 0.0) -> bool:
-    """确保同一时间仅受理 1 次服务端重启请求，并通知主循环协作式退出。
+    """记录服务端重启请求并通知主循环清理后退出，同一时间仅受理 1 次请求。
 
-    :param delay: 触发主循环退出的延迟秒数，大于 0 时预留时间供当前 RPC 发送响应。
-    :return: 首次受理重启请求返回 ``True``，已有重启请求正在执行时返回 ``False``。
+    :param delay: 延迟触发主循环退出的时间（单位为秒），大于 0 时为当前 RPC 预留发送响应的时间。
+    :return: 首次受理请求时返回 ``True``，已有重启请求在处理中时返回 ``False``。
     """
     global _restart_requested, _restart_trigger_handle
     if _restart_requested:
@@ -120,15 +120,15 @@ async def cleanup_sessions():
 
 
 async def restart(*, delay: float = RESTART_TRIGGER_DELAY_SECONDS):
-    """触发服务器协作式重启，并由主入口以退出码 33 正常退出。
+    """触发服务端重启，由主入口清理资源后返回退出码 33。
 
-    :param delay: 在主循环托管模式下延迟唤醒主循环的秒数。
+    :param delay: 主循环运行期间延迟触发退出的时间（单位为秒）。
     """
     global _restart_task
     if _restart_trigger is not None:
         request_restart(delay=delay)
         return
-    # 未挂载服务端主循环时进入回退路径，执行清理后仍通过 sys.exit 正常结束进程。
+    # 未关联服务端主循环时直接执行清理，再通过 `sys.exit` 返回退出码 33 结束进程。
     _restart_task = asyncio.current_task()
     request_restart(delay=0.0)
     await cleanup_sessions()

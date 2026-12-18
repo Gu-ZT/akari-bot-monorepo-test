@@ -19,7 +19,7 @@ packages/
 
 - `akaribot`、`akaribot.modules`、`akaribot.adapters`、`akaribot.assets` 是 PEP 420 命名空间目录，禁止包含 `__init__.py`。`akaribot.core`、`akaribot.testing`、各模块、适配器与资源包是常规包。
 - 包发现通过 entry points（`akaribot.modules` / `akaribot.adapters`）完成，目录扫描仅作为备用方案。每个模块、适配器与资源包在各自的导入包目录下包含 `manifest.toml`，locales、assets 与 migrations 均相对该文件解析。`akaribot.core`、`akaribot.cli` 与独立副本 `html2text` 不包含该文件。
-- 模块仅导入 `akaribot.core.api` 的公开接口，适配器额外导入 `akaribot.core.api.adapters`。`tools/lint_boundaries.py` 的规则 B8 同时检查模块包与适配器包，当代码通过深路径导入未收录符号时发出告警。
+- 模块仅导入 `akaribot.core.api` 的公开接口，适配器额外导入 `akaribot.core.api.adapters`。`.agents/scripts/lint_boundaries.py` 的规则 B8 同时检查模块包与适配器包，当代码通过深路径导入未收录符号时发出告警。
 - `akaribot.core` 内部分离业务服务与通用工具。`akaribot.core.services` 收录依赖内置运行时、数据库或配置模板的领域服务，`akaribot.core.utils` 仅保留底层通用工具模块。
 - core 内部出现循环依赖时，在函数内延迟导入或通过专用访问器获取（例如 `akaribot.core.builtins.bot.accessor.get_bot()`）。
 - CLI 与 core 之间仅通过子进程通信，入口为 `python -m akaribot.core.entrypoints.{run,registry,config,data,db,peers,modules,docs,rpc}`。

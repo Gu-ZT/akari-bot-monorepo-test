@@ -18,6 +18,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from akaribot.cli import i18n
+
 from .chat_i18n import LocaleBundle, compile_chat_examples, inject_module_fact_props, locale_dirs_for_packages
 from .config import DEFAULT_ASSETS_DIR, DocsConfig, DocsLocaleConfig, site_asset_path
 from .facts import collect_cli_commands, collect_cli_facts, collect_cli_groups
@@ -211,7 +213,9 @@ def _locale_package(
         pages = _scan_locale_pages(lang_dir) if lang_dir.is_dir() else list(package.pages)
     if package.key == "core" and package.api_catalog:
         existing = {page.path for page in pages}
-        pages = list(pages) + [page for page in _api_doc_pages(package.api_catalog) if page.path not in existing]
+        pages = list(pages) + [
+            page for page in _api_doc_pages(package.api_catalog, locale_tag=locale.tag) if page.path not in existing
+        ]
     return replace(package, title=title or package.title, summary=summary or package.summary, pages=pages)
 
 
@@ -261,14 +265,20 @@ def _package_entry(package: DocPackage) -> str:
 
 
 API_CATALOG_PLACEHOLDER = "<!-- API_CATALOG -->"
-API_CATALOG_SUBMENU = "完整 API 导出清单"
+API_CATALOG_SUBMENU_KEY = "cli.docs.api.submenu"
 API_CATALOG_INDEX = "api-reference.md"
 API_CATALOG_DIR = "api"
 API_CATALOG_OTHERS = "api/functions-and-constants.md"
 
 
+def _api_t(locale_tag: str | None, key: str, **params: object) -> str:
+    return i18n.locale(locale_tag).t(key, **params) if locale_tag else i18n.t(key, **params)
+
+
 def _api_page_specs(
     catalog: Mapping[str, object],
+    *,
+    locale_tag: str | None = None,
 ) -> tuple[list[dict[str, object]], dict[str, str]]:
     classes: list[tuple[str, Mapping[str, object]]] = []
     others: list[tuple[str, Mapping[str, object]]] = []
@@ -295,7 +305,7 @@ def _api_page_specs(
     specs: list[dict[str, object]] = [
         {
             "path": API_CATALOG_INDEX,
-            "title": "API 导出索引",
+            "title": _api_t(locale_tag, "cli.docs.api.index_title"),
             "submenu": "",
             "entries": [],
             "kind": "index",
@@ -355,7 +365,7 @@ def _api_page_specs(
         specs.append(
             {
                 "path": path,
-                "title": "函数与常量",
+                "title": _api_t(locale_tag, "cli.docs.api.others_title"),
                 "submenu": group_name,
                 "group": group_name,
                 "entries": list(entries),
@@ -369,63 +379,91 @@ def _api_page_specs(
     return specs, page_by_name
 
 
-def _api_body_lines(entry: Mapping[str, object], level: int, *, prefix: str = "") -> list[str]:
+def _api_kind_labels(locale_tag: str | None) -> dict[str, str]:
+    return {
+        "class": _api_t(locale_tag, "cli.docs.api.kind_class"),
+        "function": _api_t(locale_tag, "cli.docs.api.kind_function"),
+        "constant": _api_t(locale_tag, "cli.docs.api.kind_constant"),
+    }
+
+
+def _api_body_lines(
+    entry: Mapping[str, object],
+    level: int,
+    *,
+    prefix: str = "",
+    locale_tag: str | None = None,
+) -> list[str]:
     name = str(entry.get("name", "")).strip()
     full = name if not prefix or name.startswith(f"{prefix}.") else f"{prefix}.{name}"
     kind = str(entry.get("kind", ""))
-    labels = {"class": "类", "function": "函数", "constant": "常量"}
-    lines = [f"{'#' * level} `{full}`", "", labels.get(kind, kind) + "。", ""]
+    labels = _api_kind_labels(locale_tag)
+    lines = [
+        f"{'#' * level} `{full}`",
+        "",
+        _api_t(locale_tag, "cli.docs.api.kind_line", label=labels.get(kind, kind)),
+        "",
+    ]
     description = str(entry.get("description", "")).strip()
-    lines.append(description or "暂无对应描述。")
+    lines.append(description or _api_t(locale_tag, "cli.docs.api.no_description"))
     signature = str(entry.get("signature", "")).strip()
     if signature:
-        lines.extend(["", f"签名：`{signature}`"])
+        lines.extend(["", _api_t(locale_tag, "cli.docs.api.signature", signature=signature)])
     parameters = entry.get("parameters", [])
     if isinstance(parameters, list) and parameters:
-        lines.extend(["", "参数："])
-        lines.extend(_api_parameter_lines(parameters))
+        lines.extend(["", _api_t(locale_tag, "cli.docs.api.parameters")])
+        lines.extend(_api_parameter_lines(parameters, locale_tag=locale_tag))
     methods = entry.get("methods", [])
     if isinstance(methods, list):
         for method in methods:
             if isinstance(method, Mapping):
-                lines.extend([""] + _api_method_lines(method, full, level + 1))
+                lines.extend([""] + _api_method_lines(method, full, level + 1, locale_tag=locale_tag))
     nested = entry.get("nested", [])
     if isinstance(nested, list):
         for child in nested:
             if isinstance(child, Mapping):
-                lines.extend([""] + _api_body_lines(child, level + 1, prefix=full))
+                lines.extend([""] + _api_body_lines(child, level + 1, prefix=full, locale_tag=locale_tag))
     return lines
 
 
-def _api_method_lines(entry: Mapping[str, object], class_name: str, level: int) -> list[str]:
+def _api_method_lines(
+    entry: Mapping[str, object],
+    class_name: str,
+    level: int,
+    *,
+    locale_tag: str | None = None,
+) -> list[str]:
     name = str(entry.get("name", "")).strip()
     full = f"{class_name}.{name}"
     lines = [f"{'#' * level} `{full}`", ""]
     description = str(entry.get("description", "")).strip()
-    lines.append(description or "暂无对应描述。")
+    lines.append(description or _api_t(locale_tag, "cli.docs.api.no_description"))
     signature = str(entry.get("signature", "")).strip()
     if signature:
-        lines.extend(["", f"签名：`{signature}`"])
+        lines.extend(["", _api_t(locale_tag, "cli.docs.api.signature", signature=signature)])
     parameters = entry.get("parameters", [])
     if isinstance(parameters, list) and parameters:
-        lines.extend(["", "参数："])
-        lines.extend(_api_parameter_lines(parameters))
+        lines.extend(["", _api_t(locale_tag, "cli.docs.api.parameters")])
+        lines.extend(_api_parameter_lines(parameters, locale_tag=locale_tag))
     return lines
 
 
-def _api_landing_markdown(specs: Sequence[Mapping[str, object]]) -> str:
+def _api_landing_markdown(specs: Sequence[Mapping[str, object]], *, locale_tag: str | None = None) -> str:
+    other_group = _api_t(locale_tag, "cli.docs.api.other_group")
+    others_title = _api_t(locale_tag, "cli.docs.api.others_title")
     groups: dict[str, list[Mapping[str, object]]] = {}
     for spec in specs:
         if spec.get("kind") == "index":
             continue
-        group_name = str(spec.get("group", "") or "其他")
+        group_name = str(spec.get("group", "") or other_group)
         groups.setdefault(group_name, []).append(spec)
-    lines = ["", "按导出名拆成独立页面。" if groups else "当前构建没有生成 API 目录。", ""]
+    intro = _api_t(locale_tag, "cli.docs.api.split_intro" if groups else "cli.docs.api.empty")
+    lines = ["", intro, ""]
     for group_name, group_specs in groups.items():
         lines.extend([f"## {group_name}", ""])
         for spec in group_specs:
             if spec.get("kind") == "others":
-                lines.append(f"- [函数与常量]({spec.get('path')})")
+                lines.append(f"- [{others_title}]({spec.get('path')})")
                 continue
             name = str(spec.get("title", ""))
             path = str(spec.get("path", ""))
@@ -434,20 +472,21 @@ def _api_landing_markdown(specs: Sequence[Mapping[str, object]]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _api_page_markdown(spec: Mapping[str, object]) -> str:
+def _api_page_markdown(spec: Mapping[str, object], *, locale_tag: str | None = None) -> str:
     if spec.get("kind") == "others":
-        lines = ["# 函数与常量", ""]
+        lines = [f"# {_api_t(locale_tag, 'cli.docs.api.others_title')}", ""]
         for entry in spec.get("entries", []):
             if isinstance(entry, Mapping):
-                lines.extend(_api_body_lines(entry, 2))
+                lines.extend(_api_body_lines(entry, 2, locale_tag=locale_tag))
                 lines.append("")
         return "\n".join(lines).rstrip() + "\n"
     entry = next((item for item in spec.get("entries", []) if isinstance(item, Mapping)), {})
-    return "\n".join(_api_body_lines(entry, 1)).rstrip() + "\n"
+    return "\n".join(_api_body_lines(entry, 1, locale_tag=locale_tag)).rstrip() + "\n"
 
 
-def _api_doc_pages(catalog: Mapping[str, object]) -> list[DocPage]:
-    specs, _ = _api_page_specs(catalog)
+def _api_doc_pages(catalog: Mapping[str, object], *, locale_tag: str | None = None) -> list[DocPage]:
+    specs, _ = _api_page_specs(catalog, locale_tag=locale_tag)
+    default_submenu = _api_t(locale_tag, API_CATALOG_SUBMENU_KEY)
     pages: list[DocPage] = []
     for index, spec in enumerate(specs):
         path = str(spec.get("path", ""))
@@ -458,24 +497,24 @@ def _api_doc_pages(catalog: Mapping[str, object]) -> list[DocPage]:
                 path=path,
                 title=str(spec.get("title", "")),
                 order=901 + index,
-                submenu=str(spec.get("submenu") or API_CATALOG_SUBMENU),
+                submenu=str(spec.get("submenu") or default_submenu),
             )
         )
     return pages
 
 
-def _write_api_pages(destination: Path, catalog: Mapping[str, object]) -> None:
-    specs, _ = _api_page_specs(catalog)
+def _write_api_pages(destination: Path, catalog: Mapping[str, object], *, locale_tag: str | None = None) -> None:
+    specs, _ = _api_page_specs(catalog, locale_tag=locale_tag)
     for spec in specs:
         if spec.get("kind") == "index":
             continue
         path = destination / str(spec.get("path", ""))
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(_api_page_markdown(spec), encoding="utf-8")
+        path.write_text(_api_page_markdown(spec, locale_tag=locale_tag), encoding="utf-8")
     index = destination / API_CATALOG_INDEX
     if index.is_file():
         text = index.read_text(encoding="utf-8")
-        landing = _api_landing_markdown(specs)
+        landing = _api_landing_markdown(specs, locale_tag=locale_tag)
         if API_CATALOG_PLACEHOLDER in text:
             text = text.replace(API_CATALOG_PLACEHOLDER, landing)
         else:
@@ -620,12 +659,14 @@ def _link_api_references(text: str, catalog: Mapping[str, object]) -> str:
     return "\n".join(result) + ("\n" if text.endswith("\n") else "")
 
 
-def _api_catalog_markdown(catalog: Mapping[str, object]) -> str:
+def _api_catalog_markdown(catalog: Mapping[str, object], *, locale_tag: str | None = None) -> str:
     groups = catalog.get("groups", [])
     if not isinstance(groups, list) or not groups:
-        return "当前构建没有生成 API 目录。\n"
+        return _api_t(locale_tag, "cli.docs.api.empty") + "\n"
     lines: list[str] = []
-    kind_labels = {"class": "类", "function": "函数", "constant": "常量"}
+    kind_labels = _api_kind_labels(locale_tag)
+    no_description = _api_t(locale_tag, "cli.docs.api.no_description")
+    parameters_heading = _api_t(locale_tag, "cli.docs.api.parameters")
     for group in groups:
         if not isinstance(group, Mapping):
             continue
@@ -641,19 +682,19 @@ def _api_catalog_markdown(catalog: Mapping[str, object]) -> str:
             kind = str(entry.get("kind", ""))
             lines.append(f"### `{name}`")
             lines.append("")
-            lines.append(kind_labels.get(kind, kind) + "。")
+            lines.append(_api_t(locale_tag, "cli.docs.api.kind_line", label=kind_labels.get(kind, kind)))
             description = str(entry.get("description", "")).strip()
             lines.append("")
-            lines.append(description or "暂无对应描述。")
+            lines.append(description or no_description)
             signature = str(entry.get("signature", "")).strip()
             if signature:
                 lines.append("")
-                lines.append(f"签名：`{signature}`")
+                lines.append(_api_t(locale_tag, "cli.docs.api.signature", signature=signature))
             parameters = entry.get("parameters", [])
             if isinstance(parameters, list) and parameters:
                 lines.append("")
-                lines.append("参数：")
-                lines.extend(_api_parameter_lines(parameters))
+                lines.append(parameters_heading)
+                lines.extend(_api_parameter_lines(parameters, locale_tag=locale_tag))
             methods = entry.get("methods", [])
             if isinstance(methods, list) and methods:
                 for method in methods:
@@ -664,16 +705,16 @@ def _api_catalog_markdown(catalog: Mapping[str, object]) -> str:
                     lines.append(f"#### `{name}.{method_name}`")
                     lines.append("")
                     method_description = str(method.get("description", "")).strip()
-                    lines.append(method_description or "暂无对应描述。")
+                    lines.append(method_description or no_description)
                     lines.append("")
                     method_signature = str(method.get("signature", "")).strip()
                     if method_signature:
-                        lines.append(f"签名：`{method_signature}`")
+                        lines.append(_api_t(locale_tag, "cli.docs.api.signature", signature=method_signature))
                         lines.append("")
                     method_parameters = method.get("parameters", [])
                     if isinstance(method_parameters, list) and method_parameters:
-                        lines.append("参数：")
-                        lines.extend(_api_parameter_lines(method_parameters))
+                        lines.append(parameters_heading)
+                        lines.extend(_api_parameter_lines(method_parameters, locale_tag=locale_tag))
             nested_entries = entry.get("nested", [])
             if isinstance(nested_entries, list) and nested_entries:
                 for nested in nested_entries:
@@ -685,7 +726,7 @@ def _api_catalog_markdown(catalog: Mapping[str, object]) -> str:
                     lines.append(f"### `{nested_name}`")
                     lines.append("")
                     nested_description = str(nested.get("description", "")).strip()
-                    lines.append(nested_description or "暂无对应描述。")
+                    lines.append(nested_description or no_description)
                     nested_methods = nested.get("methods", [])
                     if isinstance(nested_methods, list):
                         for method in nested_methods:
@@ -698,22 +739,23 @@ def _api_catalog_markdown(catalog: Mapping[str, object]) -> str:
                             lines.append(f"#### `{nested_name}.{method_name}`")
                             lines.append("")
                             method_description = str(method.get("description", "")).strip()
-                            lines.append(method_description or "暂无对应描述。")
+                            lines.append(method_description or no_description)
                             lines.append("")
                             method_signature = str(method.get("signature", "")).strip()
                             if method_signature:
-                                lines.append(f"签名：`{method_signature}`")
+                                lines.append(_api_t(locale_tag, "cli.docs.api.signature", signature=method_signature))
                                 lines.append("")
                             method_parameters = method.get("parameters", [])
                             if isinstance(method_parameters, list) and method_parameters:
-                                lines.append("参数：")
-                                lines.extend(_api_parameter_lines(method_parameters))
+                                lines.append(parameters_heading)
+                                lines.extend(_api_parameter_lines(method_parameters, locale_tag=locale_tag))
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _api_parameter_lines(parameters: Iterable[object]) -> list[str]:
+def _api_parameter_lines(parameters: Iterable[object], *, locale_tag: str | None = None) -> list[str]:
     lines: list[str] = []
+    detail_sep = _api_t(locale_tag, "cli.docs.api.param_detail_sep")
     for parameter in parameters:
         if not isinstance(parameter, Mapping):
             continue
@@ -725,11 +767,11 @@ def _api_parameter_lines(parameters: Iterable[object]) -> list[str]:
         if type_name:
             detail += f"`{type_name}`"
         if default:
-            detail += ("，" if detail else "") + f"默认 `{default}`"
-        suffix = f"（{detail}）" if detail else ""
+            detail += (detail_sep if detail else "") + _api_t(locale_tag, "cli.docs.api.param_default", value=default)
+        suffix = _api_t(locale_tag, "cli.docs.api.param_suffix", detail=detail) if detail else ""
         line = f"- `{name}`{suffix}"
         if description:
-            line += f"：{description}"
+            line += _api_t(locale_tag, "cli.docs.api.param_desc", description=description)
         lines.append(line)
     return lines
 
@@ -809,7 +851,7 @@ def _copy_package(
         page = destination / "index.md"
         page.write_text(f"# {package.title}\n\n{package.summary or package.name}\n", encoding="utf-8")
     if package.key == "core" and package.api_catalog:
-        _write_api_pages(destination, package.api_catalog)
+        _write_api_pages(destination, package.api_catalog, locale_tag=locale.tag)
 
 
 def _rewrite_links(
@@ -940,7 +982,9 @@ def _write_index(
     for group, items in _grouped(packages).items():
         lines.extend([f"## {_group_title(group, locale.group_titles)}", ""])
         for package in items:
-            summary = f"：{package.summary}" if package.summary else ""
+            summary = (
+                _api_t(locale.tag, "cli.docs.api.param_desc", description=package.summary) if package.summary else ""
+            )
             lines.append(f"- [{package.title}]({_site_link(prefix, package.key, _package_entry(package))}){summary}")
         lines.append("")
     (source / "index.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
@@ -975,7 +1019,11 @@ def _load_home_config() -> dict[str, object]:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason=str(exc)) from exc
     if not isinstance(payload, dict) or payload.get("schema") != 1:
-        raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="schema must be 1")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(HOME_CONFIG),
+            reason=i18n.t("cli.docs.reason.schema_must_be_one"),
+        )
     return payload
 
 
@@ -1007,17 +1055,29 @@ def _home_payload(
             return package_href(str(value["package"]), str(page) if page else None)
         if "href" in value:
             return str(value["href"])
-        raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="link has no target")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(HOME_CONFIG),
+            reason=i18n.t("cli.docs.reason.link_no_target"),
+        )
 
     def links(value: object) -> list[dict[str, str]]:
         if value is None:
             return []
         if not isinstance(value, list):
-            raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="links must be a list")
+            raise DocsError(
+                "cli.docs.error.bad_config",
+                path=str(HOME_CONFIG),
+                reason=i18n.t("cli.docs.reason.not_list", target="links"),
+            )
         result: list[dict[str, str]] = []
         for entry in value:
             if not isinstance(entry, Mapping):
-                raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="link must be a table")
+                raise DocsError(
+                    "cli.docs.error.bad_config",
+                    path=str(HOME_CONFIG),
+                    reason=i18n.t("cli.docs.reason.not_table", target="link"),
+                )
             result.append(
                 {
                     "label": str(entry.get("label") or ""),
@@ -1041,11 +1101,17 @@ def _home_payload(
 
     raw_sections = data.get("sections")
     if not isinstance(raw_sections, Mapping):
-        raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="sections must be a table")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(HOME_CONFIG),
+            reason=i18n.t("cli.docs.reason.not_table", target="sections"),
+        )
     for name in ("start", "topics"):
         if not isinstance(raw_sections.get(name), Mapping):
             raise DocsError(
-                "cli.docs.error.bad_config", path=str(HOME_CONFIG), reason=f"sections.{name} must be a table"
+                "cli.docs.error.bad_config",
+                path=str(HOME_CONFIG),
+                reason=i18n.t("cli.docs.reason.not_table", target=f"sections.{name}"),
             )
     sections = {
         "searchPlaceholder": str(raw_sections.get("searchPlaceholder") or ""),
@@ -1064,10 +1130,18 @@ def _home_payload(
     actions: list[dict[str, str]] = []
     raw_actions = data.get("actions")
     if not isinstance(raw_actions, list):
-        raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="actions must be a list")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(HOME_CONFIG),
+            reason=i18n.t("cli.docs.reason.not_list", target="actions"),
+        )
     for entry in raw_actions:
         if not isinstance(entry, Mapping):
-            raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="action must be a table")
+            raise DocsError(
+                "cli.docs.error.bad_config",
+                path=str(HOME_CONFIG),
+                reason=i18n.t("cli.docs.reason.not_table", target="action"),
+            )
         actions.append(
             {
                 "label": str(entry.get("label") or ""),
@@ -1080,13 +1154,25 @@ def _home_payload(
     stats: list[dict[str, str]] = []
     raw_stats = data.get("stats")
     if not isinstance(raw_stats, list):
-        raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="stats must be a list")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(HOME_CONFIG),
+            reason=i18n.t("cli.docs.reason.not_list", target="stats"),
+        )
     for entry in raw_stats:
         if not isinstance(entry, Mapping):
-            raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="stat must be a table")
+            raise DocsError(
+                "cli.docs.error.bad_config",
+                path=str(HOME_CONFIG),
+                reason=i18n.t("cli.docs.reason.not_table", target="stat"),
+            )
         source = str(entry.get("source") or "")
         if source not in values:
-            raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason=f"unknown stat source: {source}")
+            raise DocsError(
+                "cli.docs.error.bad_config",
+                path=str(HOME_CONFIG),
+                reason=i18n.t("cli.docs.reason.unknown_stat_source", source=source),
+            )
         stats.append(
             {"value": values[source], "label": str(entry.get("label") or ""), "icon": str(entry.get("icon") or "")}
         )
@@ -1094,10 +1180,18 @@ def _home_payload(
     roles: list[dict[str, object]] = []
     raw_roles = data.get("roles")
     if not isinstance(raw_roles, list):
-        raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="roles must be a list")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(HOME_CONFIG),
+            reason=i18n.t("cli.docs.reason.not_list", target="roles"),
+        )
     for entry in raw_roles:
         if not isinstance(entry, Mapping):
-            raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="role must be a table")
+            raise DocsError(
+                "cli.docs.error.bad_config",
+                path=str(HOME_CONFIG),
+                reason=i18n.t("cli.docs.reason.not_table", target="role"),
+            )
         roles.append(
             {
                 "eyebrow": str(entry.get("eyebrow") or ""),
@@ -1112,10 +1206,18 @@ def _home_payload(
     topics: list[dict[str, str]] = []
     raw_topics = data.get("topics")
     if not isinstance(raw_topics, list):
-        raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="topics must be a list")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(HOME_CONFIG),
+            reason=i18n.t("cli.docs.reason.not_list", target="topics"),
+        )
     for entry in raw_topics:
         if not isinstance(entry, Mapping):
-            raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="topic must be a table")
+            raise DocsError(
+                "cli.docs.error.bad_config",
+                path=str(HOME_CONFIG),
+                reason=i18n.t("cli.docs.reason.not_table", target="topic"),
+            )
         topics.append(
             {
                 "tag": str(entry.get("tag") or ""),
@@ -1128,15 +1230,25 @@ def _home_payload(
 
     contribute = data.get("contribute")
     if not isinstance(contribute, Mapping):
-        raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="contribute must be a table")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(HOME_CONFIG),
+            reason=i18n.t("cli.docs.reason.not_table", target="contribute"),
+        )
     raw_cards = contribute.get("cards")
     if not isinstance(raw_cards, list):
-        raise DocsError("cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="contribute.cards must be a list")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(HOME_CONFIG),
+            reason=i18n.t("cli.docs.reason.not_list", target="contribute.cards"),
+        )
     cards: list[dict[str, object]] = []
     for entry in raw_cards:
         if not isinstance(entry, Mapping):
             raise DocsError(
-                "cli.docs.error.bad_config", path=str(HOME_CONFIG), reason="contribute card must be a table"
+                "cli.docs.error.bad_config",
+                path=str(HOME_CONFIG),
+                reason=i18n.t("cli.docs.reason.not_table", target="contribute.cards[]"),
             )
         card: dict[str, object] = {
             "title": str(entry.get("title") or ""),

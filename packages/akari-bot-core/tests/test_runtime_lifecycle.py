@@ -907,16 +907,16 @@ async def test_runtime_lifecycle(tester: Tester):
     await tester.test(_test_server_waits_for_requested_restart, "Server 等待明确重启完成")
     await tester.test(
         _test_server_cooperative_restart_exits_33_after_single_cleanup,
-        "Server 协作式重启执行单次清理并返回退出码 33",
+        "Server 重启时仅执行单次清理并返回退出码 33",
     )
     await tester.test(
         _test_server_stop_does_not_block_on_slow_load_prompt,
-        "后台重启提示任务不阻塞 Server 响应停机事件",
+        "后台重启提示任务不阻塞 Server 响应停止事件",
     )
     await tester.test(_test_server_keeps_queue_poller_alive_for_cleanup, "Server 清理期间保留队列轮询")
     await tester.test(
         _test_restart_command_confirm_failure_and_single_flight,
-        "重启指令在确认失败时取消并支持单飞防重入与强制升级",
+        "重启命令在确认失败时取消，防止重复触发并支持转为强制重启",
     )
     await tester.test(_test_shutdown_cancels_background_initialization, "关闭时取消后台初始化")
     await tester.test(_test_background_init_cancels_failed_sibling, "后台初始化失败时取消同组任务")

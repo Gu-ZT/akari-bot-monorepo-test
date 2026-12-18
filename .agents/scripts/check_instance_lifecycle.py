@@ -1,4 +1,4 @@
-"""在当前计算机验证后台实例停止协议和进程树清理。"""
+"""在本机验证后台实例的停止协议与进程树清理。"""
 
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ def _case(root: Path, *, forced: bool, foreign: bool = False) -> None:
     try:
         ready = wait_until(lambda: (root / "children.json").is_file() and instance.is_running(), timeout=10)
         if not ready:
-            raise RuntimeError(f"实例没有启动：{root}")
+            raise RuntimeError(f"实例未启动：{root}")
         descendants = [psutil.Process(pid) for pid in json.loads((root / "children.json").read_text())]
         outcome = instance.stop_running(timeout=0.5 if forced else 10, reap_grace=2)
         if owned is not None:
@@ -94,7 +94,7 @@ def _case(root: Path, *, forced: bool, foreign: bool = False) -> None:
             timeout=5,
         )
         if not outcome.ok or not stopped or instance.is_running() or outcome.forced != forced:
-            raise RuntimeError(f"实例停止结果不完整：{outcome}, children_stopped={stopped}")
+            raise RuntimeError(f"实例停止结果不完整：{outcome}（children_stopped={stopped}）")
         print(json.dumps({"forced": forced, "foreign": foreign, "stopped": True, "children_stopped": True}))
     finally:
         for process in [*reversed(descendants), parent]:

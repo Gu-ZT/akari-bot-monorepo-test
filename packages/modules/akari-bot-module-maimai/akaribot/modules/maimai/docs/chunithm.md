@@ -72,11 +72,28 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 参数为纯数字或带有 `id` 前缀时按照 ID 解析，例如 `chunithm chart id1086`。其余情况仅按照完整歌曲名称匹配。
 
 <ChatExample
-  :log="[
-    '用户：~chunithm chart 751',
-    '机器人：751 - Grievous Lady',
-    'Basic 4 (4.0)',
-    'TAP：205/HOLD：144/SLIDE：168/AIR：52/FLICK：0',
+  :messages="[
+    { role: 'user', text: '~chunithm chart 751' },
+    {
+      role: 'bot',
+      lines: [
+        '751 - Grievous Lady',
+        {
+          key: 'chunithm.message.chart',
+          params: {
+            diff: 'Basic',
+            level: '4',
+            ds: '4.0',
+            tap: 205,
+            hold: 144,
+            slide: 168,
+            air: 52,
+            flick: 0,
+            charter: '-',
+          },
+        },
+      ],
+    },
   ]"
 />
 
@@ -87,11 +104,24 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 按照 ID 查询歌曲，输出艺术家、分类、BPM、版本与各难度定数，并附带曲绘。若歌曲不存在，返回未找到曲目的提示。
 
 <ChatExample
-  :log="[
-    '用户：~chunithm id 751',
-    '机器人：751 - Grievous Lady',
-    '艺术家：Team Grimoire vs Laur「Arcaea」',
-    '难度：4.0/9.0/12.4/14.8',
+  :messages="[
+    { role: 'user', text: '~chunithm id 751' },
+    {
+      role: 'bot',
+      lines: [
+        '751 - Grievous Lady',
+        {
+          key: 'chunithm.message.song',
+          params: {
+            artist: 'Team Grimoire vs Laur「Arcaea」',
+            genre: 'VARIETY',
+            bpm: 210,
+            version: 'CHUNITHM AMAZON PLUS',
+            level: '4.0/9.0/12.4/14.8',
+          },
+        },
+      ],
+    },
   ]"
 />
 
@@ -102,11 +132,24 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 按照歌曲 ID 或完整歌曲名称查询歌曲，例如 `chunithm song 1086`。纯数字或带有 `id` 前缀的输入按照 ID 解析，其余输入按照完整歌曲名称匹配。查询结果和输出格式与 `chunithm id` 一致。
 
 <ChatExample
-  :log="[
-    '用户：~chunithm song 7',
-    '机器人：7 - 初音ミクの消失',
-    '艺术家：cosMo＠暴走P',
-    '分类：niconico',
+  :messages="[
+    { role: 'user', text: '~chunithm song 7' },
+    {
+      role: 'bot',
+      lines: [
+        '7 - 初音ミクの消失',
+        {
+          key: 'chunithm.message.song',
+          params: {
+            artist: 'cosMo＠暴走P',
+            genre: 'niconico',
+            bpm: 240,
+            version: 'CHUNITHM AIR',
+            level: '5.0/8.0/12.0/14.5',
+          },
+        },
+      ],
+    },
   ]"
 />
 

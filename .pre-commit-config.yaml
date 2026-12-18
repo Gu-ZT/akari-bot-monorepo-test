@@ -17,7 +17,7 @@ repos:
           # 仅检查暂存区新增与修改的行，规则参见 docs/agents/conventions.md。
           - id: comment-lint
             name: Lint comments
-            entry: uv run python tools/lint_comments.py --diff HEAD
+            entry: uv run python .agents/scripts/lint_comments.py --diff HEAD
             language: system
             files: '\.py$'
             pass_filenames: false
@@ -26,7 +26,7 @@ repos:
           # 与 comment-lint 相同，仅检查改动行，避免既有 B1 违规项阻塞提交。
           - id: boundary-lint
             name: Lint import boundaries
-            entry: uv run python tools/lint_boundaries.py --diff HEAD
+            entry: uv run python .agents/scripts/lint_boundaries.py --diff HEAD
             language: system
             files: '\.py$'
             pass_filenames: false

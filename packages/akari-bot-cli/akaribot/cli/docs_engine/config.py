@@ -14,6 +14,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
+from akaribot.cli import i18n
+
 from .model import DocsError
 
 CONFIG_FILENAME = "docs.toml"
@@ -264,7 +266,7 @@ class DocsConfig:
             raise DocsError(
                 "cli.docs.error.bad_config",
                 path=str(self.root / CONFIG_FILENAME),
-                reason="site.lang must match the first locale",
+                reason=i18n.t("cli.docs.reason.lang_mismatch"),
             )
         resolved: list[DocsLocaleConfig] = []
         for locale in configured:
@@ -273,7 +275,7 @@ class DocsConfig:
                 raise DocsError(
                     "cli.docs.error.bad_config",
                     path=str(self.root / CONFIG_FILENAME),
-                    reason=f"invalid locale tag: {locale.tag}",
+                    reason=i18n.t("cli.docs.reason.invalid_locale_tag", tag=locale.tag),
                 )
             resolved.append(
                 replace(
@@ -290,7 +292,7 @@ class DocsConfig:
             raise DocsError(
                 "cli.docs.error.bad_config",
                 path=str(self.root / CONFIG_FILENAME),
-                reason="duplicate locale tag",
+                reason=i18n.t("cli.docs.reason.duplicate_locale_tag"),
             )
         object.__setattr__(self, "site", replace(self.site, lang=resolved[0].tag))
         return tuple(resolved)
@@ -441,7 +443,9 @@ def _footer_config(data: Mapping[str, Any], path: Path) -> DocsFooterConfig:
     if section is None:
         return DocsFooterConfig()
     if not isinstance(section, Mapping):
-        raise DocsError("cli.docs.error.bad_config", path=str(path), reason="[footer] is not a table")
+        raise DocsError(
+            "cli.docs.error.bad_config", path=str(path), reason=i18n.t("cli.docs.reason.not_table", target="[footer]")
+        )
     return DocsFooterConfig(
         enabled=_footer_bool(section, "enabled", path),
         title=_text(section, "title", "").strip(),
@@ -469,7 +473,11 @@ def _footer_bool(data: Mapping[str, Any], name: str, path: Path) -> bool:
     if value is None:
         return True
     if not isinstance(value, bool):
-        raise DocsError("cli.docs.error.bad_config", path=str(path), reason=f"[footer] {name} must be a boolean")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(path),
+            reason=i18n.t("cli.docs.reason.not_boolean", target=f"[footer] {name}"),
+        )
     return value
 
 
@@ -483,7 +491,7 @@ def _footer_text(data: Mapping[str, Any], path: Path) -> tuple[str, ...] | None:
         raise DocsError(
             "cli.docs.error.bad_config",
             path=str(path),
-            reason="[footer] text must be a string or an array of strings",
+            reason=i18n.t("cli.docs.reason.footer_text_invalid"),
         )
     return tuple(line.strip() for line in value if line.strip())
 
@@ -496,7 +504,7 @@ def _footer_links(data: Mapping[str, Any], path: Path) -> tuple[DocsFooterLink, 
         raise DocsError(
             "cli.docs.error.bad_config",
             path=str(path),
-            reason="[footer] links must be an array of tables",
+            reason=i18n.t("cli.docs.reason.footer_links_invalid"),
         )
     links: list[DocsFooterLink] = []
     for item in value:
@@ -504,14 +512,14 @@ def _footer_links(data: Mapping[str, Any], path: Path) -> tuple[DocsFooterLink, 
             raise DocsError(
                 "cli.docs.error.bad_config",
                 path=str(path),
-                reason="[[footer.links]] must be a table",
+                reason=i18n.t("cli.docs.reason.not_table", target="[[footer.links]]"),
             )
         link = _text(item, "link", "").strip()
         if not link:
             raise DocsError(
                 "cli.docs.error.bad_config",
                 path=str(path),
-                reason="[[footer.links]] is missing link",
+                reason=i18n.t("cli.docs.reason.footer_link_missing"),
             )
         links.append(
             DocsFooterLink(
@@ -526,21 +534,33 @@ def _footer_links(data: Mapping[str, Any], path: Path) -> tuple[DocsFooterLink, 
 def _theme_color(data: Mapping[str, Any], path: Path) -> str:
     value = _text(data, "color", "").strip()
     if value and not _COLOR_PATTERN.match(value):
-        raise DocsError("cli.docs.error.bad_config", path=str(path), reason="theme.color must be #rrggbb")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(path),
+            reason=i18n.t("cli.docs.reason.theme_color_hex"),
+        )
     return value.lower()
 
 
 def _locale_labels(data: Mapping[str, Any], path: Path) -> dict[str, str]:
     section = data.get("locales", {})
     if not isinstance(section, Mapping):
-        raise DocsError("cli.docs.error.bad_config", path=str(path), reason="locales is not a table")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(path),
+            reason=i18n.t("cli.docs.reason.not_table", target="locales"),
+        )
     labels: dict[str, str] = {}
     for tag, value in section.items():
         if isinstance(value, str) and value.strip():
             labels[str(tag)] = value.strip()
             continue
         if not isinstance(value, Mapping):
-            raise DocsError("cli.docs.error.bad_config", path=str(path), reason=f"locales.{tag} is not a table")
+            raise DocsError(
+                "cli.docs.error.bad_config",
+                path=str(path),
+                reason=i18n.t("cli.docs.reason.not_table", target=f"locales.{tag}"),
+            )
         label = value.get("label")
         if isinstance(label, str) and label.strip():
             labels[str(tag)] = label.strip()
@@ -554,7 +574,9 @@ def _locale_config(data: Mapping[str, Any], path: Path) -> tuple[DocsLocaleConfi
     if tags is not None:
         if not isinstance(tags, list) or not all(isinstance(tag, str) and tag.strip() for tag in tags):
             raise DocsError(
-                "cli.docs.error.bad_config", path=str(path), reason="site.locales must be a list of strings"
+                "cli.docs.error.bad_config",
+                path=str(path),
+                reason=i18n.t("cli.docs.reason.site_locales_invalid"),
             )
         configured = [tag.strip() for tag in tags]
     tables = _table(data, "locales", path)
@@ -564,12 +586,16 @@ def _locale_config(data: Mapping[str, Any], path: Path) -> tuple[DocsLocaleConfi
         raise DocsError(
             "cli.docs.error.bad_config",
             path=str(path),
-            reason=f"locales.{missing[0]} is not defined",
+            reason=i18n.t("cli.docs.reason.not_defined", target=f"locales.{missing[0]}"),
         )
     entries: list[DocsLocaleConfig] = []
     for tag, value in tables.items():
         if not isinstance(value, Mapping):
-            raise DocsError("cli.docs.error.bad_config", path=str(path), reason=f"locales.{tag} is not a table")
+            raise DocsError(
+                "cli.docs.error.bad_config",
+                path=str(path),
+                reason=i18n.t("cli.docs.reason.not_table", target=f"locales.{tag}"),
+            )
         entries.append(
             DocsLocaleConfig(
                 tag=str(tag),
@@ -588,12 +614,18 @@ def _locale_config(data: Mapping[str, Any], path: Path) -> tuple[DocsLocaleConfi
 def _string_table(data: Mapping[str, Any], path: Path, table: str) -> dict[str, str]:
     section = data.get(table, {})
     if not isinstance(section, Mapping):
-        raise DocsError("cli.docs.error.bad_config", path=str(path), reason=f"{table} is not a table")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(path),
+            reason=i18n.t("cli.docs.reason.not_table", target=table),
+        )
     values: dict[str, str] = {}
     for key, value in section.items():
         if not isinstance(value, str) or not value.strip():
             raise DocsError(
-                "cli.docs.error.bad_config", path=str(path), reason=f"{table}.{key} is not a non-empty string"
+                "cli.docs.error.bad_config",
+                path=str(path),
+                reason=i18n.t("cli.docs.reason.not_non_empty_string", target=f"{table}.{key}"),
             )
         values[str(key)] = value.strip()
     return values
@@ -602,12 +634,18 @@ def _string_table(data: Mapping[str, Any], path: Path, table: str) -> dict[str, 
 def _string_map(data: Mapping[str, Any], path: Path, table: str) -> dict[str, str]:
     section = data.get(table, {})
     if not isinstance(section, Mapping):
-        raise DocsError("cli.docs.error.bad_config", path=str(path), reason=f"{table} is not a table")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(path),
+            reason=i18n.t("cli.docs.reason.not_table", target=table),
+        )
     icons: dict[str, str] = {}
     for key, value in section.items():
         if not isinstance(value, str) or not value.strip():
             raise DocsError(
-                "cli.docs.error.bad_config", path=str(path), reason=f"{table}.{key} is not a non-empty string"
+                "cli.docs.error.bad_config",
+                path=str(path),
+                reason=i18n.t("cli.docs.reason.not_non_empty_string", target=f"{table}.{key}"),
             )
         icons[str(key)] = value.strip()
     return icons
@@ -618,7 +656,11 @@ def _bool_map(data: Mapping[str, Any], path: Path, table: str) -> dict[str, bool
     flags: dict[str, bool] = {}
     for key, value in section.items():
         if not isinstance(value, bool):
-            raise DocsError("cli.docs.error.bad_config", path=str(path), reason=f"{table}.{key} is not a boolean")
+            raise DocsError(
+                "cli.docs.error.bad_config",
+                path=str(path),
+                reason=i18n.t("cli.docs.reason.not_boolean", target=f"{table}.{key}"),
+            )
         flags[str(key)] = value
     return flags
 
@@ -628,7 +670,11 @@ def _build_flag(data: Mapping[str, Any], name: str, path: Path) -> bool | None:
     if value is None:
         return None
     if not isinstance(value, bool):
-        raise DocsError("cli.docs.error.bad_config", path=str(path), reason=f"[build] {name} must be a boolean")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(path),
+            reason=i18n.t("cli.docs.reason.not_boolean", target=f"[build] {name}"),
+        )
     return value
 
 
@@ -660,7 +706,11 @@ def _table(data: Mapping[str, Any], name: str, path: Path) -> Mapping[str, Any]:
     if value is None:
         return {}
     if not isinstance(value, Mapping):
-        raise DocsError("cli.docs.error.bad_config", path=str(path), reason=f"[{name}] is not a table")
+        raise DocsError(
+            "cli.docs.error.bad_config",
+            path=str(path),
+            reason=i18n.t("cli.docs.reason.not_table", target=f"[{name}]"),
+        )
     return value
 
 

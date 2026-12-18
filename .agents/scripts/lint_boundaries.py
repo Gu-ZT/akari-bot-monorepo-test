@@ -1,4 +1,4 @@
-"""检查模块包与适配器包之间的 import 分层。
+"""检查模块包与适配器包之间的导入分层。
 
 对 monorepo 布局（packages[/<group>]/<dist>/akaribot/{core,modules,adapters}）执行 AST 静态检查，规则如下：
 
@@ -9,15 +9,15 @@
 - B5（error）：适配器包导入 akaribot.modules.*（适配器不依赖具体模块）。
 - B6（error）：模块包导入其他模块包，但未在自身 pyproject.toml 的 dependencies 中声明该分发名。
 - B7（error）：包含 akaribot/{,modules/,adapters/}__init__.py（命名空间污染）。
-- B8（warn）：模块包或适配器包导入的 akaribot.core 深路径符号未收录至 akaribot.core.api（包含 akaribot.core.api.adapters）。
+- B8（warn）：模块包或适配器包导入的 akaribot.core 深路径符号未收录在 akaribot.core.api（包含 akaribot.core.api.adapters）中。
 - B9（error）：适配器 entry point 名称包含 '-'（会与多实例分隔符冲突）。
 - B10（error）：官方模块包（packages/modules/*）导入其他模块包（官方模块包之间不建立依赖）。
 - B11（error）：CLI 包内使用 sys.executable 启动实例进程（仅允许 invocation.py 与 instance.py）。
-- B12（error）：CLI 非 TUI 模块（除 commands/tui.py）导入 akaribot.cli.tui.*。
-- B13（error）：TUI 模块（除 _compat.py 与 _compat/）直接导入 textual、rich、typer，或任一 TUI 模块导入 akaribot.core.*。
+- B12（error）：CLI 非 TUI 模块（commands/tui.py 除外）导入 akaribot.cli.tui.*。
+- B13（error）：TUI 模块（_compat.py 与 _compat/ 除外）直接导入 textual、rich、typer，或任一 TUI 模块导入 akaribot.core.*。
 - B14（error）：CLI 非入口模块导入 akaribot.cli.commands.*（跨命令复用必须提取至独立模块）。
 
-B7 与 B9 不是 import 规则，前者检查文件是否存在，后者读取 pyproject.toml。违规位置分别是 __init__.py 的
+B7 与 B9 不属于导入规则，前者检查文件是否存在，后者读取 pyproject.toml。违规位置分别是 __init__.py 的
 第 1 行与 entry point 名称的定义行，--diff 的改动行范围因此也覆盖 pyproject.toml。B1 与 B10 是 2 条相互
 独立的规则，官方包的非 .api 跨模块导入会同时触发 2 条规则。
 
@@ -34,14 +34,14 @@ B6 将 akaribot.modules.<x> 按源码目录与 entry point 双重索引映射到
 site-packages 的第三方包）。声明解析支持 `akari-bot-core[s3]` 这类 extra 写法与 `>=`、`==`、直接引用等描述符。
 星号导入（`from x import *`）与动态导入（importlib / __import__）超出 AST 静态分析范围，均跳过检查。
 
-既有违规由 tools/boundary_lint_baseline.txt 豁免，默认报告全部基准外违规，指定 --diff 时仅检查新增与修改的行。
+既有违规由 .agents/scripts/boundary_lint_baseline.txt 豁免，默认报告全部基准外违规，指定 --diff 时仅检查新增与修改的行。
 基准键为 `<路径>\t<规则>\t<被导入的路径或名称>`（省略行号）。
 
 用法：
-    uv run python tools/lint_boundaries.py                      # 全量检查，仅报告基准外违规
-    uv run python tools/lint_boundaries.py --diff HEAD~1        # 仅检查该基准之后的新增或修改行
-    uv run python tools/lint_boundaries.py --generate-baseline  # 重建基准
-    uv run python tools/lint_boundaries.py --show-baseline      # 同时输出基准内违规
+    uv run python .agents/scripts/lint_boundaries.py                      # 全量检查，仅报告基准外违规
+    uv run python .agents/scripts/lint_boundaries.py --diff HEAD~1        # 仅检查该基准之后的新增或修改行
+    uv run python .agents/scripts/lint_boundaries.py --generate-baseline  # 重建基准
+    uv run python .agents/scripts/lint_boundaries.py --show-baseline      # 同时输出基准内违规
 """
 
 from __future__ import annotations
@@ -56,10 +56,10 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-BASELINE_PATH = PROJECT_ROOT / "tools" / "boundary_lint_baseline.txt"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BASELINE_PATH = PROJECT_ROOT / ".agents" / "scripts" / "boundary_lint_baseline.txt"
 
-# 收录范围为 packages/ 下的全部成员包源码。tests/ 与 tools/ 依赖全部架构层，未包含在约束范围内。
+# 仅检查 packages/ 下的成员包源码。tests/、tools/ 与仓库脚本目录依赖全部架构层，属于例外目录。
 SCAN_DIRS = ("packages",)
 EXCLUDED_DIR_NAMES = {"__pycache__", ".venv", ".git"}
 # 成员包清单涵盖 packages/<dist>/ 与 packages/<group>/<dist>/ 2 层，容器目录不包含 pyproject.toml。
@@ -67,11 +67,11 @@ DIST_PYPROJECT_PATTERNS = ("packages/*/pyproject.toml", "packages/*/*/pyproject.
 
 # 命名空间根目录标识对应位于 <dist>/akaribot/<layer>/… 的源码，据此定位架构分层与包路径。
 NAMESPACE_ROOT = "akaribot"
-# 通过命名空间根目录后的首段目录名确定架构分层。akaribot.testing 未包含在受约束的 3 层内，该规则不适用。
+# 根据命名空间根目录后的首段目录名确定架构分层。akaribot.testing 位于这 3 层之外，不适用分层规则。
 LAYER_CORE = "core"
 LAYER_MODULES = "modules"
 LAYER_ADAPTERS = "adapters"
-# 命名空间根目录与 2 个共享分层目录不可包含 __init__.py，以免截断命名空间包，此处按 akaribot 后的后缀禁止。
+# 命名空间根目录与 2 个共享分层目录不得包含 __init__.py，以免截断命名空间包，此处按 akaribot 后的后缀禁止。
 NAMESPACE_FORBIDDEN_INIT = {(), ("modules",), ("adapters",)}
 # 官方模块包的判定前缀，B1 的 error 级别升级与 B10 规则均仅检查这一层目录。
 OFFICIAL_MODULES_PREFIX = ("packages", "modules")
@@ -101,20 +101,20 @@ LEVEL_ERROR = "error"
 LEVEL_WARN = "warn"
 
 RULE_DESCRIPTIONS = {
-    "B1": f"模块包 import 其它模块包的非 .{MODULE_PUBLIC_SEGMENT} 内部路径（T4.6 #2）",
-    "B2": f"模块包 import {ADAPTERS_ROOT}.*（T4.6 #3）",
-    "B3": f"模块包 import {ADAPTERS_FACADE}（T4.7(d)）",
-    "B4": f"core import {MODULES_ROOT}.* 或 {ADAPTERS_ROOT}.*（T4.6 背景约束）",
-    "B5": f"适配器包 import {MODULES_ROOT}.*（T4.6 背景约束）",
-    "B6": "模块包 import 其它模块包，但未在自身 pyproject 的 dependencies 里声明该分发（T4.6 #1）",
-    "B7": f"包含 {NAMESPACE_ROOT}/{{,modules/,adapters/}}__init__.py，污染命名空间（T4.6 #4）",
-    "B8": f"模块包或适配器包通过 {CORE_ROOT} 深路径导入了未收录至 {CORE_API_ROOT} 的符号",
-    "B9": "适配器 entry point 名含 '-'，与多实例分隔符冲突（T4.6 #6）",
-    "B10": "官方模块包（packages/modules/*）import 了其它模块包（T4.6 #7）",
-    "B11": "CLI 包内用 sys.executable 启动实例进程（T6.5：冻结后它指向二进制自身）",
-    "B12": f"CLI 非 TUI 模块导入 {CLI_TUI_ROOT}.*（除 commands/tui.py）",
-    "B13": f"TUI 模块（除 _compat.py 与 _compat/）直接导入 textual、rich、typer，或任一 TUI 模块导入 {CORE_ROOT}.*",
-    "B14": f"CLI 非入口模块导入 {CLI_COMMANDS_ROOT}.*（跨命令复用必须提取至独立领域模块）",
+    "B1": f"模块包导入其他模块包的非 .{MODULE_PUBLIC_SEGMENT} 内部路径",
+    "B2": f"模块包导入 {ADAPTERS_ROOT}.*",
+    "B3": f"模块包导入 {ADAPTERS_FACADE}",
+    "B4": f"core 导入 {MODULES_ROOT}.* 或 {ADAPTERS_ROOT}.*",
+    "B5": f"适配器包导入 {MODULES_ROOT}.*",
+    "B6": "模块包导入其他模块包，但未在自身 pyproject.toml 的 dependencies 中声明该分发名",
+    "B7": f"包含 {NAMESPACE_ROOT}/{{,modules/,adapters/}}__init__.py，污染命名空间",
+    "B8": f"模块包或适配器包通过 {CORE_ROOT} 深路径导入未收录在 {CORE_API_ROOT} 中的符号",
+    "B9": "适配器 entry point 名称包含 '-'，与多实例分隔符冲突",
+    "B10": "官方模块包（packages/modules/*）导入其他模块包",
+    "B11": "CLI 包内使用 sys.executable 启动实例进程（用 Nuitka 打包后该属性指向二进制自身）",
+    "B12": f"CLI 非 TUI 模块导入 {CLI_TUI_ROOT}.*（commands/tui.py 除外）",
+    "B13": f"TUI 模块（_compat.py 与 _compat/ 除外）直接导入 textual、rich、typer，或任一 TUI 模块导入 {CORE_ROOT}.*",
+    "B14": f"CLI 非入口模块导入 {CLI_COMMANDS_ROOT}.*（跨命令复用必须提取至独立模块）",
 }
 
 # B1 的基础级别为 warn，因为第三方包跨模块导入内部路径可能确有需要。包属于官方目录（OFFICIAL_MODULES_PREFIX）
@@ -145,7 +145,7 @@ class Location:
         `.worktrees/` 等目录名不参与判断。
     :param layer: 分层名称，取值为 LAYER_CORE、LAYER_MODULES 或 LAYER_ADAPTERS，位于命名空间外时为空字符串。
     :param owner: akaribot.modules.<x> 或 akaribot.adapters.<x> 的 <x>，位于这 2 层之外时为 None。
-    :param package: 文件所属的点分包路径，用于解析相对 import。
+    :param package: 文件所属的点分包路径，用于解析相对导入。
     :param dist_relative: 文件所属成员包的目录（相对仓库根目录），位于成员包之外时为 None。
     :param official: 文件所属成员包是否为官方模块包（packages/modules/<dist>）。
     """
@@ -160,11 +160,11 @@ class Location:
 
 @dataclass(frozen=True)
 class ImportRef:
-    """一处 import。
+    """一处导入。
 
     :param line: 行号，从 1 开始。
     :param target: 转换为绝对路径的被导入目标，`from a.b import c` 记录 `a.b.c`，`import a.b` 记录 `a.b`。
-    :param symbol: 被导入的名称，如 `from a.b import c [as d]` 使用 c（别名仅为局部重命名），
+    :param symbol: 被导入的名称，例如 `from a.b import c [as d]` 使用 c（别名仅为局部重命名），
         `import a.b [as d]` 使用 d，无别名时使用末段 b。
     :param module_form: 是否为 `import …` 形式，即 target 本身是模块路径而非符号路径。
     """
@@ -225,7 +225,7 @@ class Dist:
 
 @dataclass(frozen=True)
 class Workspace:
-    """单次检查通用的全仓库索引结构。"""
+    """单次检查共用的仓库索引结构。"""
 
     dists: tuple[Dist, ...]
     owner_to_dists: dict[str, tuple[Dist, ...]]
@@ -278,7 +278,7 @@ def dependency_name(raw: str) -> str | None:
 
 
 def find_key_line(text: str, header: str, key: str) -> int:
-    """在 TOML 文本中定位指定表节下指定键的行号，未找到时返回 1。
+    """在 TOML 文本中定位指定表下对应键的行号，未找到时返回 1。
 
     tomllib 不提供位置信息，因此按文本扫描。entry point 名称可能包含 '-'，匹配前必须转义。
     """
@@ -307,7 +307,7 @@ def load_distributions() -> tuple[Dist, ...]:
             text = path.read_text(encoding="utf-8")
             data = tomllib.loads(text)
         except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError) as error:
-            print(f"无法解析 pyproject，跳过 {relative}：{error}", file=sys.stderr)
+            print(f"无法解析 pyproject.toml，跳过 {relative}：{error}", file=sys.stderr)
             continue
 
         project = data.get("project") or {}
@@ -379,7 +379,7 @@ def load_core_api_names(dists: tuple[Dist, ...]) -> frozenset[str]:
         None,
     )
     if api_dir is None:
-        print(f"未找到 {CORE_API_ROOT} 目录，B8 的符号面为空，该规则不生效。", file=sys.stderr)
+        print(f"未找到 {CORE_API_ROOT} 目录，B8 的导出符号集合为空，该规则不生效。", file=sys.stderr)
         return frozenset()
 
     names: set[str] = set()
@@ -416,7 +416,7 @@ def locate(path: Path, workspace: Workspace) -> Location:
     """定位文件所属的架构分层与成员包。
 
     以路径中的 NAMESPACE_ROOT 段定位源码根目录，其后第一段是分层名称，第二段是模块包或适配器包名。
-    package 一律使用点分导入路径，供相对 import 解析使用。dist 由 Workspace 的最长前缀匹配确定。
+    package 一律使用点分导入路径，供相对导入解析使用。dist 由 Workspace 的最长前缀匹配确定。
     """
     relative = path.relative_to(PROJECT_ROOT).as_posix()
     dist = workspace.dist_for(relative)
@@ -437,7 +437,7 @@ def locate(path: Path, workspace: Workspace) -> Location:
 
 
 def resolve_relative(node: ast.ImportFrom, package: str) -> str:
-    """将相对 import 的 module 与 level 解析为绝对包路径。
+    """将相对导入的 module 与 level 解析为绝对包路径。
 
     :param node: ImportFrom 节点。
     :param package: 文件所属的点分包路径。
@@ -456,7 +456,7 @@ def resolve_relative(node: ast.ImportFrom, package: str) -> str:
 
 
 def resolve_imports(tree: ast.AST, package: str) -> list[ImportRef]:
-    """将文件内的 import 全部规范化为绝对点分路径与绑定名称。
+    """将文件内的导入语句全部规范化为绝对点分路径与绑定名称。
 
     `from a.b import c` 记录为 `a.b.c`，因为 c 既可能是子模块也可能是属性，2 种情形下“访问了
     a.b 内部”的结论一致。`from … import c as d` 的局部别名不改变被导入的名称 c。
@@ -510,7 +510,7 @@ def check_declared_dependency(
     names = {dist.name for dist in target_dists}
     if names & declaring.dependencies:
         return []
-    detail = f"{declaring.name} 的 dependencies 未声明 {' 或 '.join(sorted(names))}，跨模块 import 必须先声明"
+    detail = f"{declaring.name} 的 dependencies 未声明 {' 或 '.join(sorted(names))}，跨模块导入必须先声明"
     return [Violation(location.relative, line, "B6", target, LEVEL_ERROR, detail)]
 
 
@@ -518,12 +518,12 @@ def check_core_symbol(location: Location, ref: ImportRef, workspace: Workspace) 
     """规则 B8，检查模块包或适配器包深路径导入的符号是否在 akaribot.core.api 公开接口集合内。
 
     按符号而非模块路径判定，深路径导入公开接口已导出的名称视为尚未迁移的写法，跳过报告。导出符号集合为空
-    （core api 缺失或解析失败）时整条规则不生效，避免所有深路径导入均触发告警日志。
+    （core api 缺失或解析失败）时整条规则不生效，避免所有深路径导入均触发告警。
     """
     if not workspace.core_api_names or ref.symbol == "*" or ref.symbol in workspace.core_api_names:
         return []
     source = ref.target if ref.module_form else ref.target.rsplit(".", 1)[0]
-    detail = f"符号「{ref.symbol}」未收录进 {CORE_API_ROOT}（深路径来源 {source}）"
+    detail = f"符号“{ref.symbol}”未收录在 {CORE_API_ROOT} 中（深路径来源 {source}）"
     return [Violation(location.relative, ref.line, "B8", ref.target, LEVEL_WARN, detail)]
 
 
@@ -611,7 +611,7 @@ def check_cli_sys_executable(location: Location, tree: ast.AST) -> list[Violatio
     """规则 B11，检查 CLI 包内是否使用 sys.executable 启动实例进程。
 
     用 Nuitka 打包为 onefile 后，sys.executable 指向 CLI 二进制自身，用于启动实例进程会重新启动 CLI
-    而非 Python。启动实例一律通过 `Instance.python`（实例 venv 解释器或系统 Python）解析解释器。
+    而非 Python。启动实例一律通过 `Instance.python`（实例 venv 解释器或系统 Python）获取解释器。
 
     :param location: 文件位置。
     :param tree: 已解析的语法树。
@@ -636,7 +636,7 @@ def check_cli_sys_executable(location: Location, tree: ast.AST) -> list[Violatio
                     rule="B11",
                     target="sys.executable",
                     level=LEVEL_ERROR,
-                    detail="请经 Instance.python 解析解释器",
+                    detail="请通过 Instance.python 获取解释器",
                 )
             )
     return found
@@ -645,8 +645,7 @@ def check_cli_sys_executable(location: Location, tree: ast.AST) -> list[Violatio
 def check_file(path: Path, workspace: Workspace) -> tuple[list[Violation], bool, int]:
     """检查单个文件。
 
-    :return: 三元组，包含违规列表、文件是否成功解析、未通过公开接口的 core 深路径 import 处数（观察值，
-        仅作迁移进度参考）。
+    :return: 由违规列表、文件是否解析成功，以及未通过公开接口的 core 深路径导入数量（仅作观察指标）组成的三元组。
     """
     location = locate(path, workspace)
     try:
@@ -689,7 +688,7 @@ def check_namespace_pollution(paths: list[Path], workspace: Workspace) -> list[V
         if not parts or parts[0] != NAMESPACE_ROOT or tail not in NAMESPACE_FORBIDDEN_INIT:
             continue
         namespace = ".".join((NAMESPACE_ROOT, *tail))
-        detail = f"{namespace} 是命名空间目录，其 __init__.py 会使其它分发的同名目录不可见（R2）"
+        detail = f"{namespace} 是命名空间目录，其 __init__.py 会导致其他成员包的同名目录不可见"
         found.append(Violation(relative, 1, "B7", namespace, LEVEL_ERROR, detail))
     return found
 
@@ -701,7 +700,7 @@ def check_adapter_entry_points(workspace: Workspace) -> list[Violation]:
         for point, line in dist.adapter_entry_points:
             if "-" not in point:
                 continue
-            detail = "entry point 名不得含 '-'，否则与多实例分隔符冲突（T1B.1）"
+            detail = "entry point 名称不得包含 '-'，否则会与多实例分隔符冲突"
             found.append(Violation(f"{dist.relative}/pyproject.toml", line, "B9", point, LEVEL_ERROR, detail))
     return found
 
@@ -709,7 +708,7 @@ def check_adapter_entry_points(workspace: Workspace) -> list[Violation]:
 def check_files(files: list[Path], workspace: Workspace) -> tuple[list[Violation], int, int]:
     """检查全部文件。
 
-    :return: 三元组，包含违规列表、因无法解析而跳过的文件数、core 深路径 import 处数（观察值）。
+    :return: 由违规列表、因无法解析而跳过的文件数，以及 core 深路径导入数量（观察指标）组成的三元组。
     """
     violations: list[Violation] = []
     unparsed = 0
@@ -737,13 +736,13 @@ def load_baseline() -> set[str]:
 def diff_scope(base_ref: str) -> set[tuple[str, int]] | None:
     """获取 `git diff <base_ref>` 中新增或修改的行号集合。
 
-    相比 tools/lint_comments.py 的 changed_lines，此处额外收录未跟踪的新文件。因为 git diff 不显示未跟踪
+    相比 .agents/scripts/lint_comments.py 的 changed_lines，此处额外收录未跟踪的新文件。因为 git diff 不显示未跟踪
     文件，而新编写的模块文件正是分层检查最需要覆盖的对象。pyproject.toml 一并纳入，因为
     B9 的违规位置在 entry point 定义行上。
 
-    :param base_ref: 比较基准，如 `HEAD~1` 或提交 SHA。
+    :param base_ref: 比较基准，例如 `HEAD~1` 或提交 SHA。
     :return: `(相对仓库根目录的 POSIX 路径, 行号)` 集合，git 调用失败时返回 None，调用方回退至
-        全量检查。返回空集表示基准之后确实没有任何改动。
+        全量检查。返回空集表示基准之后无改动。
     """
     try:
         result = subprocess.run(
@@ -756,7 +755,7 @@ def diff_scope(base_ref: str) -> set[tuple[str, int]] | None:
             check=True,
         )
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
-        print(f"git diff {base_ref} 失败，回退为全量检查：{error}", file=sys.stderr)
+        print(f"git diff {base_ref} 执行失败，回退至全量检查：{error}", file=sys.stderr)
         return None
 
     lines: set[tuple[str, int]] = set()
@@ -789,7 +788,7 @@ def untracked_scope() -> set[tuple[str, int]]:
             check=True,
         )
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
-        print(f"git ls-files 失败，未跟踪文件不在检查范围内：{error}", file=sys.stderr)
+        print(f"git ls-files 执行失败，跳过未跟踪文件：{error}", file=sys.stderr)
         return set()
 
     scope: set[tuple[str, int]] = set()
@@ -820,9 +819,9 @@ def generate_baseline(violations: list[Violation]) -> None:
     keys = sorted({v.key() for v in violations})
     counts = collections.Counter(key.split("\t")[1] for key in keys)
     header = [
-        "# import 分层检查（tools/lint_boundaries.py）的基线豁免清单。",
-        "# 每行一条，格式：<路径>\\t<规则编号>\\t<被 import 的路径或名字>。不含行号，代码移动后豁免仍然有效。",
-        "# 键由 tools/lint_boundaries.py --generate-baseline 生成，随清理逐步缩小。",
+        "# 导入分层检查（.agents/scripts/lint_boundaries.py）的基准豁免清单。",
+        "# 每行一条，格式为 `<路径>\\t<规则编号>\\t<被导入的路径或名称>`，不包含行号，代码移动后豁免仍然有效。",
+        "# 每条记录由 .agents/scripts/lint_boundaries.py --generate-baseline 生成，随清理逐步减少。",
         "# 生成时的违规总数："
         + str(len(keys))
         + "（"
@@ -831,15 +830,15 @@ def generate_baseline(violations: list[Violation]) -> None:
         "",
     ]
     BASELINE_PATH.write_text("\n".join(header + keys) + "\n", encoding="utf-8")
-    print(f"基线已写入 {BASELINE_PATH.relative_to(PROJECT_ROOT)}，共 {len(keys)} 条。")
+    print(f"基准已写入 {BASELINE_PATH.relative_to(PROJECT_ROOT)}，共 {len(keys)} 条。")
 
 
 def main() -> int:
     """主入口函数，返回进程退出码，0 表示不存在基准外的 error 级违规项。"""
-    parser = argparse.ArgumentParser(description="import 分层检查")
-    parser.add_argument("--diff", metavar="BASE_REF", help="只检查该基准之后新增或修改的行")
-    parser.add_argument("--generate-baseline", action="store_true", help="重建基线豁免文件")
-    parser.add_argument("--show-baseline", action="store_true", help="同时打印基线内的违规")
+    parser = argparse.ArgumentParser(description="导入分层检查")
+    parser.add_argument("--diff", metavar="BASE_REF", help="仅检查该基准之后新增或修改的行")
+    parser.add_argument("--generate-baseline", action="store_true", help="重建基准豁免文件")
+    parser.add_argument("--show-baseline", action="store_true", help="同时输出基准内的违规项")
     args = parser.parse_args()
 
     workspace = load_workspace()
@@ -880,15 +879,17 @@ def main() -> int:
     errors = [v for v in reported if v.level == LEVEL_ERROR]
     warns = [v for v in reported if v.level == LEVEL_WARN]
 
-    scope_note = f"，范围为 {args.diff} 之后的新增/修改行" if args.diff else ""
-    unparsed_note = f"，跳过无法解析的文件 {unparsed} 个" if unparsed else ""
-    print(f"规则命中（本次检查/全量）：{detail}。")
+    scope_note = f"，范围为 {args.diff} 之后新增或修改的行" if args.diff else ""
+    unparsed_note = f"，跳过 {unparsed} 个无法解析的文件" if unparsed else ""
+    print(f"规则违规统计（本次检查/全量）：{detail}。")
     print(
-        f"检查文件 {len(files)} 个{scope_note}{unparsed_note}："
-        f"error {len(errors)}，warn {len(warns)}，基线豁免 {baselined}。"
+        f"已检查 {len(files)} 个文件{scope_note}{unparsed_note}："
+        f"error {len(errors)}，warn {len(warns)}，基准豁免 {baselined}。"
     )
     print(f"观察（不属于任何规则）：按 B8 标准，模块包与适配器包仍有 {deep_core} 处 core 深路径导入未通过公开接口。")
-    print("warn 是否使检查失败：否。B1 对第三方包、B8 对公开接口尚未收录的符号保留 warn，既有命中由基线豁免。")
+    print(
+        "仅 error 级违规会导致检查失败。B1（针对第三方包）与 B8（公开接口尚未收录的符号）保留为 warn，既有违规项由基准豁免。"
+    )
     return 1 if errors else 0
 
 

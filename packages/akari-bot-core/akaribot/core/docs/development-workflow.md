@@ -28,9 +28,9 @@ uv sync --all-extras --dev
 | 全量测试 | `CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing` |
 | 单个测试文件 | `.venv/bin/python tests/run_one.py packages/akari-bot-core/tests/test_registry.py` |
 | 静态与格式检查 | `.venv/bin/ruff check .` 与 `.venv/bin/ruff format --check .` |
-| 注释与排版检查 | `.venv/bin/python tools/lint_comments.py` |
-| 分层与依赖检查 | `.venv/bin/python tools/lint_boundaries.py` |
-| 内部版本检查 | `.venv/bin/python tools/lint_versions.py` |
+| 注释与排版检查 | `.venv/bin/python .agents/scripts/lint_comments.py` |
+| 分层与依赖检查 | `.venv/bin/python .agents/scripts/lint_boundaries.py` |
+| 内部版本检查 | `.venv/bin/python .agents/scripts/lint_versions.py` |
 
 ### 并发测试
 
@@ -42,13 +42,13 @@ uv sync --all-extras --dev
 
 ### 测试基准核对
 
-全量测试完成后，失败用例清单必须与 `tools/test_baseline.txt` 按名称一一对应。可以使用以下命令校验：
+全量测试完成后，失败用例清单必须与 `.agents/scripts/test_baseline.txt` 按名称一一对应。可以使用以下命令校验：
 
 ```sh
-.venv/bin/python tools/check_test_baseline.py --junit junit.xml --baseline tools/test_baseline.txt
+.venv/bin/python .agents/scripts/check_test_baseline.py --junit junit.xml --baseline .agents/scripts/test_baseline.txt
 ```
 
-只读测试使用 `tools/test_baseline_readonly.txt`，需要更新基准时通过 `--update` 参数重新生成。
+只读测试使用 `.agents/scripts/test_baseline_readonly.txt`，需要更新基准时通过 `--update` 参数重新生成。
 
 ### 提交前检查与钩子
 
@@ -56,9 +56,9 @@ uv sync --all-extras --dev
 
 - `ruff check .`
 - `ruff format --check .`
-- `tools/lint_comments.py`
-- `tools/lint_boundaries.py`
-- `tools/lint_versions.py`
+- `.agents/scripts/lint_comments.py`
+- `.agents/scripts/lint_boundaries.py`
+- `.agents/scripts/lint_versions.py`
 
 通过 `pre-commit install` 安装的本机钩子包含 `uv-export`、`ruff-check --fix`、`ruff-format`，以及带 `--diff HEAD` 参数的 `comment-lint` 和 `boundary-lint`。
 
@@ -77,7 +77,7 @@ uv sync --all-extras --dev
 - 新功能分支以 `dev/` 为前缀，修复分支以 `fix/` 为前缀，分支名称使用英文。
 - 提交信息使用英文书面语，正文附带实际运行的测试结果、失败用例对比或检查输出。
 - 移动文件必须使用 `git mv`。当根目录保留同名兼容入口导致 git 无法识别重命名时，请将改动拆分为 2 次提交，先仅移动文件，再修改内容。
-- 修改成员包源码时，必须递增该包 `pyproject.toml` 中的 `version`。CI 在拉取请求（PR）阶段通过 `tools/check_versions.py` 校验该规则。
+- 修改成员包源码时，必须递增该包 `pyproject.toml` 中的 `version`。CI 在拉取请求（PR）阶段通过 `.agents/scripts/check_versions.py` 校验该规则。
   - 若本次提交无需升级版本，在提交信息最后一段声明 `Skip-Version: true`（豁免全部包）或 `Skip-Version: <包名>[, <包名>]`（仅豁免指定包）。
 
 ## 文档构建工具链

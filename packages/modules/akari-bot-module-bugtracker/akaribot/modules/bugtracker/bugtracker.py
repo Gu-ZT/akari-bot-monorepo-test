@@ -86,7 +86,11 @@ async def bugtracker_get(msg, mojira_id: str):
                 if "project" in fields:
                     data["project"] = fields["project"]["name"]
                 if "resolution" in fields:
-                    data["resolution"] = fields["resolution"]["name"] if fields["resolution"] else "Unresolved"
+                    data["resolution"] = (
+                        fields["resolution"]["name"]
+                        if fields["resolution"]
+                        else msg.t("bugtracker.message.resolution.unresolved")
+                    )
                 # 未关联版本的漏洞该字段为空列表，仅检查键是否存在会在读取首尾元素时抛出 IndexError。
                 if fields.get("versions"):
                     versions = fields["versions"]
@@ -94,16 +98,26 @@ async def bugtracker_get(msg, mojira_id: str):
                     for item in versions[:]:
                         verlist.append(item["name"])
                     if verlist[0] == verlist[-1]:
-                        data["version"] = "Version: " + verlist[0]
+                        data["version"] = msg.t("bugtracker.message.field.version", version=verlist[0])
                     else:
-                        data["version"] = "Versions: " + verlist[0] + " ~ " + verlist[-1]
+                        data["version"] = msg.t(
+                            "bugtracker.message.field.versions",
+                            start=verlist[0],
+                            end=verlist[-1],
+                        )
                 data["link"] = f"https://bugs.mojang.com/browse/{id_.split('-', 1)[0]}/issues/" + id_
                 if "customfield_12200" in fields:
                     if fields["customfield_12200"]:
-                        data["priority"] = "Mojang Priority: " + fields["customfield_12200"]["value"]
+                        data["priority"] = msg.t(
+                            "bugtracker.message.field.mojang_priority",
+                            priority=fields["customfield_12200"]["value"],
+                        )
                 if "priority" in fields:
                     if fields["priority"]:
-                        data["priority"] = "Priority: " + fields["priority"]["name"]
+                        data["priority"] = msg.t(
+                            "bugtracker.message.field.priority",
+                            priority=fields["priority"]["name"],
+                        )
                 if "fixVersions" in fields:
                     if data["status"] == "Resolved":
                         if fields["fixVersions"]:
@@ -116,25 +130,22 @@ async def bugtracker_get(msg, mojira_id: str):
         if title := data.get("title", ""):
             msglist.append(title)
         if type_ := data.get("type", ""):
-            type_ = "Type: " + type_
-            if status_ := data.get("status", False):
-                if status_ in ["Open", "Resolved"]:
-                    type_ = f"{type_} | Status: {status_}"
-            msglist.append(type_)
+            status_ = data.get("status", False)
+            if status_ in ["Open", "Resolved"]:
+                msglist.append(msg.t("bugtracker.message.field.type_status", type=type_, status=status_))
+            else:
+                msglist.append(msg.t("bugtracker.message.field.type", type=type_))
         if project := data.get("project", ""):
-            project = "Project: " + project
-            msglist.append(project)
+            msglist.append(msg.t("bugtracker.message.field.project", project=project))
         if status_ := data.get("status", ""):
             if status_ not in ["Open", "Resolved"]:
-                status_ = "Status: " + status_
-                msglist.append(status_)
+                msglist.append(msg.t("bugtracker.message.field.status", status=status_))
         if priority := data.get("priority", False):
             msglist.append(priority)
         if resolution := data.get("resolution", ""):
-            resolution = "Resolution: " + resolution
-            msglist.append(resolution)
+            msglist.append(msg.t("bugtracker.message.field.resolution", resolution=resolution))
         if fixversion := data.get("fixversion", ""):
-            msglist.append("Fixed Version: " + fixversion)
+            msglist.append(msg.t("bugtracker.message.field.fixed_version", version=fixversion))
         if version := data.get("version", False):
             msglist.append(version)
         if link := data.get("link", False):

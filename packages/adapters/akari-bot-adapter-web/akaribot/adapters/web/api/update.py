@@ -262,7 +262,7 @@ async def restart(force: bool = False) -> None:
     _set_restart_status(state="restarting")
     await asyncio.sleep(1)
     try:
-        # 优先通过 RPC 交由 Server 统一执行协作式退出与重启流程，避免直接中断正在收尾的服务端任务。
+        # 优先通过 RPC 触发 Server 统一重启，避免直接中断正在收尾的服务端任务。
         await ServerAPI.request_restart()
         Logger.info("[WebUI] Delegated restart request to Server.")
         return
@@ -271,7 +271,7 @@ async def restart(force: bool = False) -> None:
     try:
         await client_cleanup()
     except BaseException:
-        # 服务端不可达时回退至当前进程触发重启。清理失败时记录日志后，仍交由守护进程重启。
+        # 服务端不可达时由当前进程触发重启，清理失败时记录日志后仍继续退出。
         Logger.exception("Failed to clean up Web client before restart: ")
     os._exit(33)
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from akaribot.core.i18n import t_core
 from akaribot.core.paths import Paths
 
 # 字体资源包与部署者自定义字体的目录名。资源包通过 `fonts_dir()` 声明资源根目录，此处不假定其内部布局。
@@ -98,8 +99,4 @@ def find_font(name: str) -> Path:
         if found is not None:
             return found
     user_dir = Paths.data / FONTS_DIR_NAME
-    raise FontNotFoundError(
-        f"未找到字体「{name}」。已依次查找资源包 {ASSETS_PACKAGE}、{user_dir} 与系统字体。"
-        f"修复方式任选其一：安装字体资源包（pip install akari-bot-assets-fonts）；"
-        f"把字体文件放入 {user_dir}/；安装系统字体（Debian/Ubuntu 为 apt-get install fonts-noto-cjk）。"
-    )
+    raise FontNotFoundError(t_core("error.font.not_found", name=name, assets_package=ASSETS_PACKAGE, user_dir=user_dir))

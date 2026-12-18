@@ -29,6 +29,8 @@ from typing import Any
 
 import psutil
 
+from akaribot.cli import i18n
+
 from .catalog import load_catalog
 from .config import CONFIG_FILENAME, DocsConfig, load_config, site_asset_path
 from .generator import FOOTER_DIR, HOME_DIR, SNIPPETS_DIR, TEMPLATE_COMPONENTS_DIR, generate
@@ -348,7 +350,11 @@ class DevSession:
         catalog = self._catalog
         full = self._full
         if config is None or theme is None or catalog is None or full is None:
-            raise DocsError("cli.docs.error.bad_config", detail="dev session is not prepared")
+            raise DocsError(
+                "cli.docs.error.dev_failed",
+                reason=i18n.t("cli.docs.reason.dev_not_prepared"),
+                path=str(self._instance.root),
+            )
         staging = config.cache_docs_dir / STAGING_DIR_NAME
         mirror = config.cache_docs_dir / DEV_DIR_NAME
         self._emit({"event": "stage", "stage": "generate"})
@@ -374,10 +380,14 @@ class DevSession:
         docs_dir = self._docs_dir
         config = self._config
         if docs_dir is None or config is None:
-            raise DocsError("cli.docs.error.bad_config", detail="dev session is not prepared")
+            raise DocsError(
+                "cli.docs.error.dev_failed",
+                reason=i18n.t("cli.docs.reason.dev_not_prepared"),
+                path=str(self._instance.root),
+            )
         node = shutil.which("node")
         if node is None:
-            raise DocsError("cli.docs.error.toolchain_missing", detail="node is not on PATH")
+            raise DocsError("cli.docs.error.toolchain_missing", detail=i18n.t("cli.docs.reason.node_not_on_path"))
         script = docs_dir / VITEPRESS_BIN
         if not script.is_file():
             raise DocsError("cli.docs.error.toolchain_missing", detail=str(script))
@@ -423,7 +433,7 @@ class DevSession:
                 break
         raise DocsError(
             "cli.docs.error.dev_failed",
-            reason=last or "vitepress dev did not become ready",
+            reason=last or i18n.t("cli.docs.reason.dev_not_ready"),
             path=str(config.cache_docs_dir / DEV_DIR_NAME),
         )
 

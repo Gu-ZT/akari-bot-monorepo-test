@@ -14,6 +14,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from akaribot.cli import i18n
+
 from .base import DeployResult, DeployTarget, DocsDeployError, Reporter
 
 TOKEN_ENV = "VERCEL_TOKEN"
@@ -184,12 +186,14 @@ def _wrap_windows(argv: Sequence[str], windows: bool) -> list[str]:
 
 def _failure(process: subprocess.CompletedProcess[str], token: str) -> DocsDeployError:
     output = _tail(process.stderr or process.stdout or "", token)
-    return DocsDeployError(FAILED_KEY, detail=f"exit {process.returncode}: {output}")
+    return DocsDeployError(
+        FAILED_KEY, detail=i18n.t("cli.docs.reason.exit_detail", code=process.returncode, output=output)
+    )
 
 
 def _tail(text: str, token: str) -> str:
     content = _redact(str(text or "").strip(), token)
-    return content[-TAIL_LIMIT:] if content else "command failed"
+    return content[-TAIL_LIMIT:] if content else i18n.t("cli.docs.reason.command_failed")
 
 
 def _redact(text: str, token: str) -> str:

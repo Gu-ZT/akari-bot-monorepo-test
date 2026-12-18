@@ -379,11 +379,11 @@ async def test_jobqueue_daemon(tester: Tester):
     await tester.test(_test_cleanup_keeps_hub_until_last, "守护进程按 Bot、Server、Hub 顺序关闭")
     await tester.test(
         _test_isolated_adapters_get_stop_event_and_server_timeout,
-        "独立适配器分配停机事件且 Server 优雅关闭超时覆盖 WebRender",
+        "为独立适配器分配停止事件，且 Server 关闭超时大于 WebRender 关闭耗时",
     )
     await tester.test(
         _test_reexec_self_clears_readonly_closes_lock_and_invokes_execv,
-        "守护进程原地重启清除只读标记、释放锁文件并调用 execv",
+        "守护进程原地重启时清除只读标记、释放锁文件并调用 execv",
     )
     await tester.test(_test_cancelled_daemon_cleans_children, "守护进程任务取消仍执行子进程清理")
     await tester.test(_test_windows_lock_record_skips_mandatory_lock_byte, "Windows 锁记录避开 mandatory 锁定字节")

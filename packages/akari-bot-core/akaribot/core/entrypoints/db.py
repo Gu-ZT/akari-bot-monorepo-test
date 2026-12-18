@@ -11,6 +11,8 @@ import json
 import sys
 from packaging.utils import canonicalize_name
 
+from akaribot.core.i18n import t_core
+
 
 class PurgeError(RuntimeError):
     """卸载清理不满足前提条件，例如目标包未在发现结果中或无可删除的数据表。"""
@@ -41,11 +43,11 @@ def _owned_tables(dist: str) -> tuple[str, ...]:
                 continue
             declared = tuple(str(table) for table in entry.manifest.owned_tables)
             if not declared:
-                raise PurgeError(f"{dist} 的 manifest 未声明 owned_tables，没有可删除的表")
+                raise PurgeError(t_core("entrypoint.db.error.no_owned_tables", dist=dist))
             return declared
     reason = PackageRegistry.incompatible().get(wanted)
-    detail = f"（发现层拒绝：{reason}）" if reason else ""
-    raise PurgeError(f"未安装分发包 {dist}{detail}")
+    detail = t_core("entrypoint.db.error.discovery_rejected_detail", reason=reason) if reason else ""
+    raise PurgeError(t_core("entrypoint.db.error.package_not_installed", dist=dist, detail=detail))
 
 
 async def _status() -> dict:
@@ -96,9 +98,12 @@ async def _upgrade(package: str | None) -> dict:
             if package not in discovered:
                 # 缺少迁移目录属于合法状态，部分成员包无需迁移。仅当目标成员包未安装时才判定为输入参数错误。
                 if not _is_installed(package):
-                    print(f"未安装分发包 {package!r}。", file=sys.stderr)
+                    print(
+                        t_core("entrypoint.db.error.package_not_installed_plain", package=repr(package)),
+                        file=sys.stderr,
+                    )
                     raise SystemExit(2)
-                print(f"{package} 没有数据库迁移，无需执行。", file=sys.stderr)
+                print(t_core("entrypoint.db.upgrade.no_migrations", package=package), file=sys.stderr)
                 return {"applied": []}
         # 旧版本号转换与按包应用迁移记录一并处理，旧数据库升级至指定版本后其迁移记录视为已应用。
         await convert_legacy_version()
@@ -141,9 +146,15 @@ def _emit_purge(payload: dict, as_json: bool) -> None:
         json.dump(payload, sys.stdout, ensure_ascii=False)
         sys.stdout.write("\n")
         return
-    print(f"已删除 {len(payload['dropped'])} 张表：{','.join(payload['dropped']) or '-'}")
+    print(
+        t_core(
+            "entrypoint.db.purge.dropped",
+            count=len(payload["dropped"]),
+            tables=",".join(payload["dropped"]) or "-",
+        )
+    )
     if payload["missing"]:
-        print(f"以下表本就不存在，按幂等处理：{','.join(payload['missing'])}")
+        print(t_core("entrypoint.db.purge.missing", tables=",".join(payload["missing"])))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -154,20 +165,20 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(
         prog="python -m akaribot.core.entrypoints.db",
-        description="查看或执行实例数据库迁移。",
+        description=t_core("entrypoint.db.help.desc"),
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    status = sub.add_parser("status", help="查看各包的迁移状态")
-    status.add_argument("--json", action="store_true", help="以 JSON 输出")
+    status = sub.add_parser("status", help=t_core("entrypoint.db.help.status"))
+    status.add_argument("--json", action="store_true", help=t_core("entrypoint.db.help.json"))
 
-    upgrade = sub.add_parser("upgrade", help="执行待应用迁移")
-    upgrade.add_argument("--package", default=None, help="限定分发名，如 akari-bot-module-wiki")
-    upgrade.add_argument("--json", action="store_true", help="以 JSON 输出")
+    upgrade = sub.add_parser("upgrade", help=t_core("entrypoint.db.help.upgrade"))
+    upgrade.add_argument("--package", default=None, help=t_core("entrypoint.db.help.upgrade_package"))
+    upgrade.add_argument("--json", action="store_true", help=t_core("entrypoint.db.help.json"))
 
-    purge = sub.add_parser("purge", help="删除某个分发声明的表（卸载清理用）")
-    purge.add_argument("--package", required=True, help="分发名，如 akari-bot-module-wiki")
-    purge.add_argument("--json", action="store_true", help="以 JSON 输出")
+    purge = sub.add_parser("purge", help=t_core("entrypoint.db.help.purge"))
+    purge.add_argument("--package", required=True, help=t_core("entrypoint.db.help.purge_package"))
+    purge.add_argument("--json", action="store_true", help=t_core("entrypoint.db.help.json"))
 
     args = parser.parse_args(argv)
 
@@ -180,7 +191,15 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 for package, info in data["packages"].items():
                     pending = ",".join(info["pending"]) or "-"
-                    print(f"{package}\t已应用 {info['applied']}/{info['discovered']}\t待应用 {pending}")
+                    print(
+                        t_core(
+                            "entrypoint.db.status.row",
+                            package=package,
+                            applied=info["applied"],
+                            discovered=info["discovered"],
+                            pending=pending,
+                        )
+                    )
             return 0
 
         if args.command == "purge":
@@ -192,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
             json.dump(data, sys.stdout, ensure_ascii=False)
             sys.stdout.write("\n")
         else:
-            print(f"已应用 {len(data['applied'])} 条迁移。")
+            print(t_core("entrypoint.db.upgrade.applied", count=len(data["applied"])))
             for name, revision in data["applied"]:
                 print(f"  {name}\t{revision}")
         return 0
@@ -205,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
                 {"dist": args.package, "error": str(exc), "dropped": [], "missing": []}, sys.stdout, ensure_ascii=False
             )
             sys.stdout.write("\n")
-        print(f"清理失败：{exc}", file=sys.stderr)
+        print(t_core("entrypoint.db.error.purge_failed", error=exc), file=sys.stderr)
         return 2
     except Exception as exc:  # noqa: BLE001 - 入口层统一捕获异常，错误信息面向调用方展示。
         if getattr(args, "json", False):
@@ -213,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
                 {"dist": args.package, "error": str(exc), "dropped": [], "missing": []}, sys.stdout, ensure_ascii=False
             )
             sys.stdout.write("\n")
-        print(f"迁移执行失败：{exc}", file=sys.stderr)
+        print(t_core("entrypoint.db.error.migration_failed", error=exc), file=sys.stderr)
         return 1
 
 

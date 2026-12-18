@@ -58,7 +58,7 @@ class FlatCommandGroup(TyperGroup):
             if self.passthrough_extra_args:
                 ctx.args = [*pending, *ctx.args]
             else:
-                ctx.fail(f"Got unexpected extra argument ({' '.join(pending)})")
+                ctx.fail(i18n.t("cli.common.unexpected_extra_argument", args=" ".join(pending)))
             ctx._protected_args = []
         return rest
 

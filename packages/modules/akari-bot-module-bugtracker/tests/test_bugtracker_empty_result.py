@@ -6,6 +6,7 @@ from akaribot.core.builtins.message.elements import I18NContextElement
 from akaribot.core.builtins.session.features import Features
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.builtins.session.internal import MessageSession
+from akaribot.core.i18n import Locale
 from akaribot.testing import func_case, Tester
 from akaribot.modules.bugtracker.bugtracker import bugtracker_get
 
@@ -25,7 +26,7 @@ MULTI_VERSION_RESULT = """{"issues": [{"key": "MC-3", "fields": {"summary": "Man
     "versions": [{"name": "1.20"}, {"name": "1.21"}]}}]}"""
 
 
-async def _build_session() -> MessageSession:
+async def _build_session(lang: str = "zh_cn") -> MessageSession:
     session_info = await SessionInfo.assign(
         target_id="TEST|Group|bugtracker",
         target_from="TEST|Group",
@@ -33,11 +34,12 @@ async def _build_session() -> MessageSession:
         sender_id="TEST|1",
         features=Features(),
     )
+    session_info.locale = Locale(lang)
     return MessageSession(session_info=session_info)
 
 
-async def _query(response: str, mojira_id: str):
-    msg = await _build_session()
+async def _query(response: str, mojira_id: str, lang: str = "zh_cn"):
+    msg = await _build_session(lang)
     with (
         patch("akaribot.modules.bugtracker.bugtracker.post_url", new=AsyncMock(return_value=response)),
         patch("akaribot.modules.bugtracker.bugtracker.get_url", new=AsyncMock(return_value="{}")),
@@ -61,17 +63,19 @@ async def _test_empty_versions_does_not_raise():
     # 否则会抛出 IndexError。
     result, link = await _query(EMPTY_VERSIONS_RESULT, "MC-310702")
     text = str(result)
-    return "MC-310702" in text and "Version" not in text
+    return "MC-310702" in text and "版本" not in text and "Version" not in text
 
 
 async def _test_single_version_rendered():
-    result, link = await _query(ONE_VERSION_RESULT, "MC-2")
-    return "Version: 1.21" in str(result)
+    zh_result, _ = await _query(ONE_VERSION_RESULT, "MC-2", lang="zh_cn")
+    en_result, _ = await _query(ONE_VERSION_RESULT, "MC-2", lang="en_us")
+    return "版本：1.21" in str(zh_result) and "Version: 1.21" in str(en_result)
 
 
 async def _test_version_range_rendered():
-    result, link = await _query(MULTI_VERSION_RESULT, "MC-3")
-    return "Versions: 1.20 ~ 1.21" in str(result)
+    zh_result, _ = await _query(MULTI_VERSION_RESULT, "MC-3", lang="zh_cn")
+    en_result, _ = await _query(MULTI_VERSION_RESULT, "MC-3", lang="en_us")
+    return "版本：1.20 至 1.21" in str(zh_result) and "Versions: 1.20 – 1.21" in str(en_result)
 
 
 @func_case

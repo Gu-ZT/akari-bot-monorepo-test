@@ -82,7 +82,7 @@ order: 21
         { key: 'core.message.setup.list.target' },
         {
           parts: [
-            { key: 'core.message.setup.list.row', params: { name: { key: 'core.message.setup.list.item.locale' }, value: '简体中文' } },
+            { key: 'core.message.setup.list.row', params: { name: { key: 'core.message.setup.list.item.locale' }, value: { key: 'language' } } },
             ' ',
             { key: 'core.message.setup.list.action.modify' },
             '（~setup locale zh_cn）',
@@ -173,7 +173,7 @@ order: 21
     {
       role: 'bot',
       lines: [
-        { key: 'core.message.setup.locale.prompt', params: { lang: '简体中文' } },
+        { key: 'core.message.setup.locale.prompt', params: { lang: { key: 'language' } } },
         { key: 'core.message.setup.locale.set.prompt', params: { cmd: '~setup locale ' } },
         { key: 'core.message.setup.locale.langlist', params: { langlist: '简体中文\n繁體中文\nEnglish\n日本語\n한국어' } },
       ],

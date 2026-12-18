@@ -431,9 +431,9 @@ def norm(name):
 
 
 wanted = {norm(item) for item in json.loads(os.environ.get("AKARI_PROBE_NAMES", "[]"))}
-# 界面要管理环境里的全部内容（含 httpx 这类传递依赖），故除按需过滤外还支持「全都要」。
+# 界面需要管理环境中的全部依赖（包含 httpx 等间接依赖），因此除按需过滤外还支持返回全部包。
 wanted_all = os.environ.get("AKARI_PROBE_ALL") == "1"
-# 前缀由 Python 侧传入：分发名前缀写错过一次，两边各写一份就会再错一次。
+# 分发名前缀由调用方统一传入，避免在多处重复维护固定前缀。
 prefix = os.environ.get("AKARI_PROBE_PREFIX") or "akari-bot-"
 distributions = {}
 for dist in metadata.distributions():
@@ -474,7 +474,7 @@ for dist in metadata.distributions():
             data = {}
         url = data.get("url") or ""
         info["editable"] = bool((data.get("dir_info") or {}).get("editable"))
-        # 直引用的来源地址：git 直引用装完只能靠它认出分发名，故原样带回。
+        # 原样返回来源地址，用于识别 git 直接引用安装后的分发名。
         info["url"] = url
         if url.startswith("file://"):
             info["path"] = url[len("file://") :]

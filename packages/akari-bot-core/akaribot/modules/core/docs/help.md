@@ -49,7 +49,7 @@ order: 43
       role: 'bot',
       markdown: true,
       lines: [
-        { parts: ['| AkariBot | 简体中文 | ', { key: 'core.message.help.header.version', params: { version: 'v0.1.1' } }, ' | ', { key: 'core.message.help.header.permission.admin' }, ' |'] },
+        { parts: ['| ', { key: 'bot_name' }, ' | ', { key: 'core.message.help.header.locale', params: { language: { key: 'language' } } }, ' | ', { key: 'core.message.help.header.version', params: { version: 'v0.1.1' } }, ' | ', { key: 'core.message.help.header.permission.admin' }, ' |'] },
         '| --- | --- | --- | --- |',
         { parts: ['| ', { key: 'core.message.help.table.base' }, ' | | | |'] },
         '| 🔓 help | 🔓 module | 🔓 admin | 🔓 bind |',

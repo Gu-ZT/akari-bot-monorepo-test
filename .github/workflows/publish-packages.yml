@@ -148,7 +148,7 @@ jobs:
           RELEASE_DIST: ${{ steps.resolve.outputs.dist }}
           RELEASE_VERSION: ${{ steps.resolve.outputs.version }}
         run: |
-          uv run --no-project --with packaging python tools/publish_registry.py manifest \
+          uv run --no-project --with packaging python .github/scripts/publish_registry.py manifest \
             --dist "$RELEASE_DIST" --version "$RELEASE_VERSION" --output release-manifest.json
 
       - uses: actions/upload-artifact@v4
@@ -174,7 +174,7 @@ jobs:
           RELEASE_DIST: ${{ steps.resolve.outputs.dist }}
           RELEASE_VERSION: ${{ steps.resolve.outputs.version }}
         run: |
-          uv run --no-project --with packaging python tools/publish_registry.py prepare-upload \
+          uv run --no-project --with packaging python .github/scripts/publish_registry.py prepare-upload \
             --dist "$RELEASE_DIST" --version "$RELEASE_VERSION" \
             --manifest release-manifest.json --output upload-dist
           COUNT=$(python -c 'from pathlib import Path; print(len(list(Path("upload-dist").iterdir())))')
@@ -216,7 +216,7 @@ jobs:
           if [ "$RELEASE_UPLOAD" = "true" ]; then
             MANIFEST_ARGS=(--manifest "$RUNNER_TEMP/release-manifest/release-manifest.json")
           fi
-          uv run --no-project --with packaging python tools/publish_registry.py verify \
+          uv run --no-project --with packaging python .github/scripts/publish_registry.py verify \
             --dist "$RELEASE_DIST" --version "$RELEASE_VERSION" \
             --output "$RUNNER_TEMP/verified-release.json" "${MANIFEST_ARGS[@]}"
 
@@ -237,7 +237,7 @@ jobs:
               git -C "$RUNNER_TEMP/published" checkout --orphan "registry-$GITHUB_RUN_ID"
               git -C "$RUNNER_TEMP/published" rm -rf .
             fi
-            uv run --no-project --with packaging python tools/publish_registry.py merge \
+            uv run --no-project --with packaging python .github/scripts/publish_registry.py merge \
               --dist "$RELEASE_DIST" --version "$RELEASE_VERSION" \
               --record "$RUNNER_TEMP/verified-release.json" --output "$RUNNER_TEMP/published"
             git -C "$RUNNER_TEMP/published" add releases.json registry.json registry-prerelease.json

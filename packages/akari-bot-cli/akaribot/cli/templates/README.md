@@ -2,12 +2,12 @@
 
 该目录作为 `akaribot new module` 与 `akaribot new adapter` 的渲染输入。2 个子命令分别读取 `module/` 与 `adapter/` 模板目录，使用交互问答结果替换占位符后生成包目录。
 
-模板语法由 `tools/render_templates.py` 校验。该脚本使用样例值渲染全部 `.j2` 模板，检查生成产物是否为有效的 Python、JSON 或 TOML。
+模板语法由 `.agents/scripts/render_templates.py` 校验。该脚本使用样例值渲染全部 `.j2` 模板，检查生成产物是否为有效的 Python、JSON 或 TOML。
 
 模板带有 `.j2` 后缀，`ruff` 与其他检查工具默认跳过此类文件，因此修改模板后必须运行该脚本检查语法：
 
 ```sh
-.venv/bin/python tools/render_templates.py
+.venv/bin/python .agents/scripts/render_templates.py
 ```
 
 ## 占位符
