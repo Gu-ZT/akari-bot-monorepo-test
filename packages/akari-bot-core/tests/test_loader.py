@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from apscheduler.triggers.interval import IntervalTrigger
 
 import akaribot.core.loader as loader_module
+from akaribot.core.component import Bind
 from akaribot.core.config import CFGManager
 from akaribot.core.constants import PrivateData
 from akaribot.core.database.models import ModuleStatus
@@ -115,6 +116,26 @@ def _test_bind_to_module_command():
         return result
     except Exception:
         return False
+
+
+def _test_command_decorator_parallel_flag():
+    module_name = "__test_loader_parallel"
+    try:
+        test_module = Module.assign(module_name=module_name, alias=None, recommend_modules=None, developers=None)
+        ModulesManager.add_module(test_module, "test.py")
+        bind = Bind.Module(module_name)
+
+        async def dummy_func(msg):
+            pass
+
+        bind.command("fetch", parallel=True)(dummy_func)
+        bind.command("plain")(dummy_func)
+        return [meta.parallel for meta in ModulesManager.modules[module_name].command_list.set] == [True, False]
+    except Exception:
+        return False
+    finally:
+        ModulesManager.modules.pop(module_name, None)
+        ModulesManager.modules_origin.pop(module_name, None)
 
 
 def _test_return_modules_list_filter_platform():
@@ -1286,6 +1307,7 @@ async def _run_loader_cases(tester: Tester):
     await tester.test(_test_remove_modules, "ModulesManager.remove_modules 测试")
     await tester.test(_test_remove_nonexistent_module, "ModulesManager.remove_modules 不存在测试")
     await tester.test(_test_bind_to_module_command, "ModulesManager.bind_to_module CommandMeta 测试")
+    await tester.test(_test_command_decorator_parallel_flag, "命令装饰器 parallel 声明透传测试")
     await tester.test(_test_return_modules_list_filter_platform, "ModulesManager.return_modules_list 平台过滤测试")
     await tester.test(
         _test_get_module_and_alias_first_words,

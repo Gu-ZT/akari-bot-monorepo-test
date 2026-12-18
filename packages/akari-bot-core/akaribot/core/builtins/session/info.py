@@ -290,7 +290,6 @@ class SessionInfo:
         if not client_name:
             client_name = Alive.determine_client(target_from)
         platform_name, platform_from = resolve_platform_identity(target_from, client_name, platform_name, platform_from)
-        timestamp = datetime.now().timestamp()
         timestamp = time.time()
         session_id = str(uuid.uuid4())
         locale = Locale(target_union_info.locale, term_candidates=build_term_candidates(target_from, is_private))

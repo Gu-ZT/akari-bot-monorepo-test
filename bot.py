@@ -22,6 +22,7 @@ _COMPAT_NAMES = (
     "Logger",
     "AdapterInstance",
     "_is_daemon_log",
+    "bootstrap_readonly_child",
     "check_instance_conflicts",
     "cleanup_processes",
     "disabled_bots",

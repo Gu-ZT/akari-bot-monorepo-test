@@ -2,7 +2,7 @@
 
 import time
 
-from akaribot.core.utils.cooldown import CoolDown, _cd_dict
+from akaribot.core.utils.cooldown import COMMAND_COOLDOWNS_KEY, CoolDown, _cd_dict, get_command_cooldown
 from akaribot.testing import func_case, Tester
 from akaribot.testing.mock.session import MockMessageSession
 
@@ -79,6 +79,34 @@ async def _test_cooldown_check_readonly():
         return False
 
 
+async def _test_command_cooldown_override():
+    try:
+        _cd_dict.clear()
+        msg = MockMessageSession("~test")
+        await msg.async_init("~test")
+        target = msg.session_info.target_union_info
+        default = CoolDown.for_command("wordle", msg, 180)
+        if default.delay != 180 or default.key != "wordle" or get_command_cooldown(msg, "wordle") is not None:
+            return False
+
+        await target.edit_target_data(COMMAND_COOLDOWNS_KEY, {"wordle": 15})
+        if CoolDown.for_command("wordle", msg, 180).delay != 15:
+            return False
+        # 未单独设置的命令使用模块传入的默认值。
+        if CoolDown.for_command("ai", msg, 10).delay != 10:
+            return False
+
+        # 存储层以 0 表示停用该命令冷却（由 setup cooldown off 写入）。
+        await target.edit_target_data(COMMAND_COOLDOWNS_KEY, {"wordle": 0})
+        if get_command_cooldown(msg, "wordle") != 0 or CoolDown.for_command("wordle", msg, 180).delay != 0:
+            return False
+
+        await target.edit_target_data(COMMAND_COOLDOWNS_KEY, None)
+        return get_command_cooldown(msg, "wordle") is None and CoolDown.for_command("wordle", msg, 180).delay == 180
+    except Exception:
+        return False
+
+
 @func_case
 async def test_cooldown(tester: Tester):
     """akaribot.core.utils.cooldown 的 CoolDown 冷却系统测试"""
@@ -87,4 +115,5 @@ async def test_cooldown(tester: Tester):
     await tester.test(_test_cooldown_reset, "CoolDown reset 计时测试")
     await tester.test(_test_cooldown_expired, "CoolDown 冷却结束测试")
     await tester.test(_test_cooldown_check_readonly, "CoolDown check 只读测试")
+    await tester.test(_test_command_cooldown_override, "命令单独设置的冷却解析测试")
     return tester

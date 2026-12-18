@@ -544,7 +544,7 @@ class WebSocketHub:
         try:
             listen_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             listen_socket.bind(address[4])
-            listen_socket.listen(self.settings.queue_size)
+            listen_socket.listen(max(self.settings.queue_size, 128))
             listen_socket.setblocking(False)
             self.bound_port = int(listen_socket.getsockname()[1])
             config = uvicorn.Config(

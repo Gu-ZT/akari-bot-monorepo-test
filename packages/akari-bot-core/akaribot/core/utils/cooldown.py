@@ -5,6 +5,39 @@ from akaribot.core.utils.container import ExpiringTempDict
 
 _cd_dict = ExpiringTempDict()
 
+# 场景可为单个命令单独设置冷却时间，保存在 TargetUnionInfo.target_data 中。
+# 键为模块规范名称，值为秒数，0 表示停用该命令冷却（由 setup cooldown off 写入）。
+COMMAND_COOLDOWNS_KEY = "command_cooldowns"
+
+
+def get_command_cooldown(msg: MessageSession, command: str) -> float | None:
+    """读取场景为指定命令单独设置的冷却时间。
+
+    :param msg: 消息会话。
+    :param command: 命令所属模块名称。
+    :return: 冷却时间（单位为秒）。未单独设置或数据无效时返回 None，跟随场景全局设置。
+    """
+    target_union_info = msg.session_info.target_union_info
+    overrides = target_union_info.target_data.get(COMMAND_COOLDOWNS_KEY) if target_union_info else None
+    if not isinstance(overrides, dict) or command not in overrides:
+        return None
+    try:
+        return max(0.0, float(overrides[command]))
+    except (TypeError, ValueError):
+        return None
+
+
+def resolve_command_cooldown(msg: MessageSession, command: str, default: float = 0.0) -> float:
+    """解析命令生效的冷却时间，优先采用场景单独设置，未设置时返回默认值。
+
+    :param msg: 消息会话。
+    :param command: 命令所属模块名称。
+    :param default: 未单独设置时的默认冷却时间（单位为秒）。
+    :return: 最终生效的冷却时间（单位为秒）。
+    """
+    configured = get_command_cooldown(msg, command)
+    return default if configured is None else configured
+
 
 class CoolDown:
     """冷却事件构建器。
@@ -24,6 +57,20 @@ class CoolDown:
         # 需要各自维护冷却。个人维度仅按 Union 划分，同一发送者更换平台账号仍受同一份冷却约束。
         self.channel_key = self.msg.session_info.channel_key
         self.sender_union_id = self.msg.session_info.sender_union_id
+
+    @classmethod
+    def for_command(
+        cls, command: str, msg: MessageSession, default: float = 0.0, whole_target: bool = False
+    ) -> "CoolDown":
+        """按场景为命令单独设置的冷却时间构造冷却事件，未单独设置时使用默认值。
+
+        :param command: 命令所属模块名称。
+        :param msg: 消息会话。
+        :param default: 未单独设置时的默认冷却时间（单位为秒）。
+        :param whole_target: 是否应用至整个场景，默认为 False。
+        :return: 构造完成的冷却事件对象。
+        """
+        return cls(command, msg, resolve_command_cooldown(msg, command, default), whole_target=whole_target)
 
     def _get_cd_dict(self) -> ExpiringTempDict:
         # 单个发送者使用 channel_key -> sender_union_id -> key 层级，whole_target 使用 channel_key -> key 层级。

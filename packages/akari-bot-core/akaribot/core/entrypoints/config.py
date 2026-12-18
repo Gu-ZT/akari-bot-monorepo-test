@@ -401,27 +401,43 @@ def main(argv: list[str] | None = None) -> int:
         if entry is None:
             print(f"未安装分发包 {args.package!r}。", file=sys.stderr)
             return 2
-        module_name = f"{entry.import_path}.config"
-        try:
-            importlib.import_module(module_name)
-            # 配置模板在导入时写入磁盘。当前进程启动时尚未生成该配置表，必须重新加载后再读取 schema。
-            from akaribot.core.builtins.config import CFGManager
+        from akaribot.core.builtins.config import CFGManager
 
+        # 连接多语言快照后导入模板，使新写入的配置项附带已翻译的注释。
+        _connect_locale()
+        if args.package == "akari-bot-core":
+            importlib.import_module("akaribot.core.config.base")
+            from akaribot.core.config.jobqueue import bootstrap_jobqueue_config
+
+            bootstrap_jobqueue_config()
+            CFGManager.repair_i18n_comments()
+            CFGManager.save()
             CFGManager.load()
-        except ModuleNotFoundError as exc:
-            # 包未提供模块配置模板时属于正常状态，例如 core 内置模块的配置在首次运行扫描时生成。
-            if exc.name != module_name:
-                raise
-            print(f"{args.package} 没有模块配置模板，无需补写。", file=sys.stderr)
-            if args.json:
-                json.dump(
-                    {"package": args.package, "table": None, "keys": 0, "placeholders": []},
-                    sys.stdout,
-                    ensure_ascii=False,
-                )
-                sys.stdout.write("\n")
-            return 0
-        table = entry.manifest.config_table
+            table = "config"
+        else:
+            module_name = f"{entry.import_path}.config"
+            try:
+                importlib.import_module(module_name)
+                # 补齐遗留多语言注释标记并保存后，再重新加载以读取模板直接写入磁盘的配置表。
+                CFGManager.repair_i18n_comments()
+                CFGManager.save()
+                CFGManager.load()
+            except ModuleNotFoundError as exc:
+                # 包未提供模块配置模板时属于正常状态，例如无专属配置表的内置模块。
+                if exc.name != module_name:
+                    raise
+                CFGManager.repair_i18n_comments()
+                CFGManager.save()
+                print(f"{args.package} 没有模块配置模板，无需补写。", file=sys.stderr)
+                if args.json:
+                    json.dump(
+                        {"package": args.package, "table": None, "keys": 0, "placeholders": []},
+                        sys.stdout,
+                        ensure_ascii=False,
+                    )
+                    sys.stdout.write("\n")
+                return 0
+            table = entry.manifest.config_table
         items = _schema(table) if table else []
         placeholders = [item["key"] for item in items if item["is_placeholder"]]
         result = {"package": args.package, "table": table, "keys": len(items), "placeholders": placeholders}

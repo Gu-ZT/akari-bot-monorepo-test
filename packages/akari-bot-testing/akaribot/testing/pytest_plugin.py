@@ -195,9 +195,23 @@ class PytestTester(Tester):
         expected=None,
         note: str | None = None,
         timeout: float | None = None,
+        *,
+        platform: str | None = None,
+        require_enable: bool = False,
+        superuser: bool = True,
+        admin: bool = True,
     ):
         """运行一条命令级子测试，明确不匹配时判定为用例失败。"""
-        result = await super().integrate(input_, expected=expected, note=note, timeout=timeout)
+        result = await super().integrate(
+            input_,
+            expected=expected,
+            note=note,
+            timeout=timeout,
+            platform=platform,
+            require_enable=require_enable,
+            superuser=superuser,
+            admin=admin,
+        )
         if result.get("match") is False:
             raise AssertionError(f"{note or input_}: 期望 {expected}，实际 {result.get('action') or '[NO OUTPUT]'}")
         return result

@@ -1,3 +1,4 @@
+# 直接导入 constants 中的 Info，防止平台进程加载 message_builder 时提前引入 core.api 与渲染模块。
 from akaribot.core.constants import Info
 
 platform_name = "Telegram"

@@ -40,7 +40,7 @@ class ChartInfo:
         self.song_id = song_id
         self.diff = diff
         self.chart_type = chart_type
-        self.rating = compute_rating(ds, achievement)
+        self.rating = compute_rating(ds, achievement) + (1 if combo in {"AP", "AP+"} else 0)
         self.achievement = achievement
         self.dx_score = dx_score
         self.dx_score_max = dx_score_max
@@ -120,8 +120,8 @@ class DrawBest:
         self.dx_best = dx_best
         self.username = self._fullwidth_to_halfwidth(username)
         self.source = source
-        self.sd_rating = sum(compute_rating(c.ds, c.achievement) for c in sd_best)
-        self.dx_rating = sum(compute_rating(c.ds, c.achievement) for c in dx_best)
+        self.sd_rating = sum(c.rating for c in sd_best)
+        self.dx_rating = sum(c.rating for c in dx_best)
         self.player_rating = self.sd_rating + self.dx_rating
 
         self.img = Image.new("RGBA", (860, 1300), color=(211, 211, 211, 255))
@@ -292,7 +292,7 @@ class DrawBest:
             font = ImageFont.truetype(find_font("Noto Sans CJK DemiLight.otf"), 16, encoding="utf-8")
             temp_draw.text((6, 42), f"{chart_info.achievement:.4f}%", "white", font)
             font = ImageFont.truetype(find_font("Noto Sans CJK Bold.otf"), 18, encoding="utf-8")
-            if chart_info.rate in ["SSS", "SSS+"]:
+            if chart_info.rate in ("SSS", "SSS+"):
                 x_ = 96
                 for k, char in enumerate(chart_info.rate):
                     temp_draw.text((x_, 42), char, self._get_goal_color(chart_info.rate)[k], font)
@@ -321,9 +321,10 @@ class DrawBest:
                     font,
                 )
             font = ImageFont.truetype(find_font("Noto Sans CJK DemiLight.otf"), 12, encoding="utf-8")
+            ap_bonus = " (+1)" if chart_info.combo in {"AP", "AP+"} else ""
             temp_draw.text(
                 (7, 80),
-                f"{chart_info.ds} -> {compute_rating(chart_info.ds, chart_info.achievement)}",
+                f"{chart_info.ds} -> {compute_rating(chart_info.ds, chart_info.achievement)}{ap_bonus}",
                 "white",
                 font,
             )
@@ -361,7 +362,7 @@ class DrawBest:
             font = ImageFont.truetype(find_font("Noto Sans CJK DemiLight.otf"), 16, encoding="utf-8")
             temp_draw.text((6, 42), f"{chart_info.achievement:.4f}%", "white", font)
             font = ImageFont.truetype(find_font("Noto Sans CJK Bold.otf"), 18, encoding="utf-8")
-            if chart_info.rate in ["SSS", "SSS+"]:
+            if chart_info.rate in ("SSS", "SSS+"):
                 x_ = 96
                 for k, char in enumerate(chart_info.rate):
                     temp_draw.text((x_, 42), char, self._get_goal_color(chart_info.rate)[k], font)
@@ -390,9 +391,10 @@ class DrawBest:
                     font,
                 )
             font = ImageFont.truetype(find_font("Noto Sans CJK DemiLight.otf"), 12, encoding="utf-8")
+            ap_bonus = " (+1)" if chart_info.combo in {"AP", "AP+"} else ""
             temp_draw.text(
                 (7, 80),
-                f"{chart_info.ds} -> {compute_rating(chart_info.ds, chart_info.achievement)}",
+                f"{chart_info.ds} -> {compute_rating(chart_info.ds, chart_info.achievement)}{ap_bonus}",
                 "white",
                 font,
             )

@@ -46,6 +46,8 @@ TEST_I18N_CACHE_DIR_ENV = "AKARI_BOT_I18N_CACHE_DIR"
 # 映射由 CFGManager 的写入路径完成。
 TEST_CONFIG_OVERRIDES: list[tuple[str, str, object]] = [
     ("config", "enable_petal", True),
+    # 集成测试直接连接生产解析器，停用服务条款（ToS）以防止同一入口中的连续命令触发频率限制与临时封禁。
+    ("config", "enable_tos", False),
     # 通用测试进程不启动守护进程管理的 WebSocket Hub，默认采用数据库后端构建自包含环境。
     # WebSocket 的真实连接行为由专项用例主动建立 Hub 验证。
     ("jobqueue", "jobqueue_backend", "database"),
@@ -123,14 +125,15 @@ def _install_test_config() -> Path:
     # 二者分别固定为配置目录与合并日志目录。未设置时均会指向真实的 config/ 与 data/。
     os.environ[TEST_CONFIG_PATH_ENV] = str(path)
 
+    from akaribot.core.builtins.config.bootstrap import bootstrap_config
     from akaribot.core.constants import config_filename, default_locale
     from akaribot.core.constants.version import config_version
 
     if not (path / config_filename).exists():
         _write_minimal_config(path, default_locale, config_version)
 
-        from akaribot.core.config import CFGManager
-        from akaribot.core.config.scan import scan_config_templates
+        from akaribot.core.builtins.config.manager import CFGManager
+        from akaribot.core.builtins.config.scan import scan_config_templates
         from akaribot.core.constants import lang_list
         from akaribot.core.i18n import build_locale_snapshot, collect_locale_paths, connect_locale_snapshot
 
@@ -138,6 +141,7 @@ def _install_test_config() -> Path:
         # 否则生成的配置注释会保留为原始 i18n 键名。
         build_locale_snapshot(list(lang_list.keys()), collect_locale_paths(), "akari-bot")
         connect_locale_snapshot("akari-bot")
+        bootstrap_config()
 
         failed_templates = scan_config_templates()
         if failed_templates:
@@ -147,6 +151,8 @@ def _install_test_config() -> Path:
         # 同一文件系统时间戳精度内的改动可能绕过 watch() 的重载判定。
         for table, key, value in TEST_CONFIG_OVERRIDES:
             CFGManager.write(key, value, table_name=table)
+    else:
+        bootstrap_config()
 
     if owns_path:
         _created_paths.append(path)

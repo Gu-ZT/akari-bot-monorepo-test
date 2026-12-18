@@ -24,7 +24,11 @@ prepare_test_environment()
 
 import pytest  # noqa: E402
 
-from akaribot.testing.pytest_plugin import PytestTester  # noqa: E402
+from akaribot.testing.pytest_plugin import (  # noqa: E402
+    PytestTester,
+    prepare_runtime,
+    run_in_session_loop,
+)
 
 pytest_plugins = ["akaribot.testing.pytest_plugin"]
 
@@ -33,3 +37,9 @@ pytest_plugins = ["akaribot.testing.pytest_plugin"]
 def tester():
     """纯 pytest 风格用例的运行器，子测试失败直接判定为用例失败。"""
     yield PytestTester("pytest")
+
+
+@pytest.fixture
+def fresh_db():
+    """在单个测试内重建内存数据库与模块注册表。"""
+    run_in_session_loop(prepare_runtime())

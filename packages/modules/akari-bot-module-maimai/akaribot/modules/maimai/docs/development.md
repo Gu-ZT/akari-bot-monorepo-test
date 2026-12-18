@@ -30,7 +30,7 @@ akaribot module add akari-bot-module-maimai
 
 ## 权限与平台能力
 
-`maimai switch`、`maimai update`、`chunithm update` 要求超级用户权限，其余命令对普通用户开放。`maimai-regex` 为正则表达式模块，启用该模块的平台需要允许机器人读取全部消息。
+`maimai update` 与 `chunithm update` 要求超级用户权限，其余命令对普通用户开放。`maimai-regex` 为正则表达式模块，启用该模块的平台需要允许机器人读取全部消息。
 
 支持语言按模块声明，其中 `maimai` 与 `chunithm` 为 `zh_cn`，`maimai-regex` 为 `zh_cn` 与 `zh_tw`。
 

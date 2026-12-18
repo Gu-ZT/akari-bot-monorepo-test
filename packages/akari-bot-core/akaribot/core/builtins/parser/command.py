@@ -10,7 +10,15 @@ from akaribot.core.exports import exports
 from akaribot.core.i18n import Locale
 from akaribot.core.logger import Logger
 from akaribot.core.types import Module
-from .args import parse_argv, Template, templates_to_str, ArgumentPattern, DescPattern, CommandToken
+from .args import (
+    ArgumentPattern,
+    ChoicePattern,
+    CommandToken,
+    DescPattern,
+    Template,
+    parse_argv,
+    templates_to_str,
+)
 
 if TYPE_CHECKING:
     from akaribot.core.builtins.bot import Bot
@@ -148,9 +156,10 @@ class CommandParser:
             if match.command_template:
                 for m in match.command_template:
                     command_templates[m] = {"priority": match.priority, "meta": match}
-                    if not any(isinstance(arg, ArgumentPattern) for arg in m.args) and not command_templates.get(
-                        "", False
-                    ):
+                    if not any(
+                        isinstance(arg, ArgumentPattern) or (isinstance(arg, ChoicePattern) and not arg.optional)
+                        for arg in m.args
+                    ) and not command_templates.get("", False):
                         command_templates[""] = {"priority": match.priority, "meta": match}
             else:
                 command_templates[""] = {"priority": match.priority, "meta": match}
@@ -286,6 +295,9 @@ class CommandParser:
         # 将中文弯引号转换为英文双引号，以兼容中文输入法。
         command = _CN_QUOTE_PATTERN.sub('"', command)
 
+        if self.msg is not None:
+            self.msg.parsed_choices = []
+
         split_command = _split_command(command)
 
         Logger.trace("splited command: " + str(split_command))
@@ -308,6 +320,9 @@ class CommandParser:
                 # 跳过首项命令名称，将其后的参数列表传入 parse_argv。
                 base_match = parse_argv(split_command[1:], self._filtered_args)
 
+                if self.msg is not None:
+                    self.msg.parsed_choices = base_match.choices
+
                 return (
                     self.args[base_match.original_template]["meta"],
                     base_match.args,
@@ -319,14 +334,7 @@ class CommandParser:
             raise InvalidCommandFormatError
 
 
-def command_allows_without_enable(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
-    """判断当前消息匹配的命令是否无需场景启用即可执行。
-
-    :param msg: 触发命令的消息会话，``trigger_msg`` 必须已移除前缀。
-    :param module: 匹配的模块。
-    :param command_first_word: 解析后的命令首词（模块名称）。
-    :return: 匹配模板且该命令 ``available_without_enable`` 为 True 时返回 True。
-    """
+def _parsed_command_meta(msg: "Bot.MessageSession", module: Module, command_first_word: str):
     parser = CommandParser(
         module,
         msg=msg,
@@ -337,7 +345,29 @@ def command_allows_without_enable(msg: "Bot.MessageSession", module: Module, com
     try:
         parsed = parser.parse(msg.trigger_msg)
     except InvalidCommandFormatError:
-        return False
+        return None
     if not parsed or not parsed[0]:
-        return False
-    return bool(getattr(parsed[0], "available_without_enable", False))
+        return None
+    return parsed[0]
+
+
+def command_allows_without_enable(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
+    """判断当前消息匹配的命令是否无需场景启用即可执行。
+
+    :param msg: 触发命令的消息会话，``trigger_msg`` 必须已移除前缀。
+    :param module: 匹配的模块。
+    :param command_first_word: 解析后的命令首词（模块名称）。
+    :return: 匹配模板且该命令 ``available_without_enable`` 为 True 时返回 True。
+    """
+    return bool(getattr(_parsed_command_meta(msg, module, command_first_word), "available_without_enable", False))
+
+
+def command_allows_parallel(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
+    """判断当前消息匹配的命令是否允许跳过执行锁并行执行。
+
+    :param msg: 触发命令的消息会话，``trigger_msg`` 必须已移除前缀。
+    :param module: 匹配的模块。
+    :param command_first_word: 解析后的命令首词（模块名称）。
+    :return: 匹配模板且该命令 ``parallel`` 为 True 时返回 True。
+    """
+    return bool(getattr(_parsed_command_meta(msg, module, command_first_word), "parallel", False))

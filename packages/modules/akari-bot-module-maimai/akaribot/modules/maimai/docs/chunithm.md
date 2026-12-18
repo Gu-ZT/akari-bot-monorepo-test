@@ -173,9 +173,9 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 ### `chunithm switch`
 
-<CommandUsage usage="chunithm switch" permission="public" :aliases="['chu switch']" />
+<CommandUsage usage="chunithm switch (df|lx)" :params="['df|lx=目标数据源，df 为水鱼，lx 为落雪']" permission="public" :aliases="['chu switch']" />
 
-在水鱼与落雪之间切换当前用户的 CHUNITHM 数据源。目标数据源未绑定时，命令不切换，仅返回对应的绑定命令。
+将当前用户的 CHUNITHM 数据源切换为水鱼（`df`）或落雪（`lx`）。目标数据源未绑定时，命令不切换，仅返回对应的绑定命令。
 
 ### `chunithm update`
 
@@ -198,7 +198,6 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 | 成绩图片 | B30，附带 N20 | B50 |
 | 曲目资料 | 落雪曲目表 | 水鱼曲目库 |
 | 别名 | 无别名命令，`chart` 与 `song` 按照完整歌曲名称匹配 | 支持别名查询与别名库 |
-| 数据源切换权限 | 普通用户 | 超级用户 |
 | 更新内容 | 曲目表与封面 | 曲目库、别名与封面 |
 
 与舞萌 DX 相比，CHUNITHM 不包含新曲（`new`）、别名（`alias`）、段位与进度（`grade`、`plate`、`process`）、分数线与计算（`scoreline`、`calc`）以及成绩排行榜类命令（`rank`、`score`、`scorelist`、`b50`）。

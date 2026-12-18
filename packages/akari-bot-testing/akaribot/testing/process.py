@@ -4,17 +4,19 @@ import threading
 import time
 import traceback
 from types import FunctionType
-from typing import Any, Callable
+from typing import Any
 
 from akaribot.core.builtins.message.chain import MessageChain, match_kecode
 from akaribot.core.builtins.message.elements import PlainElement
+from akaribot.core.builtins.parser.message import match_hash_cache, parser
 from akaribot.core.constants.exceptions import SessionFinished
 from akaribot.core.database.models import SenderUnionInfo, TargetUnionInfo
+from akaribot.core.loader import ModulesManager
 from akaribot.core.logger import Logger
 from akaribot.testing.logger import TEST_LOGGER
 from akaribot.testing.mock.database import close_db, get_last_init_error, get_last_init_timings, init_db
+from akaribot.testing.mock.environment import MockEnvironment
 from akaribot.testing.mock.loader import load_modules
-from akaribot.testing.mock.parser import parser
 from akaribot.testing.mock.random import Random
 from akaribot.testing.mock.session import MockMessageSession
 from akaribot.core.utils.container import ExpiringTempDict
@@ -159,7 +161,13 @@ async def run_case_entry(entry: CaseEntry, is_ci: bool = False, *, skip_setup: b
     try:
         start = time.perf_counter()
         timeout = entry.get("timeout")
-        result = await run_test_case(entry["input"], entry["expected"], entry["func"], is_ci, timeout=timeout)
+        result = await run_test_case(
+            entry["input"],
+            entry["expected"],
+            is_ci,
+            timeout=timeout,
+            environment=entry.get("environment"),
+        )
         elapsed = time.perf_counter() - start
         if "exception" in result and isinstance(result["expected"], Expectation):
             match = await result["expected"].match(result)
@@ -323,23 +331,27 @@ async def run_function_entry(
 async def run_test_case(
     input_: str | list[str] | tuple[str, ...],
     expected: Expectation | None = None,
-    casetest_target: Callable | None = None,
     is_ci: bool = False,
     timeout: float | None = None,
+    environment: MockEnvironment | None = None,
 ):
     async def _run_test():
+        env = environment or MockEnvironment()
         try:
-            await TargetUnionInfo.resolve_union("TEST|Console|0")
-            sender_union_info = await SenderUnionInfo.resolve_union("TEST|0")
-            await sender_union_info.edit_attr("superuser", True)
+            target_union_info = await TargetUnionInfo.resolve_union(env.target_id)
+            sender_union_info = await SenderUnionInfo.resolve_union(env.sender_id)
+            await sender_union_info.edit_attr("superuser", env.superuser)
+            if not env.require_enable and not target_union_info.modules:
+                # 默认在测试场景中启用全部模块，写入真实启用状态后，模块启用与停用命令仍可生效。
+                await target_union_info.config_module(list(ModulesManager.return_modules_list()))
         except Exception:
             pass
 
-        msg = MockMessageSession(input_, is_ci=is_ci)
+        msg = MockMessageSession(input_, is_ci=is_ci, environment=env)
         await msg.async_init(msg.trigger_msg)
 
-        if casetest_target is not None:
-            setattr(msg, "_casetest_target", casetest_target)
+        # 同一入口连续发送的消息彼此独立，清除防自触发循环的指纹缓存以防止干扰后续用例。
+        match_hash_cache.data.clear()
 
         try:
             await parser(msg)

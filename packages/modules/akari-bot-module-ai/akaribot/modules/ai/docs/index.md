@@ -52,13 +52,13 @@
 
 ### `ai llm persona`
 
-<CommandUsage usage="ai llm persona" permission="public" />
+<CommandUsage usage="ai llm persona (true|false)" :params="['true|false=启用或停用人格化']" permission="public" />
 
 此命令用于设置是否启用人格化，效果因模型而异。仅当人格文件存在时才注册该命令。
 
 <ChatExample
   :messages="[
-    { role: 'user', text: '~ai llm persona' },
+    { role: 'user', text: '~ai llm persona true' },
     { role: 'bot', key: 'ai.message.llm.persona.enable' },
   ]"
 />

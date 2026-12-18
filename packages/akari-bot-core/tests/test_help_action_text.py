@@ -1000,6 +1000,9 @@ async def _test_strip_command_arguments():
         # 可变长度参数同样不应残留。
         "~image fillwhite ...": "~image fillwhite ",
         "~module enable <module> ...": "~module enable ",
+        # 选项组同样不应残留。
+        "~toggle (on|off)": "~toggle ",
+        "~toggle [on|off]": "~toggle ",
     }
     for template, expected in cases.items():
         actual = strip_command_arguments(template)

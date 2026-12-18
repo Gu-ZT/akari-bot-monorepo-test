@@ -139,6 +139,9 @@ class MessageSession:
 
     parsed_msg: dict = field(factory=dict)
 
+    # 本次解析命中的选项组字面量，按模板出现顺序排列，供参数注入使用。
+    parsed_choices: list[str] = field(factory=list, repr=False, eq=False)
+
     # 别名改写前实际输入的命令首词。模块别名可能将白名单命令并入其他模块（如 merge 指向 bind），
     # 退役策略解析后仍需要据此判断是否放行。
     command_original_word: str = field(default="", repr=False, eq=False)
@@ -147,6 +150,9 @@ class MessageSession:
     # 嵌套等待据此释放或重新获取同一租约，并由原始解析器统一释放平台上下文。
     _execution_state: ExecutionState = field(factory=ExecutionState, repr=False, eq=False)
     _execution_state_owner: bool = field(default=True, repr=False, eq=False)
+    # 当前会话在本次解析执行中获取的租约令牌。等待结果会话与根命令共享 ExecutionState，
+    # 必须通过该令牌区分当前会话获取的租约与共享状态中其他会话的租约，避免误释放其他会话的执行锁。
+    _execution_lock_token: str | None = field(default=None, repr=False, eq=False)
 
     def _share_execution_state(self, result: "MessageSession") -> None:
         result._execution_state = ExecutionLockList.state(self)
@@ -548,14 +554,16 @@ class MessageSession:
         operation = PlatformAPI.unrestrict_member if wait else PlatformAPI.unrestrict_member.submit
         return await operation(self.session_info, user_id)
 
-    async def kick_member(self, user_id: str | list[str], reason: str | None = None):
+    async def kick_member(self, user_id: str | list[str], reason: str | None = None, wait: bool = False):
         """
         踢出场景成员，可能需要该场景的管理员权限。
 
-        :param user_id: 用户 ID 或 ID 列表
-        :param reason: 踢出原因（可选）
+        :param user_id: 用户 ID 或 ID 列表。
+        :param reason: 踢出原因（可选）。
+        :param wait: 是否等待平台返回执行结果。
         """
-        await PlatformAPI.kick_member.submit(self.session_info, user_id, reason)
+        operation = PlatformAPI.kick_member if wait else PlatformAPI.kick_member.submit
+        return await operation(self.session_info, user_id, reason)
 
     async def ban_member(self, user_id: str | list[str], reason: str | None = None):
         """
@@ -721,7 +729,7 @@ class MessageSession:
         strict_mode = confirm_token is not None
         if CoreConfig.no_confirm and not strict_mode:
             return no_confirm_action
-        released_lease = ExecutionLockList.remove(self) if release_execution_lock else False
+        released_lease = ExecutionLockList.release(self) if release_execution_lock else False
         async with self._typing_paused():
             if message_chain:
                 chain = get_message_chain(self.session_info, message_chain)
@@ -801,7 +809,7 @@ class MessageSession:
         :raises WaitCancelException: 如果超时或出错
         """
         send = None
-        released_lease = ExecutionLockList.remove(self)
+        released_lease = ExecutionLockList.release(self)
         async with self._typing_paused():
             flag = asyncio.Event()
             SessionTaskManager.add_task(self, flag, timeout=timeout, task_type="wait_next", allow_fallthrough=True)
@@ -847,7 +855,7 @@ class MessageSession:
         :raises WaitCancelException: 如果超时或出错
         """
         send = None
-        released_lease = ExecutionLockList.remove(self)
+        released_lease = ExecutionLockList.release(self)
         async with self._typing_paused():
             flag = asyncio.Event()
             SessionTaskManager.add_task(
@@ -907,7 +915,7 @@ class MessageSession:
                 return await self.wait_anyone(chain, False, delete, timeout)
             return await self.wait_next_message(chain, False, delete, timeout, False)
 
-        released_lease = ExecutionLockList.remove(self)
+        released_lease = ExecutionLockList.release(self)
         async with self._typing_paused():
             chain = get_message_chain(self.session_info, message_chain)
             if append_instruction and isinstance(chain, MessageChain):
@@ -945,7 +953,7 @@ class MessageSession:
 
         :param s: 暂停时长（秒）
         """
-        released_lease = ExecutionLockList.remove(self)
+        released_lease = ExecutionLockList.release(self)
         await asyncio.sleep(s)
         if released_lease and not await ExecutionLockList.acquire(self, wait=True):
             raise WaitCancelException

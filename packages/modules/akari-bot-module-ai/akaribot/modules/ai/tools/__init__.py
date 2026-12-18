@@ -20,6 +20,7 @@ _tools = [
     edit_image_desc,
 ]
 TOOLS = [fnd for fnd in _tools if fnd]
+IMAGE_TOOL_LIMIT_MESSAGE = "Only one image tool call is allowed per turn."
 
 
 def _split_images(result: str) -> tuple[str, list[dict]]:
@@ -80,9 +81,24 @@ async def tool_function_calls(
     if context is not None:
         context.images = _collect_images(messages)
 
-    async def execute_single_tool(tool_call):
+    tool_calls = list(tool_calls)
+    image_tool_used = context.image_tool_used if context is not None else False
+    allowed_image_call = None
+    for index, tool_call in enumerate(tool_calls):
+        if tool_call.name not in IMAGE_TOOL_NAMES:
+            continue
+        if image_tool_used:
+            continue
+        image_tool_used = True
+        allowed_image_call = index
+    if context is not None:
+        context.image_tool_used = image_tool_used
+
+    async def execute_single_tool(index, tool_call):
         fn_name = tool_call.name
         args = tool_call.arguments
+        if fn_name in IMAGE_TOOL_NAMES and index != allowed_image_call:
+            return tool_call.id, fn_name, IMAGE_TOOL_LIMIT_MESSAGE
 
         Logger.info(f"Calling function: {fn_name} with args: {args}")
 
@@ -90,7 +106,11 @@ async def tool_function_calls(
             if fn_name == "execute_python_code":
                 result = await execute_python_code(args["code"])
             elif fn_name == "fetch_webpage":
-                result = await fetch_webpage(args["url"])
+                result = await fetch_webpage(
+                    args["url"],
+                    args.get("start_index", 0),
+                    args.get("max_length", DEFAULT_LENGTH),
+                )
             elif fn_name == "search_images":
                 result = await search_images(args["query"], args.get("search_results", 5))
             elif fn_name == "search_web":
@@ -117,7 +137,9 @@ async def tool_function_calls(
 
         return tool_call.id, fn_name, result
 
-    tool_results = await asyncio.gather(*[execute_single_tool(tool_call) for tool_call in tool_calls])
+    tool_results = await asyncio.gather(
+        *[execute_single_tool(index, tool_call) for index, tool_call in enumerate(tool_calls)]
+    )
 
     images = []
     for tool_call_id, fn_name, result in tool_results:

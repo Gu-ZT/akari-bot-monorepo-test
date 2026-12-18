@@ -14,7 +14,7 @@ dependencies = [
     # Markdown 图片回退上传至 S3 时由 core/utils/s3.py 按需导入，依赖 core 的 s3 可选依赖组。
     "akari-bot-core[s3]>=0.1.0,<1.0",
     "attrs>=26.1.0",
-    "qq-botpy-sdk==2.3.0",
+    "qq-botpy-sdk==2.4.0",
     "httpx>=0.28.1,<1.0.0",
 ]
 

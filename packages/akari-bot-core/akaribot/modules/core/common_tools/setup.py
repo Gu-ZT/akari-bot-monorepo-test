@@ -7,7 +7,10 @@ from akaribot.core.builtins.utils import command_prefix
 from akaribot.core.component import module
 from akaribot.core.config.base import CoreConfig
 from akaribot.core.i18n import Locale
+from akaribot.core.loader import ModulesManager
+from akaribot.core.types import Choice
 from akaribot.core.utils.button import arrange_buttons
+from akaribot.core.utils.cooldown import COMMAND_COOLDOWNS_KEY
 from akaribot.core.utils.timezone import format_offset, parse_offset
 
 setup = module(
@@ -24,40 +27,78 @@ setup = module(
 )
 
 
-@setup.command("sign {{I18N:core.help.setup.sign}}", required_admin=True, load=CoreConfig.enable_petal)
-async def _(msg: Bot.MessageSession):
-    if not msg.session_info.target_union_info.target_data.get("petal_sign", True):
-        await msg.session_info.target_union_info.edit_target_data("petal_sign", True)
-        await msg.finish(I18NContext("core.message.setup.sign.enable"))
-    else:
-        await msg.session_info.target_union_info.edit_target_data("petal_sign", False)
-        await msg.finish(I18NContext("core.message.setup.sign.disable"))
+@setup.command("sign (true|false) {{I18N:core.help.setup.sign}}", required_admin=True, load=CoreConfig.enable_petal)
+async def _(msg: Bot.MessageSession, status: Choice(bool)):
+    await msg.session_info.target_union_info.edit_target_data("petal_sign", status)
+    await msg.finish(I18NContext("core.message.setup.sign.enable" if status else "core.message.setup.sign.disable"))
 
 
-@setup.command("emote {{I18N:core.help.setup.emote}}", required_admin=True, load=CoreConfig.use_emote)
-async def _(msg: Bot.MessageSession):
-    enabled = msg.session_info.emote_enabled
-    await msg.session_info.target_union_info.edit_target_data("use_emote", not enabled)
+@setup.command("emote (true|false) {{I18N:core.help.setup.emote}}", required_admin=True, load=CoreConfig.use_emote)
+async def _(msg: Bot.MessageSession, status: Choice(bool)):
+    await msg.session_info.target_union_info.edit_target_data("use_emote", status)
+    await msg.finish(I18NContext("core.message.setup.emote.enable" if status else "core.message.setup.emote.disable"))
+
+
+@setup.command(
+    "cooldown <cd> [-m <module>] {{I18N:core.help.setup.cooldown}}",
+    options_desc={"-m": "{I18N:core.help.setup.cooldown.option.m}"},
+    required_admin=True,
+)
+async def _(msg: Bot.MessageSession, cd: str, module: str | None = None):
+    target_union_info = msg.session_info.target_union_info
+
+    module_name = None
+    if module is not None:
+        module_names = ModulesManager.get_module_and_alias_first_words(module)
+        if not module_names:
+            await msg.finish(I18NContext("core.message.setup.cooldown.command.not_found", module=module))
+        module_name = module_names[0]
+
+    existing = target_union_info.target_data.get(COMMAND_COOLDOWNS_KEY)
+    overrides = dict(existing) if isinstance(existing, dict) else {}
+
+    if cd in ("0", "off"):
+        if module_name is None:
+            await target_union_info.edit_target_data("cooldown_time", 0)
+            await msg.finish(I18NContext("core.message.setup.cooldown.off"))
+        overrides[module_name] = 0
+        await target_union_info.edit_target_data(COMMAND_COOLDOWNS_KEY, overrides)
+        await msg.finish(I18NContext("core.message.setup.cooldown.command.disable", module=module_name))
+
+    if cd == "reset":
+        if module_name is None:
+            await target_union_info.edit_target_data(COMMAND_COOLDOWNS_KEY, None)
+            await msg.finish(I18NContext("core.message.setup.cooldown.command.reset_all"))
+        overrides.pop(module_name, None)
+        await target_union_info.edit_target_data(COMMAND_COOLDOWNS_KEY, overrides or None)
+        await msg.finish(I18NContext("core.message.setup.cooldown.command.reset", module=module_name))
+
+    try:
+        second = int(cd)
+    except ValueError:
+        await msg.finish(I18NContext("core.message.setup.cooldown.invalid"))
+    if second <= 0:
+        await msg.finish(I18NContext("core.message.setup.cooldown.invalid"))
+
+    if module_name is None:
+        await target_union_info.edit_target_data("cooldown_time", second)
+        await msg.finish(I18NContext("core.message.setup.cooldown.success", time=second))
+
+    overrides[module_name] = second
+    await target_union_info.edit_target_data(COMMAND_COOLDOWNS_KEY, overrides)
+    await msg.finish(I18NContext("core.message.setup.cooldown.command.success", module=module_name, time=second))
+
+
+@setup.command("invalid-module-prompt (true|false) {{I18N:core.help.setup.invalid-module-prompt}}", required_admin=True)
+async def _(msg: Bot.MessageSession, status: Choice(bool)):
+    await msg.session_info.target_union_info.edit_target_data("invalid_module_prompt", status)
     await msg.finish(
-        I18NContext("core.message.setup.emote.enable" if not enabled else "core.message.setup.emote.disable")
+        I18NContext(
+            "core.message.setup.invalid-module-prompt.enable"
+            if status
+            else "core.message.setup.invalid-module-prompt.disable"
+        )
     )
-
-
-@setup.command("cooldown <second> {{I18N:core.help.setup.cooldown}}", required_admin=True)
-async def _(msg: Bot.MessageSession, second: int):
-    second = 0 if second < 0 else second
-    await msg.session_info.target_union_info.edit_target_data("cooldown_time", second)
-    await msg.finish(I18NContext("core.message.setup.cooldown.success", time=second))
-
-
-@setup.command("invalid-module-prompt {{I18N:core.help.setup.invalid-module-prompt}}", required_admin=True)
-async def _(msg: Bot.MessageSession):
-    if not msg.session_info.invalid_module_prompt_enabled:
-        await msg.session_info.target_union_info.edit_target_data("invalid_module_prompt", True)
-        await msg.finish(I18NContext("core.message.setup.invalid-module-prompt.enable"))
-    else:
-        await msg.session_info.target_union_info.edit_target_data("invalid_module_prompt", False)
-        await msg.finish(I18NContext("core.message.setup.invalid-module-prompt.disable"))
 
 
 @setup.command("timeoffset <offset> {{I18N:core.help.setup.timeoffset}}", required_admin=True)
@@ -80,35 +121,26 @@ async def _(msg: Bot.MessageSession, offset: str):
 # 框架仅能按平台名称过滤命令，无法按会话特性过滤，此处未设置 available_for。
 # 若按平台名称过滤，新增声明 support_markdown_toggle 的平台会出现命令不可用的无效行。
 # 以能力标志作为唯一判断依据可避免该情形，代价是其他平台的帮助列表中仍会列出这条命令。
-@setup.command("markdown {{I18N:core.help.setup.markdown}}")
-async def _(msg: Bot.MessageSession):
+@setup.command("markdown (true|false) {{I18N:core.help.setup.markdown}}")
+async def _(msg: Bot.MessageSession, status: Choice(bool)):
     if not msg.session_info.support_markdown_toggle:
         await msg.finish(I18NContext("core.message.setup.markdown.unsupported"))
-    if not msg.session_info.sender_union_info.sender_data.get("use_markdown", True):
-        await msg.session_info.sender_union_info.edit_sender_data("use_markdown", True)
-        await msg.finish(I18NContext("core.message.setup.markdown.enable"))
-    else:
-        await msg.session_info.sender_union_info.edit_sender_data("use_markdown", False)
-        await msg.finish(I18NContext("core.message.setup.markdown.disable"))
+    await msg.session_info.sender_union_info.edit_sender_data("use_markdown", status)
+    await msg.finish(
+        I18NContext("core.message.setup.markdown.enable" if status else "core.message.setup.markdown.disable")
+    )
 
 
-@setup.command("check {{I18N:core.help.setup.check}}")
-async def _(msg: Bot.MessageSession):
-    if not msg.session_info.sender_union_info.sender_data.get("typo_check", True):
-        await msg.session_info.sender_union_info.edit_sender_data("typo_check", True)
-        await msg.finish(I18NContext("core.message.setup.check.enable"))
-    else:
-        await msg.session_info.sender_union_info.edit_sender_data("typo_check", False)
-        await msg.finish(I18NContext("core.message.setup.check.disable"))
+@setup.command("check (true|false) {{I18N:core.help.setup.check}}")
+async def _(msg: Bot.MessageSession, status: Choice(bool)):
+    await msg.session_info.sender_union_info.edit_sender_data("typo_check", status)
+    await msg.finish(I18NContext("core.message.setup.check.enable" if status else "core.message.setup.check.disable"))
 
 
-@setup.command("dark {{I18N:core.help.setup.dark}}")
-async def _(msg: Bot.MessageSession):
-    if msg.session_info.dark_mode:
-        await msg.session_info.sender_union_info.edit_sender_data("dark_mode", False)
-        await msg.finish(I18NContext("core.message.setup.dark.disable"))
-    await msg.session_info.sender_union_info.edit_sender_data("dark_mode", True)
-    await msg.finish(I18NContext("core.message.setup.dark.enable"))
+@setup.command("dark (true|false) {{I18N:core.help.setup.dark}}")
+async def _(msg: Bot.MessageSession, status: Choice(bool)):
+    await msg.session_info.sender_union_info.edit_sender_data("dark_mode", status)
+    await msg.finish(I18NContext("core.message.setup.dark.enable" if status else "core.message.setup.dark.disable"))
 
 
 @setup.command("timezone <offset> {{I18N:core.help.setup.timezone}}")
@@ -128,14 +160,10 @@ async def _(msg: Bot.MessageSession, offset: str):
     await msg.finish(I18NContext("core.message.setup.timezone.success", offset="" if value == "+0" else value))
 
 
-@setup.command("typing {{I18N:core.help.setup.typing}}")
-async def _(msg: Bot.MessageSession):
-    if not msg.session_info.sender_union_info.sender_data.get("typing_prompt", True):
-        await msg.session_info.sender_union_info.edit_sender_data("typing_prompt", True)
-        await msg.finish(I18NContext("core.message.setup.typing.enable"))
-    else:
-        await msg.session_info.sender_union_info.edit_sender_data("typing_prompt", False)
-        await msg.finish(I18NContext("core.message.setup.typing.disable"))
+@setup.command("typing (true|false) {{I18N:core.help.setup.typing}}")
+async def _(msg: Bot.MessageSession, status: Choice(bool)):
+    await msg.session_info.sender_union_info.edit_sender_data("typing_prompt", status)
+    await msg.finish(I18NContext("core.message.setup.typing.enable" if status else "core.message.setup.typing.disable"))
 
 
 @define
@@ -160,8 +188,11 @@ class SettingRow:
     command: str
 
 
-def _toggle_row(locale: Locale, name_key: str, enabled: bool, command: str) -> SettingRow:
+def _toggle_row(locale: Locale, name_key: str, enabled: bool, command: str, *, choice: bool = True) -> SettingRow:
     name = locale.t(name_key)
+    if choice:
+        # 开关命令要求明确的目标值，入口直接填入与当前状态相反的值。
+        command = f"{command} {'false' if enabled else 'true'}"
     return SettingRow(
         label=name,
         value=locale.t("core.message.setup.list.value.on" if enabled else "core.message.setup.list.value.off"),
@@ -184,6 +215,15 @@ def build_target_rows(msg: Bot.MessageSession) -> list[SettingRow]:
     prefixes = target_data.get("command_prefix") or []
     tz_offset = msg.session_info.tz_label
     cooldown = int(target_data.get("cooldown_time", 0))
+    if cooldown > 0:
+        cooldown_value = locale.t("core.message.setup.list.value.cooldown", time=cooldown)
+        cooldown_command = f"setup cooldown {cooldown}"
+    else:
+        cooldown_value = locale.t("core.message.setup.list.value.off")
+        cooldown_command = "setup cooldown off"
+    command_cooldowns = target_data.get(COMMAND_COOLDOWNS_KEY)
+    if isinstance(command_cooldowns, dict) and command_cooldowns:
+        cooldown_value += locale.t("core.message.setup.list.value.cooldown.overrides", count=len(command_cooldowns))
 
     rows = [
         SettingRow(
@@ -197,6 +237,7 @@ def build_target_rows(msg: Bot.MessageSession) -> list[SettingRow]:
             "core.message.setup.list.item.mute",
             muted,
             "mute",
+            choice=False,
         ),
         SettingRow(
             label=locale.t("core.message.setup.list.item.prefix"),
@@ -235,9 +276,9 @@ def build_target_rows(msg: Bot.MessageSession) -> list[SettingRow]:
         ),
         SettingRow(
             label=locale.t("core.message.setup.list.item.cooldown"),
-            value=locale.t("core.message.setup.list.value.cooldown", time=cooldown),
+            value=cooldown_value,
             action=locale.t("core.message.setup.list.action.modify"),
-            command=f"setup cooldown {cooldown}",
+            command=cooldown_command,
         ),
         _toggle_row(
             locale,

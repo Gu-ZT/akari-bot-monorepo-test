@@ -1,6 +1,7 @@
 """akaribot.core.builtins.session 会话系统单元测试。"""
 
 import asyncio
+import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -263,6 +264,71 @@ async def _test_lock_add_remove():
         return True
     except Exception:
         return False
+
+
+async def _make_lock_contenders(sender_id: str):
+    first = MockMessageSession("~test")
+    await first.async_init("~test")
+    first.session_info = await first.session_info.__class__.assign(
+        target_id="TEST|Console|0",
+        client_name="TEST",
+        target_from="TEST",
+        sender_id=sender_id,
+        sender_from="TEST",
+        sender_name="TEST",
+    )
+    second = MockMessageSession("~test")
+    second.session_info = await first.session_info.__class__.assign(
+        target_id="TEST|Console|0",
+        client_name="TEST",
+        target_from="TEST",
+        sender_id=sender_id,
+        sender_from="TEST",
+        sender_name="TEST2",
+    )
+    return first, second
+
+
+async def _test_lock_expires_after_timeout():
+    from akaribot.core.builtins.session.lock import LOCK_TIMEOUT
+
+    owner, contender = await _make_lock_contenders("TEST|lock-timeout")
+    ExecutionLockList._list.clear()
+    ExecutionLockList._acquired_at.clear()
+    ExecutionLockList._reservations.clear()
+    try:
+        if not await ExecutionLockList.acquire(owner):
+            return False
+        if await ExecutionLockList.acquire(contender):
+            return False
+        token = ExecutionLockList.state(owner).lock_token
+        # 回拨获取时间以模拟持有超过 LOCK_TIMEOUT，无需真实等待。
+        ExecutionLockList._acquired_at[token] = time.monotonic() - LOCK_TIMEOUT - 1
+        return await ExecutionLockList.acquire(contender)
+    finally:
+        ExecutionLockList.remove(contender)
+        ExecutionLockList.remove(owner)
+        ExecutionLockList._list.clear()
+        ExecutionLockList._acquired_at.clear()
+        ExecutionLockList._reservations.clear()
+
+
+async def _test_waiting_acquire_wakes_on_lease_expiry():
+    owner, contender = await _make_lock_contenders("TEST|lock-timeout-wait")
+    ExecutionLockList._list.clear()
+    ExecutionLockList._acquired_at.clear()
+    ExecutionLockList._reservations.clear()
+    try:
+        with patch("akaribot.core.builtins.session.lock.LOCK_TIMEOUT", 0.05):
+            if not await ExecutionLockList.acquire(owner):
+                return False
+            return await asyncio.wait_for(ExecutionLockList.acquire(contender, wait=True), timeout=1 * TIME_SCALE)
+    finally:
+        ExecutionLockList.remove(contender)
+        ExecutionLockList.remove(owner)
+        ExecutionLockList._list.clear()
+        ExecutionLockList._acquired_at.clear()
+        ExecutionLockList._reservations.clear()
 
 
 async def _test_lock_shared_by_bound_identities():
@@ -755,6 +821,135 @@ async def _test_cross_user_wait_result_keeps_root_lock_subject():
         ExecutionLockList.remove(owner_contender)
         ExecutionLockList.remove(responder_contender)
         ExecutionLockList._list.clear()
+        ExecutionLockList._reservations.clear()
+        SessionTaskManager._task_list.clear()
+
+
+async def _test_wait_result_session_releases_shared_lease():
+    from akaribot.core.builtins.session.internal import MessageSession
+
+    class WaitSession(MessageSession):
+        async def send_message(self, *args, **kwargs):
+            return type("Sent", (), {"message_id": ["nested-wait-prompt"]})()
+
+        async def hold(self):
+            return None
+
+        async def release(self):
+            return None
+
+        async def end_typing(self):
+            return None
+
+    async def make(reply_id=None):
+        return WaitSession(
+            await SessionInfo.assign(
+                target_id="TEST|Group|nested-wait-lease",
+                target_from="TEST|Group",
+                client_name="TEST",
+                sender_id="TEST|nested-wait-owner",
+                sender_from="TEST",
+                reply_id=reply_id,
+                features=Features(support_quote=True),
+            )
+        )
+
+    owner = await make()
+    responder = await make()
+    contender = await make()
+    reply = await make("nested-wait-prompt")
+    SessionTaskManager._task_list.clear()
+    ExecutionLockList._list.clear()
+    ExecutionLockList._acquired_at.clear()
+    ExecutionLockList._reservations.clear()
+    first_wait = None
+    second_wait = None
+    try:
+        if not await ExecutionLockList.acquire(owner):
+            return False
+        first_wait = asyncio.create_task(owner.wait_next_message(timeout=1 * TIME_SCALE))
+        if not await _wait_until(lambda: bool(SessionTaskManager.get()) and not ExecutionLockList.check(owner)):
+            return False
+        if not await SessionTaskManager.check(responder):
+            return False
+        result = await asyncio.wait_for(first_wait, timeout=0.5 * TIME_SCALE)
+        if not ExecutionLockList.check(owner):
+            return False
+        # 后续流程在等待结果会话上再次等待时，必须释放根命令持有的同一租约，
+        # 否则等待期间的并发命令会被误判为正在执行。
+        second_wait = asyncio.create_task(result.wait_reply("prompt", timeout=1 * TIME_SCALE))
+        if not await _wait_until(lambda: bool(SessionTaskManager.get())):
+            return False
+        if ExecutionLockList.check(owner):
+            return False
+        released = await ExecutionLockList.acquire(contender)
+        ExecutionLockList.remove(contender)
+        if not released:
+            return False
+        if not await SessionTaskManager.check(reply):
+            return False
+        second_result = await asyncio.wait_for(second_wait, timeout=0.5 * TIME_SCALE)
+        return second_result is reply and ExecutionLockList.check(owner)
+    finally:
+        for task in (second_wait, first_wait):
+            if task and not task.done():
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+        ExecutionLockList.remove(owner)
+        ExecutionLockList.remove(contender)
+        ExecutionLockList._list.clear()
+        ExecutionLockList._acquired_at.clear()
+        ExecutionLockList._reservations.clear()
+        SessionTaskManager._task_list.clear()
+
+
+async def _test_wait_result_unknown_command_cleans_up_shared_lease():
+    from akaribot.core.builtins.message.chain import MessageChain
+    from akaribot.core.builtins.parser.message import parser
+    from akaribot.core.builtins.session.internal import MessageSession
+
+    class WaitSession(MessageSession):
+        async def hold(self):
+            return None
+
+        async def release(self):
+            return None
+
+        async def end_typing(self):
+            return None
+
+    async def make(text: str):
+        return WaitSession(
+            await SessionInfo.assign(
+                target_id="TEST|Group|wait-result-unknown-command",
+                target_from="TEST|Group",
+                client_name="TEST",
+                sender_id="TEST|wait-result-unknown-command",
+                sender_from="TEST",
+                messages=MessageChain.assign(text),
+            )
+        )
+
+    owner = await make("")
+    incoming = await make("~zzzzzzzzzzzzzzzz")
+    ExecutionLockList._list.clear()
+    ExecutionLockList._acquired_at.clear()
+    ExecutionLockList._reservations.clear()
+    try:
+        owner._share_execution_state(incoming)
+        if not await ExecutionLockList.acquire(owner):
+            return False
+        ExecutionLockList.remove(owner)
+        await parser(incoming)
+        return not ExecutionLockList._list and ExecutionLockList.state(owner).lock_token is None
+    finally:
+        ExecutionLockList.remove(owner)
+        ExecutionLockList.remove(incoming)
+        ExecutionLockList._list.clear()
+        ExecutionLockList._acquired_at.clear()
         ExecutionLockList._reservations.clear()
         SessionTaskManager._task_list.clear()
 
@@ -3109,6 +3304,8 @@ async def test_features(tester: Tester):
 async def test_execution_lock(tester: Tester):
     """akaribot.core.builtins.session.lock 模块 ExecutionLockList 测试"""
     await tester.test(_test_lock_add_remove, "ExecutionLockList 添加和移除测试")
+    await tester.test(_test_lock_expires_after_timeout, "ExecutionLockList 持有超时自动解除测试")
+    await tester.test(_test_waiting_acquire_wakes_on_lease_expiry, "等待中的命令在锁超时后解除阻塞测试")
     await tester.test(_test_lock_shared_by_bound_identities, "ExecutionLockList 绑定身份共享测试")
     await tester.test(_test_lock_non_owner_cannot_release, "ExecutionLockList 非所有者不能释放测试")
     await tester.test(_test_old_owner_cannot_release_reacquired_lock, "ExecutionLockList 旧所有者幂等释放测试")
@@ -3122,6 +3319,11 @@ async def test_execution_lock(tester: Tester):
     await tester.test(_test_partial_overlap_merge_reservations_do_not_deadlock, "部分重叠 merge reservation 仲裁测试")
     await tester.test(_test_active_sender_leases_are_barriered_before_merge, "活跃 Sender Union 合并 barrier 测试")
     await tester.test(_test_cross_user_wait_result_keeps_root_lock_subject, "跨用户等待结果保持原锁主体测试")
+    await tester.test(
+        _test_wait_result_session_releases_shared_lease,
+        "等待结果会话再次等待时释放共享租约测试",
+    )
+    await tester.test(_test_wait_result_unknown_command_cleans_up_shared_lease, "等待结果未知命令清理共享租约测试")
     await tester.test(_test_sleep_waits_for_competing_lease_before_resuming, "sleep continuation 等待重获测试")
     await tester.test(_test_cancelled_sleep_reacquire_keeps_competing_lease, "取消 sleep 重获不破坏竞争 lease")
 

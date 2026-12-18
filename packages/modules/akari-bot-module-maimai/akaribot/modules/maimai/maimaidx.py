@@ -1,4 +1,14 @@
-from akaribot.core.api import ActionText, Image as BImage, module, Logger, CronTrigger, Param, is_int, msgchain2image
+from akaribot.core.api import (
+    ActionText,
+    Choice,
+    Image as BImage,
+    module,
+    Logger,
+    CronTrigger,
+    Param,
+    is_int,
+    msgchain2image,
+)
 from .libraries.maimaidx_apidata import get_alias, get_info, search_by_alias, update_alias, update_cover
 from .libraries.maimaidx_best50 import SOURCE_NAME_DIVING_FISH, SOURCE_NAME_LXNS
 from .libraries.maimaidx_best50 import generate as generate_b50
@@ -560,12 +570,14 @@ async def _(msg: Bot.MessageSession):
     await unbind_lx_account(msg)
 
 
-@mai.command("switch {{I18N:maimai.help.switch}}", required_superuser=True)
-async def _(msg: Bot.MessageSession):
+@mai.command("switch (df|lx) {{I18N:maimai.help.switch}}")
+async def _(msg: Bot.MessageSession, source: Choice(str)):
     prefix = msg.session_info.prefixes[0]
+    target = SOURCE_LXNS if source == "lx" else SOURCE_DIVING_FISH
     await switch_source(
         msg,
         GAME_MAIMAI,
+        target,
         {
             SOURCE_DIVING_FISH: f"{prefix}maimai bind df",
             SOURCE_LXNS: f"{prefix}maimai bind lx",
@@ -699,7 +711,9 @@ async def _(msg: Bot.MessageSession):
     if pick_source(msg, GAME_MAIMAI) == SOURCE_LXNS:
         # 落雪不提供全服分数排行榜，仅水鱼查分器支持该功能。
         await msg.finish(
-            I18NContext("maimai.message.rank.df_only", cmd=ActionText(f"{msg.session_info.prefixes[0]}maimai switch"))
+            I18NContext(
+                "maimai.message.rank.df_only", cmd=ActionText(f"{msg.session_info.prefixes[0]}maimai switch df")
+            )
         )
     payload = await get_diving_prober_bind_info(msg)
     await get_rank(msg, payload)
@@ -725,7 +739,7 @@ async def _(msg: Bot.MessageSession, level: str, page: str | None = None):
         await msg.finish(output)
 
 
-@mai.command("update [--no-cover]", required_superuser=True)
+@mai.command("update [--no-cover]", required_superuser=True, parallel=True)
 async def _(msg: Bot.MessageSession, no_cover: bool = False):
     if no_cover:
         actions = await update_alias() and await total_list.update()

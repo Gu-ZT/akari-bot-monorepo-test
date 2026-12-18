@@ -1,6 +1,7 @@
 # Environment Variables
 *.env
 .worktrees/*
+.pre-commit-cache/*
 
 # Runtime Lock & Process Files
 .bot.lock
@@ -130,8 +131,9 @@ akari_test_union_merge_logs_*
 .clinerules
 
 # CI Test Report
-junit.xml
+junit*.xml
 test_result.log
+.pytest_cache/
 
 # ==========
 # Legacy

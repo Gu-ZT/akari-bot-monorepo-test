@@ -10,7 +10,11 @@ from akaribot.core.config.base import CoreConfig
 test_log_path = Path("test_result.log")
 
 if os.path.exists(test_log_path):
-    os.unlink(test_log_path)
+    try:
+        os.unlink(test_log_path)
+    except OSError:
+        # 并发运行的测试进程可能正在占用该文件，此时保留已有文件并继续追加写入。
+        pass
 
 
 class TestLoggingLogger:

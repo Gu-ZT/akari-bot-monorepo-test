@@ -77,7 +77,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 `module(name, ...)` 声明模块并返回 `Bind.Module`，常用装饰器如下：
 
-- `command(template, ...)`：绑定命令模板与处理函数。
+- `command(template, ...)`：绑定命令模板与处理函数，支持 `Choice(T)` 选项类型标注与 `parallel=True` 并行执行。
 - `regex(pattern, mode="M", ...)`：绑定正则（`mode="M"` 开头匹配，`mode="A"` 全文查找）。
 - `schedule(trigger)`：绑定定时任务，支持 `CronTrigger`、`IntervalTrigger`、`DateTrigger`、`AndTrigger`、`OrTrigger`。
 - `hook(point=..., priority=..., name=...)`：绑定 Hook，`priority` 越小越优先。
@@ -132,7 +132,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### 频率限制、缓存与随机
 
-- `CoolDown` / `TokenBucket`：分别按冷却间隔或令牌桶速率限制调用频率。
+- `CoolDown` / `TokenBucket`：分别按冷却间隔或令牌桶速率限制调用频率，`CoolDown.for_command()` 支持读取场景级命令冷却覆盖。
 - `ExpiringTempDict`：带过期时间的内存临时字典，读取时自动清理过期项。
 - `Random` / `SecureRandom`：常规随机数与安全随机源（用于令牌或验证码）。
 

@@ -33,7 +33,7 @@ async def test_version(tester: Tester):
 
 `Tester` 提供 2 个检查方法：
 
-- `await tester.integrate(input_, expected=None, note=None, timeout=None)`：发送一条命令并校验输出。`input_` 为字符串列表时表示连续多条消息，用于交互式命令。
+- `await tester.integrate(input_, expected=None, note=None, timeout=None, *, platform=None, require_enable=False, superuser=True, admin=True)`：发送一条命令并校验输出。`input_` 为字符串列表时表示连续多条消息，用于交互式命令。关键字参数用于覆盖会话平台、模块启用检查与权限身份。
 - `await tester.test(func, note=None)`：调用纯函数或布尔判断函数，返回 `True` 即通过，支持同步与异步函数。
 
 `Tester` 还提供 `mock_config(ConfigCls, 字段=值)`，返回上下文管理器，用于在进程内覆盖配置项。
@@ -58,7 +58,7 @@ async def _(msg: Bot.MessageSession, word: str):
 
 说明：
 
-- 第一个参数为输入内容，第二个参数为期望值，此外可指定 `note` 与 `timeout`。
+- 第一个参数为输入内容，第二个参数为期望值，此外可指定 `note`、`timeout` 以及与 `tester.integrate()` 同名的环境关键字参数（`platform`、`require_enable`、`superuser`、`admin`）。
 - 由 `@case` 注册的用例按注册顺序串行执行。
 
 ## 匹配器
@@ -83,24 +83,41 @@ async def _(msg: Bot.MessageSession, word: str):
 
 ## 测试环境
 
-集成测试使用 `akaribot/testing/mock/parser.py` 的简化解析器，与生产解析器存在 3 点差异：
+集成测试直接调用生产解析器 `akaribot/core/builtins/parser/message.py` 中的 `parser()`，会话对象由 `akaribot/testing/mock/session.py` 的 `MockMessageSession` 提供。`run_test_case()` 在消息进入解析器前准备好默认测试状态：
 
-1. 跳过平台过滤，加载全部模块。
-2. 命令分发跳过模块启用状态检查，直接调度所有已加载模块。
-3. 发送者默认具有超级用户身份，多数权限检查直接通过。
+- 为测试发送者设置超级用户标记。
+- 在测试场景中一次性启用全部模块，使 `~coin` 等命令可以直接发送。
+- 通过测试配置停用服务条款（ToS），防止连续命令触发频率限制。
 
-因此测试通过并不代表命令在真实平台上可以正常触发。涉及平台过滤、模块启用状态与权限判定的修改需要另行验证。
+需要验证平台过滤、模块启用状态或权限判定时，可以为 `tester.integrate()` 或 `@case` 传入下列关键字参数（省略时保持默认行为）：
+
+| 参数 | 作用 |
+| --- | --- |
+| `platform="QQ\|Group"` | 将会话切换为指定场景前缀（`client_name` 提取首段），按 `available_for` 与 `exclude_from` 过滤模块 |
+| `require_enable=True` | 按场景实际的模块启用状态判定，未启用时进入生产环境的启用确认流程 |
+| `superuser=False` | 发送者为普通身份，受限命令按生产提示拒绝执行 |
+| `admin=False` | 场景管理员判定返回 `False`，`required_admin` 命令被拒绝执行 |
+
+示例：
+
+```python
+await tester.integrate(["~coin", "是"], ContainsAll("未启用", "硬币"), require_enable=True)
+await tester.integrate("~wiki-audit query ...", Contains("你没有使用该命令的权限"), superuser=False)
+```
+
+每次调用 `tester.integrate()` 前，测试框架都会清除解析器的重复匹配指纹缓存，确保连续发送相同格式的正则消息都能独立触发。用例本身仍应仅校验对外可观察行为，避免耦合这些环境细节。
 
 测试环境还提供以下模拟组件：
 
+- `mock/environment.py`：`MockEnvironment` 定义会话的场景前缀、启用检查与权限身份。
 - `mock/database.py`：内存 SQLite，运行用例前重新构建。
 - `mock/loader.py`：加载全部已发现模块，支持动态替换属性（monkey patch）。
-- `mock/config.py`：`mock_config()` 在进程内覆盖配置项。
+- `mock/config.py`：`mock_config()` 通过配置来源接口在进程内覆盖配置项。
 - `mock/random.py`：固定种子，随机输出可复现。
 - `mock/scheduler.py`：计划任务的列表查询与手动执行。
 - `mock/http.py` 与 `mock/fixtures.py`：按 URL、方法、请求体摘要回放 HTTP 响应。
 - `mock/webrender.py`：按 URL 回放 WebRender 源码与占位截图。
-- `mock/session.py`：记录 `sent`、`action` 与按钮数据。
+- `mock/session.py`：记录 `sent`、`action` 与按钮数据，并按 `MockEnvironment` 判定原生管理权限。
 
 需要替换 `Config` 等全局对象时，请使用 `unittest.mock.patch`。
 

@@ -37,10 +37,12 @@ akaribot module add akari-bot-module-captcha
 
 | 表 | 内容 |
 | --- | --- |
-| `module_captcha_challenge` | 验证记录，包含令牌、答案、选项、状态（`preparing`、`pending`、`failed`、`verified`、`error`）、平台 ID 与 Union ID |
+| `module_captcha_challenge` | 验证记录，包含令牌、答案、选项、状态（`preparing`、`pending`、`failed`、`timeout`、`kicked`、`verified`、`error`）、提醒阶段（`reminder_stage`）、平台 ID 与 Union ID |
 | `module_captcha_trust` | 已通过验证的成员与场景组合，以 2 个 Union ID 的组合作为唯一约束 |
 
-`preparing`、`pending` 与 `failed` 视为未完成状态。存在未完成的验证记录时，机器人会拒绝解绑对应的场景或用户。
+`preparing`、`pending`、`failed` 与 `timeout` 视为未完成状态。存在未完成的验证记录时，机器人会拒绝解绑对应的场景或用户。
+
+模块注册了每 60 秒执行 1 次的定时任务，用于发送分阶段提醒并处理超时记录。数据库结构变更通过 `migrations/` 下的迁移脚本执行。
 
 ## 依赖与外部服务
 

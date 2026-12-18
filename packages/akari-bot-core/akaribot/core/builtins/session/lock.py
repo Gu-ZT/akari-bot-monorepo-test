@@ -1,13 +1,18 @@
 """执行锁模块，用于管理消息执行锁，防止同一用户的多个命令并发执行。"""
 
 import asyncio
+import time
 import uuid
 from typing import TYPE_CHECKING
 
 from akaribot.core.exports import add_export
+from akaribot.core.logger import Logger
 
 if TYPE_CHECKING:
     from akaribot.core.builtins.session.internal import MessageSession
+
+# 单次执行锁的最长持有时间（单位为秒），超过 15 分钟后自动回收。
+LOCK_TIMEOUT = 15 * 60
 
 
 class ExecutionState:
@@ -35,6 +40,8 @@ class ExecutionLockList:
     # token -> 该租约覆盖的 Union / 物理账号键。保留 `_list` 名称以兼容
     # 运行时调试和旧测试中的 clear()。
     _list: dict[str, frozenset[str]] = {}
+    # token -> 获取租约时的单调时钟时间戳，供超时回收判定。
+    _acquired_at: dict[str, float] = {}
     # 正在扩展身份域的合并预留范围。单独记录令牌以区分常规命令与同样在扩域的合并命令，
     # 避免 2 个合并命令互相等待。
     _reservations: set[str] = set()
@@ -86,18 +93,64 @@ class ExecutionLockList:
     @classmethod
     def _owns_active_lease(cls, msg: "MessageSession") -> bool:
         token = cls.state(msg).lock_token
-        return isinstance(token, str) and token in cls._list
+        return isinstance(token, str) and token in cls._list and token == getattr(msg, "_execution_lock_token", None)
 
     @classmethod
     def _conflicts(cls, keys: set[str]) -> bool:
         return any(keys.intersection(lease_keys) for lease_keys in cls._list.values())
 
     @classmethod
+    def _drop(cls, token: str) -> bool:
+        removed = cls._list.pop(token, None) is not None
+        cls._acquired_at.pop(token, None)
+        cls._reservations.discard(token)
+        if removed:
+            cls._notify_changed()
+        return removed
+
+    @classmethod
+    def _sweep(cls) -> None:
+        if not cls._acquired_at:
+            return
+        now = time.monotonic()
+        for token, acquired_at in tuple(cls._acquired_at.items()):
+            if token not in cls._list:
+                cls._acquired_at.pop(token, None)
+                continue
+            if now - acquired_at < LOCK_TIMEOUT:
+                continue
+            Logger.warning(
+                f"Execution lock for {sorted(cls._list.get(token, ()))} held over {LOCK_TIMEOUT}s, released automatically."
+            )
+            cls._drop(token)
+
+    @classmethod
+    def _next_expiry_delay(cls) -> float | None:
+        if not cls._acquired_at:
+            return None
+        now = time.monotonic()
+        return max(0.0, min(LOCK_TIMEOUT - (now - acquired_at) for acquired_at in cls._acquired_at.values()))
+
+    @classmethod
+    async def _wait_for_change(cls) -> None:
+        changed = cls._changed
+        delay = cls._next_expiry_delay()
+        if delay is None:
+            await changed.wait()
+            return
+        try:
+            await asyncio.wait_for(changed.wait(), timeout=delay)
+        except TimeoutError:
+            pass
+
+    @classmethod
     def _install(cls, msg: "MessageSession", keys: set[str]) -> None:
         state = cls.state(msg)
         token = uuid.uuid4().hex
         state.lock_token = token
+        msg._execution_lock_token = token
         cls._list[token] = frozenset(keys)
+        cls._acquired_at[token] = time.monotonic()
         cls._bind_owner_task(state)
 
     @classmethod
@@ -121,11 +174,8 @@ class ExecutionLockList:
         state.lock_owner_task = None
         token = state.lock_token
         state.lock_token = None
-        removed = isinstance(token, str) and cls._list.pop(token, None) is not None
         if isinstance(token, str):
-            cls._reservations.discard(token)
-        if removed:
-            cls._notify_changed()
+            cls._drop(token)
 
     @classmethod
     def _notify_changed(cls) -> None:
@@ -144,10 +194,16 @@ class ExecutionLockList:
         if cls._owns_active_lease(msg):
             return False
 
-        # 服务端重载或测试运行可能清空租约表而残留无效令牌，必须丢弃后重新获取。
-        cls.state(msg).lock_token = None
+        state = cls.state(msg)
+        # 服务端重载或测试运行可能清空租约表而残留无效令牌。
+        # 共享状态中属于其他会话的活跃令牌必须保留，避免断开对方持有的锁。
+        if isinstance(state.lock_token, str) and (
+            state.lock_token == getattr(msg, "_execution_lock_token", None) or state.lock_token not in cls._list
+        ):
+            state.lock_token = None
 
         while True:
+            cls._sweep()
             keys = await cls._current_keys(msg)
             # _current_keys() 的数据库查询会让出执行权，期间同一执行域的其他协程可能已写入令牌。
             # 判定冲突前必须重新确认所有权，否则根命令会等待自己持有的租约而永久死锁。
@@ -162,12 +218,12 @@ class ExecutionLockList:
             if not wait:
                 return False
 
-            changed = cls._changed
-            await changed.wait()
+            await cls._wait_for_change()
 
     @classmethod
     async def is_locked(cls, msg: "MessageSession") -> bool:
         """按当前 Union 绑定集检查会话是否与现有租约冲突。"""
+        cls._sweep()
         if cls._owns_active_lease(msg):
             return True
         return cls._conflicts(await cls._current_keys(msg))
@@ -195,10 +251,15 @@ class ExecutionLockList:
             return False
         cls._reservations.add(token)
         cls._list[token] = reservation
-        while any(other_token != token and reservation.intersection(other) for other_token, other in cls._list.items()):
-            changed = cls._changed
-            await changed.wait()
-        return True
+        while True:
+            cls._sweep()
+            if token not in cls._list:
+                return False
+            if not any(
+                other_token != token and reservation.intersection(other) for other_token, other in cls._list.items()
+            ):
+                return True
+            await cls._wait_for_change()
 
     @classmethod
     async def refresh(cls, msg: "MessageSession") -> bool:
@@ -217,30 +278,63 @@ class ExecutionLockList:
     @classmethod
     def add(cls, msg: "MessageSession") -> None:
         """兼容无 I/O 的旧调用点，仅使用会话已有的 Union 和物理 ID。"""
+        cls._sweep()
         if cls._owns_active_lease(msg):
             return
-        cls.state(msg).lock_token = None
+        state = cls.state(msg)
+        if isinstance(state.lock_token, str) and (
+            state.lock_token == getattr(msg, "_execution_lock_token", None) or state.lock_token not in cls._list
+        ):
+            state.lock_token = None
         keys = cls._local_keys(msg)
         if keys and not cls._conflicts(keys):
             cls._install(msg, keys)
 
     @classmethod
-    def remove(cls, msg: "MessageSession") -> bool:
-        """仅释放当前会话自身持有的租约。"""
+    def remove(cls, msg: "MessageSession", *, force: bool = False) -> bool:
+        """仅释放当前会话自身持有的租约。
+
+        :param msg: 消息会话。
+        :param force: 根解析器结束时可清理同一 ExecutionState 上由等待结果会话残留的租约。
+            常规调用仅释放该会话实际获取的令牌。
+        :return: 成功释放租约时返回 True，否则返回 False。
+        """
         state = cls.state(msg)
         token = state.lock_token
+        owned_token = getattr(msg, "_execution_lock_token", None)
+        if token is None:
+            msg._execution_lock_token = None
+            return False
+        if not force and token != owned_token:
+            return False
+        if force and state.lock_owner_task is not None and state.lock_owner_task is not asyncio.current_task():
+            # 根解析器仅清理仍绑定在自身 Task 上的残留令牌，避免回收已由其他长生命周期 Task 接管的租约。
+            return False
         state.lock_token = None
-        removed = isinstance(token, str) and cls._list.pop(token, None) is not None
-        if isinstance(token, str):
-            cls._reservations.discard(token)
-        if removed:
-            cls._notify_changed()
+        msg._execution_lock_token = None
+        return isinstance(token, str) and cls._drop(token)
+
+    @classmethod
+    def release(cls, msg: "MessageSession") -> bool:
+        """在等待操作前释放本次执行持有的租约。
+
+        :param msg: 消息会话。
+        :return: 成功释放租约时返回 True，否则返回 False。
+        """
+        if cls.remove(msg):
             return True
-        return False
+        state = cls.state(msg)
+        token = state.lock_token
+        if not isinstance(token, str) or token not in cls._list:
+            return False
+        # 同一 ExecutionState 上的租约均属于本次执行，参与者可直接释放。
+        state.lock_token = None
+        return cls._drop(token)
 
     @classmethod
     def check(cls, msg: "MessageSession") -> bool:
         """无 I/O 的兼容检查，生产 parser 应使用 :meth:`is_locked`。"""
+        cls._sweep()
         if cls._owns_active_lease(msg):
             return True
         return cls._conflicts(cls._local_keys(msg))
@@ -248,12 +342,14 @@ class ExecutionLockList:
     @classmethod
     def get(cls) -> set[str]:
         """返回所有活跃租约覆盖的身份键，用于调试和管理命令。"""
+        cls._sweep()
         return {key for lease_keys in cls._list.values() for key in lease_keys}
 
     @classmethod
     def count(cls, *, exclude: "MessageSession | None" = None) -> int:
         """返回活跃命令租约数量，可排除调用命令自身。"""
-        excluded_token = cls.state(exclude).lock_token if exclude is not None else None
+        cls._sweep()
+        excluded_token = getattr(exclude, "_execution_lock_token", None) if exclude is not None else None
         return sum(token != excluded_token for token in cls._list)
 
 

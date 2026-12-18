@@ -272,9 +272,9 @@ hero:
 
 ### `maimai switch`
 
-<CommandUsage usage="maimai switch" permission="superuser" :aliases="['mai switch']" />
+<CommandUsage usage="maimai switch (df|lx)" :params="['df|lx=目标数据源，df 为水鱼，lx 为落雪']" permission="public" :aliases="['mai switch']" />
 
-在水鱼与落雪之间切换当前用户的数据源。目标数据源未绑定时返回对应的绑定命令。
+将当前用户的数据源切换为水鱼（`df`）或落雪（`lx`）。目标数据源未绑定时返回对应的绑定命令。
 
 ### `maimai update`
 

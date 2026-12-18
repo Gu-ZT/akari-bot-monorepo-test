@@ -43,6 +43,7 @@ __all__ = [
     "CardElement",
     "CFGManager",
     "Chainable",
+    "Choice",
     "CommandMeta",
     "CommandParser",
     "ConfigValueError",
@@ -342,7 +343,7 @@ try:
     from akaribot.core.component import Bind, module
     from akaribot.core.loader import ModulesManager
     from akaribot.core.module_runtime import ModuleRuntimeManager
-    from akaribot.core.types import Module, Param
+    from akaribot.core.types import Choice, Module, Param
     from akaribot.core.types.module.component_meta import CommandMeta
 
     # 配置相关接口，用于读取核心配置、声明模块自身配置项。
@@ -566,7 +567,7 @@ LAZY_MODULES: dict[str, tuple[str, ...]] = {
     "akaribot.core.scheduler": ("AndTrigger", "CronTrigger", "DateTrigger", "IntervalTrigger", "OrTrigger"),
     "akaribot.core.server.terminate": ("restart",),
     "akaribot.core.smtp": ("email_report_enabled", "send_email", "send_report"),
-    "akaribot.core.types": ("Module", "Param"),
+    "akaribot.core.types": ("Choice", "Module", "Param"),
     "akaribot.core.types.module.component_meta": ("CommandMeta",),
     "akaribot.core.utils.bash": ("run_sys_command",),
     "akaribot.core.utils.button": ("arrange_buttons", "build_button_rows"),

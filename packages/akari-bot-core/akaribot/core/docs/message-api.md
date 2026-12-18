@@ -136,7 +136,7 @@ async def manage(msg: Bot.MessageSession):
 | `format_time()` / `format_num()` | `timestamp`、`date=True`、`simple=False`、`time=True`、`seconds=True`、`timezone=True` / `number`、`precision=0` | 按会话时区与语言格式化时间或格式化数值 |
 | `now()` / `today()` | 无 | 按场景时区返回当前时间与日期 |
 | `restrict_member()` / `unrestrict_member()` | `user_id`、`duration=None`、`reason=None`、`wait=False` | 禁止成员发言（`duration=None` 为永久）或解除禁止发言 |
-| `kick_member()` / `ban_member()` / `unban_member()` | `user_id`、`reason=None`（`unban` 无 `reason`） | 移除、封禁或解除封禁成员 |
+| `kick_member()` / `ban_member()` / `unban_member()` | `user_id`、`reason=None`、`wait=False`（`kick_member` 支持 `wait`，`unban` 无 `reason`） | 移除、封禁或解除封禁成员 |
 | `add_reaction()` / `remove_reaction()` | 表情参数 | 对触发消息添加或移除回应表情 |
 | `grant_permission_group()` / `revoke_permission_group()` | 成员与权限组参数 | 管理平台权限组 |
 | `call_onebot_api()` / `handle_error_signal()` | `api_name`、`**kwargs` / 错误信号参数 | 调用 OneBot 扩展接口（平台不支持时返回 `{"success": False, "error": ...}`，`call_api()` 已弃用）或提交错误信号 |

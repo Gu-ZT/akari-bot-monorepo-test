@@ -56,7 +56,7 @@ packages/
 1. 平台进程构造包含平台、场景、发送者、消息链和 `ctx_slot`（上下文槽位标识）的 `SessionInfo`，调用 `Bot.process_message()`。
 2. `Bot.process_message()` 保存平台上下文并设置存活状态标记，通过 `ServerAPI.receive_message` 投递至 Server。处理结束后释放平台上下文。
 3. Server 的 `parser()` 刷新会话信息，并执行 `SESSION_READY`、`SESSION_BEFORE_WAIT` 等 Hook。若当前存在等待该消息的任务，则优先交由该等待任务处理。
-4. 命令路径先解析别名，按最长前缀匹配选定模块并获取执行锁，再由命令模板解析参数。正则路径在 `REGEX_ROUTE` Hook 执行后遍历候选模块。
+4. 命令路径先解析别名并按最长前缀匹配选定模块，非并行命令（未声明 `parallel=True`）获取执行锁后再由命令模板解析参数。正则路径在 `REGEX_ROUTE` Hook 执行后遍历候选模块。
 5. 模块处理函数通过 `MessageSession` 读取 `session_info`、`parsed_msg` 与 `trigger_msg`。
 
 ### 出站流程

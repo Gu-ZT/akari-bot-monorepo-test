@@ -204,6 +204,45 @@ async def _test_sync_reloads_new_adapter_table():
     return result.returncode == 0 and "bot_demo" in result.stdout and "占位 1 项" in result.stdout
 
 
+async def _test_sync_core_generates_localized_comments():
+    # config sync 同步核心包时必须连接多语言快照，补全配置注释并翻译初始化阶段残留的 {I18N:...} 标记。
+    skeleton = (
+        "# {I18N:config.header.line.1}\n"
+        'default_locale = "zh_cn" # {I18N:config.comments.default_locale}\n'
+        "config_version = 6 # {I18N:config.comments.config_version}\n"
+    )
+    with _instance() as root:
+        (root / "config" / "config.toml").write_text(skeleton, encoding="utf-8")
+        env = dict(os.environ, AKARI_INSTANCE_DIR=str(root))
+        env.pop("AKARI_CONFIG_PATH", None)
+        result = subprocess.run(
+            [sys.executable, "-m", ENTRYPOINT, "sync", "--package", "akari-bot-core", "--json"],
+            cwd=str(root),
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+            check=False,
+        )
+        config_text = (root / "config" / "config.toml").read_text(encoding="utf-8")
+        jobqueue_path = root / "config" / "jobqueue.toml"
+        jobqueue_exists = jobqueue_path.exists()
+        jobqueue_text = jobqueue_path.read_text(encoding="utf-8") if jobqueue_exists else ""
+    payload = json.loads(result.stdout) if result.stdout.strip() else {}
+    return (
+        result.returncode == 0
+        and payload.get("table") == "config"
+        and payload.get("keys", 0) > 0
+        and "{I18N:" not in config_text
+        and "#" in config_text
+        and jobqueue_exists
+        and "{I18N:" not in jobqueue_text
+        and "#" in jobqueue_text
+        and "<Replace me" not in jobqueue_text
+    )
+
+
 @func_case
 async def test_entrypoint_config(tester: Tester):
     """core.entrypoints.config 占位符统计入口测试"""
@@ -214,4 +253,5 @@ async def test_entrypoint_config(tester: Tester):
     await tester.test(_test_default_scan_covers_every_table, "默认遍历配置目录下的全部表")
     await tester.test(_test_adapter_enable_comment_is_localized, "schema 给适配器 enable 输出已翻译的注释")
     await tester.test(_test_sync_reloads_new_adapter_table, "config sync 在导入新适配器后重新加载配置")
+    await tester.test(_test_sync_core_generates_localized_comments, "config sync 补全核心配置并翻译注释")
     return tester

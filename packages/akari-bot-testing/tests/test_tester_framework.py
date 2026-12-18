@@ -22,6 +22,43 @@ from akaribot.core.logger import Logger
 REQUIRED_RESPONSE_FORMATS = ("json", "text", "read", "content")
 
 
+def _test_mock_environment_defaults_preserve_test_session():
+    from akaribot.testing.mock.environment import MockEnvironment
+
+    env = MockEnvironment()
+    return (
+        env.target_from == "TEST"
+        and env.client_name == "TEST"
+        and env.target_id == "TEST|Console|0"
+        and env.sender_id == "TEST|0"
+        and env.require_enable is False
+        and env.superuser is True
+        and env.admin is True
+    )
+
+
+def _test_mock_environment_derives_platform_ids():
+    from akaribot.testing.mock.environment import MockEnvironment
+
+    env = MockEnvironment(platform="QQ|Group", require_enable=True, superuser=False, admin=False)
+    return (
+        env.target_from == "QQ|Group"
+        and env.client_name == "QQ"
+        and env.target_id == "QQ|Group|0"
+        and env.sender_id == "QQ|0"
+        and env.sender_from == "QQ"
+        and env.sender_name == "QQ"
+    )
+
+
+def _test_top_level_exports_include_mock_helpers():
+    from akaribot.testing import MockEnvironment, mock_config
+    from akaribot.testing.mock.config import mock_config as direct_mock_config
+    from akaribot.testing.mock.environment import MockEnvironment as direct_mock_env
+
+    return mock_config is direct_mock_config and MockEnvironment is direct_mock_env
+
+
 def _test_mock_session_signature_matches_real():
     drifted = {}
     for name in dir(MessageSession):
@@ -797,6 +834,11 @@ async def _test_tester_awaits_awaitable_callables():
 async def test_tester_framework(tester: Tester):
     """akaribot.testing 测试框架自身一致性测试"""
     await tester.test(_test_mock_session_signature_matches_real, "mock 会话签名与真实实现一致测试")
+    await tester.test(_test_mock_environment_defaults_preserve_test_session, "测试会话环境默认值测试")
+    await tester.test(_test_mock_environment_derives_platform_ids, "测试会话环境按平台生成 ID 测试")
+    await tester.test(
+        _test_top_level_exports_include_mock_helpers, "测试框架顶层导出 mock_config 与 MockEnvironment 测试"
+    )
     await tester.test(_test_mock_response_supports_all_formats, "mock 响应支持全部 fmt 测试")
     await tester.test(_test_contains_matches_non_text_element, "文本断言命中非文本元素测试")
     await tester.test(_test_contains_still_rejects_absent_text, "文本断言不误报测试")

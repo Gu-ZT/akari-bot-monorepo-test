@@ -39,6 +39,7 @@ class Bind:
             available_for: str | list | tuple = "*",
             exclude_from: str | list | tuple = "",
             load: bool = True,
+            parallel: bool = False,
             priority: int = 1,
         ):
             """
@@ -55,6 +56,8 @@ class Bind:
             - 也可直接使用选项的子参数名，例如 ``[-p <page>]`` 对应函数参数 ``page``。
             - ``-i``、``<address:port>`` 等无法作为函数参数名的模板元素，可用 ``Param``
               标注指定对应的模板元素，例如 ``data: Param("-i", bool) = False``。
+            - ``(a|b)`` / ``[a|b]``：互斥字面量选项，可用 ``Choice`` 标注按顺序接收命中项，
+              例如 ``status: Choice(bool)``。
 
             示例：
 
@@ -72,6 +75,7 @@ class Bind:
             :param available_for: 此命令支持的平台列表。
             :param exclude_from: 此命令排除的平台列表。
             :param load: 是否加载此命令。
+            :param parallel: 此命令是否跳过执行锁，允许与其他命令并行执行。
             :param priority: 匹配优先级，数值越大优先级越高。
             """
 
@@ -101,6 +105,7 @@ class Bind:
                         available_without_enable=available_without_enable,
                         available_for=available_for,
                         exclude_from=exclude_from,
+                        parallel=parallel,
                         load=load,
                         priority=priority,
                     ),
@@ -319,6 +324,7 @@ class Bind:
             available_for: str | list | tuple = "*",
             exclude_from: str | list | tuple = "",
             load: bool = True,
+            parallel: bool = False,
             priority: int = 1,
         ): ...
 

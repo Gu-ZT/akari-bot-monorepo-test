@@ -12,7 +12,9 @@ from akaribot.core.builtins.message.elements import (
     ImageElement,
     URLElement,
 )
+from akaribot.core.builtins.parser.args import ChoicePattern, parse_argv
 from akaribot.core.builtins.parser.command import CommandParser
+from akaribot.core.builtins.parser.message import _build_command_kwargs
 from akaribot.core.builtins.session.features import Features
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.builtins.session.internal import MessageSession
@@ -265,12 +267,11 @@ async def _test_style_command_persists_and_rejects_invalid_modes():
         for mode, expected, message_key in [
             ("CARD", "card", "wiki.message.style.card"),
             ("text", "text", "wiki.message.style.text"),
-            ("plain", "text", "wiki.message.style.invalid"),
-            ("invalid", "text", "wiki.message.style.invalid"),
         ]:
             command, args = parser.parse(f"wiki style {mode}")
+            session.parsed_msg = args
             try:
-                await command.function(session, args["<mode>"])
+                await command.function(**_build_command_kwargs(command, session, Bot))
             except SessionFinished:
                 pass
             saved = await TargetUnionInfo.get(union_id=session.session_info.target_union_id)
@@ -278,7 +279,19 @@ async def _test_style_command_persists_and_rejects_invalid_modes():
             assert any(isinstance(item, I18NContextElement) and item.key == message_key for item in sent[-1])
             if expected == "card":
                 text = sent[-1].as_sendable(session.session_info).to_str()
-                assert "不支持按钮" in text and "auto" in text
+                assert "已切换为卡片消息样式" in text
+
+        style_meta = next(
+            meta
+            for meta in module.command_list.set
+            if any(any(isinstance(arg, ChoicePattern) for arg in template.args) for template in meta.command_template)
+        )
+        try:
+            parse_argv(["style", "plain"], style_meta.command_template)
+            rejected = False
+        except InvalidCommandFormatError:
+            rejected = True
+        assert rejected
     return True
 
 
@@ -304,11 +317,11 @@ async def _test_style_command_visibility_matches_card_support():
             )
         )
         parser = CommandParser(module, ["~"], module_name="wiki", msg=session, is_superuser=False, is_admin=is_admin)
-        assert ("~wiki style <mode>" in parser.return_formatted_help_doc()) == (available and is_admin)
+        assert ("~wiki style (text|card)" in parser.return_formatted_help_doc()) == (available and is_admin)
         parser = CommandParser(module, ["~"], module_name="wiki", msg=session, include_restricted=True)
         try:
             _, args = parser.parse("wiki style card")
-            matched = args.get("<mode>") == "card"
+            matched = args.get("card") is True
         except InvalidCommandFormatError:
             matched = False
         assert matched == available
@@ -324,7 +337,7 @@ async def test_wiki_message_buttons(tester: Tester):
     await tester.test(
         _test_found_page_uses_compatible_preview_mode, "卡片样式自动发送预览且保留关闭设置，文字样式支持按钮"
     )
-    await tester.test(_test_style_command_persists_and_rejects_invalid_modes, "Wiki 样式设置持久化且拒绝非法参数")
+    await tester.test(_test_style_command_persists_and_rejects_invalid_modes, "Wiki 样式设置持久化且拒绝无效参数")
     await tester.test(_test_style_command_visibility_matches_card_support, "Wiki 样式命令仅在支持卡片的 QQBot 场景显示")
 
     return tester

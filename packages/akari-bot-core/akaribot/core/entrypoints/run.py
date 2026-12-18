@@ -461,10 +461,14 @@ def pre_init():
     Logger.info("Generating config...")
 
     # `multiprocessing` 以 `spawn` 或 `forkserver` 启动子进程时会以 `__mp_main__` 重新导入主模块。
-    # 将 `CoreConfig` 留在函数内导入，避免每个子进程重复触发配置模板生成。
+    # 将配置导入留在函数内执行，避免每个子进程重复触发配置模板生成。
+    from akaribot.core.builtins.config.bootstrap import bootstrap_config
+    from akaribot.core.builtins.config.scan import scan_config_templates
+
+    bootstrap_config()
+
     from akaribot.core.config.core import CoreConfig
     from akaribot.core.config.jobqueue import bootstrap_jobqueue_config, JobQueueConfig
-    from akaribot.core.config.scan import scan_config_templates
     from akaribot.core.constants.version import database_version
     from akaribot.core.database import close_db, init_db
     from akaribot.core.database.link import db_type
@@ -623,6 +627,12 @@ async def run_bot():
     # 必须在任何 mp.Process 之前设置，子进程会继承环境变量。restart_bot_process() 后续重启子进程时同样适用。
     os.environ[CONFIG_READONLY_ENV] = "1"
     os.environ["AKARI_BOT_I18N_CACHE_DIR"] = AKARI_BOT_I18N_CACHE_DIR
+
+    from akaribot.core.builtins.config import CFGManager
+    from akaribot.core.builtins.config.bootstrap import bootstrap_config
+
+    CFGManager.readonly = True
+    bootstrap_config()
 
     # CONFIG_READONLY_ENV 必须先于 core.config 的首次导入设置。后者会在导入阶段执行配置版本迁移。
     from akaribot.core.config.jobqueue import JobQueueConfig

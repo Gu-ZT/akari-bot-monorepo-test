@@ -45,13 +45,13 @@
 
 ### `dice rule`
 
-<CommandUsage usage="dice rule" permission="admin" :aliases="['rd rule', 'roll rule']" />
+<CommandUsage usage="dice rule (forward|reverse)" :params="['forward|reverse=DC 判定方向，forward 为正向，reverse 为反向']" permission="admin" :aliases="['rd rule', 'roll rule']" />
 
-此命令用于切换当前会话的 DC 判定方向。默认规则下，结果大于或等于 DC 即判定为成功。切换后，结果小于或等于 DC 即判定为成功。
+此命令用于设置当前会话的 DC 判定方向。默认规则为 `forward`，结果大于或等于 DC 即判定为成功。设为 `reverse` 后，结果小于或等于 DC 即判定为成功。
 
 <ChatExample
   :messages="[
-    { role: 'user', text: '~dice rule' },
-    { role: 'bot', key: 'dice.message.rule.enable' },
+    { role: 'user', text: '~dice rule reverse' },
+    { role: 'bot', key: 'dice.message.rule.reverse' },
   ]"
 />

@@ -182,9 +182,11 @@ async def _(msg: Bot.MessageSession, name: str, loud: bool = False):
 - `<name>`：位置参数，映射至同名函数参数，未传入时使用默认值或 `None`。
 - `[flag]`：标志选项，标注为 `bool` 时解析为布尔值。
 - `[-b]`、`[--foo <bar>]`：以连字符开头的选项，`-l` 与 `--l` 等价，选项名称中的下划线自动按连字符匹配。仅包含单个子参数时可直接以子参数名接收，无法作为标识符的元素使用 `Param` 标注。
+- `(a|b)` 与 `[a|b]`：互斥字面量选项，圆括号表示必选，方括号表示可省略。处理函数使用 `Choice(T)` 标注参数类型（例如 `status: Choice(bool)`），解析后自动按类型 `T` 转换。
 - `{{I18N:key}}`：置于模板末尾的帮助文案键，仅由帮助系统读取。
 - `int`、`float`、`bool` 按函数类型标注自动转换，失败时抛出 `InvalidCommandFormatError`。
 - 单个命令可注册多个模板，通过 `priority` 控制匹配优先级（数值越大越优先）。标注为 `Bot.MessageSession` 的参数由框架自动注入，解析结果同时保存在 `msg.parsed_msg`。
+- 在 `@greet.command()` 中声明 `parallel=True` 时，该命令跳过执行锁，可与同一用户的其他命令并行执行。
 - 非基础模块默认需要在场景中启用后才可调用。若需要在未启用时也能触发，可声明 `available_without_enable=True`：
 
 ```python
@@ -579,7 +581,7 @@ async def _(msg: Bot.MessageSession):
 
 | 工具 | 适用场景 | 常用入口 |
 | --- | --- | --- |
-| `CoolDown` | 按用户或整个场景限制触发频率 | `CoolDown(key, msg, delay, whole_target=False)`，`check()` 返回剩余秒数 |
+| `CoolDown` | 按用户或整个场景限制触发频率 | `CoolDown(key, msg, delay, whole_target=False)`、`CoolDown.for_command(command, msg, default=0.0)`（优先读取场景命令级冷却覆盖），`check()` 返回剩余秒数 |
 | 花瓣工具 | 查询、签到获取或增减用户的花瓣余额并发送提示 | `gained_petal()`、`lost_petal()`、`cost_petal()`、`sign_get_petal()`、`reset_petals_if_due()` |
 | `PlayState` | 按会话保存小游戏的运行状态（默认 3600 秒过期） | `PlayState(game, msg)`，`running()` 标记运行中，`disable()` 取消等待中的交互 |
 
@@ -599,6 +601,8 @@ async def _(msg: Bot.MessageSession):
 | `greet.spawn()` | 启动由框架跟踪生命周期的后台异步任务 |
 
 此外，同一用户已有命令正在执行时，框架会自动拒绝该用户并发发起的新命令并提示稍后再试，模块无需自行编写防重入锁。
+
+执行锁租约最长保持 15 分钟，超时后自动回收以防止异常中断造成永久卡锁。无需互斥的命令可在 `@command()` 中声明 `parallel=True`。
 
 ## 相关文档
 

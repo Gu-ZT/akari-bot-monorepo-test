@@ -331,6 +331,22 @@ async def update_database_to_v7(conn):
     )
 
 
+async def update_database_to_v8(conn):
+    """为验证码验证记录表补充提醒阶段列。表或列已处理时跳过。
+
+    :param conn: 数据库连接。
+    """
+    table = "module_captcha_challenge"
+    if not await has_table(conn, table):
+        # 未启用验证码模块时该表可能不存在，此时无需迁移。
+        return
+    if await has_column(conn, table, "reminder_stage"):
+        return
+    await conn.execute_query(
+        f"ALTER TABLE {quote_ident(table)} ADD COLUMN {quote_ident('reminder_stage')} INT NOT NULL DEFAULT 0;"
+    )
+
+
 async def legacy_upgrade_to_v6(conn=None) -> int | None:
     """按旧版本号将既有数据库逐级升级至 v6，返回升级前的版本号。
 

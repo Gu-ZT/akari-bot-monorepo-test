@@ -87,8 +87,8 @@ def _test_target_prefix_and_cooldown_defaults() -> bool:
     if not prefix_row or prefix_row.value != "无":
         Logger.error(f"An unset custom prefix should read 无, got {prefix_row and prefix_row.value}")
         return False
-    if not cooldown_row or cooldown_row.value != "0 秒":
-        Logger.error(f"Cooldown should default to 0 秒, got {cooldown_row and cooldown_row.value}")
+    if not cooldown_row or cooldown_row.value != "已停用":
+        Logger.error(f"Cooldown should default to 已停用, got {cooldown_row and cooldown_row.value}")
         return False
     return True
 
@@ -230,8 +230,8 @@ def _test_markdown_row_follows_capability() -> bool:
     if not row:
         Logger.error("A platform that declares support_markdown_toggle should offer the markdown row")
         return False
-    if row.command != "setup markdown":
-        Logger.error(f"The markdown row should point at setup markdown, got {row.command!r}")
+    if row.command != "setup markdown false":
+        Logger.error(f"The markdown row should point at setup markdown false, got {row.command!r}")
         return False
     if row.value != "已启用" or row.action != "停用":
         Logger.error(f"An unset preference means markdown is on, got {row.value} / {row.action}")
@@ -241,11 +241,11 @@ def _test_markdown_row_follows_capability() -> bool:
 
 def _test_theme_row_follows_setting() -> bool:
     row = _row_by_label(build_sender_rows(_make_msg()), "深色模式")
-    if not row or row.value != "已停用" or row.action != "启用" or row.command != "setup dark":
+    if not row or row.value != "已停用" or row.action != "启用" or row.command != "setup dark true":
         Logger.error(f"An unset dark mode switch should read 已停用 and offer 启用, got {row}")
         return False
     row = _row_by_label(build_sender_rows(_make_msg(sender_data={"dark_mode": True})), "深色模式")
-    if not row or row.value != "已启用" or row.action != "停用":
+    if not row or row.value != "已启用" or row.action != "停用" or row.command != "setup dark false":
         Logger.error(f"An enabled dark mode switch should offer to turn it off, got {row}")
         return False
     return True
@@ -253,7 +253,7 @@ def _test_theme_row_follows_setting() -> bool:
 
 def _test_invalid_prompt_row() -> bool:
     on = _row_by_label(build_target_rows(_make_msg()), "“模块不存在”提示")
-    if not on or on.command != "setup invalid-module-prompt":
+    if not on or on.command != "setup invalid-module-prompt false":
         Logger.error(f"The target panel should carry the invalid-module switch, got {on}")
         return False
     if on.value != "已启用":
@@ -270,10 +270,15 @@ def _test_emote_row_follows_setting() -> bool:
     with patch.object(CoreConfig, "use_emote", True):
         enabled = _row_by_label(build_target_rows(_make_msg()), "使用表情")
         disabled = _row_by_label(build_target_rows(_make_msg(target_data={"use_emote": False})), "使用表情")
-    if not enabled or enabled.value != "已启用" or enabled.command != "setup emote":
+    if not enabled or enabled.value != "已启用" or enabled.command != "setup emote false":
         Logger.error(f"An unset emote switch should be enabled, got {enabled}")
         return False
-    if not disabled or disabled.value != "已停用" or disabled.action != "启用":
+    if (
+        not disabled
+        or disabled.value != "已停用"
+        or disabled.action != "启用"
+        or disabled.command != "setup emote true"
+    ):
         Logger.error(f"A disabled emote switch should offer to enable, got {disabled}")
         return False
     return True
@@ -348,6 +353,21 @@ def _test_help_buttons_present() -> bool:
     return True
 
 
+def _test_cooldown_row_reports_command_overrides() -> bool:
+    row = _row_by_label(
+        build_target_rows(_make_msg(target_data={"cooldown_time": 5, "command_cooldowns": {"wordle": 30, "ai": 0}})),
+        "命令冷却",
+    )
+    if not row or row.value != "5 秒（另有 2 个模块被单独设置）":
+        Logger.error(f"The cooldown row should report command-level overrides, got {row and row.value!r}")
+        return False
+    off_row = _row_by_label(build_target_rows(_make_msg(target_data={"command_cooldowns": {"wordle": 30}})), "命令冷却")
+    if not off_row or off_row.value != "已停用（另有 1 个模块被单独设置）" or off_row.command != "setup cooldown off":
+        Logger.error(f"A disabled scene cooldown should render 已停用 and offer off, got {off_row}")
+        return False
+    return True
+
+
 @func_case
 async def test_setup_panel(tester: Tester):
     """akaribot.modules.core.common_tools.setup 设置面板构造测试"""
@@ -361,6 +381,7 @@ async def test_setup_panel(tester: Tester):
     await tester.test(_test_invalid_prompt_row, "模块不存在提示项测试")
     await tester.test(_test_emote_row_follows_setting, "表情资源设置行测试")
     await tester.test(_test_commands_carry_current_value, "命令预填当前值测试")
+    await tester.test(_test_cooldown_row_reports_command_overrides, "命令冷却行展示单独设置数量测试")
     await tester.test(_test_rows_carry_no_prefix, "设置行不含前缀测试")
     await tester.test(_test_every_row_gets_an_inline_entry, "每行均有入口测试")
     await tester.test(_test_one_line_per_setting_on_qqbot, "QQ 上每项独占一行测试")

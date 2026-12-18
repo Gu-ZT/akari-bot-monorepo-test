@@ -187,9 +187,9 @@ hero:
 
 ### `wiki render`
 
-<CommandUsage usage="wiki render <mode>" :params="['mode=渲染方式 button、auto、off']" permission="admin" />
+<CommandUsage usage="wiki render (button|auto|off)" :params="['button|auto|off=渲染方式']" permission="admin" />
 
-此命令用于切换页面渲染方式。`button` 模式在回复中附带预览按钮，`auto` 模式自动补发页面截图，`off` 模式停用页面渲染。若参数取值不为上述 3 项之一，此命令将返回错误提示。
+此命令用于切换页面渲染方式。`button` 模式在回复中附带预览按钮，`auto` 模式自动补发页面截图，`off` 模式停用页面渲染。
 
 <ChatExample
   caption="button 模式：页面回复仅显示摘要、链接与预览按钮。"
@@ -250,7 +250,7 @@ hero:
 
 ### `wiki style`
 
-<CommandUsage usage="wiki style <mode>" :params="['mode=消息样式 text 或 card']" permission="admin" platforms="QQ（官方）机器人" />
+<CommandUsage usage="wiki style (text|card)" :params="['text|card=消息样式']" permission="admin" platforms="QQ（官方）机器人" />
 
 此命令用于切换 Wiki 消息样式，默认样式为 `text`。
 
@@ -455,13 +455,13 @@ hero:
 
 ### `wiki redlink`
 
-<CommandUsage usage="wiki redlink" permission="admin" />
+<CommandUsage usage="wiki redlink (true|false)" :params="['true|false=启用或停用编辑链接']" permission="admin" />
 
-此命令用于切换页面不存在时是否返回编辑链接。每执行一次，此命令均在启用与停用状态之间切换。
+此命令用于设置页面不存在时是否返回编辑链接。
 
 <ChatExample
   :messages="[
-    { role: 'user', text: '~wiki redlink' },
+    { role: 'user', text: '~wiki redlink true' },
     { role: 'bot', key: 'wiki.message.redlink.enable' },
   ]"
 />
@@ -589,13 +589,13 @@ hero:
 
 ### `wiki-bot toggle`
 
-<CommandUsage usage="wiki-bot toggle" permission="superuser" :aliases="['wiki_bot toggle', 'wbot toggle']" />
+<CommandUsage usage="wiki-bot toggle (true|false)" :params="['true|false=启用或停用机器人账号']" permission="superuser" :aliases="['wiki_bot toggle', 'wbot toggle']" />
 
-此命令用于切换当前会话是否使用 Wiki 机器人账号，返回启用或停用的结果。
+此命令用于设置当前会话是否使用 Wiki 机器人账号。
 
 <ChatExample
   :messages="[
-    { role: 'user', text: '~wiki-bot toggle' },
+    { role: 'user', text: '~wiki-bot toggle true' },
     { role: 'bot', key: 'wiki.message.wiki-bot.toggle.enable' },
   ]"
 />

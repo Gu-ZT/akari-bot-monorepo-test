@@ -58,6 +58,8 @@ class CaptchaChallenge(DBModel):
     answer = fields.IntField()
     choices = fields.JSONField(default=[])
     status = fields.CharField(max_length=32, default="preparing", db_index=True)
+    # 已发出的提醒阶段（0 为未提醒，1、2、3 分别对应超时时长的 10%、50%、90%），避免重复提醒。
+    reminder_stage = fields.IntField(default=0)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
     verified_at = fields.DatetimeField(null=True, default=None)
@@ -65,7 +67,8 @@ class CaptchaChallenge(DBModel):
     class Meta:
         table = "module_captcha_challenge"
 
-    ACTIVE_STATUSES: ClassVar[set[str]] = {"preparing", "pending", "failed"}
+    # timeout 仍计入活跃状态。成员仍处于禁止发言状态，Union 解绑或清理前必须先解除平台限制。
+    ACTIVE_STATUSES: ClassVar[set[str]] = {"preparing", "pending", "failed", "timeout"}
 
     @classmethod
     async def validate_union_delete(cls, scope: str, union_id: str) -> str | None:

@@ -17,10 +17,17 @@ from akaribot.core.builtins.utils import confirm_command
 from akaribot.core.config.base import CoreConfig
 from akaribot.core.constants.exceptions import SessionFinished
 from akaribot.core.utils.button import bind_callback_reply_ids
+from akaribot.testing.mock.environment import MockEnvironment
 
 
 class MockMessageSession(MessageSession):
-    def __init__(self, trigger_msg=None, parent_session=None, is_ci=False):
+    def __init__(
+        self,
+        trigger_msg=None,
+        parent_session=None,
+        is_ci=False,
+        environment: MockEnvironment | None = None,
+    ):
         if isinstance(trigger_msg, (list, tuple)):
             self._script = list(trigger_msg)
             self.trigger_msg = self._script.pop(0) if self._script else ""
@@ -35,15 +42,18 @@ class MockMessageSession(MessageSession):
         # 单独记录随消息发送的按钮数据供测试检查，与 action 列表分离以免影响数量类检查。
         self.buttons = []
         self.parent_session = parent_session
+        # 等待流程产生的回复会话沿用发起会话的环境，确保平台与权限配置在交互期间保持一致。
+        self.environment = environment or getattr(parent_session, "environment", None) or MockEnvironment()
 
     async def async_init(self, msg):
+        environment = self.environment
         self.session_info = await SessionInfo.assign(
-            target_id="TEST|Console|0",
-            client_name="TEST",
-            target_from="TEST",
-            sender_id="TEST|0",
-            sender_from="TEST",
-            sender_name="TEST",
+            target_id=environment.target_id,
+            client_name=environment.client_name,
+            target_from=environment.target_from,
+            sender_id=environment.sender_id,
+            sender_from=environment.sender_from,
+            sender_name=environment.sender_name,
             messages=MessageChain.assign(msg),
         )
 
@@ -136,7 +146,7 @@ class MockMessageSession(MessageSession):
             self.action.append(f"(unrestrict {x})")
         return None if wait else f"mock-task-{len(self.action)}"
 
-    async def kick_member(self, user_id, reason=None):
+    async def kick_member(self, user_id, reason=None, wait=False):
         if isinstance(user_id, str):
             user_id = [user_id]
 
@@ -180,8 +190,13 @@ class MockMessageSession(MessageSession):
         self.action.append(f"(remove reaction {emoji})")
 
     async def check_native_permission(self, user_id=None):
-        """测试环境不提供平台成员数据，指定成员均按无权限处理。"""
-        return user_id is None or user_id == "TEST|0"
+        """判断指定成员是否具有平台原生管理员权限。
+
+        测试环境缺少平台成员数据，仅在当前环境具备管理员身份时将消息发送者视为管理员。
+        """
+        if user_id is not None and user_id != self.session_info.sender_id:
+            return False
+        return self.environment.admin
 
     async def check_bot_state(self) -> BotState:
         """Provide deterministic platform-state data to modules under the test parser."""
@@ -415,7 +430,12 @@ class MockMessageSession(MessageSession):
         await asyncio.sleep(s)
 
     async def check_permission(self):
-        return True
+        info = self.session_info
+        if info.sender_union_info is not None and info.sender_union_info.superuser:
+            return True
+        if info.sender_union_id and info.sender_union_id in (info.custom_admins or []):
+            return True
+        return await self.check_native_permission()
 
     async def call_onebot_api(self, api_name, **kwargs):
         pass

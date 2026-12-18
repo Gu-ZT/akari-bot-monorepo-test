@@ -14,52 +14,52 @@ order: 21
 
 ### `setup typing`
 
-<CommandUsage usage="setup typing" permission="public" :aliases="['toggle typing']" />
+<CommandUsage usage="setup typing (true|false)" :params="['true|false=启用或停用输入状态提示']" permission="public" :aliases="['toggle typing']" />
 
-切换“正在输入”状态提示。此开关默认处于启用状态，设置保存在个人域。
+设置“正在输入”状态提示开关。此开关默认处于启用状态，设置保存在个人域。
 
 <ChatExample
   :messages="[
-    { role: 'user', text: '~setup typing' },
+    { role: 'user', text: '~setup typing false' },
     { role: 'bot', key: 'core.message.setup.typing.disable' },
   ]"
 />
 
 ### `setup check`
 
-<CommandUsage usage="setup check" permission="public" :aliases="['toggle check']" />
+<CommandUsage usage="setup check (true|false)" :params="['true|false=启用或停用命令拼写检查']" permission="public" :aliases="['toggle check']" />
 
-切换命令拼写检查。此开关默认处于启用状态，设置保存在个人域。
+设置命令拼写检查开关。此开关默认处于启用状态，设置保存在个人域。
 
 <ChatExample
   :messages="[
-    { role: 'user', text: '~setup check' },
+    { role: 'user', text: '~setup check false' },
     { role: 'bot', key: 'core.message.setup.check.disable' },
   ]"
 />
 
 ### `setup markdown`
 
-<CommandUsage usage="setup markdown" permission="public" :aliases="['toggle markdown']" />
+<CommandUsage usage="setup markdown (true|false)" :params="['true|false=启用或停用 Markdown 渲染']" permission="public" :aliases="['toggle markdown']" />
 
-切换 Markdown 渲染开关。该设置保存在个人域。若平台不支持 Markdown，机器人会返回提示信息并保留原有设置。
+设置 Markdown 渲染开关。该设置保存在个人域。若平台不支持 Markdown，机器人会返回提示信息并保留原有设置。
 
 <ChatExample
   :messages="[
-    { role: 'user', text: '~setup markdown' },
+    { role: 'user', text: '~setup markdown true' },
     { role: 'bot', key: 'core.message.setup.markdown.unsupported' },
   ]"
 />
 
 ### `setup dark`
 
-<CommandUsage usage="setup dark" permission="public" :aliases="['toggle dark']" />
+<CommandUsage usage="setup dark (true|false)" :params="['true|false=启用或停用深色模式']" permission="public" :aliases="['toggle dark']" />
 
-切换深色模式开关。该设置保存在个人域。
+设置深色模式开关。该设置保存在个人域。
 
 <ChatExample
   :messages="[
-    { role: 'user', text: '~setup dark' },
+    { role: 'user', text: '~setup dark true' },
     { role: 'bot', key: 'core.message.setup.dark.enable' },
   ]"
 />
@@ -301,41 +301,50 @@ order: 21
 
 ### `setup cooldown`
 
-<CommandUsage usage="setup cooldown <second>" :params="['second=命令冷却秒数']" permission="admin" :aliases="['toggle cooldown']" />
+<CommandUsage usage="setup cooldown <cd> [-m <module>]" :params="['cd=正整数冷却秒数，或 off / 0 / reset', 'module=单独指定的模块名称或别名']" :options="[{flag: '-m <module>', desc: '仅针对指定模块设置或重置冷却'}]" permission="admin" :aliases="['toggle cooldown']" />
 
-设置场景的命令冷却秒数。负数值均按 0 处理。
+设置场景的命令冷却秒数，也可配合 `-m <module>` 为单个模块单独设置冷却覆盖。
+
+- 传入正整数可设置场景全局或指定模块的冷却秒数，非正整数输入会返回格式错误提示。
+- 传入 `off` 或 `0` 可停用冷却。配合 `-m` 时将覆盖并停用该模块的内置冷却。
+- 传入 `reset` 可重置模块冷却覆盖。省略 `-m` 时重置全部模块的单独冷却设置。
 
 <ChatExample
+  scope="qq.group"
   :messages="[
     { role: 'user', text: '~setup cooldown 5' },
     { role: 'bot', key: 'core.message.setup.cooldown.success', params: { time: 5 } },
+    { role: 'user', text: '~setup cooldown 30 -m wordle' },
+    { role: 'bot', key: 'core.message.setup.cooldown.command.success', params: { module: 'wordle', time: 30 } },
+    { role: 'user', text: '~setup cooldown off' },
+    { role: 'bot', key: 'core.message.setup.cooldown.off' },
   ]"
 />
 
 ### `setup invalid-module-prompt`
 
-<CommandUsage usage="setup invalid-module-prompt" permission="admin" :aliases="['toggle invalid-module-prompt']" />
+<CommandUsage usage="setup invalid-module-prompt (true|false)" :params="['true|false=启用或停用未知模块提示']" permission="admin" :aliases="['toggle invalid-module-prompt']" />
 
-切换未知模块提示信息的开关。
+设置未知模块提示信息的开关。
 
 <ChatExample
   :messages="[
-    { role: 'user', text: '~setup invalid-module-prompt' },
+    { role: 'user', text: '~setup invalid-module-prompt false' },
     { role: 'bot', key: 'core.message.setup.invalid-module-prompt.disable' },
   ]"
 />
 
 ### `setup sign`
 
-<CommandUsage usage="setup sign" permission="admin" :aliases="['toggle sign']" />
+<CommandUsage usage="setup sign (true|false)" :params="['true|false=启用或停用签到功能']" permission="admin" :aliases="['toggle sign']" />
 
-此命令仅在 `enable_petal` 为 `true` 时注册，用于切换场景的签到开关。该开关默认处于启用状态，`petal` 模块的签到命令会读取此设置。
+此命令仅在 `enable_petal` 为 `true` 时注册，用于设置场景的签到开关。该开关默认处于启用状态，`petal` 模块的签到命令会读取此设置。
 
 ### `setup emote`
 
-<CommandUsage usage="setup emote" permission="admin" :aliases="['toggle emote']" />
+<CommandUsage usage="setup emote (true|false)" :params="['true|false=启用或停用表情展示']" permission="admin" :aliases="['toggle emote']" />
 
-此命令仅在 `use_emote` 为 `true` 时注册，用于切换场景的表情开关。
+此命令仅在 `use_emote` 为 `true` 时注册，用于设置场景的表情开关。
 
 ## 数据键
 
@@ -346,6 +355,7 @@ order: 21
 | 场景 | `command_prefix` | 自定义命令前缀 |
 | 场景 | `command_alias` | 自定义命令别名 |
 | 场景 | `cooldown_time` | 命令冷却秒数 |
+| 场景 | `command_cooldowns` | 按模块单独设置的命令冷却秒数覆盖 |
 | 场景 | `timezone_offset` | 时区偏移 |
 | 场景 | `invalid_module_prompt` | 未知模块提示开关 |
 | 场景 | `use_emote` | 表情开关 |

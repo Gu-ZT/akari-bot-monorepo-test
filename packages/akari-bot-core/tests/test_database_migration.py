@@ -90,7 +90,13 @@ async def _test_discovery_covers_legacy_map():
     actual = {(package, module.revision) for package, modules in discovered.items() for module in modules}
     order = MigrationRunner._order(discovered, None)
     # 历史版本号仅记录至 LATEST_LEGACY_VERSION，后续追加的 revision 通过常规升级流程执行，因此按包含关系检查。
-    return expected <= actual and order[0] == "core" and set(order) == set(discovered) and len(order) == 5
+    return (
+        expected <= actual
+        and ("akari-bot-module-captcha", "0001_reminder_stage") in actual
+        and order[0] == "core"
+        and set(order) == set(discovered)
+        and len(order) == 6
+    )
 
 
 async def _noop_upgrade(ctx: MigrationContext) -> None:

@@ -8,7 +8,11 @@ from types import UnionType
 from typing import TYPE_CHECKING, Union, get_args, get_origin
 
 from akaribot.core.builtins.message.internal import I18NContext
-from akaribot.core.builtins.parser.command import CommandParser, command_allows_without_enable
+from akaribot.core.builtins.parser.command import (
+    CommandParser,
+    command_allows_parallel,
+    command_allows_without_enable,
+)
 from akaribot.core.builtins.parser.hooks import (
     Continue,
     Handled,
@@ -34,10 +38,10 @@ from akaribot.core.exports import exports
 from akaribot.core.loader import ModulesManager
 from akaribot.core.logger import Logger
 from akaribot.core.module_runtime import ModuleRuntimeManager
-from akaribot.core.types import Module, Param
+from akaribot.core.types import Choice, Module, Param
 from akaribot.core.types.module.component_meta import CommandMeta
 from akaribot.core.utils.container import ExpiringTempDict
-from akaribot.core.utils.func import normalize_space
+from akaribot.core.utils.func import convert_bool, is_float, is_int, normalize_space
 from akaribot.core.utils.platform_scope import platform_fields, platform_scope, scope_allows, scope_of
 
 if TYPE_CHECKING:
@@ -294,7 +298,7 @@ async def parser(msg: "Bot.MessageSession"):
             if isinstance(claim_outcome, Stop):
                 return
 
-            if command_first_word:
+            if command_first_word and not _command_declares_parallel(msg, modules, command_first_word):
                 if not await try_acquire_execution_lock(msg):
                     await _dispatch_stage(
                         HookPoint.COMMAND_BEFORE_EXECUTE,
@@ -338,11 +342,22 @@ async def parser(msg: "Bot.MessageSession"):
         try:
             await msg.release_execution_resources()
         finally:
-            # wait_* 的回复会话共享根命令的 ExecutionState，但无最终清理所有权。
-            # 最终租约仅能由原始 parser 释放。
-            if getattr(msg, "_execution_state_owner", True):
+            # wait_* 的回复会话共享根命令的 ExecutionState，无最终清理所有权。
+            # 当前解析流程获取过租约时由自身释放，根解析器结束时清理共享状态上的残留令牌。
+            if getattr(msg, "_execution_lock_token", None) is not None:
                 ExecutionLockList.remove(msg)
+            elif getattr(msg, "_execution_state_owner", True):
+                ExecutionLockList.remove(msg, force=True)
             await _dispatch_stage(HookPoint.FINISHED, msg)
+
+
+def _command_declares_parallel(msg: "Bot.MessageSession", modules, command_first_word: str) -> bool:
+    module = modules.get(command_first_word)
+    if module is None:
+        return False
+    if not any(getattr(meta, "parallel", False) for meta in module.command_list.set):
+        return False
+    return command_allows_parallel(msg, module, command_first_word)
 
 
 def _command_available_for_current_session(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
@@ -507,6 +522,8 @@ async def _execute_module(
             msg.parsed_msg = None
             for func in module.command_list.set:
                 if not func.command_template:
+                    if getattr(func, "parallel", False):
+                        ExecutionLockList.remove(msg)
                     if msg.session_info.typing_prompt_enabled:
                         await msg.start_typing()
                         _typing = True
@@ -924,14 +941,31 @@ def _resolve_parsed_value(param_name: str, parsed_msg: dict):
     return False, None
 
 
+def _coerce_choice_value(value: str, annotation):
+    annotation = _unwrap_optional(annotation)
+    if annotation is bool:
+        return convert_bool(value)
+    if annotation is int:
+        if not is_int(value):
+            raise InvalidCommandFormatError
+        return int(value)
+    if annotation is float:
+        if not is_float(value):
+            raise InvalidCommandFormatError
+        return float(value)
+    return value
+
+
 def _build_command_kwargs(command, msg: "Bot.MessageSession", bot) -> dict:
     # 标注为 `Param` 的参数按 `Param.name` 获取参数值，因为 `-i`、`<address:port>` 等无法作为函数参数名。
     # 选项未提供时，非 `bool` 参数使用默认值，`bool` 参数传入 `False`。
     kwargs = {}
     func_params = _get_cached_signature(command.function).parameters
 
-    if len(func_params) > 1 and msg.parsed_msg:
-        parsed_msg_ = msg.parsed_msg
+    if len(func_params) > 1:
+        parsed_msg_ = msg.parsed_msg or {}
+        # 标注为 Choice 的形参按模板顺序接收选项组命中的字面量。
+        pending_choices = list(getattr(msg, "parsed_choices", None) or [])
         no_message_session = True
 
         for param_name, param_obj in func_params.items():
@@ -954,6 +988,15 @@ def _build_command_kwargs(command, msg: "Bot.MessageSession", bot) -> dict:
                         kwargs[param_name] = param_obj.default
                     else:
                         kwargs[param_name] = None
+                continue
+
+            if isinstance(param_obj.annotation, Choice):
+                if pending_choices:
+                    kwargs[param_name] = _coerce_choice_value(pending_choices.pop(0), param_obj.annotation.type)
+                elif param_obj.default is not inspect.Parameter.empty:
+                    kwargs[param_name] = param_obj.default
+                else:
+                    kwargs[param_name] = None
                 continue
 
             found, value = _resolve_parsed_value(param_name, parsed_msg_)
@@ -1011,6 +1054,9 @@ async def _execute_module_command(msg: "Bot.MessageSession", module, command_fir
         command: CommandMeta = parsed_msg[0]
         msg.parsed_msg = parsed_msg[1]
         Logger.trace("Parsed message: " + str(msg.parsed_msg))
+
+        if command.parallel:
+            ExecutionLockList.remove(msg)
 
         authorize_result = await _dispatch_stage(
             HookPoint.COMMAND_BEFORE_EXECUTE,

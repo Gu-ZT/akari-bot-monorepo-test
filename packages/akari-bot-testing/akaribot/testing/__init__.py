@@ -16,7 +16,7 @@ from importlib import import_module as _import_module
 from importlib.util import find_spec as _find_spec
 from typing import Any as _Any
 
-_SUBMODULES = ("decorator", "expectations", "tester", "timing")
+_SUBMODULES = ("decorator", "expectations", "mock.config", "mock.environment", "tester", "timing")
 
 
 def _load() -> None:

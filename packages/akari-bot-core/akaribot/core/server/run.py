@@ -15,7 +15,7 @@ from akaribot.core.logger import Logger
 from akaribot.core.queue.server import JobQueueServer
 from akaribot.core.queue.rpc import set_default_peer
 from akaribot.core.server.init import init_async, load_prompt
-from akaribot.core.server.terminate import cleanup_sessions
+from akaribot.core.server.terminate import _wait_for_restart_exit, cleanup_sessions
 
 from akaribot.core.i18n import build_locale_snapshot, collect_locale_paths, connect_locale_snapshot
 
@@ -48,6 +48,11 @@ async def main(process_stop_event=None):
             done, _ = await asyncio.wait({queue_task}, timeout=1)
             if queue_task in done:
                 if queue_task.cancelled():
+                    if JobQueueServer._shutting_down:
+                        await _wait_for_restart_exit()
+                        if stop_event.is_set() or (process_stop_event and process_stop_event.is_set()):
+                            break
+                        raise RuntimeError("Server queue poller stopped during shutdown without restarting.")
                     raise RuntimeError("Server queue poller was cancelled unexpectedly.")
                 if error := queue_task.exception():
                     raise error

@@ -1,4 +1,4 @@
-from akaribot.core.api import MessageChain, Plain, Image as BImage, module, Param, is_int, msgchain2image
+from akaribot.core.api import Choice, MessageChain, Plain, Image as BImage, module, Param, is_int, msgchain2image
 from .libraries.chunithm_apidata import get_info, update_cover
 from .libraries.chunithm_best30 import generate as generate_b30
 from .libraries.chunithm_music import TotalList
@@ -307,12 +307,14 @@ async def _(msg: Bot.MessageSession):
     await unbind_lx_account(msg)
 
 
-@chu.command("switch {{I18N:chunithm.help.switch}}")
-async def _(msg: Bot.MessageSession):
+@chu.command("switch (df|lx) {{I18N:chunithm.help.switch}}")
+async def _(msg: Bot.MessageSession, source: Choice(str)):
     prefix = msg.session_info.prefixes[0]
+    target = SOURCE_LXNS if source == "lx" else SOURCE_DIVING_FISH
     await switch_source(
         msg,
         GAME_CHUNITHM,
+        target,
         {
             SOURCE_DIVING_FISH: f"{prefix}chunithm bind df",
             SOURCE_LXNS: f"{prefix}chunithm bind lx",
@@ -341,7 +343,7 @@ async def _(msg: Bot.MessageSession, user: str | None = None):
         await msg.finish(BImage(img))
 
 
-@chu.command("update [--no-cover]", required_superuser=True)
+@chu.command("update [--no-cover]", required_superuser=True, parallel=True)
 async def _(msg: Bot.MessageSession, no_cover: bool = False):
     if no_cover:
         actions = await total_list.update()

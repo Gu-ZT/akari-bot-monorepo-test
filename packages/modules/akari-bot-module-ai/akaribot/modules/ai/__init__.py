@@ -3,6 +3,7 @@ from decimal import Decimal, ROUND_UP
 from akaribot.core.api import (
     Bot,
     ActionText,
+    Choice,
     I18NContext,
     ImageElement,
     Plain,
@@ -66,7 +67,7 @@ async def _chat_loop(
         if await check_bool(current_prompt, current_msg):
             await current_msg.finish(rickroll())
 
-        qc = CoolDown("call_ai", current_msg, 10)
+        qc = CoolDown.for_command("ai", current_msg, 10)
         c = qc.check()
         if c != 0 and not current_is_superuser:
             await current_msg.finish(I18NContext("message.cooldown", time=int(c)))
@@ -291,13 +292,10 @@ def _build_llm_billing_items(llm_info: dict) -> list:
     return items
 
 
-@ai.command("llm persona {{I18N:ai.help.llm.persona}}", load=persona_path.exists())
-async def _(msg: Bot.MessageSession):
-    if msg.session_info.sender_union_info.sender_data.get("ai_enable_persona"):
-        await msg.session_info.sender_union_info.edit_sender_data("ai_enable_persona", False)
-        await msg.finish(I18NContext("ai.message.llm.persona.disable"))
-    await msg.session_info.sender_union_info.edit_sender_data("ai_enable_persona", True)
-    await msg.finish(I18NContext("ai.message.llm.persona.enable"))
+@ai.command("llm persona (true|false) {{I18N:ai.help.llm.persona}}", load=persona_path.exists())
+async def _(msg: Bot.MessageSession, status: Choice(bool)):
+    await msg.session_info.sender_union_info.edit_sender_data("ai_enable_persona", status)
+    await msg.finish(I18NContext("ai.message.llm.persona.enable" if status else "ai.message.llm.persona.disable"))
 
 
 @ai.command("llm instruct [<instructions>] {{I18N:ai.help.llm.instruct}}")

@@ -1,5 +1,11 @@
 """twenty_four 求解器单元测试，覆盖表达式枚举与结果校验。"""
 
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from akaribot.core.builtins.parser.args import ArgumentPattern
+from akaribot.core.loader import ModulesManager
 from akaribot.testing import func_case, Tester
 from akaribot.modules.twenty_four import calc, check_valid, contains_all_numbers, find_solution
 
@@ -48,11 +54,92 @@ async def _test_no_solution_returns_none():
         return False
 
 
+def _command_func(prefix: str):
+    mod = ModulesManager.return_modules_list()["twenty-four"]
+    for meta in mod.command_list.set:
+        for template in meta.command_template:
+            arg_names = [arg.name for arg in template.args if isinstance(arg, ArgumentPattern)]
+            if (prefix == "" and not arg_names) or (prefix and arg_names and arg_names[0] == prefix):
+                return meta.function
+    raise AssertionError(f"Missing command {prefix!r}")
+
+
+async def _test_markdown_escapes_asterisks():
+    solve_cmd = _command_func("solve")
+    play_cmd = _command_func("")
+
+    class _Finished(Exception):
+        pass
+
+    for support_markdown in (True, False):
+        sent_solve = []
+
+        async def _finish_solve(payload=None):
+            sent_solve.append(payload)
+            raise _Finished
+
+        solve_msg = SimpleNamespace(
+            session_info=SimpleNamespace(support_markdown=support_markdown),
+            check_super_user=lambda: True,
+            finish=_finish_solve,
+        )
+        fake_state = SimpleNamespace(check=lambda: False)
+        with patch("akaribot.modules.twenty_four.PlayState", return_value=fake_state):
+            try:
+                await solve_cmd(solve_msg, 1, 5, 5, 5)
+            except _Finished:
+                pass
+        solve_texts = [item.text for item in sent_solve[-1][1:]]
+        assert solve_texts and all("*" in text for text in solve_texts)
+        if support_markdown:
+            assert all("\\*" in text and "*" not in text.replace("\\*", "") for text in solve_texts)
+        else:
+            assert all("\\*" not in text for text in solve_texts)
+
+        sent_play = []
+
+        async def _finish_play(payload=None):
+            sent_play.append(payload)
+            raise _Finished
+
+        answer = SimpleNamespace(as_display=lambda text_only=False: "无解", finish=_finish_play)
+        play_msg = SimpleNamespace(
+            session_info=SimpleNamespace(support_markdown=support_markdown),
+            wait_next_message=AsyncMock(return_value=answer),
+            finish=AsyncMock(),
+        )
+        checks = iter([False, True])
+        play_state = SimpleNamespace(
+            check=lambda: next(checks),
+            running=lambda: nullcontext(),
+            update=lambda **_: None,
+            disable=lambda: None,
+        )
+        numbers = iter([1, 5, 5, 5])
+        with (
+            patch("akaribot.modules.twenty_four.PlayState", return_value=play_state),
+            patch("akaribot.modules.twenty_four.Random.randint", side_effect=lambda _a, _b: next(numbers)),
+            patch("akaribot.modules.twenty_four.lost_petal", new=AsyncMock(return_value=None)),
+        ):
+            try:
+                await play_cmd(play_msg)
+            except _Finished:
+                pass
+        solution = sent_play[-1][0].kwargs["solution"]
+        assert "*" in solution
+        if support_markdown:
+            assert "\\*" in solution and "*" not in solution.replace("\\*", "")
+        else:
+            assert "\\*" not in solution
+    return True
+
+
 @func_case
 async def test_twenty_four_solver(tester: Tester):
-    """twenty_four 求解器的输入参数类型、解的正确性与无解判定测试。"""
+    """twenty_four 求解器的输入参数类型、解的正确性、无解判定与 Markdown 转义测试。"""
     await tester.test(_test_accepts_tuple, "元组入参测试")
     await tester.test(_test_solves_with_division, "含除法组合求解测试")
     await tester.test(_test_no_solution_returns_none, "无解返回 None 测试")
+    await tester.test(_test_markdown_escapes_asterisks, "Markdown 场景乘号转义测试")
 
     return tester
