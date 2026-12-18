@@ -26,6 +26,7 @@ async def _write_restart_cache(client: str) -> None:
         sender_id=f"{client}|1",
         create=True,
     )
+    PrivateData.ensure()
     author_cache = PrivateData.path / ".cache_restart_author"
     author_cache.write_bytes(orjson.dumps(converter.unstructure(session_info)))
     # load_prompt 会一并读取模块加载结果，该文件由 load_modules 写入，此处补齐以隔离依赖。
@@ -139,6 +140,7 @@ async def _test_gives_up_when_client_never_online():
 
 async def _test_corrupt_author_cache_is_discarded():
     alive = Alive.values.copy()
+    PrivateData.ensure()
     author_cache = PrivateData.path / ".cache_restart_author"
     try:
         author_cache.write_bytes(b"{not valid json")

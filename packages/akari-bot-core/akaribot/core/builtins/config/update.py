@@ -1,5 +1,7 @@
+import os
 import re
 import shutil
+import sys
 from time import sleep
 
 from loguru import logger
@@ -15,6 +17,14 @@ from akaribot.core.utils.func import is_int, is_float
 
 cfg_file_path = config_path / config_filename
 old_cfg_file_path = config_path / "config.cfg"
+
+
+def _pause_after_update() -> None:
+    # 交互终端暂停 3 秒便于阅读迁移日志，非交互或 CI 环境直接继续。
+    if os.environ.get("CI", "").strip().lower() in {"1", "true", "yes"}:
+        return
+    if sys.stdin is not None and hasattr(sys.stdin, "isatty") and sys.stdin.isatty():
+        sleep(3)
 
 
 def convert_cfg_to_toml():
@@ -246,7 +256,7 @@ if "config_version" not in config:
         with open(config_path / filename, "w", encoding="utf-8") as f:
             f.write(toml_dumps(configs[c]))
     logger.success("Config file regenerated successfully.")
-    sleep(3)
+    _pause_after_update()
     with open(cfg_file_path, "r", encoding="utf-8") as cfg_file:
         config = toml_parser(cfg_file.read())  # Reload the config file after regeneration
 if config["config_version"] < config_version:
@@ -419,4 +429,4 @@ if config["config_version"] < config_version:
             f.write(toml_dumps(config))
 
     logger.success("Config file updated successfully.")
-    sleep(3)
+    _pause_after_update()

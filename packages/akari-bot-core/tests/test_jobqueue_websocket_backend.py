@@ -5,6 +5,7 @@ import os
 import sys
 import time
 from contextlib import asynccontextmanager
+from functools import partial
 from uuid import uuid4
 
 from akaribot.core.config.jobqueue import JobQueueConfig, JobQueueSecretConfig
@@ -30,17 +31,24 @@ async def _websocket_peers(
     token: str = "test-token",
     queue_size: int = 1000,
     max_message_bytes: int = 1048576,
+    hub: WebSocketHub | None = None,
 ):
-    hub_settings = WebSocketSettings(
-        url="ws://127.0.0.1:0/jobqueue",
-        token=token,
-        queue_size=queue_size,
-        max_message_bytes=max_message_bytes,
-        command_timeout=1,
-        heartbeat_seconds=1,
-    )
-    hub = WebSocketHub(hub_settings)
-    await hub.start()
+    owns_hub = hub is None
+    if hub is None:
+        hub_settings = WebSocketSettings(
+            url="ws://127.0.0.1:0/jobqueue",
+            token=token,
+            queue_size=queue_size,
+            max_message_bytes=max_message_bytes,
+            command_timeout=1,
+            heartbeat_seconds=1,
+        )
+        hub = WebSocketHub(hub_settings)
+        await hub.start()
+    else:
+        token = hub.settings.token
+        queue_size = hub.settings.queue_size
+        max_message_bytes = hub.settings.max_message_bytes
     peers = []
     pollers = []
     try:
@@ -88,11 +96,23 @@ async def _websocket_peers(
         for poller in pollers:
             poller.cancel()
         await asyncio.gather(*pollers, return_exceptions=True)
-        await hub.close()
+        await asyncio.gather(*(peer.backend.close() for peer in peers), return_exceptions=True)
+        if owns_hub:
+            await hub.close()
+        else:
+            # 共享 Hub 时等待断线清理完成并移除节点记录，确保后续用例拥有干净的节点目录。
+            peer_names = {peer.name for peer in peers}
+            async with asyncio.timeout(2):
+                while any(name in hub.connections for name in peer_names):
+                    await asyncio.sleep(0.001)
+            async with hub._lock:
+                for name in peer_names:
+                    hub.peers.pop(name, None)
+                hub.deliveries.clear()
 
 
-async def _test_websocket_roundtrip_nested_callback_and_bound_identity():
-    async with _websocket_peers() as (_, peers):
+async def _test_websocket_roundtrip_nested_callback_and_bound_identity(shared_hub: WebSocketHub | None = None):
+    async with _websocket_peers(hub=shared_hub) as (_, peers):
         caller, receiver = peers
 
         @caller.register("websocket.callback")
@@ -113,8 +133,8 @@ async def _test_websocket_roundtrip_nested_callback_and_bound_identity():
         return result == 9 and report.results[receiver.name][0] == caller.name
 
 
-async def _test_websocket_signal_fanout_and_service_anycast():
-    async with _websocket_peers(3) as (_, peers):
+async def _test_websocket_signal_fanout_and_service_anycast(shared_hub: WebSocketHub | None = None):
+    async with _websocket_peers(3, hub=shared_hub) as (_, peers):
         controller, worker_a, worker_b = peers
         received = {worker_a.name: 0, worker_b.name: 0}
 
@@ -144,8 +164,8 @@ async def _test_websocket_signal_fanout_and_service_anycast():
         )
 
 
-async def _test_websocket_disconnect_wakes_outstanding_call():
-    async with _websocket_peers() as (_, peers):
+async def _test_websocket_disconnect_wakes_outstanding_call(shared_hub: WebSocketHub | None = None):
+    async with _websocket_peers(hub=shared_hub) as (_, peers):
         caller, receiver = peers
         started = asyncio.Event()
 
@@ -219,14 +239,20 @@ def _test_websocket_settings_use_mode_and_url_as_single_source():
             return True
 
 
-async def _test_websocket_authentication_and_remote_token_requirement():
+async def _test_websocket_authentication_and_remote_token_requirement(shared_hub: WebSocketHub | None = None):
     try:
         WebSocketSettings(mode="external", url="ws://example.com/jobqueue", token="")
         return False
     except ValueError:
         pass
-    hub = WebSocketHub(WebSocketSettings(url="ws://127.0.0.1:0/jobqueue", token="correct", command_timeout=0.5))
-    await hub.start()
+    owns_hub = shared_hub is None
+    hub = (
+        WebSocketHub(WebSocketSettings(url="ws://127.0.0.1:0/jobqueue", token="correct", command_timeout=0.5))
+        if shared_hub is None
+        else shared_hub
+    )
+    if owns_hub:
+        await hub.start()
     backend = WebSocketJobQueueBackend(WebSocketSettings(url=hub.url, token="incorrect", command_timeout=0.5))
     identity = None
 
@@ -242,7 +268,8 @@ async def _test_websocket_authentication_and_remote_token_requirement():
         return not backend.ready
     finally:
         await backend.close()
-        await hub.close()
+        if owns_hub:
+            await hub.close()
 
 
 async def _test_websocket_limits_duplicate_identity_and_backpressure():
@@ -293,8 +320,8 @@ async def _test_websocket_frame_size_limit_cleans_waiter():
             return not caller._pending and exc.task_id not in hub.deliveries
 
 
-async def _test_websocket_expired_delivery_is_released():
-    async with _websocket_peers() as (hub, peers):
+async def _test_websocket_expired_delivery_is_released(shared_hub: WebSocketHub | None = None):
+    async with _websocket_peers(hub=shared_hub) as (hub, peers):
         caller, receiver = peers
         receiver.pause_event.clear()
         request = RpcRequest(
@@ -316,17 +343,22 @@ async def _test_websocket_expired_delivery_is_released():
         return responses[0].status == "timeout" and request.task_id not in hub.deliveries
 
 
-async def _test_websocket_independent_process_roundtrip():
-    token = "process-test-token"
-    hub = WebSocketHub(
-        WebSocketSettings(
-            url="ws://127.0.0.1:0/jobqueue",
-            token=token,
-            command_timeout=2,
-            heartbeat_seconds=2,
+async def _test_websocket_independent_process_roundtrip(shared_hub: WebSocketHub | None = None):
+    owns_hub = shared_hub is None
+    if shared_hub is None:
+        token = "process-test-token"
+        hub = WebSocketHub(
+            WebSocketSettings(
+                url="ws://127.0.0.1:0/jobqueue",
+                token=token,
+                command_timeout=2,
+                heartbeat_seconds=2,
+            )
         )
-    )
-    await hub.start()
+        await hub.start()
+    else:
+        hub = shared_hub
+        token = hub.settings.token
     worker = Paths.tests / "helpers" / "websocket_rpc_worker.py"
     environment = {**os.environ, "CI": "1", "PYTHONIOENCODING": "UTF-8"}
     processes = []
@@ -376,45 +408,60 @@ async def _test_websocket_independent_process_roundtrip():
             if process.returncode is None:
                 process.kill()
         await asyncio.gather(*(process.wait() for process in processes), return_exceptions=True)
-        await hub.close()
+        if owns_hub:
+            await hub.close()
 
 
 @func_case
 async def test_jobqueue_websocket_backend(tester: Tester):
-    await tester.test(
-        _test_websocket_roundtrip_nested_callback_and_bound_identity,
-        "WebSocket 双向 RPC、反向调用与连接身份绑定",
+    shared_hub = WebSocketHub(
+        WebSocketSettings(
+            url="ws://127.0.0.1:0/jobqueue",
+            token="test-token",
+            queue_size=1000,
+            max_message_bytes=1048576,
+            command_timeout=2,
+            heartbeat_seconds=2,
+        )
     )
-    await tester.test(
-        _test_websocket_signal_fanout_and_service_anycast,
-        "WebSocket 逐实例信号与同服务任播",
-    )
-    await tester.test(
-        _test_websocket_disconnect_wakes_outstanding_call,
-        "WebSocket 目标断线立即唤醒调用方",
-    )
-    await tester.test(
-        _test_websocket_settings_use_mode_and_url_as_single_source,
-        "WebSocket 部署模式与统一 URL 配置解析",
-    )
-    await tester.test(
-        _test_websocket_authentication_and_remote_token_requirement,
-        "WebSocket 鉴权及远程连接安全约束",
-    )
-    await tester.test(
-        _test_websocket_limits_duplicate_identity_and_backpressure,
-        "WebSocket 重复身份拒绝与有界队列背压",
-    )
-    await tester.test(
-        _test_websocket_frame_size_limit_cleans_waiter,
-        "WebSocket 帧大小限制与等待方清理",
-    )
-    await tester.test(
-        _test_websocket_expired_delivery_is_released,
-        "WebSocket 过期投递关联释放与超时响应",
-    )
-    await tester.test(
-        _test_websocket_independent_process_roundtrip,
-        "WebSocket 独立进程发现、信号、RPC 与反向调用",
-    )
+    await shared_hub.start()
+    try:
+        await tester.test(
+            partial(_test_websocket_roundtrip_nested_callback_and_bound_identity, shared_hub),
+            "WebSocket 双向 RPC、反向调用与连接身份绑定",
+        )
+        await tester.test(
+            partial(_test_websocket_signal_fanout_and_service_anycast, shared_hub),
+            "WebSocket 逐实例信号与同服务任播",
+        )
+        await tester.test(
+            partial(_test_websocket_disconnect_wakes_outstanding_call, shared_hub),
+            "WebSocket 目标断线立即唤醒调用方",
+        )
+        await tester.test(
+            _test_websocket_settings_use_mode_and_url_as_single_source,
+            "WebSocket 部署模式与统一 URL 配置解析",
+        )
+        await tester.test(
+            partial(_test_websocket_authentication_and_remote_token_requirement, shared_hub),
+            "WebSocket 鉴权及远程连接安全约束",
+        )
+        await tester.test(
+            _test_websocket_limits_duplicate_identity_and_backpressure,
+            "WebSocket 重复身份拒绝与有界队列背压",
+        )
+        await tester.test(
+            _test_websocket_frame_size_limit_cleans_waiter,
+            "WebSocket 帧大小限制与等待方清理",
+        )
+        await tester.test(
+            partial(_test_websocket_expired_delivery_is_released, shared_hub),
+            "WebSocket 过期投递关联释放与超时响应",
+        )
+        await tester.test(
+            partial(_test_websocket_independent_process_roundtrip, shared_hub),
+            "WebSocket 独立进程发现、信号、RPC 与反向调用",
+        )
+    finally:
+        await shared_hub.close()
     return tester

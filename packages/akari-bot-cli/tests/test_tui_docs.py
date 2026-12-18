@@ -103,7 +103,12 @@ async def _more(app, pilot, index: int) -> None:
 
 async def _with_page(body, source=None, *, size=(120, 34)):
     chosen = source or StaticDocsSource(_view(build=BUILT), url=PREVIEW_URL)
-    app = TuiApp(sources={"docs": chosen}, initial_page="docs", boot_started_at=time.monotonic())
+    app = TuiApp(
+        sources={"docs": chosen},
+        initial_page="docs",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=size) as pilot:
         page = app.page("docs")
         await page.wait_for_idle()

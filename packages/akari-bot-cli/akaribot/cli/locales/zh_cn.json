@@ -856,6 +856,7 @@
   "cli.test.option_case": "仅运行指定用例，可多次指定",
   "cli.test.option_ci": "CI 模式（非交互、失败即退出）",
   "cli.test.option_coverage": "统计覆盖率",
+  "cli.test.option_workers": "并发工作进程数（正整数或 auto，CI 与非交互多任务时默认 auto）",
   "cli.test.probe_failed": "无法在实例中探测测试框架：${error}",
   "cli.test.testing_missing": "实例中未安装测试框架（${dist}）。该依赖属于开发阶段依赖，`akaribot init` 默认不安装。请运行 `akaribot module add ${dist}` 安装后重试。",
   "cli.tui.adapters.action_add_instance": "新增实例",

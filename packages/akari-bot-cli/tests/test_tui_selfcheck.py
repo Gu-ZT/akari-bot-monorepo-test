@@ -68,6 +68,9 @@ def _use_cli_locale() -> None:
 def _static_sources() -> dict:
     return {
         "dashboard": StaticDashboardSource(),
+        "dashboard_instances": StaticInstanceListSource(),
+        "dashboard_service": StaticServiceControl(),
+        "dashboard_setup": StaticSetupSummarySource(),
         "environment": StaticEnvironmentSource(),
         "database": StaticDatabaseSource(),
         "modules": StaticModuleSource([]),
@@ -84,7 +87,7 @@ def _static_sources() -> dict:
 
 class _Counting:
     # 数据返回后再记录调用次数，确保检查验证的是已完成的请求。
-    def __init__(self, inner, delay: float = 0.05) -> None:
+    def __init__(self, inner, delay: float = 0.005) -> None:
         self._inner = inner
         self._delay = delay
         # 复用数据源计数字典与 list 键，保持模拟对象和生产接口一致。
@@ -237,9 +240,14 @@ async def _test_navigation_reports_page_source_failure():
 
 
 async def _test_navigation_waits_for_each_page_load():
-    counted = {key: _Counting(source) for key, source in _static_sources().items()}
+    page_keys = {key for key, _, _ in PAGES}
+    counted = {key: _Counting(source) if key in page_keys else source for key, source in _static_sources().items()}
     result = await _navigate(sources=counted)
-    loaded = {key: sum(source.calls.values()) for key, source in counted.items() if key not in NO_PREFETCH}
+    loaded = {
+        key: sum(source.calls.values())
+        for key, source in counted.items()
+        if key in page_keys and key not in NO_PREFETCH
+    }
     # 导航检查必须等待当前页请求完成后再切换下一页。
     order = [key for key, _, _ in PAGES if key not in NO_PREFETCH and key not in PRELOADED]
     serial = all(
@@ -265,7 +273,7 @@ async def _test_page_failure_reads_worker_error():
 
 
 async def _test_headless_first_screen_mounts_default_page():
-    app_instance = TuiApp(sources=_first_screen_sources(), boot_started_at=time.monotonic())
+    app_instance = TuiApp(sources=_first_screen_sources(), boot_started_at=time.monotonic(), mascot_provider=None)
     async with compat.app_test(app_instance, size=(80, 24)) as pilot:
         page = app_instance.page(tui_selfcheck.DASHBOARD_PAGE)
         failure = await tui_selfcheck._first_screen_failure(app_instance, page, pilot)
@@ -293,7 +301,12 @@ async def _test_headless_first_screen_requires_widgets():
 
 async def _test_headless_modules_smoke_requires_fetch():
     source = _Counting(StaticModuleSource(list(MODULE_RECORDS)))
-    app_instance = TuiApp(source=source, initial_page=tui_selfcheck.MODULES_PAGE, boot_started_at=time.monotonic())
+    app_instance = TuiApp(
+        source=source,
+        initial_page=tui_selfcheck.MODULES_PAGE,
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app_instance, size=(80, 24)) as pilot:
         page = app_instance.modules_page()
         failure = await tui_selfcheck._modules_failure(app_instance, page, pilot)

@@ -125,6 +125,8 @@ async def _deliver(remote: str, dist: str, timeout: float) -> bool:
     class CliPeer(JobQueueBase):
         """仅发送单次请求的一次性 RPC 节点。"""
 
+        POLL_INTERVAL_SECONDS = 0.02
+
     poller = None
     database_connected = False
     try:

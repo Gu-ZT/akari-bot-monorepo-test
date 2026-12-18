@@ -24,7 +24,7 @@ def _use_cli_locale() -> None:
 def _boot_app() -> TuiApp:
     record = ModuleRecord(name="dice", dist="akari-bot-module-dice", version="1.0.0", state="installed")
     source = StaticModuleSource(records=[record], available=[record])
-    return TuiApp(source=source, boot_started_at=time.monotonic())
+    return TuiApp(source=source, initial_page="modules", boot_started_at=time.monotonic(), mascot_provider=None)
 
 
 def _rgb(value: str) -> tuple[int, int, int]:

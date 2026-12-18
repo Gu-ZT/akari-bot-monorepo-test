@@ -32,11 +32,11 @@ RPC_TEST_TIMEOUT = 10 * TIME_SCALE
 async def _peers():
     class Caller(JobQueueBase):
         name = f"RPC-TEST-CALLER-{uuid4()}"
-        POLL_INTERVAL_SECONDS = 0.05
+        POLL_INTERVAL_SECONDS = 0.002
 
     class Receiver(JobQueueBase):
         name = f"RPC-TEST-RECEIVER-{uuid4()}"
-        POLL_INTERVAL_SECONDS = 0.05
+        POLL_INTERVAL_SECONDS = 0.002
 
     pollers = [asyncio.create_task(peer.check_job_queue(peer.name)) for peer in (Caller, Receiver)]
     try:
@@ -230,9 +230,8 @@ async def _test_handler_deadline_allows_cleanup_rpc():
                 # 即使外层请求已过期，清理调用仍使用独立的超时时间。
                 await receiver.call(caller.name, "cleanup", None, timeout=RPC_TEST_TIMEOUT)
 
-        # 截止时间包含队列投递耗时，高负载运行环境中投递可能超过 1 秒。
-        # 因此按 TIME_SCALE 放大，使 handler 在执行中被取消，避免请求尚未认领就已过期。
-        request = caller._request(receiver.name, "deadline", None, timeout=1 * TIME_SCALE)
+        # 轮询间隔为 2 ms，0.3 s 超时足以让接收端先认领任务并在执行中触发过期取消。
+        request = caller._request(receiver.name, "deadline", None, timeout=0.3)
         await caller.transport.send(request)
         await asyncio.wait_for(handler_started.wait(), RPC_TEST_TIMEOUT)
         await asyncio.wait_for(cleaned.wait(), RPC_TEST_TIMEOUT)
@@ -488,7 +487,7 @@ async def _test_maintenance_drain_ignores_tasks_waiting_for_the_window():
         call = asyncio.create_task(caller.call(receiver.name, "second_window", None, timeout=RPC_TEST_TIMEOUT))
 
         async def release_handler():
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.04)
             go.set()
 
         releaser = asyncio.create_task(release_handler())
@@ -500,7 +499,7 @@ async def _test_maintenance_drain_ignores_tasks_waiting_for_the_window():
             async def first_window():
                 async with receiver.maintenance_window(exclusive=False):
                     first_entered.set()
-                    await asyncio.sleep(0.2)
+                    await asyncio.sleep(0.04)
 
             await asyncio.wait_for(first_window(), RPC_TEST_TIMEOUT)
             await asyncio.wait_for(second_entered.wait(), RPC_TEST_TIMEOUT)
@@ -523,7 +522,7 @@ async def _test_maintenance_drain_ignores_tasks_waiting_for_the_window():
 async def _test_maintenance_drain_timeout_names_blocking_handlers():
     async with _peers() as (caller, receiver):
         original = receiver.MAINTENANCE_OPERATION_TIMEOUT_SECONDS
-        receiver.MAINTENANCE_OPERATION_TIMEOUT_SECONDS = 0.3
+        receiver.MAINTENANCE_OPERATION_TIMEOUT_SECONDS = 0.08
         started, release = asyncio.Event(), asyncio.Event()
 
         @receiver.register("parked")

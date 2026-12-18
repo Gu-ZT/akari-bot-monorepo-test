@@ -32,7 +32,7 @@ from akaribot.cli.tui.dashboard import (
     SubprocessCliRunner,
     SubprocessInitRunner,
 )
-from akaribot.cli.tui.modules import OperationResult
+from akaribot.cli.tui.modules import OperationResult, StaticModuleSource
 from akaribot.testing import Tester, func_case
 
 SNAPSHOT = DashboardSnapshot(
@@ -175,6 +175,7 @@ async def _pick_choice(app, pilot, index: int) -> None:
     # 此用例通过控件 API 验证操作流程，按钮可见性由布局用例验证。
     app.screen.query_one(f"#choice-{index}", compat.Button).press()
     await pilot.pause()
+    await pilot.pause()
 
 
 async def _pick_cancel(app, pilot) -> None:
@@ -207,14 +208,17 @@ async def _with_page(
         initial_page="dashboard",
         boot_started_at=time.monotonic(),
         boot_note=boot_note,
+        mascot_provider=None,
     )
-    async with compat.app_test(app, size=size) as pilot:
-        page = app.page("dashboard")
-        if cli is not None:
-            page.cli_runner = cli
-        await page.wait_for_idle()
-        await pilot.pause()
-        return await body(app, page, pilot, chosen, listed, control)
+    # 屏蔽 2 秒周期轮询，避免并发负载下覆盖状态栏，轮询路径由专项用例显式调用。
+    with mock.patch.object(DashboardPage, "_on_tick", lambda self: None):
+        async with compat.app_test(app, size=size) as pilot:
+            page = app.page("dashboard")
+            if cli is not None:
+                page.cli_runner = cli
+            await page.wait_for_idle()
+            await pilot.pause()
+            return await body(app, page, pilot, chosen, listed, control)
 
 
 def _fields(page) -> dict[str, str]:
@@ -765,8 +769,9 @@ async def _test_unregister_opens_confirm_modal():
         await _pick_choice(app, pilot, 0)
         await page.wait_for_idle()
         await pilot.pause()
+        status = page.status_text
         await pilot.press("q")
-        return opened, hint, labels, asked, list(runner.calls), page.status_text
+        return opened, hint, labels, asked, list(runner.calls), status
 
     opened, hint, labels, asked, calls, status = await _with_page(body, cli=runner)
     return (
@@ -1779,6 +1784,7 @@ async def _test_setup_loads_lazily_on_first_display():
     # 摘要仅在首次显示页面时读取，重绘和轮询使用缓存。
     brief = StaticSetupSummarySource(SETUP)
     app = TuiApp(
+        source=StaticModuleSource([]),
         sources={
             "dashboard": StaticDashboardSource(SNAPSHOT, running=True),
             "dashboard_instances": StaticInstanceListSource(_instance_rows()),
@@ -1787,11 +1793,13 @@ async def _test_setup_loads_lazily_on_first_display():
         },
         initial_page="modules",
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
     )
     async with compat.app_test(app, size=(110, 32)) as pilot:
         await pilot.pause()
         before = brief.calls["summary"]
         app.show_page("dashboard")
+        await pilot.pause()
         page = app.page("dashboard")
         await page.wait_for_idle()
         await pilot.pause()
@@ -2151,7 +2159,7 @@ async def _test_setup_actions_follow_busy_state():
 
 @func_case
 async def test_tui_dashboard(tester: Tester):
-    """cli.tui.dashboard 实例信息与运行状态测试"""
+    """cli.tui.dashboard 实例信息、防抖校验与基础切换测试"""
     _use_cli_locale()
     await tester.test(_test_accept_window, "一次触发的闸门挡重复触发")
     await tester.test(_test_subprocess_init_runner_builds_argv, "init 子进程按命令层开关拼装")
@@ -2173,6 +2181,16 @@ async def test_tui_dashboard(tester: Tester):
         await tester.test(_test_switch_does_not_wait_for_cli, "切换不等子进程且不占忙标志")
         await tester.test(_test_switch_default_rewrites_after_return, "切回原实例仍写默认项")
         await tester.test(_test_switch_skips_default_for_unregistered, "未添加实例不改写默认项")
+    with mock.patch.object(compat.PendingConfirm, "debounce", 10.0):
+        await tester.test(_test_remove_gate_reset_on_page_reset, "reset_pending() 后同一目标可重新弹框")
+    return tester
+
+
+@func_case
+async def test_tui_dashboard_instances(tester: Tester):
+    """cli.tui.dashboard 实例注册、新建、移出与策略操作测试"""
+    _use_cli_locale()
+    with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_switch_default_result_is_notified, "默认项成功以通知报出")
         await tester.test(_test_switch_default_failure_is_reported, "默认项失败以通知报出并允许重试")
         await tester.test(_test_switch_refused_for_missing_directory, "目录无 akaribot.toml 时拒绝切换")
@@ -2191,6 +2209,14 @@ async def test_tui_dashboard(tester: Tester):
         await tester.test(_test_remove_modal_resets_on_highlight_change, "高亮换过再回来要重新弹框")
         await tester.test(_test_polling_keeps_pending_confirm, "周期轮询不作废待确认")
         await tester.test(_test_policy_refused_for_unregistered, "未添加实例不设策略")
+    return tester
+
+
+@func_case
+async def test_tui_dashboard_service(tester: Tester):
+    """cli.tui.dashboard 服务控制、按钮动作与行布局测试"""
+    _use_cli_locale()
+    with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_service_row_reports_state, "服务行展示后端与单元文件")
         await tester.test(_test_service_row_reports_unsupported, "平台不支持时如实说明")
         await tester.test(_test_service_install_opens_confirm_modal, "一次触发即弹服务确认框")
@@ -2210,6 +2236,14 @@ async def test_tui_dashboard(tester: Tester):
         await tester.test(_test_action_buttons_fit_eighty_columns, "80 列下按钮都在页面内且附带快捷键")
         await tester.test(_test_instances_caption_points_to_buttons, "说明行按条数插值后指向按钮")
         await tester.test(_test_instances_caption_drops_key_list, "说明行新文案不再逐条列键位")
+    return tester
+
+
+@func_case
+async def test_tui_dashboard_setup(tester: Tester):
+    """cli.tui.dashboard 启动准备摘要、页面跳转与紧凑布局测试"""
+    _use_cli_locale()
+    with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_setup_summary_renders_four_items, "首次使用摘要四项各自渲染")
         await tester.test(_test_setup_state_follows_snapshot, "摘要里的运行状态跟着探测结果")
         await tester.test(_test_setup_missing_values_say_missing, "取不到的摘要项写未取到并附原因")
@@ -2227,6 +2261,4 @@ async def test_tui_dashboard(tester: Tester):
         await tester.test(_test_local_setup_source_falls_back_to_estimate, "统计命令失败后退化为标明口径的估算")
         await tester.test(_test_local_setup_source_marks_uncounted_tables, "未纳入统计的表写进口径说明")
         await tester.test(_test_local_setup_source_degrades_per_item, "默认数据源逐项降级说明原因")
-    with mock.patch.object(compat.PendingConfirm, "debounce", 10.0):
-        await tester.test(_test_remove_gate_reset_on_page_reset, "reset_pending() 后同一目标可重新弹框")
     return tester

@@ -27,6 +27,7 @@ TABLE = "module_status"
 # 多列修改的测试用例需要包含 2 列以上常规数据列的数据表。
 WIDE_TABLE = "module_wiki_bot_account_list"
 PROBE_KEY = "probe-entry"
+_SCHEMA_TEMPLATE: tuple[bytes, bytes] | None = None
 
 
 @contextmanager
@@ -57,11 +58,28 @@ async def _call(*args: str) -> tuple[int, object]:
 
 
 async def _create_schema() -> None:
+    # 缓存首次生成的空库模板字节，后续用例直接写入文件，避免反复建表。
+    global _SCHEMA_TEMPLATE
+    save_path = Path(db_link_module.db_link.removeprefix("sqlite://"))
+    local_path = Path(db_local_module.DB_LINK.removeprefix("sqlite://"))
+    if _SCHEMA_TEMPLATE is not None:
+        save_bytes, local_bytes = _SCHEMA_TEMPLATE
+        save_path.write_bytes(save_bytes)
+        if local_bytes:
+            local_path.write_bytes(local_bytes)
+        return
     await init_db(generate_schemas=False)
     try:
+        await Tortoise.get_connection("default").execute_script(
+            "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;"
+        )
         await Tortoise.generate_schemas(safe=True)
     finally:
         await close_db()
+    _SCHEMA_TEMPLATE = (
+        save_path.read_bytes(),
+        local_path.read_bytes() if local_path.is_file() else b"",
+    )
 
 
 def _error(payload: object) -> str:
@@ -209,11 +227,15 @@ async def _test_sqlite_round_trip():
 async def _seed_rows(names: list[str]) -> None:
     # 分页与筛选功能需要可控的测试数据，因此直接创建测试数据行，避免逐次发起子进程调用。
     await init_db(generate_schemas=False)
-    from akaribot.core.database.models import ModuleStatus
+    try:
+        await Tortoise.get_connection("default").execute_script(
+            "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;"
+        )
+        from akaribot.core.database.models import ModuleStatus
 
-    for name in names:
-        await ModuleStatus.create(module_name=name, load=name.endswith("0"))
-    await close_db()
+        await ModuleStatus.bulk_create([ModuleStatus(module_name=name, load=name.endswith("0")) for name in names])
+    finally:
+        await close_db()
 
 
 async def _test_filters_narrow_and_page():

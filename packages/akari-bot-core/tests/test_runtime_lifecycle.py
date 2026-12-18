@@ -124,6 +124,7 @@ async def _test_shutdown_cancels_background_initialization() -> bool:
             patch.object(server_terminate.SchedulerLifecycle, "begin_shutdown"),
             patch.object(server_terminate.SchedulerLifecycle, "shutdown", new=AsyncMock()),
             patch.object(server_terminate.BackgroundTaskLifecycle, "run_cleanup", new=AsyncMock()),
+            patch.object(server_terminate.ModuleRuntimeManager, "shutdown", new=AsyncMock()),
             patch.object(server_terminate, "close_web_render", new=AsyncMock()),
             patch.object(server_terminate.Tortoise, "close_connections", new=AsyncMock()),
         ):
@@ -326,6 +327,7 @@ async def _test_shutdown_waits_for_inflight_queue_handlers() -> bool:
             patch.object(server_terminate.SchedulerLifecycle, "shutdown", new=AsyncMock()),
             patch.object(server_terminate, "stop_background_task", new=AsyncMock()),
             patch.object(server_terminate.BackgroundTaskLifecycle, "run_cleanup", new=AsyncMock()),
+            patch.object(server_terminate.ModuleRuntimeManager, "shutdown", new=AsyncMock()),
             patch.object(server_terminate, "close_web_render", new=AsyncMock()),
             patch.object(server_terminate.Tortoise, "close_connections", new=AsyncMock()),
         ):
@@ -372,6 +374,7 @@ async def _test_shutdown_prevents_new_queue_claims() -> bool:
             patch.object(server_terminate.SchedulerLifecycle, "shutdown", new=AsyncMock()),
             patch.object(server_terminate, "stop_background_task", new=AsyncMock()),
             patch.object(server_terminate.BackgroundTaskLifecycle, "run_cleanup", new=AsyncMock()),
+            patch.object(server_terminate.ModuleRuntimeManager, "shutdown", new=AsyncMock()),
             patch.object(server_terminate, "close_web_render", new=close_web_render),
             patch.object(server_terminate.Tortoise, "close_connections", new=AsyncMock()),
         ):
@@ -490,6 +493,7 @@ async def _test_shutdown_cleanup_keeps_result_pump_without_new_claims() -> bool:
                 "run_cleanup",
                 new=cleanup_registered_tasks,
             ),
+            patch.object(server_terminate.ModuleRuntimeManager, "shutdown", new=AsyncMock()),
             patch.object(server_terminate, "close_web_render", new=AsyncMock()),
             patch.object(server_terminate.Tortoise, "close_connections", new=AsyncMock()),
         ):
@@ -547,6 +551,7 @@ async def _test_shutdown_runs_registered_cleanup_before_queue_stop() -> bool:
         patch.object(server_terminate.JobQueueServer, "cancel_process_tasks", new=cancel_queue_handlers),
         patch.object(server_terminate, "stop_background_task", new=stop_background),
         patch.object(server_terminate.BackgroundTaskLifecycle, "run_cleanup", new=cleanup_registered),
+        patch.object(server_terminate.ModuleRuntimeManager, "shutdown", new=AsyncMock()),
         patch.object(server_terminate.JobQueueServer, "shutdown_window", new=shutdown_window),
         patch.object(server_terminate.JobQueueServer, "stop_job_queue", new=stop_queue),
         patch.object(server_terminate, "close_web_render", new=AsyncMock()),

@@ -19,6 +19,9 @@ FIXTURE_DIR = Paths.tests / "fixtures" / "webrender"
 PLACEHOLDER_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
 
+_registered_dirs: dict[Path, int] = {}
+
+
 def _url_to_filename(url: str) -> str:
     url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
     try:
@@ -70,6 +73,7 @@ class WebRenderMock:
     def clear(cls):
         """清除全部已注册语料。"""
         cls._responses.clear()
+        _registered_dirs.clear()
 
     @classmethod
     def get(cls, url: str) -> str | None:
@@ -137,6 +141,8 @@ class WebRenderMock:
 def load_webrender_fixtures(fixture_dir: Path | None = None) -> int:
     """加载全部 WebRender 语料并接管 ``web_render.source``。
 
+    同一目录仅读取一次，重复调用仅重新接管模拟方法。
+
     :param fixture_dir: 语料目录，默认为 tests/fixtures/webrender/。
     :return: 加载的语料数量。
     """
@@ -144,6 +150,13 @@ def load_webrender_fixtures(fixture_dir: Path | None = None) -> int:
         fixture_dir = FIXTURE_DIR
     if not fixture_dir.exists():
         return 0
+
+    resolved_dir = fixture_dir.resolve()
+    # 语料在同一进程内不变，复用已读取结果以省略重复磁盘遍历。
+    if resolved_dir in _registered_dirs:
+        if _registered_dirs[resolved_dir]:
+            WebRenderMock.enable()
+        return _registered_dirs[resolved_dir]
 
     count = 0
     for filepath in fixture_dir.glob("*.json"):
@@ -158,6 +171,7 @@ def load_webrender_fixtures(fixture_dir: Path | None = None) -> int:
         except Exception:
             continue
 
+    _registered_dirs[resolved_dir] = count
     if count:
         WebRenderMock.enable()
     return count

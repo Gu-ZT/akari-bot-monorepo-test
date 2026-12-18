@@ -146,7 +146,7 @@ async def _test_default_scan_covers_every_table():
 async def _test_adapter_enable_comment_is_localized():
     # 实例配置文件的注释提取自 schema，缺少专属注释时采用各适配器共用的 enable 注释，避免输出 {I18N:...} 标记。
     with _instance() as root:
-        (root / "config" / "config.toml").write_text('default_locale = "zh_cn"\n', encoding="utf-8")
+        (root / "config" / "config.toml").write_text('config_version = 6\ndefault_locale = "zh_cn"\n', encoding="utf-8")
         (root / "config" / "bot_demo-alt.toml").write_text("[bot_demo-alt]\nenable = false\n", encoding="utf-8")
         env = dict(os.environ, AKARI_INSTANCE_DIR=str(root))
         env.pop("AKARI_CONFIG_PATH", None)
@@ -169,7 +169,7 @@ async def _test_sync_reloads_new_adapter_table():
     # 适配器配置模板在导入阶段写入磁盘。入口必须在读取 schema 前重新加载配置，
     # 避免首次安装阶段配置表尚不存在而导致配置补全流程失败。
     with _instance() as root:
-        (root / "config" / "config.toml").write_text('default_locale = "zh_cn"\n', encoding="utf-8")
+        (root / "config" / "config.toml").write_text('config_version = 6\ndefault_locale = "zh_cn"\n', encoding="utf-8")
         fake = root / "fake-site"
         adapter = fake / "fakeadapter"
         adapter.mkdir(parents=True)

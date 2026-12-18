@@ -53,7 +53,12 @@ async def _confirm_write(app, pilot) -> None:
 
 async def _with_page(body, source: DatabaseSource | None = None, size=(120, 34)):
     chosen = source if source is not None else _source()
-    app = TuiApp(sources={"database": chosen}, initial_page="database", boot_started_at=time.monotonic())
+    app = TuiApp(
+        sources={"database": chosen},
+        initial_page="database",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=size) as pilot:
         page = app.page("database")
         await page.wait_for_idle()
@@ -1153,7 +1158,7 @@ async def _test_narrow_focus_order():
 
 @func_case
 async def test_tui_database(tester: Tester):
-    """cli.tui.database 数据库页的表清单、数据项与写入确认测试"""
+    """cli.tui.database 数据库页的表清单、编辑区与保存确认测试"""
     _use_cli_locale()
     # 缩短防抖窗口，避免功能测试依赖实际按键间隔。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
@@ -1171,6 +1176,14 @@ async def test_tui_database(tester: Tester):
         await tester.test(_test_unchanged_editor_writes_nothing, "未改动不写入")
         await tester.test(_test_save_passes_argv_to_cli, "保存以正确 argv 调用 CLI")
         await tester.test(_test_insert_asks_for_confirmation, "新建先弹确认框再写入")
+    return tester
+
+
+@func_case
+async def test_tui_database_write_and_paging(tester: Tester):
+    """cli.tui.database 数据库页的新建删除、错误处理与翻页测试"""
+    _use_cli_locale()
+    with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_insert_can_set_primary_key, "新建时可填非自增主键")
         await tester.test(_test_insert_passes_argv_to_cli, "新建以正确 argv 调用 CLI")
         await tester.test(_test_delete_asks_for_confirmation, "删除先弹确认框")
@@ -1185,6 +1198,14 @@ async def test_tui_database(tester: Tester):
         await tester.test(_test_paging_walks_pages, "分页翻页：下一页、末页、首页")
         await tester.test(_test_page_turns_skip_the_count, "纯翻页跳过总数统计")
         await tester.test(_test_paging_stops_at_last_page, "末页不再重复取数")
+    return tester
+
+
+@func_case
+async def test_tui_database_query_and_layout(tester: Tester):
+    """cli.tui.database 数据库页的筛选排序与响应式布局测试"""
+    _use_cli_locale()
+    with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_filter_narrows_rows, "按条件筛选并重算总数")
         await tester.test(_test_search_uses_text_columns, "单词输入走全表搜索")
         await tester.test(_test_search_word_with_operator_chars_stays_search, "带运算符字符的搜索词仍是搜索")
@@ -1199,4 +1220,4 @@ async def test_tui_database(tester: Tester):
         await tester.test(_test_wide_screen_keeps_three_columns, "宽屏保留三栏并排")
         await tester.test(_test_layout_switches_on_resize, "窗口缩放切换窄屏布局")
         await tester.test(_test_narrow_focus_order, "窄屏 Tab 焦点顺序")
-        return tester
+    return tester

@@ -107,7 +107,12 @@ def _source(**kwargs) -> StaticDevSource:
 
 async def _with_page(body, source: StaticDevSource | None = None, size: tuple[int, int] = (120, 44)):
     chosen = source if source is not None else _source()
-    app = TuiApp(sources={"dev": chosen}, initial_page="dev", boot_started_at=time.monotonic())
+    app = TuiApp(
+        sources={"dev": chosen},
+        initial_page="dev",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=size) as pilot:
         page = app.page("dev")
         await page.wait_for_idle()

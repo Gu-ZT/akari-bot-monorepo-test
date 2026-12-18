@@ -36,24 +36,31 @@ LXNS_TABLE = "module_maimai_lxns_prober_bind_info"
 
 class _isolated_db:
     # 样本数据库与测试进程内置数据库不可共用连接，升级会修改表结构，必须使用独立文件副本。
+    _models_cache: list[str] | None = None
+
     def __init__(self, path: Path) -> None:
         self.path = path
         self.context = TortoiseContext()
         self.token = None
 
     async def __aenter__(self):
+        if _isolated_db._models_cache is None:
+            _isolated_db._models_cache = ["akaribot.core.database.models"] + fetch_module_db()
         self.token = tortoise_context._current_context.set(self.context)
         await self.context.init(
             config={
                 "connections": {"default": f"sqlite://{self.path}"},
                 "apps": {
                     "models": {
-                        "models": ["akaribot.core.database.models"] + fetch_module_db(),
+                        "models": _isolated_db._models_cache,
                         "default_connection": "default",
                     }
                 },
             },
             _enable_global_fallback=False,
+        )
+        await Tortoise.get_connection("default").execute_script(
+            "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;"
         )
         return self
 

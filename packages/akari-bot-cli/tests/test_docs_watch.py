@@ -41,7 +41,7 @@ def _test_reports_markdown_and_ignores_noise():
 def _test_file_target_reports_only_its_own_path():
     with TemporaryDirectory(prefix="akari-docs-watch-") as raw:
         root = Path(raw)
-        config = root / "docs.toml"
+        config = (root / "docs.toml").resolve()
         config.write_text("a = 1", encoding="utf-8")
         sibling = root / "other.toml"
         sibling.write_text("b = 2", encoding="utf-8")

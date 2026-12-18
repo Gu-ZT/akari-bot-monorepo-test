@@ -301,6 +301,32 @@ async def _test_tui_entry_adopts_the_only_child_instance():
     )
 
 
+async def _test_test_command_forwards_workers_option():
+    from akaribot.cli.commands import test as test_cmd
+
+    seen: list[tuple[str, tuple[str, ...]]] = []
+
+    class _FakeTarget:
+        def run_python_capture(self, *args, **kwargs):
+            return type("_Proc", (), {"returncode": 0})()
+
+        def run_module(self, module_name: str, *args: str, **env: str) -> int:
+            seen.append((module_name, args))
+            return 0
+
+    try:
+        with mock.patch.object(test_cmd, "require_instance", return_value=_FakeTarget()):
+            short = _run("test", "-j", "4")
+            long_auto = _run("test", "--workers", "auto")
+        return (
+            short.exit_code == 0
+            and long_auto.exit_code == 0
+            and seen == [("akaribot.testing", ("--workers", "4")), ("akaribot.testing", ("--workers", "auto"))]
+        )
+    except Exception:
+        return False
+
+
 @func_case
 async def test_cli_main(tester: Tester):
     """CLI 根命令的版本查询、无参数调用帮助、参数顺序与打包回退测试"""
@@ -319,6 +345,7 @@ async def _run_cli_main_cases(tester: Tester) -> None:
     await tester.test(_test_version_and_help_first_wins, "--version 与 --help 同时给出时先出现的先生效")
     await tester.test(_test_version_falls_back_when_metadata_missing, "冻结产物无 metadata 时回退包内常量")
     await tester.test(_test_subcommand_still_dispatches, "子命令派发不受影响")
+    await tester.test(_test_test_command_forwards_workers_option, "test 命令透传 -j 与 --workers 参数")
     await tester.test(_test_bare_invocation_enters_tui_on_terminal, "终端下裸调用进界面")
     await tester.test(_test_bare_invocation_guides_init_without_instance, "无实例时引导初始化")
     await tester.test(_test_bare_invocation_aborts_when_init_declined, "拒绝初始化时不进界面")

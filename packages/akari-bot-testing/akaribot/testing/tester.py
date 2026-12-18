@@ -60,10 +60,10 @@ class Tester:
         self._entries.append(entry_meta)
 
         try:
-            if asyncio.iscoroutinefunction(func):
-                result = await func()
-            else:
-                result = func()
+            result = func()
+            # 统一判断返回值是否可等待，确保 lambda、partial 与异步可调用对象均会真实执行。
+            if inspect.isawaitable(result):
+                result = await result
         except (asyncio.CancelledError, KeyboardInterrupt, SystemExit, GeneratorExit):
             # Cancellation and process-control signals belong to the runner, not
             # to an individual assertion result.

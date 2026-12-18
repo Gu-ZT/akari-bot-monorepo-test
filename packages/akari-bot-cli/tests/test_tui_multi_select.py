@@ -34,7 +34,12 @@ def _source(**kwargs) -> StaticModuleSource:
 
 async def _with_page(body, source: StaticModuleSource | None = None, *, records=None, size=(110, 34)):
     chosen = source if source is not None else _source()
-    app = TuiApp(source=chosen, initial_page="modules", boot_started_at=time.monotonic())
+    app = TuiApp(
+        source=chosen,
+        initial_page="modules",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=size) as pilot:
         page = app.modules_page()
         await page.wait_for_idle()

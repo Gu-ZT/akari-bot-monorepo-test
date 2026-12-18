@@ -32,6 +32,14 @@ uv sync --all-extras --dev
 | 分层与依赖检查 | `.venv/bin/python tools/lint_boundaries.py` |
 | 内部版本检查 | `.venv/bin/python tools/lint_versions.py` |
 
+### 并发测试
+
+`python -m akaribot.testing` 与 `akaribot test` 均支持 `-j` / `--workers <N|auto>` 参数，按 `@func_case` 入口粒度在多个独立工作进程间并行调度测试：
+
+- **默认策略**：非交互终端或 `CI=1` 且任务数超过 1 时默认启用 `auto`（工作进程数取 CPU 核数与任务数的较小值）。交互模式或单任务（例如 `tests/run_one.py`）自动回退为 `1`。
+- **手动控制**：传入正整数可指定工作进程数，传入 `-j 1` 可强制单进程串行执行。
+- **环境隔离与汇总**：每个工作进程均独立隔离实例、配置、缓存与覆盖率目录，并在结束后按原始收集顺序汇总标准 `junit.xml`。
+
 ### 测试基准核对
 
 全量测试完成后，失败用例清单必须与 `tools/test_baseline.txt` 按名称一一对应。可以使用以下命令校验：

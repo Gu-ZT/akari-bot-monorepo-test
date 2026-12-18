@@ -19,7 +19,7 @@ from akaribot.testing import Tester, func_case
 async def _test_dirty_quit_keeps_or_discards():
     for key in ("q", "ctrl+q"):
         source = StaticConfigSource(("config",), {"config": (ConfigField("name", value="before"),)})
-        app = TuiApp(sources={"config": source}, initial_page="config")
+        app = TuiApp(sources={"config": source}, initial_page="config", mascot_provider=None)
         async with compat.app_test(app, size=(80, 24)) as pilot:
             await pilot.pause()
             await app.page("config").wait_for_idle()
@@ -53,7 +53,7 @@ async def _test_hidden_dirty_database_and_busy_quit():
         (TableInfo("items", columns=(ColumnInfo("id", pk=True), ColumnInfo("value"))),),
         {"items": ({"id": "one", "value": "before"},)},
     )
-    app = TuiApp(sources={"database": source}, initial_page="database")
+    app = TuiApp(sources={"database": source}, initial_page="database", mascot_provider=None)
     async with compat.app_test(app, size=(80, 24)) as pilot:
         await pilot.pause()
         await app.page("database").wait_for_idle()
@@ -74,7 +74,7 @@ async def _test_hidden_dirty_database_and_busy_quit():
 
 
 async def _test_clean_quit_has_no_dialog():
-    app = TuiApp(initial_page="misc")
+    app = TuiApp(initial_page="misc", mascot_provider=None)
     async with compat.app_test(app, size=(80, 24)) as pilot:
         await pilot.pause()
         await pilot.press("ctrl+q")
@@ -83,7 +83,7 @@ async def _test_clean_quit_has_no_dialog():
 
 async def _test_cancel_quit_restores_edit_focus():
     source = StaticConfigSource(("config",), {"config": (ConfigField("name", value="before"),)})
-    app = TuiApp(sources={"config": source}, initial_page="config")
+    app = TuiApp(sources={"config": source}, initial_page="config", mascot_provider=None)
     async with compat.app_test(app, size=(80, 24)) as pilot:
         await pilot.pause()
         page = app.page("config")

@@ -126,7 +126,8 @@ uv sync --all-extras --dev
 
 .venv/bin/python tests/run_one.py packages/akari-bot-core/tests/test_registry.py   # 改动相关的用例
 .venv/bin/python -m pytest tests/unit                                               # 单元测试，约 5 秒
-CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing   # 全量，约 80 至 100 秒
+CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing       # 全量，默认启用 -j auto 并发
+CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing -j 1  # 全量单进程串行
 ```
 
 ## 文档索引

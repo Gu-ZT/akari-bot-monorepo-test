@@ -221,13 +221,17 @@ def _restore_module_manager(snapshot):
 
 @asynccontextmanager
 async def _patch_database_reload(prepare):
-    with patch.multiple(
-        loader_module,
-        prepare_db_reload=prepare,
-        activate_db_reload=MagicMock(),
-        close_prepared_db_reload=AsyncMock(),
-        close_previous_db_context=AsyncMock(),
-    ) as patched:
+    with (
+        patch.multiple(
+            loader_module,
+            prepare_db_reload=prepare,
+            activate_db_reload=MagicMock(),
+            close_prepared_db_reload=AsyncMock(),
+            close_previous_db_context=AsyncMock(),
+        ) as patched,
+        patch.object(ModulesManager, "_rebuild_dependency_graph"),
+        patch.object(ModulesManager, "_locale_fingerprint", return_value=()),
+    ):
         yield patched
 
 
@@ -656,6 +660,8 @@ async def _test_reload_stops_runtime_before_database_swap():
         await ModuleStatus.create(module_name=module_name, load=True)
         with (
             patch.object(ModulesManager, "reload_py_module", side_effect=reload_python),
+            patch.object(ModulesManager, "_rebuild_dependency_graph"),
+            patch.object(ModulesManager, "_locale_fingerprint", return_value=()),
             patch.object(loader_module, "prepare_db_reload", new=AsyncMock(return_value=object())),
             patch.object(loader_module, "activate_db_reload", new=activate_database),
             patch.object(loader_module, "close_previous_db_context", new=close_previous),

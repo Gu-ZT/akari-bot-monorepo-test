@@ -48,8 +48,9 @@ async def main(instance: Path, import_path: str) -> None:
     from akaribot.core.registry import PackageRegistry
     from akaribot.core.scheduler import SchedulerLifecycle
 
-    await init_db(load_module_db=True, generate_schemas=True)
+    await init_db(load_module_db=False, generate_schemas=True)
     SchedulerLifecycle.prepare()
+    JobQueueServer.POLL_INTERVAL_SECONDS = 0.005
     JobQueueServer.configure_backend(create_jobqueue_backend())
     JobQueueServer.configure_peer(
         role="server", service="Server", capabilities=["rpc", "signals", "modules", "scheduler"]

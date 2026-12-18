@@ -9,7 +9,12 @@ from akaribot.testing import Tester, func_case
 
 async def _test_run_buttons_remain_visible_after_resize():
     source = StaticRunSource()
-    app = TuiApp(sources={"run": source}, initial_page="run", boot_started_at=time.monotonic())
+    app = TuiApp(
+        sources={"run": source},
+        initial_page="run",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=(120, 40)) as pilot:
         page = app.page("run")
         await page.wait_for_idle()

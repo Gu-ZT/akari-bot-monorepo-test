@@ -560,15 +560,18 @@ async def wait_for_idle(app: App[Any], is_busy: Callable[[], bool], *, timeout: 
     :param timeout: 最长等待秒数。
     :return: 是否在超时前进入空闲状态。
     """
-    # 任务注册可能存在延迟，需要同时检查 worker 队列与页面忙碌状态。
+    # 任务注册与按需页面挂载可能存在延迟，需要一并等待后再检查忙碌状态。
     deadline = time.monotonic() + timeout
+    wait_mounts = getattr(app, "wait_for_page_mounts", None)
     while True:
+        if callable(wait_mounts):
+            await wait_mounts(timeout=max(0.0, deadline - time.monotonic()))
         await app.workers.wait_for_complete()
         if not is_busy():
             return True
         if time.monotonic() >= deadline:
             return False
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(0.01)
 
 
 def focus_now(widget: Widget) -> bool:

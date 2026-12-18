@@ -9,7 +9,6 @@ from akaribot.core.environment import check_python_version  # skipcq
 
 check_python_version()  # noqa
 
-import argparse
 import atexit
 import os
 import shutil
@@ -19,6 +18,17 @@ from pathlib import Path
 from typing import Sequence
 
 from loguru import logger
+
+from akaribot.testing.parallel import (
+    JUNIT_PATH_ENV,
+    RunOptions,
+    discover_tasks,
+    parse_options,
+    parse_workers,
+    prescan_mode_flags,
+    resolve_worker_count,
+    run_parallel,
+)
 
 TEST_CONFIG_PATH_ENV = "AKARI_CONFIG_PATH"  # 必须与 core.constants.path.CONFIG_PATH_ENV 保持一致。
 
@@ -100,37 +110,46 @@ def _install_test_i18n_cache() -> Path:
 def _install_test_config() -> Path:
     # 生成测试专用配置，让后续导入均读取该配置。
     # 此处仅写入最小结构并由配置模板扫描补全其余键，避免在仓库内维护静态配置快照。
-    path = Path(tempfile.mkdtemp(prefix="akari_test_config_"))
+    configured = os.environ.get(TEST_CONFIG_PATH_ENV)
+    if configured:
+        path = Path(configured).expanduser().resolve()
+        path.mkdir(parents=True, exist_ok=True)
+        owns_path = False
+    else:
+        path = Path(tempfile.mkdtemp(prefix="akari_test_config_"))
+        owns_path = True
 
     # 顺序约束上，AKARI_CONFIG_PATH 与 AKARI_UNION_MERGE_LOGS_PATH 均必须先于任何 core.* 导入生效。
     # 二者分别固定为配置目录与合并日志目录。未设置时均会指向真实的 config/ 与 data/。
     os.environ[TEST_CONFIG_PATH_ENV] = str(path)
 
-    from akaribot.core.constants import default_locale
+    from akaribot.core.constants import config_filename, default_locale
     from akaribot.core.constants.version import config_version
 
-    _write_minimal_config(path, default_locale, config_version)
+    if not (path / config_filename).exists():
+        _write_minimal_config(path, default_locale, config_version)
 
-    from akaribot.core.config import CFGManager
-    from akaribot.core.config.scan import scan_config_templates
-    from akaribot.core.constants import lang_list
-    from akaribot.core.i18n import build_locale_snapshot, collect_locale_paths, connect_locale_snapshot
+        from akaribot.core.config import CFGManager
+        from akaribot.core.config.scan import scan_config_templates
+        from akaribot.core.constants import lang_list
+        from akaribot.core.i18n import build_locale_snapshot, collect_locale_paths, connect_locale_snapshot
 
-    # 模板注释按配置声明的语言读取，必须先构建并关联语言快照，
-    # 否则生成的配置注释会保留为原始 i18n 键名。
-    build_locale_snapshot(list(lang_list.keys()), collect_locale_paths(), "akari-bot")
-    connect_locale_snapshot("akari-bot")
+        # 模板注释按配置声明的语言读取，必须先构建并关联语言快照，
+        # 否则生成的配置注释会保留为原始 i18n 键名。
+        build_locale_snapshot(list(lang_list.keys()), collect_locale_paths(), "akari-bot")
+        connect_locale_snapshot("akari-bot")
 
-    failed_templates = scan_config_templates()
-    if failed_templates:
-        logger.warning(f"Failed to generate test config from templates: {failed_templates}")
+        failed_templates = scan_config_templates()
+        if failed_templates:
+            logger.warning(f"Failed to generate test config from templates: {failed_templates}")
 
-    # 覆盖项通过配置管理器的写入路径处理，使磁盘与内存副本保持一致。直接改写文件时，
-    # 同一文件系统时间戳精度内的改动可能绕过 watch() 的重载判定。
-    for table, key, value in TEST_CONFIG_OVERRIDES:
-        CFGManager.write(key, value, table_name=table)
+        # 覆盖项通过配置管理器的写入路径处理，使磁盘与内存副本保持一致。直接改写文件时，
+        # 同一文件系统时间戳精度内的改动可能绕过 watch() 的重载判定。
+        for table, key, value in TEST_CONFIG_OVERRIDES:
+            CFGManager.write(key, value, table_name=table)
 
-    _created_paths.append(path)
+    if owns_path:
+        _created_paths.append(path)
     return path
 
 
@@ -179,7 +198,7 @@ from akaribot.testing.junit import JUnitReport, JUnitTestSuite, JUnitTestCase
 from akaribot.testing.mock.database import close_db, get_last_init_error, init_db
 from akaribot.testing.mock.loader import load_modules
 from akaribot.testing.mock.random import Random
-from akaribot.testing.process import run_case_entry, run_function_entry
+from akaribot.testing.process import mark_runtime_pristine, run_case_entry, run_function_entry
 
 Logger = TEST_LOGGER
 
@@ -187,53 +206,7 @@ Logger = TEST_LOGGER
 REPO_ROOT_ENV = "AKARI_REPO_ROOT"
 
 
-@dataclass(frozen=True)
-class RunOptions:
-    """本次运行的选择项。
-
-    :param paths: 仅运行这些测试文件或目录。空元组表示按默认根收集。
-    :param cases: 仅运行名称中包含这些子串的 ``func_case``。空元组表示全部。
-    :param ci: 是否按 CI 模式运行，启用时跳过无 Expectation 的用例。
-    :param coverage: 是否启用覆盖率收集。
-    """
-
-    paths: tuple[str, ...] = ()
-    cases: tuple[str, ...] = ()
-    ci: bool = False
-    coverage: bool = False
-
-
-def parse_options(argv: Sequence[str] | None = None) -> RunOptions:
-    """解析命令行选项。
-
-    ``--ci`` 与 ``--coverage`` 必须在导入阶段识别，因为 ``IS_CI`` 与 ``ENABLE_COVERAGE``
-    在模块导入时读取环境变量，延后至 ``main()`` 解析无法生效。
-
-    :param argv: 参数列表。默认取 ``sys.argv[1:]``。
-    :return: 解析结果。
-    :raises SystemExit: ``--help`` 或参数无效。
-    """
-    parser = argparse.ArgumentParser(
-        prog="python -m akaribot.testing",
-        description="运行 AkariBot 自研测试框架的全部或部分用例。",
-    )
-    parser.add_argument("paths", nargs="*", help="只跑这些测试文件或目录，默认跑全部根目录")
-    parser.add_argument("--case", action="append", default=[], metavar="NAME", help="只跑名字含该子串的用例，可重复")
-    parser.add_argument("--ci", action="store_true", help="按 CI 模式运行，跳过需要人工复核的用例")
-    parser.add_argument("--coverage", action="store_true", help="启用覆盖率收集")
-    args = parser.parse_args(argv)
-    return RunOptions(
-        paths=tuple(args.paths),
-        cases=tuple(args.case),
-        ci=bool(args.ci),
-        coverage=bool(args.coverage),
-    )
-
-
-def _prescan_mode_flags(argv: Sequence[str]) -> tuple[bool, bool]:
-    # `tester.py` 等入口导入该模块时会携带各自的命令行参数，导入阶段严格解析会因无关参数退出。
-    # 因此此处仅检查目标开关，完整解析留至 `run()`。
-    return "--ci" in argv, "--coverage" in argv
+_prescan_mode_flags = prescan_mode_flags
 
 
 # 本次运行的选择项。由 run() 严格解析后覆盖。main() 中的收集与筛选均在其之后读取它。
@@ -283,7 +256,6 @@ if source_import_roots := _source_import_roots():
 
 IS_CI = os.environ.get("CI", "0") == "1" or _MODE_CI
 ENABLE_COVERAGE = os.environ.get("COVERAGE", "0") == "1" or _MODE_COVERAGE
-MAX_CONCURRENT = 1
 
 _coverage_instance = None
 if ENABLE_COVERAGE:
@@ -758,6 +730,9 @@ async def main(inspect_module=inspect):
     total_test_cost = 0.0
     force_exit = False
 
+    # 启动阶段已完成数据库初始化与模块加载，首个入口直接复用该干净状态以减少重复准备。
+    mark_runtime_pristine(True)
+
     registry_stats = RegistryTestStats()
     for idx, entry in enumerate(registry, 1):
         try:
@@ -860,7 +835,8 @@ async def main(inspect_module=inspect):
             if junit_func_suite.test_cases:
                 junit_report.add_testsuite(junit_func_suite)
 
-            junit_output_path = OUTPUT_ROOT / "junit.xml"
+            junit_env = os.environ.get(JUNIT_PATH_ENV, "").strip()
+            junit_output_path = Path(junit_env).expanduser().resolve() if junit_env else OUTPUT_ROOT / "junit.xml"
             junit_report.write_to_file(junit_output_path)
             Logger.success(f"JUnit XML report generated: {junit_output_path}")
         except Exception as e:
@@ -900,11 +876,53 @@ async def main(inspect_module=inspect):
     return 1 if IS_CI and (failed > 0 or total == 0) else 0
 
 
-def run() -> int:
-    """同步入口，解析参数、运行选中的用例并返回进程退出码。"""
+def run(argv: Sequence[str] | None = None) -> int:
+    """同步入口，解析参数、按需调度并发或串行运行选中用例并返回退出码。
+
+    :param argv: 可选命令行参数，默认读取 ``sys.argv[1:]``。
+    :return: 进程退出码。
+    """
     global OPTIONS
-    OPTIONS = parse_options()
+    OPTIONS = parse_options(argv)
     if OPTIONS.paths and not _explicit_test_files():
         Logger.error(f"位置参数没有匹配到任何测试文件：{'、'.join(OPTIONS.paths)}")
         return 1
+
+    pyfiles = _collect_test_files()
+    tasks = discover_tasks(pyfiles, cases=OPTIONS.cases, junit_path=OUTPUT_ROOT / "junit.xml")
+    is_ci = IS_CI or OPTIONS.ci
+    is_tty = bool(getattr(sys.stdin, "isatty", lambda: False)())
+    worker_count = resolve_worker_count(OPTIONS.workers, len(tasks), is_ci=is_ci, is_tty=is_tty)
+
+    if worker_count > 1:
+        if _coverage_instance is not None:
+            try:
+                _coverage_instance.stop()
+            except Exception:
+                pass
+        code = run_parallel(
+            OPTIONS,
+            tasks,
+            worker_count,
+            repo_root=REPO_ROOT,
+            tests_path=Path(tests_path),
+            is_ci=is_ci,
+            run_registry=not OPTIONS.paths and not OPTIONS.cases,
+        )
+        cleanup_test_environment()
+        return code
+
     return asyncio.run(main())
+
+
+__all__ = [
+    "OPTIONS",
+    "RunOptions",
+    "cleanup_test_environment",
+    "main",
+    "parse_options",
+    "parse_workers",
+    "prepare_test_environment",
+    "resolve_worker_count",
+    "run",
+]

@@ -102,7 +102,12 @@ def _screen_title(app: TuiApp) -> str:
 
 async def _with_page(body, source=None, size=(110, 32)):
     chosen = source if source is not None else _source()
-    app = TuiApp(sources={"config": chosen}, initial_page="config", boot_started_at=time.monotonic())
+    app = TuiApp(
+        sources={"config": chosen},
+        initial_page="config",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=size) as pilot:
         page = app.page("config")
         await pilot.pause()

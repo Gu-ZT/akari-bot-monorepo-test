@@ -45,6 +45,7 @@ async def _with_page(body, source: MiscSource | None = None, size=(120, 34)):
         sources={"misc": chosen, "dashboard": StaticDashboardSource()},
         initial_page="misc",
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
     )
     async with compat.app_test(app, size=size) as pilot:
         page = app.page("misc")

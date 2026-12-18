@@ -72,6 +72,7 @@ PAGES: tuple[tuple[str, str, type], ...] = (
     ("doctor", "cli.tui.nav.doctor", DoctorPage),
     ("misc", "cli.tui.nav.misc", MiscPage),
 )
+_PAGE_CLASSES: dict[str, type] = {key: page_class for key, _, page_class in PAGES}
 
 # 侧边栏分组同时控制阅读顺序与键盘翻页顺序。
 NAV_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -328,6 +329,9 @@ class TuiApp(compat.FatalAppBase):
         self.initial_page = initial_page if any(key == initial_page for key, _, _ in PAGES) else "dashboard"
         self.active_page = self.initial_page
         self._pages: dict[str, compat.Widget] = {}
+        self._page_mounts: dict[str, Any] = {}
+        self._page_show_seq: int = 0
+        self._pending_show_events: set[asyncio.Event] = set()
         self.instance_root = context.active_root()
         self.startup_ms: float = 0.0
         self.first_paint_ms: float = 0.0
@@ -801,11 +805,8 @@ class TuiApp(compat.FatalAppBase):
         self._mascot_float_height = DEFAULT_FLOAT_HEIGHT
         self._mascot_float_pet = False
         self._strip_mascot_from_all_pages(notify=True)
-        try:
-            page = self.page(self.active_page)
-        except Exception:  # noqa: BLE001 - 页面尚未挂载时跳过页内重置。
-            page = None
-        if page is not None:
+        page = self._mounted_page(self.active_page)
+        if page is not None and self._is_page_ready(page):
             for workspace in page.query(compat.DockWorkspace):
                 workspace.reset_layout(notify=False)
                 self.save_workspace_layout(workspace.workspace_id, workspace.default_tree, workspace.default_tree)
@@ -836,9 +837,8 @@ class TuiApp(compat.FatalAppBase):
             return None
 
     def _active_page_workspace(self) -> compat.DockWorkspace | None:
-        try:
-            page = self.page(self.active_page)
-        except Exception:  # noqa: BLE001 - 当前页面尚未挂载时返回空值。
+        page = self._mounted_page(self.active_page)
+        if page is None or not self._is_page_ready(page):
             return None
         for workspace in page.query(compat.DockWorkspace):
             return workspace
@@ -847,10 +847,8 @@ class TuiApp(compat.FatalAppBase):
     def _workspace_by_id(self, workspace_id: str) -> compat.DockWorkspace | None:
         if workspace_id == "shell":
             return self.shell_workspace()
-        for key, _, _ in PAGES:
-            try:
-                page = self.page(key)
-            except Exception:  # noqa: BLE001 - 页面尚未挂载时跳过。
+        for page in list(self._pages.values()):
+            if not self._is_page_ready(page):
                 continue
             for workspace in page.query(compat.DockWorkspace):
                 if workspace.workspace_id == workspace_id:
@@ -1578,9 +1576,8 @@ class TuiApp(compat.FatalAppBase):
         )
 
     def _page_context_for(self, page_key: str) -> dict[str, Any] | None:
-        try:
-            page = self.page(page_key)
-        except Exception:  # noqa: BLE001 - 目标页面未挂载时跳过状态采集。
+        page = self._mounted_page(page_key)
+        if page is None or not self._is_page_ready(page):
             return None
         return collect_page_context(page_key, page)
 
@@ -1868,8 +1865,8 @@ class TuiApp(compat.FatalAppBase):
                 id="pane-content",
             ):
                 with compat.Vertical(id="content"):
-                    for key, _, page_class in PAGES:
-                        yield self._build_page(key, page_class)
+                    # 启动阶段仅挂载初始页面，其余页面在首次切换或访问时按需挂载。
+                    yield self._build_page(self.initial_page, _PAGE_CLASSES[self.initial_page], visible=True)
             if self._mascot_slot is not None:
                 pane_mascot, dock = self._build_mascot_pane(manual_layout=initial_tree != default_tree)
                 self._shell_mascot_dock = dock
@@ -1907,7 +1904,7 @@ class TuiApp(compat.FatalAppBase):
             )
         return items
 
-    def _build_page(self, key: str, page_class: type) -> compat.Widget:
+    def _build_page(self, key: str, page_class: type, *, visible: bool | None = None) -> compat.Widget:
         source = self.sources.get(key)
         if key == "modules":
             module_source = source if source is not None else self.module_source
@@ -1932,11 +1929,86 @@ class TuiApp(compat.FatalAppBase):
         # 各页面自行声明 __init__ 签名且未声明 classes 参数，因此样式类在此追加。
         page.add_class("page")
         # 仅保留当前活跃页面可见，避免在挂载阶段触发隐藏页面的布局计算。
-        page.display = key == self.active_page
+        page.display = (key == self.active_page) if visible is None else visible
         # 统一保护渲染入口，避免异步读取在页面卸载后访问控件。
         compat.guard_renders(page)
         self._pages[key] = page
         return page
+
+    @staticmethod
+    def _is_page_ready(page: compat.Widget) -> bool:
+        return bool(page.is_mounted) and compat.mounted(page)
+
+    def _mounted_page(self, key: str) -> compat.Widget | None:
+        cached = self._pages.get(key)
+        if cached is not None and (self._is_page_ready(cached) or key in self._page_mounts):
+            return cached
+        return None
+
+    def is_page_mounted(self, key: str) -> bool:
+        """返回指定页面是否已完成挂载。
+
+        :param key: 页面标识，取自 :data:`PAGES`。
+        :return: 页面已挂载时返回 ``True``，否则返回 ``False``。
+        """
+        cached = self._pages.get(key)
+        return cached is not None and self._is_page_ready(cached)
+
+    def _ensure_page_mounted(self, key: str, *, visible: bool = False) -> tuple[compat.Widget, Any]:
+        cached = self._pages.get(key)
+        if cached is not None:
+            pending = self._page_mounts.get(key)
+            if self._is_page_ready(cached):
+                self._page_mounts.pop(key, None)
+                return cached, None
+            if pending is not None:
+                return cached, pending
+        try:
+            existing = self.query_one(f"#page-{key}")
+        except Exception:  # noqa: BLE001 - 页面尚未挂载时按需创建并挂载。
+            existing = None
+        if existing is not None:
+            self._pages[key] = existing
+            pending = self._page_mounts.get(key)
+            if self._is_page_ready(existing):
+                self._page_mounts.pop(key, None)
+                return existing, None
+            return existing, pending
+        page_class = _PAGE_CLASSES.get(key)
+        if page_class is None:
+            raise LookupError(f"Unknown page key: {key!r}")
+        page = self._build_page(key, page_class, visible=visible)
+        content = self.query_one("#content", compat.Vertical)
+        pending = content.mount(page)
+        self._page_mounts[key] = pending
+        return page, pending
+
+    async def wait_for_page_mounts(self, *, timeout: float = 10.0) -> None:
+        """等待正在执行的按需页面挂载与激活流程完成。
+
+        :param timeout: 最长等待秒数。
+        """
+        deadline = time.monotonic() + max(0.0, timeout)
+        while self._page_mounts or self._pending_show_events:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return
+            for key, pending in list(self._page_mounts.items()):
+                wait_s = max(0.01, deadline - time.monotonic())
+                try:
+                    await asyncio.wait_for(pending, timeout=wait_s)
+                except TimeoutError:
+                    return
+                if self._page_mounts.get(key) is pending:
+                    self._page_mounts.pop(key, None)
+            for done in list(self._pending_show_events):
+                wait_s = deadline - time.monotonic()
+                if wait_s <= 0.0:
+                    return
+                try:
+                    await asyncio.wait_for(done.wait(), timeout=wait_s)
+                except TimeoutError:
+                    return
 
     def switch_instance(self, root: Path) -> None:
         """切换管理实例并重新加载各页面。
@@ -1978,8 +2050,11 @@ class TuiApp(compat.FatalAppBase):
         self._page_mascot_panes.clear()
         self._page_mascot_mount_seq.clear()
         self._pages.clear()
+        self._page_mounts.clear()
         await content.remove_children()
-        await content.mount_all([self._build_page(key, page_class) for key, _, page_class in PAGES])
+        # 切换实例后仅重建当前活跃页面，其余页面在下次访问时重新按需挂载。
+        active_page = self._build_page(self.active_page, _PAGE_CLASSES[self.active_page], visible=True)
+        await content.mount(active_page)
         self.show_page(self.active_page)
 
     def on_mount(self) -> None:
@@ -1999,6 +2074,13 @@ class TuiApp(compat.FatalAppBase):
         self.call_after_refresh(self._mark_first_paint)
         # Textual 的默认聚焦发生在挂载后，页面焦点需要在首帧之后设置。
         self.call_after_refresh(self.focus_active_page)
+
+    def on_unmount(self) -> None:
+        """应用卸载时唤醒尚未结束的页面挂载等待事件。"""
+        for done in list(self._pending_show_events):
+            done.set()
+        self._pending_show_events.clear()
+        self._page_mounts.clear()
 
     def on_resize(self, event: compat.events.Resize) -> None:
         """终端尺寸变化时同步角色装饰停靠区可见性与列宽。"""
@@ -2024,9 +2106,8 @@ class TuiApp(compat.FatalAppBase):
 
     def _reset_pending(self, key: str) -> None:
         # 待确认状态由实现 reset_pending() 的页面管理。
-        try:
-            page = self.page(key)
-        except Exception:  # noqa: BLE001 - 页面尚未挂载时无需重置状态。
+        page = self._pages.get(key)
+        if page is None:
             return
         reset = getattr(page, "reset_pending", None)
         if callable(reset):
@@ -2035,11 +2116,7 @@ class TuiApp(compat.FatalAppBase):
     # 页面通过 dirty_note() 提供未保存更改的文本摘要。
     def _dirty_notes(self) -> list[str]:
         notes: list[str] = []
-        for key, _, _ in PAGES:
-            try:
-                page = self.page(key)
-            except Exception:  # noqa: BLE001 - 未挂载页面无编辑状态。
-                continue
+        for page in list(self._pages.values()):
             probe = getattr(page, "dirty_note", None)
             if not callable(probe):
                 continue
@@ -2050,16 +2127,58 @@ class TuiApp(compat.FatalAppBase):
 
     def focus_active_page(self) -> None:
         """将焦点移至当前页面的主控件。"""
-        focus_primary = getattr(self.page(self.active_page), "focus_primary", None)
+        page = self._mounted_page(self.active_page)
+        if page is None or not self._is_page_ready(page):
+            return
+        focus_primary = getattr(page, "focus_primary", None)
         if callable(focus_primary):
             focus_primary()
+
+    async def _finalize_page_show(
+        self,
+        key: str,
+        target: compat.Widget,
+        pending_mount: Any,
+        seq: int,
+        done: asyncio.Event,
+    ) -> None:
+        try:
+            if pending_mount is not None:
+                await pending_mount
+            if self._page_mounts.get(key) is pending_mount:
+                self._page_mounts.pop(key, None)
+            if seq != self._page_show_seq or self.active_page != key or not self._is_page_ready(target):
+                return
+            activate = getattr(target, "activate", None)
+            if callable(activate):
+                activate()
+            self.focus_active_page()
+            if self._mascot_mounted:
+                self._sync_mascot_layout(play_entrance=False)
+                if (
+                    self._mascot_slot is not None
+                    and self._mascot_placement == "page"
+                    and self._mascot_enabled
+                    and self._mascot_fits()
+                    and key not in self._page_mascot_panes
+                ):
+                    mount_seq = self._page_mascot_mount_seq.get(key)
+                    if mount_seq is not None:
+                        await self._mount_page_mascot(key, mount_seq, False)
+            self.emit_slot_event("page_changed", {"page": key})
+            self.emit_slot_event("page_state", collect_page_context(key, target))
+        finally:
+            done.set()
+            self._pending_show_events.discard(done)
 
     def show_page(self, key: str) -> None:
         """切换页面，同步侧边栏选中项与焦点。
 
         :param key: 页面键，取自 :data:`PAGES`。
         """
-        target = self.page(key)
+        target, pending_mount = self._ensure_page_mounted(key, visible=True)
+        self._page_show_seq += 1
+        seq = self._page_show_seq
         previous_page = self.active_page
         if previous_page != key:
             self._release_page_mascot_drag(previous_page)
@@ -2069,23 +2188,29 @@ class TuiApp(compat.FatalAppBase):
         if not target.display:
             target.display = True
         self.active_page = key
-        # 仅激活可见页面，避免隐藏页面执行无关的读取与轮询。
-        activate = getattr(target, "activate", None)
-        if callable(activate):
-            activate()
-        self.focus_active_page()
-        for page_key, _, _ in PAGES:
+        ready = pending_mount is None and self._is_page_ready(target)
+        if ready:
+            # 仅激活可见页面，避免隐藏页面执行无关的读取与轮询。
+            activate = getattr(target, "activate", None)
+            if callable(activate):
+                activate()
+            self.focus_active_page()
+        for page_key, other in list(self._pages.items()):
             if page_key == key:
                 continue
-            other = self.page(page_key)
             if other.display:
                 other.display = False
         self._sync_nav(key)
         self._sync_content_pane_title(key)
-        if self._mascot_mounted:
-            self._sync_mascot_layout(play_entrance=False)
-        self.emit_slot_event("page_changed", {"page": key})
-        self.emit_slot_event("page_state", collect_page_context(key, target))
+        if ready:
+            if self._mascot_mounted:
+                self._sync_mascot_layout(play_entrance=False)
+            self.emit_slot_event("page_changed", {"page": key})
+            self.emit_slot_event("page_state", collect_page_context(key, target))
+            return
+        done = asyncio.Event()
+        self._pending_show_events.add(done)
+        self.call_later(self._finalize_page_show, key, target, pending_mount, seq, done)
 
     def nav_highlight_position(self, key: str) -> int:
         """返回页面在侧边栏中应高亮的位置，所属分组折叠时落在分组标题。"""
@@ -2137,13 +2262,9 @@ class TuiApp(compat.FatalAppBase):
             self.show_page(key)
 
     def page(self, key: str) -> compat.Widget:
-        """按 ``key`` 获取页面控件，供测试与键位动作使用。"""
-        cached = self._pages.get(key)
-        if cached is not None and compat.mounted(cached):
-            return cached
-        widget = self.query_one(f"#page-{key}")
-        self._pages[key] = widget
-        return widget
+        """按 ``key`` 获取页面控件，未挂载时按需挂载至主内容区。"""
+        target, _ = self._ensure_page_mounted(key, visible=key == self.active_page)
+        return target
 
     def _mark_first_paint(self) -> None:
         self.first_paint_ms = (time.monotonic() - self._boot_started_at) * 1000.0

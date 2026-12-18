@@ -46,10 +46,51 @@ def _page_index(key: str) -> int:
     return [page_key for page_key, _, _ in PAGES].index(key)
 
 
+def _static_sources() -> dict:
+    from akaribot.cli.tui.adapters import StaticAdapterSource
+    from akaribot.cli.tui.config import StaticConfigSource
+    from akaribot.cli.tui.dashboard import (
+        StaticDashboardSource,
+        StaticInstanceListSource,
+        StaticServiceControl,
+        StaticSetupSummarySource,
+    )
+    from akaribot.cli.tui.database import StaticDatabaseSource
+    from akaribot.cli.tui.dev import StaticDevSource
+    from akaribot.cli.tui.docs import StaticDocsSource
+    from akaribot.cli.tui.doctor import StaticDoctorSource
+    from akaribot.cli.tui.environment import StaticEnvironmentSource
+    from akaribot.cli.tui.logs import StaticLogSource
+    from akaribot.cli.tui.misc import StaticMiscSource
+    from akaribot.cli.tui.run import StaticRunSource
+
+    return {
+        "dashboard": StaticDashboardSource(),
+        "dashboard_instances": StaticInstanceListSource(),
+        "dashboard_service": StaticServiceControl(),
+        "dashboard_setup": StaticSetupSummarySource(),
+        "environment": StaticEnvironmentSource(),
+        "database": StaticDatabaseSource(),
+        "adapters": StaticAdapterSource(),
+        "config": StaticConfigSource(),
+        "logs": StaticLogSource(),
+        "run": StaticRunSource(),
+        "dev": StaticDevSource(),
+        "docs": StaticDocsSource(),
+        "doctor": StaticDoctorSource(),
+        "misc": StaticMiscSource(),
+    }
+
+
 def _real_sources(root) -> dict:
     from akaribot.cli.tui.adapters import SubprocessAdapterSource
     from akaribot.cli.tui.config import SubprocessConfigSource
-    from akaribot.cli.tui.dashboard import LocalDashboardSource
+    from akaribot.cli.tui.dashboard import (
+        LocalDashboardSource,
+        StaticInstanceListSource,
+        StaticServiceControl,
+        StaticSetupSummarySource,
+    )
     from akaribot.cli.tui.dev import SubprocessDevSource
     from akaribot.cli.tui.docs import StaticDocsSource
     from akaribot.cli.tui.doctor import SubprocessDoctorSource
@@ -60,6 +101,9 @@ def _real_sources(root) -> dict:
 
     return {
         "dashboard": _Counting(LocalDashboardSource(root=root)),
+        "dashboard_instances": _Counting(StaticInstanceListSource()),
+        "dashboard_service": _Counting(StaticServiceControl()),
+        "dashboard_setup": _Counting(StaticSetupSummarySource()),
         "adapters": _Counting(SubprocessAdapterSource(root=root, timeout=10.0)),
         "config": _Counting(SubprocessConfigSource(root=root, timeout=10.0)),
         "logs": _Counting(FileLogSource(root=root)),
@@ -98,13 +142,15 @@ def _fragment() -> dict[str, str]:
 async def _with_app(body, *, initial_page: str = "modules", sources=None, size=(100, 30)):
     app = TuiApp(
         source=StaticModuleSource([RECORD]),
-        sources=sources,
+        sources=sources if sources is not None else _static_sources(),
         initial_page=initial_page,
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
     )
     async with compat.app_test(app, size=size) as pilot:
         await pilot.pause()
-        await asyncio.sleep(0.3)
+        await app.workers.wait_for_complete()
+        await pilot.pause()
         return await body(app, pilot)
 
 
@@ -125,11 +171,18 @@ async def _test_show_page_syncs_every_page():
                 app.set_nav_group(position, collapsed=False)
         await pilot.pause()
         observed = []
+        is_mounted = getattr(app, "is_page_mounted", None)
         for position, (key, _, _) in enumerate(PAGES):
             app.show_page(key)
             await pilot.pause()
             others = [other for other, _, _ in PAGES if other != key]
-            observed.append((key, _nav_index(app), all(not app.page(other).display for other in others)))
+            all_hidden = all(
+                (not is_mounted(other) or not app.page(other).display)
+                if callable(is_mounted)
+                else not app.page(other).display
+                for other in others
+            )
+            observed.append((key, _nav_index(app), all_hidden))
         await pilot.press("q")
         return observed
 
@@ -143,7 +196,7 @@ async def _test_every_page_takes_focus():
         for key, _, _ in PAGES:
             app.show_page(key)
             await pilot.pause()
-            await asyncio.sleep(0.1)
+            await pilot.pause()
             focused.append((key, app.focused is not None))
         await pilot.press("q")
         return focused
@@ -158,7 +211,7 @@ async def _test_focus_stays_on_active_page():
         for key, _, _ in PAGES:
             app.show_page(key)
             await pilot.pause()
-            await asyncio.sleep(0.1)
+            await pilot.pause()
             node = app.focused
             inside.append(node is not None and app.page(key) in node.ancestors_with_self)
         await pilot.press("q")
@@ -175,12 +228,14 @@ async def _test_module_keys_do_not_fire_elsewhere():
         for key in ("dashboard", "adapters", "config", "logs", "run", "dev"):
             app.show_page(key)
             await pilot.pause()
-            await asyncio.sleep(0.1)
+            await app.workers.wait_for_complete()
+            await pilot.pause()
             before = dict(source.calls)
             for pressed in ("i", "u", "r", "escape"):
                 await pilot.press(pressed)
                 await pilot.pause()
-            await asyncio.sleep(0.1)
+            await app.workers.wait_for_complete()
+            await pilot.pause()
             changed = {name: source.calls[name] - before.get(name, 0) for name in source.calls}
             leaked.append((key, {name: delta for name, delta in changed.items() if delta}))
         await pilot.press("q")
@@ -192,7 +247,12 @@ async def _test_module_keys_do_not_fire_elsewhere():
 
 async def _test_initial_page_is_dashboard():
     # 首屏应显示当前实例及其运行状态。
-    app = TuiApp(source=StaticModuleSource([RECORD]), boot_started_at=time.monotonic())
+    app = TuiApp(
+        source=StaticModuleSource([RECORD]),
+        sources=_static_sources(),
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=(100, 30)) as pilot:
         await pilot.pause()
         page = app.active_page
@@ -210,7 +270,12 @@ async def _test_subtitle_names_the_current_instance():
         previous = context.active_root()
         context.set_active_root(root)
         try:
-            app = TuiApp(source=StaticModuleSource([RECORD]), boot_started_at=time.monotonic())
+            app = TuiApp(
+                source=StaticModuleSource([RECORD]),
+                sources=_static_sources(),
+                boot_started_at=time.monotonic(),
+                mascot_provider=None,
+            )
             async with compat.app_test(app, size=(100, 30)) as pilot:
                 await pilot.pause()
                 named = app.sub_title
@@ -308,6 +373,7 @@ async def _test_switching_instance_asks_when_dirty():
 
         async def body(app, pilot):
             page = app.page("database")
+            await pilot.pause()
             page.dirty_note = lambda: "数据库页有一条未写入的新数据项"
             previous = context.active_root()
             app.switch_instance(root)
@@ -317,7 +383,8 @@ async def _test_switching_instance_asks_when_dirty():
             await pilot.click("#choice-cancel") if False else None
             app.screen.query_one("#choice-0", compat.Button).press()
             await pilot.pause()
-            await asyncio.sleep(0.2)
+            await app.workers.wait_for_complete()
+            await pilot.pause()
             switched = context.active_root()
             context.set_active_root(previous)
             await pilot.press("q")
@@ -333,17 +400,18 @@ async def _test_module_keys_fire_on_modules_page():
         source = app.module_source
         app.show_page("modules")
         await pilot.pause()
-        await asyncio.sleep(0.1)
+        await app.page("modules").wait_for_idle()
+        await pilot.pause()
         before = dict(source.calls)
         await pilot.press("u")
         await pilot.pause()
-        await asyncio.sleep(0.2)
         opened = len(app.screen_stack) > 1
         await pilot.press("escape")
         await pilot.pause()
         await pilot.press("r")
         await pilot.pause()
-        await asyncio.sleep(0.2)
+        await app.page("modules").wait_for_idle()
+        await pilot.pause()
         await pilot.press("q")
         return (
             opened,
@@ -360,7 +428,9 @@ async def _test_hidden_pages_do_not_load():
         sources = _real_sources(Path(raw))
 
         async def body(app, pilot):
-            await asyncio.sleep(0.5)
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            await asyncio.sleep(0.05)
             await pilot.press("q")
             return {key: source.calls for key, source in sources.items() if source.calls}
 
@@ -377,11 +447,13 @@ async def _test_first_visit_loads_once():
             for key in ("dashboard", "config"):
                 app.show_page(key)
                 await pilot.pause()
-                await asyncio.sleep(0.4)
+                await app.page(key).wait_for_idle()
+                await pilot.pause()
                 counts[key] = dict(sources[key].calls)
                 app.show_page(key)
                 await pilot.pause()
-                await asyncio.sleep(0.4)
+                await app.page(key).wait_for_idle()
+                await pilot.pause()
                 counts[f"{key}-again"] = dict(sources[key].calls)
             await pilot.press("q")
             return counts
@@ -427,7 +499,7 @@ async def _test_sidebar_selection_switches_page():
         highlighted = _nav_index(app)
         await pilot.press("enter")
         await pilot.pause()
-        await asyncio.sleep(0.2)
+        await pilot.pause()
         active = app.active_page
         index = _nav_index(app)
         focused = app.focused
@@ -544,7 +616,7 @@ async def _test_sidebar_fits_eighty_by_twenty_four():
         nav = app.query_one("#nav", compat.ListView)
         app.show_page("misc")
         await pilot.pause()
-        await asyncio.sleep(0.2)
+        await pilot.pause()
         last = nav.children[-1]
         return (
             len(nav.children),
@@ -609,28 +681,35 @@ async def _test_f1_opens_help_while_input_focused():
 
 @func_case
 async def test_tui_navigation(tester: Tester):
-    """cli.tui.app 页面切换、焦点与键位所属范围测试"""
+    """cli.tui.app 页面切换、焦点归属与帮助浮层测试"""
     _use_cli_locale()
     await tester.test(_test_initial_page_matches_sidebar, "启动页与侧栏高亮一致")
     await tester.test(_test_show_page_syncs_every_page, "逐页切换同步侧栏且只显示一页")
     await tester.test(_test_every_page_takes_focus, "每页都有焦点落点")
     await tester.test(_test_focus_stays_on_active_page, "焦点落在当前页内")
-    await tester.test(_test_module_keys_do_not_fire_elsewhere, "其它页按 i/u/r/Esc 不触碰模块")
     await tester.test(_test_initial_page_is_dashboard, "首屏落在概览页")
     await tester.test(_test_subtitle_names_the_current_instance, "标题栏写明当前实例")
+    await tester.test(_test_help_overlay_lists_page_keys, "帮助浮层列出本页键位")
+    await tester.test(_test_f1_opens_help_while_input_focused, "输入框聚焦时 F1 仍可打开帮助浮层")
+    await tester.test(_test_help_overlay_adds_navigation_hint, "帮助浮层补导航说明与本页用途")
+    await tester.test(_test_busy_quit_asks_first, "有后台任务时退出先确认")
+    await tester.test(_test_switching_instance_asks_when_dirty, "切换实例前先处理未保存改动")
+    await tester.test(_test_module_keys_fire_on_modules_page, "模块页页级键位生效")
+    return tester
+
+
+@func_case
+async def test_tui_navigation_sidebar_and_lazy(tester: Tester):
+    """cli.tui.app 侧边栏分组、键位隔离与按需取数测试"""
+    _use_cli_locale()
+    await tester.test(_test_module_keys_do_not_fire_elsewhere, "其它页按 i/u/r/Esc 不触碰模块")
     await tester.test(_test_page_step_keys_walk_the_sidebar, "翻页键逐页走且越界折返")
+    await tester.test(_test_footer_fits_eighty_columns, "80 列下每页页脚不溢出")
     await tester.test(_test_sidebar_groups_follow_the_plan, "侧栏按四组归类且页面齐全")
     await tester.test(_test_dev_group_expands_for_dev_initial_page, "开发页作为初始页时展开开发分组")
     await tester.test(_test_sidebar_groups_fold, "侧栏分组可折叠展开且方向键跳过折叠页面")
     await tester.test(_test_sidebar_items_have_single_label, "侧栏选项只显示页面名称")
     await tester.test(_test_sidebar_fits_eighty_by_twenty_four, "80 列 24 行下侧栏一次显示全部页面")
-    await tester.test(_test_help_overlay_lists_page_keys, "帮助浮层列出本页键位")
-    await tester.test(_test_f1_opens_help_while_input_focused, "输入框聚焦时 F1 仍可打开帮助浮层")
-    await tester.test(_test_help_overlay_adds_navigation_hint, "帮助浮层补导航说明与本页用途")
-    await tester.test(_test_footer_fits_eighty_columns, "80 列下每页页脚不溢出")
-    await tester.test(_test_busy_quit_asks_first, "有后台任务时退出先确认")
-    await tester.test(_test_switching_instance_asks_when_dirty, "切换实例前先处理未保存改动")
-    await tester.test(_test_module_keys_fire_on_modules_page, "模块页页级键位生效")
     await tester.test(_test_hidden_pages_do_not_load, "隐藏页不取数")
     await tester.test(_test_first_visit_loads_once, "首次访问取一次数")
     await tester.test(_test_sidebar_browse_does_not_switch, "侧栏浏览只移高亮不切页")

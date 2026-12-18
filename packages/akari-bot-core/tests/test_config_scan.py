@@ -84,15 +84,15 @@ def _test_core_templates_are_grouped_into_domain_files():
     )
 
 
-def _test_fresh_process_generates_all_grouped_core_templates():
-    from akaribot.core.config.jobqueue import JobQueueConfig
-
-    tmp = Path(tempfile.mkdtemp(prefix="akari_cfg_grouped_"))
+def _run_fresh_config_scan() -> dict:
+    # 2 个全新进程用例复用同一份冷启动模板扫描结果，并隔离 i18n 缓存目录以支持并发运行。
+    tmp = Path(tempfile.mkdtemp(prefix="akari_cfg_fresh_"))
     try:
         current_config = MINIMAL_CONFIG.replace("config_version = 3", f"config_version = {config_version}")
         (tmp / "config.toml").write_text(current_config, encoding="utf-8")
         env = os.environ.copy()
         env["AKARI_CONFIG_PATH"] = str(tmp)
+        env["AKARI_BOT_I18N_CACHE_DIR"] = str(tmp / "i18n")
         env.pop("AKARI_CONFIG_READONLY", None)
         result = subprocess.run(
             [
@@ -109,6 +109,12 @@ def _test_fresh_process_generates_all_grouped_core_templates():
                     "from akaribot.core.config.jobqueue import bootstrap_jobqueue_config; "
                     "failed = scan_config_templates(); "
                     "bootstrap_jobqueue_config() if not failed else None; "
+                    # 与守护进程启动的平台进程一致，模板导入完成后一律设置为只读状态。
+                    "from akaribot.core.builtins.config import CFGManager; "
+                    "CFGManager.readonly = True; "
+                    "from akaribot.adapters.milky.config import MilkyConfig, MilkySecretConfig; "
+                    "print('MILKY', failed, MilkyConfig.enable, MilkyConfig.qq_host, "
+                    "repr(MilkySecretConfig.qq_access_token)); "
                     "raise SystemExit(bool(failed))"
                 ),
             ],
@@ -120,42 +126,50 @@ def _test_fresh_process_generates_all_grouped_core_templates():
             timeout=30,
             check=False,
         )
-        with (tmp / "config.toml").open("rb") as config_file:
-            core_values = tomllib.load(config_file)
-        with (tmp / "jobqueue.toml").open("rb") as jobqueue_file:
-            jobqueue_values = tomllib.load(jobqueue_file)
-        with (tmp / "s3.toml").open("rb") as s3_file:
-            s3_values = tomllib.load(s3_file)
-        with (tmp / "webrender.toml").open("rb") as webrender_file:
-            webrender_values = tomllib.load(webrender_file)
-        jobqueue_text = (tmp / "jobqueue.toml").read_text(encoding="utf-8")
-        # core 内置的语言文件按照包位置定位。由于当前用例随包发布，按测试文件路径向上查找会在安装环境中定位错误。
-        locale_path = Path(akaribot.core.__file__).resolve().parent / "locales" / "zh_cn.json"
-        locale = json.loads(locale_path.read_text(encoding="utf-8"))
-        comment_keys = JobQueueConfig.__config_fields__["jobqueue_backend"]["standalone_comment_keys"]
-        jobqueue_lines = jobqueue_text.splitlines()
-        expected_lines = [f"# {locale[key]}" for key in comment_keys]
-        comment_positions = [jobqueue_lines.index(line) if line in jobqueue_lines else -1 for line in expected_lines]
-        backend_line = 'jobqueue_backend = "websocket"'
-        backend_positions = [i for i, line in enumerate(jobqueue_lines) if line.startswith(backend_line)]
-        return (
-            result.returncode == 0
-            and not any(key.startswith("jobqueue_") for key in core_values["config"])
-            and not any(key.startswith("jobqueue_") for key in core_values["secret"])
-            and jobqueue_values["jobqueue"]["jobqueue_backend"] == "websocket"
-            and UUID(jobqueue_values["jobqueue"]["jobqueue_node_id"]).version == 4
-            and jobqueue_values["jobqueue"]["jobqueue_websocket_mode"] == "embedded"
-            and len(jobqueue_values["jobqueue_secret"]["jobqueue_websocket_token"]) >= 43
-            and "s3_bucket" in s3_values["s3"]
-            and "remote_web_render_url" in webrender_values["webrender"]
-            and all(position >= 0 for position in comment_positions)
-            and len(set(comment_positions)) == len(comment_positions)
-            and comment_positions == sorted(comment_positions)
-            and len(backend_positions) == 1
-            and comment_positions[-1] < backend_positions[0]
-        )
+        files = {
+            name: (tmp / name).read_text(encoding="utf-8") if (tmp / name).is_file() else ""
+            for name in ("config.toml", "jobqueue.toml", "s3.toml", "webrender.toml", "bot_milky.toml")
+        }
+        return {"returncode": result.returncode, "stdout": result.stdout, "files": files}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _test_fresh_process_generates_all_grouped_core_templates(snapshot: dict | None = None):
+    from akaribot.core.config.jobqueue import JobQueueConfig
+
+    scan = snapshot if snapshot is not None else _run_fresh_config_scan()
+    files = scan["files"]
+    core_values = tomllib.loads(files["config.toml"]) if files["config.toml"] else {}
+    jobqueue_text = files["jobqueue.toml"]
+    jobqueue_values = tomllib.loads(jobqueue_text) if jobqueue_text else {}
+    s3_values = tomllib.loads(files["s3.toml"]) if files["s3.toml"] else {}
+    webrender_values = tomllib.loads(files["webrender.toml"]) if files["webrender.toml"] else {}
+    # core 内置的语言文件按照包位置定位。由于当前用例随包发布，按测试文件路径向上查找会在安装环境中定位错误。
+    locale_path = Path(akaribot.core.__file__).resolve().parent / "locales" / "zh_cn.json"
+    locale = json.loads(locale_path.read_text(encoding="utf-8"))
+    comment_keys = JobQueueConfig.__config_fields__["jobqueue_backend"]["standalone_comment_keys"]
+    jobqueue_lines = jobqueue_text.splitlines()
+    expected_lines = [f"# {locale[key]}" for key in comment_keys]
+    comment_positions = [jobqueue_lines.index(line) if line in jobqueue_lines else -1 for line in expected_lines]
+    backend_line = 'jobqueue_backend = "websocket"'
+    backend_positions = [i for i, line in enumerate(jobqueue_lines) if line.startswith(backend_line)]
+    return (
+        scan["returncode"] == 0
+        and not any(key.startswith("jobqueue_") for key in core_values.get("config", {}))
+        and not any(key.startswith("jobqueue_") for key in core_values.get("secret", {}))
+        and jobqueue_values.get("jobqueue", {}).get("jobqueue_backend") == "websocket"
+        and UUID(jobqueue_values["jobqueue"]["jobqueue_node_id"]).version == 4
+        and jobqueue_values["jobqueue"]["jobqueue_websocket_mode"] == "embedded"
+        and len(jobqueue_values["jobqueue_secret"]["jobqueue_websocket_token"]) >= 43
+        and "s3_bucket" in s3_values.get("s3", {})
+        and "remote_web_render_url" in webrender_values.get("webrender", {})
+        and all(position >= 0 for position in comment_positions)
+        and len(set(comment_positions)) == len(comment_positions)
+        and comment_positions == sorted(comment_positions)
+        and len(backend_positions) == 1
+        and comment_positions[-1] < backend_positions[0]
+    )
 
 
 def _test_scan_covers_all_directories_with_config_templates():
@@ -175,57 +189,20 @@ def _test_scan_covers_all_directories_with_config_templates():
     return bool(expected) and expected <= listed and "akaribot.adapters.milky.config" in listed
 
 
-def _test_fresh_process_generates_bot_adapter_config():
-    tmp = Path(tempfile.mkdtemp(prefix="akari_cfg_bot_"))
-    try:
-        current_config = MINIMAL_CONFIG.replace("config_version = 3", f"config_version = {config_version}")
-        (tmp / "config.toml").write_text(current_config, encoding="utf-8")
-        env = os.environ.copy()
-        env["AKARI_CONFIG_PATH"] = str(tmp)
-        env.pop("AKARI_CONFIG_READONLY", None)
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                (
-                    "from akaribot.core.constants import lang_list; "
-                    "from akaribot.core.i18n import build_locale_snapshot, collect_locale_paths, connect_locale_snapshot; "
-                    "build_locale_snapshot(list(lang_list.keys()), collect_locale_paths(), 'akari-bot'); "
-                    "connect_locale_snapshot('akari-bot'); "
-                    "from akaribot.core.builtins.config.bootstrap import bootstrap_config; "
-                    "bootstrap_config(); "
-                    "from akaribot.core.builtins.config.scan import scan_config_templates; "
-                    "failed = scan_config_templates(); "
-                    # 与守护进程启动的平台进程一致，模板导入完成后一律设置为只读状态。
-                    "from akaribot.core.builtins.config import CFGManager; "
-                    "CFGManager.readonly = True; "
-                    "from akaribot.adapters.milky.config import MilkyConfig, MilkySecretConfig; "
-                    "print('MILKY', failed, MilkyConfig.enable, MilkyConfig.qq_host, "
-                    "repr(MilkySecretConfig.qq_access_token))"
-                ),
-            ],
-            cwd=Paths.tests.parent,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=30,
-            check=False,
-        )
-        written = (tmp / "bot_milky.toml").read_text(encoding="utf-8") if (tmp / "bot_milky.toml").is_file() else ""
-        values = tomllib.loads(written) if written else {}
-        summary = [line for line in result.stdout.splitlines() if line.startswith("MILKY ")]
-        return (
-            result.returncode == 0
-            and summary == ["MILKY [] False http://127.0.0.1:8080 None"]
-            and values.get("bot_milky", {}).get("enable") is False
-            and values.get("bot_milky", {}).get("qq_host") == "http://127.0.0.1:8080"
-            and values.get("bot_milky_secret", {}).get("qq_access_token") == "<Replace me with str value>"
-            and "{I18N:" not in written
-            and re.search(r"^qq_enable_listening_self_message = false #\s+\S", written, re.MULTILINE) is not None
-        )
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+def _test_fresh_process_generates_bot_adapter_config(snapshot: dict | None = None):
+    scan = snapshot if snapshot is not None else _run_fresh_config_scan()
+    written = scan["files"]["bot_milky.toml"]
+    values = tomllib.loads(written) if written else {}
+    summary = [line for line in scan["stdout"].splitlines() if line.startswith("MILKY ")]
+    return (
+        scan["returncode"] == 0
+        and summary == ["MILKY [] False http://127.0.0.1:8080 None"]
+        and values.get("bot_milky", {}).get("enable") is False
+        and values.get("bot_milky", {}).get("qq_host") == "http://127.0.0.1:8080"
+        and values.get("bot_milky_secret", {}).get("qq_access_token") == "<Replace me with str value>"
+        and "{I18N:" not in written
+        and re.search(r"^qq_enable_listening_self_message = false #\s+\S", written, re.MULTILINE) is not None
+    )
 
 
 def _test_jobqueue_bootstrap_persists_missing_values_once():
@@ -353,6 +330,7 @@ def _test_legacy_slower_schedule_migrates_to_multiplier():
         )
         env = os.environ.copy()
         env["AKARI_CONFIG_PATH"] = str(tmp)
+        env["AKARI_BOT_I18N_CACHE_DIR"] = str(tmp / "i18n")
         env.pop("AKARI_CONFIG_READONLY", None)
         result = subprocess.run(
             [
@@ -393,6 +371,7 @@ def _test_legacy_allow_reload_base_is_removed():
         )
         env = os.environ.copy()
         env["AKARI_CONFIG_PATH"] = str(tmp)
+        env["AKARI_BOT_I18N_CACHE_DIR"] = str(tmp / "i18n")
         env.pop("AKARI_CONFIG_READONLY", None)
         result = subprocess.run(
             [
@@ -426,10 +405,17 @@ def _test_legacy_allow_reload_base_is_removed():
 @func_case
 async def test_config_scan(tester: Tester):
     """akaribot.core.config.scan 配置模板扫描测试"""
+    fresh_scan = _run_fresh_config_scan()
     await tester.test(_test_core_templates_are_grouped_into_domain_files, "核心配置模板独立文件与兼容导入测试")
-    await tester.test(_test_fresh_process_generates_all_grouped_core_templates, "全新进程生成领域模板测试")
+    await tester.test(
+        lambda: _test_fresh_process_generates_all_grouped_core_templates(fresh_scan),
+        "全新进程生成领域模板测试",
+    )
     await tester.test(_test_scan_covers_all_directories_with_config_templates, "平台与模块模板枚举一致性测试")
-    await tester.test(_test_fresh_process_generates_bot_adapter_config, "全新进程生成平台适配器配置测试")
+    await tester.test(
+        lambda: _test_fresh_process_generates_bot_adapter_config(fresh_scan),
+        "全新进程生成平台适配器配置测试",
+    )
     await tester.test(_test_jobqueue_bootstrap_persists_missing_values_once, "JobQueue 身份与密钥持久化自举测试")
     await tester.test(_test_scan_writes_template_fields, "可写进程中模板补写字段测试")
     await tester.test(_test_standalone_comment_declaration_is_validated, "独立配置注释声明校验测试")

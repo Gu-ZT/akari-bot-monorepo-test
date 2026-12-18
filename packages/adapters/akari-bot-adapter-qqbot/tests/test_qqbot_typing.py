@@ -18,7 +18,9 @@ from akaribot.testing import func_case, Tester
 from akaribot.testing.mock.config import mock_config
 
 # 压缩生产默认的等待秒数，使各用例能够在毫秒级完成。
-TEST_DELAY = 0.05
+TEST_DELAY = 0.005
+# 异步事件等待的安全上限，避免在并发高负载下误判超时。
+EVENT_TIMEOUT = 1.0
 
 
 class _FakeClient:
@@ -64,7 +66,7 @@ class _ProbingImage(ImageElement):
     observer = None
 
     async def get(self) -> str:
-        await asyncio.sleep(0.01)
+        await asyncio.sleep(0)
         if _ProbingImage.observer:
             _ProbingImage.observer()
         return self.path
@@ -87,6 +89,8 @@ class _Recorder:
         self.prompt_kwargs: list[dict] = []
         self.messages: list[str] = []
         self.deleted: list[str] = []
+        self.prompt_sent = asyncio.Event()
+        self.prompt_deleted = asyncio.Event()
         self._counter = 0
 
     def __enter__(self):
@@ -108,6 +112,7 @@ class _Recorder:
                 self.prompts.append(msg_id)
                 self.prompt_messages.append(prepared.message)
                 self.prompt_kwargs.append(prepared.kwargs)
+                self.prompt_sent.set()
             else:
                 self.messages.append(msg_id)
                 cm._on_message_sending(session_info)
@@ -121,6 +126,7 @@ class _Recorder:
                 self.prompts.append(msg_id)
                 self.prompt_messages.append(message)
                 self.prompt_kwargs.append(kwargs)
+                self.prompt_sent.set()
             else:
                 self.messages.append(msg_id)
                 cm._on_message_sending(session_info)
@@ -129,6 +135,7 @@ class _Recorder:
 
         async def fake_delete(session_info, message_id, reason=None):
             self.deleted.extend([message_id] if isinstance(message_id, str) else list(message_id))
+            self.prompt_deleted.set()
 
         cm._prepare_message = classmethod(fake_prepare)
         cm._send_prepared_message = classmethod(fake_send_prepared)
@@ -206,6 +213,7 @@ class _InFlightPromptRecorder:
 
         async def fake_delete(session_info, message_id, reason=None):
             self.deleted.extend([message_id] if isinstance(message_id, str) else list(message_id))
+            self.prompt_deleted.set()
 
         cm._prepare_message = classmethod(fake_prepare)
         cm._send_prepared_message = classmethod(fake_send_prepared)
@@ -243,11 +251,29 @@ class _Session:
 
 
 async def _wait_prompt_sent(rec: _Recorder) -> bool:
-    for _ in range(40):
-        await asyncio.sleep(TEST_DELAY / 2)
-        if rec.prompts:
+    if rec.prompts:
+        return True
+    try:
+        await asyncio.wait_for(rec.prompt_sent.wait(), timeout=EVENT_TIMEOUT)
+    except TimeoutError:
+        return False
+    return bool(rec.prompts)
+
+
+async def _wait_prompt_deleted(rec: _Recorder, prompt_id: str) -> bool:
+    deadline = asyncio.get_running_loop().time() + EVENT_TIMEOUT
+    while prompt_id not in rec.deleted:
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            return False
+        rec.prompt_deleted.clear()
+        if prompt_id in rec.deleted:
             return True
-    return False
+        try:
+            await asyncio.wait_for(rec.prompt_deleted.wait(), timeout=remaining)
+        except TimeoutError:
+            return prompt_id in rec.deleted
+    return True
 
 
 async def _test_prompt_recalled_when_context_dropped() -> bool:
@@ -267,7 +293,7 @@ async def _test_prompt_recalled_when_context_dropped() -> bool:
             except Exception:
                 Logger.exception("end_typing raised after the context had been dropped")
                 return False
-            await asyncio.sleep(TEST_DELAY * 3)
+            await _wait_prompt_deleted(rec, rec.prompts[0])
 
             if rec.leaked:
                 Logger.error(f"Typing prompt left behind after the context was dropped: {rec.leaked}")
@@ -288,7 +314,7 @@ async def _test_prompt_recalled_on_repeated_start() -> bool:
 
             # 后一轮仍处于执行状态，其自身提示尚未到达撤回时机，因此仅针对前一轮检查。
             await QQBotContextManager.start_typing(session)
-            await asyncio.sleep(TEST_DELAY * 3)
+            await _wait_prompt_deleted(rec, first_prompt)
 
             if first_prompt not in rec.deleted:
                 Logger.error(f"Typing prompt {first_prompt} left behind after typing restarted")
@@ -320,7 +346,7 @@ async def _test_prompt_recalled_on_end_typing() -> bool:
                 return False
 
             await QQBotContextManager.end_typing(session)
-            await asyncio.sleep(TEST_DELAY * 3)
+            await _wait_prompt_deleted(rec, rec.prompts[0])
 
             if rec.leaked:
                 Logger.error(f"Typing prompt left behind after typing ended: {rec.leaked}")
@@ -337,7 +363,7 @@ async def _test_in_flight_prompt_recalled_after_response() -> bool:
         end_task = None
         try:
             await QQBotContextManager.start_typing(session)
-            await asyncio.wait_for(rec.prompt_started.wait(), timeout=TEST_DELAY * 10)
+            await asyncio.wait_for(rec.prompt_started.wait(), timeout=EVENT_TIMEOUT)
 
             # 正常回复先发送成功。随后 parser 会调用 end_typing。此时 typing 请求已经
             # 被平台受理，但 SDK 尚未返回其消息 ID。
@@ -345,9 +371,9 @@ async def _test_in_flight_prompt_recalled_after_response() -> bool:
             end_task = asyncio.create_task(QQBotContextManager.end_typing(session))
             await asyncio.sleep(TEST_DELAY)
             rec.release_prompt.set()
-            await asyncio.wait_for(end_task, timeout=TEST_DELAY * 10)
+            await asyncio.wait_for(end_task, timeout=EVENT_TIMEOUT)
             if rec.platform_task:
-                await asyncio.wait_for(rec.platform_task, timeout=TEST_DELAY * 10)
+                await asyncio.wait_for(rec.platform_task, timeout=EVENT_TIMEOUT)
 
             if rec.leaked:
                 Logger.error(f"Typing prompt sent after the response was left behind: {rec.leaked}")
@@ -462,7 +488,7 @@ async def _test_group_typing_preuploads_emote_immediately() -> bool:
             patch("akaribot.adapters.qqbot.context.Random.choice", return_value=TYPING_EMOTES[0]),
         ):
             await cm.start_typing(session)
-            await asyncio.wait_for(upload_started.wait(), timeout=TEST_DELAY * 10)
+            await asyncio.wait_for(upload_started.wait(), timeout=EVENT_TIMEOUT)
             state = cm.typing_states[session.session_id]
             if state.sending.is_set() or client.send_kwargs:
                 Logger.error("Typing pre-upload must not enter the message send stage")

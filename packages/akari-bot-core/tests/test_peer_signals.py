@@ -23,8 +23,8 @@ from akaribot.testing.timing import TIME_SCALE
 
 
 RPC_TEST_TIMEOUT = 10 * TIME_SCALE
-# 信号过期时间仅需覆盖投递开始阶段，延长该时间不会改变测试结论。
-SIGNAL_TIMEOUT = max(1.0, TIME_SCALE)
+# 轮询间隔为 2 ms，0.3 s 超时足以让目标实例先接收信号，随后按预期触发超时清理。
+SIGNAL_TIMEOUT = 0.3
 
 
 class RegistryAuditPeer(JobQueueBase):
@@ -38,19 +38,19 @@ async def _peer_cluster():
 
     class Controller(JobQueueBase):
         name = f"PEER-CONTROLLER-{uuid4()}"
-        POLL_INTERVAL_SECONDS = 0.1
+        POLL_INTERVAL_SECONDS = 0.002
         RECONCILE_INTERVAL_SECONDS = 1.0
         SHUTDOWN_OPERATION_TIMEOUT_SECONDS = max(1.0, TIME_SCALE)
 
     class WorkerA(JobQueueBase):
         name = f"PEER-WORKER-A-{uuid4()}"
-        POLL_INTERVAL_SECONDS = 0.1
+        POLL_INTERVAL_SECONDS = 0.002
         RECONCILE_INTERVAL_SECONDS = 1.0
         SHUTDOWN_OPERATION_TIMEOUT_SECONDS = max(1.0, TIME_SCALE)
 
     class WorkerB(JobQueueBase):
         name = f"PEER-WORKER-B-{uuid4()}"
-        POLL_INTERVAL_SECONDS = 0.1
+        POLL_INTERVAL_SECONDS = 0.002
         RECONCILE_INTERVAL_SECONDS = 1.0
         SHUTDOWN_OPERATION_TIMEOUT_SECONDS = max(1.0, TIME_SCALE)
 
@@ -592,7 +592,7 @@ async def _test_authoritative_registry_rejects_stale_alive_entry():
 
 async def _test_route_resolution_obeys_rpc_deadline():
     async def slow_lookup(*_args, **_kwargs):
-        await asyncio.sleep(1)
+        await asyncio.Event().wait()
 
     rpc_timed_out = False
     with patch.object(RegistryAuditPeer.registry, "select_route", new=slow_lookup):

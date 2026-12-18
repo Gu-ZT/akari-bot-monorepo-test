@@ -256,11 +256,18 @@ async def test_scheduled_tasks(tester: Tester):
 @func_case
 async def test_module_hooks(tester: Tester):
     """模块钩子手动触发测试。"""
-    await tester.test(_test_all_named_hooks_are_reachable, "具名钩子可达测试")
-    await tester.test(_test_wikilog_keepalive_hook_runs, "wikilog.keepalive 触发测试")
-    await tester.test(_test_wikilog_keepalive_reports_failure_to_target, "wikilog.keepalive 失败转会话消息测试")
-    await tester.test(_test_wiki_autosearch_hook_returns_titles, "wiki.autosearch 返回候选测试")
-    await tester.test(_test_wiki_custom_iw_hook_returns_list, "wiki.auto_get_custom_iw_list 返回列表测试")
-    await tester.test(_test_wiki_bot_login_hook_accepts_cookies, "wiki_bot.login_wiki_bots 触发测试")
+    alive = Alive.values.copy()
+    try:
+        await tester.test(_test_all_named_hooks_are_reachable, "具名钩子可达测试")
+        await tester.test(_test_wikilog_keepalive_hook_runs, "wikilog.keepalive 触发测试")
+        await tester.test(_test_wikilog_keepalive_reports_failure_to_target, "wikilog.keepalive 失败转会话消息测试")
+        await tester.test(_test_wiki_autosearch_hook_returns_titles, "wiki.autosearch 返回候选测试")
+        await tester.test(_test_wiki_custom_iw_hook_returns_list, "wiki.auto_get_custom_iw_list 返回列表测试")
+        await tester.test(_test_wiki_bot_login_hook_accepts_cookies, "wiki_bot.login_wiki_bots 触发测试")
+    finally:
+        Alive.values.clear()
+        Alive.values.update(alive)
+        await _reset_queue()
+        await JobQueuePeersTable.filter(peer_id="TEST-PEER-SCHEDULED").delete()
 
     return tester

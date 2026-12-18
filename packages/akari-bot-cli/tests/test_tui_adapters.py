@@ -75,6 +75,7 @@ async def _with_page(body, source: StaticAdapterSource | None = None, *, size=(1
         sources={"adapters": chosen},
         initial_page="adapters",
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
     )
     async with compat.app_test(app, size=size) as pilot:
         page = app.page("adapters")
@@ -244,7 +245,12 @@ async def _test_modules_page_excludes_adapters():
         ModuleRecord(name="discord", dist="akari-bot-adapter-discord", kind="adapter", state="available"),
     ]
     source = StaticModuleSource(records=installed, available=available)
-    app = TuiApp(source=source, initial_page="modules", boot_started_at=time.monotonic())
+    app = TuiApp(
+        source=source,
+        initial_page="modules",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=(110, 30)) as pilot:
         page = app.modules_page()
         await page.wait_for_idle()
@@ -881,6 +887,7 @@ async def _test_footer_keeps_page_bindings_within_80_columns():
         sources={"adapters": source},
         initial_page="adapters",
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
     )
     page_actions = {"refresh", "install", "remove_instance"}
     async with compat.app_test(app, size=(80, 24)) as pilot:

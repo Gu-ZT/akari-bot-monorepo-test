@@ -40,17 +40,17 @@ class _LocalWheelRunner(engine.CommandRunner):
         return super().run_checked(argv, **kwargs)
 
 
-def _fixture(root: Path):
-    wheel = _wheel(root)
+def _fixture(root: Path, wheel: Path | None = None):
+    resolved_wheel = wheel if wheel is not None else _wheel(root)
     instance_root = root / "instance"
     instance_root.mkdir()
     InstanceMeta.create(instance_root).save()
     instance = Instance(instance_root)
     python = engine.system_python()
-    runner = _LocalWheelRunner(wheel)
+    runner = _LocalWheelRunner(resolved_wheel)
     env = engine.uv_environment(instance)
     runner.run_checked(engine.create_venv_argv(instance.venv_dir, python=str(python)), what="venv", env=env)
-    runner.run_checked(engine.install_argv(instance.python, [str(wheel)]), what="wheel", env=env)
+    runner.run_checked(engine.install_argv(instance.python, [str(resolved_wheel)]), what="wheel", env=env)
     (instance.venv_dir / "old-marker").write_text("old", encoding="utf-8")
     return instance, runner, python
 
@@ -62,9 +62,9 @@ def _run_script(instance: Instance):
     return completed.returncode == 0 and completed.stdout.strip() == "recreated-entry"
 
 
-def _test_recreated_console_script_runs_after_swap():
+def _test_recreated_console_script_runs_after_swap(wheel: Path | None = None):
     with tempfile.TemporaryDirectory(prefix="akari-recreate-") as temporary:
-        instance, runner, python = _fixture(Path(temporary))
+        instance, runner, python = _fixture(Path(temporary), wheel)
         engine.recreate(instance, runner=runner, python=str(python))
         return (
             _run_script(instance)
@@ -73,9 +73,9 @@ def _test_recreated_console_script_runs_after_swap():
         )
 
 
-def _test_second_rename_failure_restores_old_environment():
+def _test_second_rename_failure_restores_old_environment(wheel: Path | None = None):
     with tempfile.TemporaryDirectory(prefix="akari-recreate-") as temporary:
-        instance, runner, python = _fixture(Path(temporary))
+        instance, runner, python = _fixture(Path(temporary), wheel)
         original = Path.rename
 
         def rename(path, target):
@@ -91,9 +91,9 @@ def _test_second_rename_failure_restores_old_environment():
         return False
 
 
-def _test_final_verification_failure_restores_old_environment():
+def _test_final_verification_failure_restores_old_environment(wheel: Path | None = None):
     with tempfile.TemporaryDirectory(prefix="akari-recreate-") as temporary:
-        instance, runner, python = _fixture(Path(temporary))
+        instance, runner, python = _fixture(Path(temporary), wheel)
         with patch.object(engine, "_verify_recreated_environment", side_effect=CliError("injected probe failure")):
             try:
                 engine.recreate(instance, runner=runner, python=str(python))
@@ -106,9 +106,9 @@ def _test_final_verification_failure_restores_old_environment():
         return False
 
 
-def _test_first_rename_failure_keeps_old_environment():
+def _test_first_rename_failure_keeps_old_environment(wheel: Path | None = None):
     with tempfile.TemporaryDirectory(prefix="akari-recreate-") as temporary:
-        instance, runner, python = _fixture(Path(temporary))
+        instance, runner, python = _fixture(Path(temporary), wheel)
         original = Path.rename
 
         def rename(path, target):
@@ -124,9 +124,9 @@ def _test_first_rename_failure_keeps_old_environment():
         return False
 
 
-def _test_dry_run_keeps_existing_staging():
+def _test_dry_run_keeps_existing_staging(wheel: Path | None = None):
     with tempfile.TemporaryDirectory(prefix="akari-recreate-") as temporary:
-        instance, _runner, python = _fixture(Path(temporary))
+        instance, _runner, python = _fixture(Path(temporary), wheel)
         staging = instance.venv_dir.with_name(".venv.new")
         staging.mkdir()
         marker = staging / "keep"
@@ -139,9 +139,23 @@ def _test_dry_run_keeps_existing_staging():
 async def test_venv_recreate(tester: Tester):
     i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [i18n.locales_dir()], "akaribot-cli")
     i18n.connect_locale_snapshot("akaribot-cli")
-    await tester.test(_test_recreated_console_script_runs_after_swap, "重建并换位后真实 console script 可执行")
-    await tester.test(_test_first_rename_failure_keeps_old_environment, "备份换位失败时旧环境可执行")
-    await tester.test(_test_second_rename_failure_restores_old_environment, "新环境换位失败时恢复旧环境")
-    await tester.test(_test_final_verification_failure_restores_old_environment, "最终路径验证失败时恢复旧环境")
-    await tester.test(_test_dry_run_keeps_existing_staging, "重建试运行保留已有临时环境")
+    with tempfile.TemporaryDirectory(prefix="akari-recreate-wheel-") as wheel_dir:
+        wheel = _wheel(Path(wheel_dir))
+        await tester.test(
+            lambda: _test_recreated_console_script_runs_after_swap(wheel),
+            "重建并换位后真实 console script 可执行",
+        )
+        await tester.test(
+            lambda: _test_first_rename_failure_keeps_old_environment(wheel),
+            "备份换位失败时旧环境可执行",
+        )
+        await tester.test(
+            lambda: _test_second_rename_failure_restores_old_environment(wheel),
+            "新环境换位失败时恢复旧环境",
+        )
+        await tester.test(
+            lambda: _test_final_verification_failure_restores_old_environment(wheel),
+            "最终路径验证失败时恢复旧环境",
+        )
+        await tester.test(lambda: _test_dry_run_keeps_existing_staging(wheel), "重建试运行保留已有临时环境")
     return tester

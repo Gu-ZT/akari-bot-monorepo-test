@@ -647,18 +647,19 @@ def _test_api_catalog_without_instance_config():
     code = (
         "import json, os, tempfile\n"
         "from pathlib import Path\n"
-        'root = Path(tempfile.mkdtemp(prefix="akari_docs_bare_"))\n'
-        'os.environ["AKARI_INSTANCE_DIR"] = str(root)\n'
-        'os.environ["AKARI_CONFIG_PATH"] = str(root / "config")\n'
-        'os.environ.pop("AKARI_CONFIG_READONLY", None)\n'
-        "from akaribot.core.entrypoints import docs\n"
-        "data = docs.collect()\n"
-        'core = next(item for item in data["packages"] if item["key"] == "core")\n'
-        "print(json.dumps({\n"
-        '    "entries": sum(len(group["entries"]) for group in core["api_catalog"]["groups"]),\n'
-        '    "warnings": data["warnings"],\n'
-        '    "written": sorted(path.name for path in root.iterdir()),\n'
-        "}))\n"
+        'with tempfile.TemporaryDirectory(prefix="akari_docs_bare_") as raw:\n'
+        "    root = Path(raw)\n"
+        '    os.environ["AKARI_INSTANCE_DIR"] = str(root)\n'
+        '    os.environ["AKARI_CONFIG_PATH"] = str(root / "config")\n'
+        '    os.environ.pop("AKARI_CONFIG_READONLY", None)\n'
+        "    from akaribot.core.entrypoints import docs\n"
+        "    data = docs.collect()\n"
+        '    core = next(item for item in data["packages"] if item["key"] == "core")\n'
+        "    print(json.dumps({\n"
+        '        "entries": sum(len(group["entries"]) for group in core["api_catalog"]["groups"]),\n'
+        '        "warnings": data["warnings"],\n'
+        '        "written": sorted(path.name for path in root.iterdir()),\n'
+        "    }))\n"
     )
     try:
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300, check=False)

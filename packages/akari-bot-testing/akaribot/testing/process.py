@@ -35,6 +35,24 @@ def _setup_timing_enabled() -> bool:
 
 
 _runtime_cpu_mark: float | None = None
+_runtime_pristine: bool = False
+
+
+def mark_runtime_pristine(pristine: bool = True) -> None:
+    """标记当前进程内的数据库与模块状态刚完成初始化，供首个测试入口直接复用。"""
+    global _runtime_pristine
+    _runtime_pristine = pristine
+
+
+def _consume_pristine_runtime(skip_setup: bool) -> bool:
+    global _runtime_pristine
+    if skip_setup:
+        _runtime_pristine = False
+        return True
+    if _runtime_pristine:
+        _runtime_pristine = False
+        return True
+    return False
 
 
 # 准备耗时突然变大时，需要区分是准备本身变慢，还是进程受其他负载影响，因此同时采集
@@ -101,23 +119,23 @@ def _infrastructure_error(input_, expected, message: str) -> list[dict]:
     return [{"input": input_, "expected": expected, "traceback": message, "action": []}]
 
 
-async def run_case_entry(entry: CaseEntry, is_ci: bool = False) -> list[dict]:
+async def run_case_entry(entry: CaseEntry, is_ci: bool = False, *, skip_setup: bool = False) -> list[dict]:
     baseline_tasks = set(asyncio.all_tasks())
 
-    setup_started = time.perf_counter()
-    try:
-        await close_db()
-    except Exception:
-        Logger.exception("Error closing database before test")
-    closed = time.perf_counter()
+    if not _consume_pristine_runtime(skip_setup):
+        setup_started = time.perf_counter()
+        try:
+            await close_db()
+        except Exception:
+            Logger.exception("Error closing database before test")
+        closed = time.perf_counter()
 
-    if not await init_db():
-        message = f"Failed to reinitialize database for case {entry.get('func')}.\n{get_last_init_error()}"
-        Logger.critical(message)
-        return _infrastructure_error(entry.get("input"), entry.get("expected"), message)
-    initialized = time.perf_counter()
+        if not await init_db():
+            message = f"Failed to reinitialize database for case {entry.get('func')}.\n{get_last_init_error()}"
+            Logger.critical(message)
+            return _infrastructure_error(entry.get("input"), entry.get("expected"), message)
+        initialized = time.perf_counter()
 
-    try:
         try:
             await load_modules(show_logs=False, monkey_patches={"Random": Random()})
         except Exception:
@@ -138,6 +156,7 @@ async def run_case_entry(entry: CaseEntry, is_ci: bool = False) -> list[dict]:
                 )
             )
 
+    try:
         start = time.perf_counter()
         timeout = entry.get("timeout")
         result = await run_test_case(entry["input"], entry["expected"], entry["func"], is_ci, timeout=timeout)
@@ -161,44 +180,48 @@ async def run_case_entry(entry: CaseEntry, is_ci: bool = False) -> list[dict]:
 
 
 async def run_function_entry(
-    fn: FunctionType, is_ci: bool = False, timeout: float | None = DEFAULT_FUNCTION_TEST_TIMEOUT
+    fn: FunctionType,
+    is_ci: bool = False,
+    timeout: float | None = DEFAULT_FUNCTION_TEST_TIMEOUT,
+    *,
+    skip_setup: bool = False,
 ) -> dict[str, Any]:
-    # Every func_case is an isolation boundary. Record existing runner tasks so
-    # only work started by this entry is reclaimed after it finishes.
+    # 每个 func_case 构成独立的隔离边界，仅回收该入口期间新建的后台任务。
     cleanup_pending = False
     baseline_tasks = set(asyncio.all_tasks())
-    setup_started = time.perf_counter()
-    try:
-        await close_db()
-    except Exception:
-        Logger.exception("Error closing database before func test")
-    closed = time.perf_counter()
+    if not _consume_pristine_runtime(skip_setup):
+        setup_started = time.perf_counter()
+        try:
+            await close_db()
+        except Exception:
+            Logger.exception("Error closing database before func test")
+        closed = time.perf_counter()
 
-    if not await init_db():
-        message = f"Failed to reinitialize database for func test {fn.__name__}.\n{get_last_init_error()}"
-        Logger.critical(message)
-        return {"error": message}
-    initialized = time.perf_counter()
+        if not await init_db():
+            message = f"Failed to reinitialize database for func test {fn.__name__}.\n{get_last_init_error()}"
+            Logger.critical(message)
+            return {"error": message}
+        initialized = time.perf_counter()
 
-    try:
-        await load_modules(show_logs=False, monkey_patches={"Random": Random()})
-    except Exception:
-        error = traceback.format_exc()
-        Logger.exception("Failed to load modules for tests:")
-        return {"error": error}
-    loaded = time.perf_counter()
-    if _setup_timing_enabled():
-        TEST_LOGGER.info(
-            format_setup_timing(
-                "func",
-                fn.__name__,
-                closed - setup_started,
-                initialized - closed,
-                loaded - initialized,
-                get_last_init_timings(),
-                _runtime_snapshot(),
+        try:
+            await load_modules(show_logs=False, monkey_patches={"Random": Random()})
+        except Exception:
+            error = traceback.format_exc()
+            Logger.exception("Failed to load modules for tests:")
+            return {"error": error}
+        loaded = time.perf_counter()
+        if _setup_timing_enabled():
+            TEST_LOGGER.info(
+                format_setup_timing(
+                    "func",
+                    fn.__name__,
+                    closed - setup_started,
+                    initialized - closed,
+                    loaded - initialized,
+                    get_last_init_timings(),
+                    _runtime_snapshot(),
+                )
             )
-        )
 
     tester = None
     start = time.perf_counter()

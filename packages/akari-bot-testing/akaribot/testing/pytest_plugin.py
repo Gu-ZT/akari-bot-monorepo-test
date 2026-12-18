@@ -177,7 +177,10 @@ class PytestTester(Tester):
         """运行单个纯函数子测试，返回 False 或抛出异常均判定为用例失败。"""
         label = note or getattr(func, "__name__", type(func).__name__)
         try:
-            result = await func() if inspect.iscoroutinefunction(func) else func()
+            result = func()
+            # 统一判断返回值是否可等待，确保 lambda、partial 与异步可调用对象均会真实执行。
+            if inspect.isawaitable(result):
+                result = await result
         except (asyncio.CancelledError, KeyboardInterrupt, SystemExit, GeneratorExit):
             raise
         except BaseException as error:

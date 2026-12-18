@@ -91,7 +91,12 @@ def _snapshot(conflicts=(PORT_CONFLICT, ORPHAN_CONFLICT), **kwargs) -> DoctorSna
 async def _with_page(source, body, *, size=(150, 40), sources=None):
     mapping = {"doctor": source}
     mapping.update(sources or {})
-    app = TuiApp(sources=mapping, initial_page="doctor", boot_started_at=time.monotonic())
+    app = TuiApp(
+        sources=mapping,
+        initial_page="doctor",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=size) as pilot:
         page = app.page("doctor")
         await page.wait_for_idle()

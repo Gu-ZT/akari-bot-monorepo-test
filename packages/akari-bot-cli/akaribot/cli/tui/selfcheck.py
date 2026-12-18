@@ -286,6 +286,7 @@ def _check_multi_select() -> CheckResult:
         sources=self_check_sources(),
         initial_page="modules",
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
         persist_prefs=False,
     )
 
@@ -345,6 +346,7 @@ def _check_page_navigation(sources: dict[str, Any] | None = None) -> CheckResult
         sources=sources if sources is not None else self_check_sources(),
         initial_page="modules",
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
         persist_prefs=False,
     )
 
@@ -455,6 +457,7 @@ def _check_available_and_progress() -> CheckResult:
         sources=self_check_sources(),
         initial_page="modules",
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
         persist_prefs=False,
     )
 
@@ -581,6 +584,7 @@ def _check_adapter_install() -> CheckResult:
         sources={**self_check_sources(), "adapters": source},
         initial_page="adapters",
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
         persist_prefs=False,
     )
 
@@ -752,6 +756,7 @@ def _check_boot() -> CheckResult:
         sources=self_check_sources(),
         initial_page="modules",
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
         persist_prefs=False,
     )
 

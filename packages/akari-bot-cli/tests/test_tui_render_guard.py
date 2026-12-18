@@ -7,7 +7,6 @@
 用例使用真实 `TuiApp` 与模拟数据源，仅为页面类补充探测方法。
 """
 
-import asyncio
 import logging
 import time
 from pathlib import Path
@@ -77,10 +76,12 @@ async def _with_app(body, *, initial_page: str = "modules", size: tuple[int, int
         source=StaticModuleSource([RECORD]),
         initial_page=initial_page,
         boot_started_at=time.monotonic(),
+        mascot_provider=None,
     )
     async with compat.app_test(app, size=size) as pilot:
         await pilot.pause()
-        await asyncio.sleep(0.3)
+        await app.workers.wait_for_complete()
+        await pilot.pause()
         return await body(app, pilot)
 
 
@@ -273,7 +274,8 @@ async def _test_remounted_pages_keep_the_guard():
             previous = context.active_root()
             app.switch_instance(root)
             await pilot.pause()
-            await asyncio.sleep(0.4)
+            await app.workers.wait_for_complete()
+            await pilot.pause()
             context.set_active_root(previous)
         page = app.page("modules")
         raised = ""

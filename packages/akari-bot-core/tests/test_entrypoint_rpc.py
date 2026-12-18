@@ -123,8 +123,10 @@ async def _test_subprocess_entry_contract():
         out, err = await asyncio.wait_for(process.communicate(), timeout=60)
         return process.returncode, out.decode(), err.decode()
 
-    help_code, help_out, _ = await run("--help")
-    unknown_code, unknown_out, unknown_err = await run("server.post_package_nuke", "x")
+    (help_code, help_out, _), (unknown_code, unknown_out, unknown_err) = await asyncio.gather(
+        run("--help"),
+        run("server.post_package_nuke", "x"),
+    )
     return (
         help_code == 0
         and "server.post_package_install" in help_out
@@ -204,11 +206,11 @@ async def _test_rejected_when_package_not_registered():
 
 async def _test_timeout_is_distinct():
     async def slow(_payload):
-        await asyncio.sleep(5)
+        await asyncio.Event().wait()
         return True
 
     async with _stack(handlers={"server.post_package_install": slow}):
-        outcome = await rpc._run("server.post_package_install", "akari-bot-module-dice", timeout=0.3)
+        outcome = await rpc._run("server.post_package_install", "akari-bot-module-dice", timeout=0.05)
         code, payload, _ = _emit(outcome)
     return (
         outcome.status == rpc.STATUS_TIMEOUT
@@ -231,6 +233,13 @@ def _pick_hot_install_target() -> PackageEntry | None:
     return (preferred or sorted(candidates, key=lambda entry: entry.dist_name))[0] if candidates else None
 
 
+def _subprocess_env(instance: Path) -> dict[str, str]:
+    # 移除父进程传入的 AKARI_CONFIG_PATH，确保子进程读取临时实例内的配置目录。
+    env = {**os.environ, "AKARI_INSTANCE_DIR": str(instance), "PYTHONIOENCODING": "UTF-8"}
+    env.pop("AKARI_CONFIG_PATH", None)
+    return env
+
+
 class _ServerProcess:
     def __init__(self, process: asyncio.subprocess.Process) -> None:
         self.process = process
@@ -246,7 +255,7 @@ class _ServerProcess:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env={**os.environ, "AKARI_INSTANCE_DIR": str(instance), "PYTHONIOENCODING": "UTF-8"},
+            env=_subprocess_env(instance),
         )
         server = cls(process)
         line = await asyncio.wait_for(process.stdout.readline(), timeout=90)
@@ -288,7 +297,7 @@ async def _call_entry(instance: Path, remote: str, dist: str) -> tuple[int, dict
         dist,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        env={**os.environ, "AKARI_INSTANCE_DIR": str(instance), "PYTHONIOENCODING": "UTF-8"},
+        env=_subprocess_env(instance),
     )
     out, err = await asyncio.wait_for(process.communicate(), timeout=120)
     return process.returncode, json.loads(out.decode().strip().splitlines()[-1]), err.decode()
@@ -296,7 +305,7 @@ async def _call_entry(instance: Path, remote: str, dist: str) -> tuple[int, dict
 
 async def _test_end_to_end_hot_install_and_remove():
     entry = _pick_hot_install_target()
-    source_config = Paths.instance / "config"
+    source_config = Paths.config if Paths.config.is_dir() else Paths.instance / "config"
     if entry is None or not source_config.is_dir():
         # 环境缺少已安装模块包或仓库实例配置时无法搭建隔离实例，输出明确告警后跳过该用例。
         print("跳过端到端热装载用例：缺少已装模块包或仓库 config/ 目录。", file=sys.stderr)

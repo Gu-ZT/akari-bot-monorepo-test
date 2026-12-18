@@ -737,6 +737,62 @@ async def _plugin_timeout_error_from_test_is_not_timeout():
     return False
 
 
+async def _test_tester_awaits_awaitable_callables():
+    from functools import partial
+    import gc
+    import warnings
+    from akaribot.testing.pytest_plugin import PytestTester
+
+    executed: list[str] = []
+
+    async def async_return(label: str, value: bool) -> bool:
+        executed.append(label)
+        return value
+
+    async def async_raise(label: str) -> bool:
+        executed.append(label)
+        raise RuntimeError("boom")
+
+    class _AsyncCallable:
+        def __init__(self, label: str, value: bool):
+            self.label = label
+            self.value = value
+
+        async def __call__(self) -> bool:
+            executed.append(self.label)
+            return self.value
+
+    sub = Tester("awaitable")
+    pytest_sub = PytestTester("awaitable-pytest")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", RuntimeWarning)
+        res_lambda_true = await sub.test(lambda: async_return("lambda-true", True), "lambda-true")
+        res_lambda_false = await sub.test(lambda: async_return("lambda-false", False), "lambda-false")
+        res_lambda_raise = await sub.test(lambda: async_raise("lambda-raise"), "lambda-raise")
+        res_partial_false = await sub.test(partial(async_return, "partial-false", False), "partial-false")
+        res_callable_false = await sub.test(_AsyncCallable("callable-false", False), "callable-false")
+
+        pytest_failed = False
+        try:
+            await pytest_sub.test(lambda: async_return("pytest-false", False), "pytest-false")
+        except AssertionError:
+            pytest_failed = True
+        gc.collect()
+
+    runtime_warnings = [w for w in caught if issubclass(w.category, RuntimeWarning)]
+    return (
+        executed == ["lambda-true", "lambda-false", "lambda-raise", "partial-false", "callable-false", "pytest-false"]
+        and res_lambda_true.get("match") is True
+        and res_lambda_false.get("match") is False
+        and res_lambda_raise.get("match") is False
+        and res_lambda_raise.get("exception_type") == "RuntimeError"
+        and res_partial_false.get("match") is False
+        and res_callable_false.get("match") is False
+        and pytest_failed
+        and not runtime_warnings
+    )
+
+
 @func_case
 async def test_tester_framework(tester: Tester):
     """akaribot.testing 测试框架自身一致性测试"""
@@ -779,5 +835,6 @@ async def test_tester_framework(tester: Tester):
     )
     await tester.test(_test_setup_timing_reports_runtime_state, "准备耗时日志记录 CPU、线程与任务计数测试")
     await tester.test(_test_union_merge_logs_stay_out_of_repo_data, "合并日志不落进 data/ 测试")
+    await tester.test(_test_tester_awaits_awaitable_callables, "Tester 正确等待各类异步可调用对象测试")
 
     return tester

@@ -1353,7 +1353,7 @@ class WebSocketJobQueueBackend:
         await self.connection.close()
 
 
-async def run_websocket_hub(stop_event=None, ready_event=None) -> None:
+async def run_websocket_hub(stop_event=None, ready_event=None, *, poll_interval: float = 0.2) -> None:
     settings = WebSocketSettings.from_config()
     hub = WebSocketHub(settings)
     await hub.start()
@@ -1366,7 +1366,7 @@ async def run_websocket_hub(stop_event=None, ready_event=None) -> None:
                 if server_task is not None:
                     await server_task
                 raise RuntimeError("WebSocket JobQueue Hub server stopped unexpectedly")
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(poll_interval)
     finally:
         await hub.close()
 

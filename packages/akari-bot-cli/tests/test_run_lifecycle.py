@@ -81,7 +81,7 @@ def _wait_lock_held(instance: Instance, timeout: float = 10.0) -> bool:
     while time.monotonic() < deadline:
         if instance.is_running():
             return True
-        time.sleep(0.1)
+        time.sleep(0.02)
     return False
 
 
@@ -90,7 +90,7 @@ def _wait_stopped(instance: Instance, timeout: float = 15.0) -> bool:
     while time.monotonic() < deadline:
         if not instance.is_running():
             return True
-        time.sleep(0.1)
+        time.sleep(0.02)
     return False
 
 
@@ -170,7 +170,7 @@ async def _test_stop_force_kills_unresponsive_process():
         try:
             if not _wait_lock_held(instance):
                 return False
-            result = _invoke(["run", "--stop", "--timeout", "1", "--json"], instance_root=root, bot=bot)
+            result = _invoke(["run", "--stop", "--timeout", "0.15", "--json"], instance_root=root, bot=bot)
             outcome = json.loads(result.stdout.strip().splitlines()[-1])
             return outcome["stopped"] is True and outcome["forced"] is True and _wait_stopped(instance)
         finally:
@@ -381,7 +381,7 @@ async def _with_run_page(body, source=None, size=(110, 32)):
     from akaribot.cli.tui.run import StaticRunSource
 
     chosen = source if source is not None else StaticRunSource()
-    app = TuiApp(sources={"run": chosen}, initial_page="run")
+    app = TuiApp(sources={"run": chosen}, initial_page="run", mascot_provider=None)
     async with compat.app_test(app, size=size) as pilot:
         page = app.query_one("#page-run")
         await pilot.pause()
@@ -413,7 +413,7 @@ async def _test_run_page_renders_cli_state():
     source = StaticRunSource(
         [ProcessRecord(pid=4321, state=STATE_RUNNING, origin=i18n.t("cli.tui.run.origin_cli"), detail="recorded")]
     )
-    app = TuiApp(sources={"run": source}, initial_page="run")
+    app = TuiApp(sources={"run": source}, initial_page="run", mascot_provider=None)
     async with compat.app_test(app, size=(110, 32)) as pilot:
         page = app.query_one("#page-run")
         await pilot.pause()

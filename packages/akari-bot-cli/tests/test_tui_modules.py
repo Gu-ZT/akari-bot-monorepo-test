@@ -44,7 +44,12 @@ def _source(**kwargs) -> StaticModuleSource:
 
 
 async def _boot(source: StaticModuleSource):
-    app = TuiApp(source=source, initial_page="modules", boot_started_at=time.monotonic())
+    app = TuiApp(
+        source=source,
+        initial_page="modules",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     return app
 
 
@@ -730,7 +735,12 @@ async def _test_detail_falls_back_when_manifest_missing():
 
 
 async def _detail_of(record, body):
-    app = TuiApp(source=StaticModuleSource([record]), initial_page="modules", boot_started_at=time.monotonic())
+    app = TuiApp(
+        source=StaticModuleSource([record]),
+        initial_page="modules",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=(100, 30)) as pilot:
         page = app.modules_page()
         await page.wait_for_idle()
@@ -871,7 +881,12 @@ async def _test_columns_header_aligns_with_rows():
 
 async def _test_action_buttons_fit_narrow_screen():
     for size in ((80, 24), (60, 20)):
-        app = TuiApp(source=_update_source(), initial_page="modules", boot_started_at=time.monotonic())
+        app = TuiApp(
+            source=_update_source(),
+            initial_page="modules",
+            boot_started_at=time.monotonic(),
+            mascot_provider=None,
+        )
         async with compat.app_test(app, size=size) as pilot:
             page = app.modules_page()
             await page.wait_for_idle()
@@ -898,7 +913,12 @@ async def _test_search_remains_visible_with_full_catalog():
     ]
     for size in ((80, 24), (60, 20)):
         source = StaticModuleSource(records=records, available=records)
-        app = TuiApp(source=source, initial_page="modules", boot_started_at=time.monotonic())
+        app = TuiApp(
+            source=source,
+            initial_page="modules",
+            boot_started_at=time.monotonic(),
+            mascot_provider=None,
+        )
         async with compat.app_test(app, size=size) as pilot:
             page = app.modules_page()
             await page.wait_for_idle()
@@ -1123,7 +1143,7 @@ async def _test_reset_pending_hook_clears_gate():
 
 @func_case
 async def test_tui_modules_available(tester: Tester):
-    """cli.tui.modules 可安装列表与安装进度测试"""
+    """cli.tui.modules 可安装列表、安装与卸载交互测试"""
     _use_cli_locale()
     # 防抖专项用例使用实际窗口，与将延迟设为 0 的交互用例分开运行。
     await tester.test(_test_pending_confirm_gate, "确认闸门忽略连发并在窗口外放行")
@@ -1143,6 +1163,14 @@ async def test_tui_modules_available(tester: Tester):
         await tester.test(_test_git_address_split, "仓库地址拆出 ref 与 subdirectory")
         await tester.test(_test_single_uninstall_opens_options, "单个卸载一次按键即弹处置方式")
         await tester.test(_test_uninstall_streams_output_to_status, "卸载确认后输出逐行显示到状态栏")
+    return tester
+
+
+@func_case
+async def test_tui_modules_operations(tester: Tester):
+    """cli.tui.modules 更新操作、CLI 参数与子进程数据源测试"""
+    _use_cli_locale()
+    with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_failed_install_reports_detail, "失败时展示输出尾部")
         await tester.test(_test_available_failure_keeps_installed_list, "可安装集合失败不清空列表")
         await tester.test(_test_stream_operation_failure_becomes_result, "数据源异常转成结果展示")
@@ -1158,6 +1186,14 @@ async def test_tui_modules_available(tester: Tester):
         await tester.test(_test_install_argv_for_git_and_editable, "git 与可编辑安装拼出对应 argv")
         await tester.test(_test_subprocess_source_streams_and_reports, "真源逐行回调并给出结论")
         await tester.test(_test_subprocess_source_timeout, "真源超时按数据源错误上报")
+    return tester
+
+
+@func_case
+async def test_tui_modules_details_and_layout(tester: Tester):
+    """cli.tui.modules 详情元信息、装载切换与窄屏布局测试"""
+    _use_cli_locale()
+    with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_relative_root_is_resolved, "相对实例根解析为绝对路径")
         await tester.test(_test_detail_shows_manifest_metadata, "详情展示 manifest 元数据")
         await tester.test(_test_detail_falls_back_when_manifest_missing, "manifest 缺失才显示未声明")

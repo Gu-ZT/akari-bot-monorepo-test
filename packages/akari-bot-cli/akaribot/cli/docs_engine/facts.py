@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -16,6 +17,13 @@ _CLI_ROOT = Path(__file__).resolve().parents[1]
 _TUI_APP_PATH = _CLI_ROOT / "tui" / "app.py"
 _TUI_GRAPHICS_PATH = _CLI_ROOT / "tui" / "terminal_graphics.py"
 _CLI_LOCALES_DIR = _CLI_ROOT / "locales"
+_NEW_COMMAND_PATH = _CLI_ROOT / "commands" / "new.py"
+
+_AST_CACHE: dict[Path, tuple[int, int, ast.Module]] = {}
+_LOCALE_CACHE: dict[str, tuple[tuple[tuple[Path, int, int], ...], dict[str, str]]] = {}
+_CLI_COMMANDS_CACHE: tuple[Any, Any, Any, dict[str, dict[str, Any]]] | None = None
+_TOP_SUMMARIES_CACHE: tuple[Any, Any, Any, dict[str, str]] | None = None
+_CLI_FACTS_CACHE: dict[str, tuple[tuple[tuple[Path, int, int], ...], dict[str, dict[str, Any]]]] = {}
 
 # 顶层命令的文档分类与展示顺序，新注册但未归类的顶层命令自动追加至末尾。
 _CLI_GROUP_ORDER: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -60,9 +68,15 @@ def collect_cli_commands() -> dict[str, dict[str, Any]]:
 
     采集在构建阶段执行，导入或遍历失败时返回空映射，站点其余内容正常生成。
     """
+    global _CLI_COMMANDS_CACHE
     try:
+        key = _cli_command_cache_key()
+        if _CLI_COMMANDS_CACHE is not None and _CLI_COMMANDS_CACHE[:3] == key:
+            return copy.deepcopy(_CLI_COMMANDS_CACHE[3])
         root = _root_click_command()
-        return _walk(root, ())
+        result = _walk(root, ())
+        _CLI_COMMANDS_CACHE = (*key, copy.deepcopy(result))
+        return result
     except Exception:
         return {}
 
@@ -130,14 +144,36 @@ def collect_cli_facts(locale: str = "zh_cn") -> dict[str, dict[str, Any]]:
     :return: 以固定点号 ``source_id`` 为键的 ``FactDataset`` 映射，覆盖
         ``cli.env_vars``、``cli.exit_codes``、``tui.pages``、``tui.global_bindings`` 与 ``tui.key_syntax``。
     """
-    messages = _load_cli_locale(locale)
-    return {
+    tag = normalize_locale_tag(locale)
+    stamp = _path_stamps(
+        (
+            _TUI_APP_PATH,
+            _TUI_GRAPHICS_PATH,
+            _NEW_COMMAND_PATH,
+            *_locale_candidates(tag),
+        )
+    )
+    cached = _CLI_FACTS_CACHE.get(tag)
+    if cached is not None and cached[0] == stamp:
+        return copy.deepcopy(cached[1])
+    messages = _load_cli_locale(tag)
+    result = {
         "cli.env_vars": _collect_env_vars_dataset(),
         "cli.exit_codes": _collect_exit_codes_dataset(),
         "tui.pages": _collect_tui_pages_dataset(messages),
         "tui.global_bindings": _collect_tui_global_bindings_dataset(messages),
         "tui.key_syntax": _collect_tui_key_syntax_dataset(),
     }
+    _CLI_FACTS_CACHE[tag] = (stamp, copy.deepcopy(result))
+    return result
+
+
+def _cli_command_cache_key() -> tuple[Any, Any, Any]:
+    import typer.main
+
+    from akaribot.cli.main import app
+
+    return (_root_click_command, typer.main.get_command, app)
 
 
 def _root_click_command() -> Any:
@@ -149,15 +185,21 @@ def _root_click_command() -> Any:
 
 
 def _collect_top_level_summaries(by_group: Mapping[str, Sequence[Mapping[str, str]]]) -> dict[str, str]:
+    global _TOP_SUMMARIES_CACHE
     summaries: dict[str, str] = {}
     try:
-        root = _root_click_command()
-        children = getattr(root, "commands", None)
-        if isinstance(children, Mapping):
-            for name, child in children.items():
-                if getattr(child, "hidden", False):
-                    continue
-                summaries[str(name)] = _summary(child)
+        key = _cli_command_cache_key()
+        if _TOP_SUMMARIES_CACHE is not None and _TOP_SUMMARIES_CACHE[:3] == key:
+            summaries = dict(_TOP_SUMMARIES_CACHE[3])
+        else:
+            root = _root_click_command()
+            children = getattr(root, "commands", None)
+            if isinstance(children, Mapping):
+                for name, child in children.items():
+                    if getattr(child, "hidden", False):
+                        continue
+                    summaries[str(name)] = _summary(child)
+            _TOP_SUMMARIES_CACHE = (*key, dict(summaries))
     except Exception:
         pass
     for top, entries in by_group.items():
@@ -276,12 +318,33 @@ def _usage(command: Any, path: str) -> str:
     return f"akaribot {path}"
 
 
+def _locale_candidates(tag: str) -> tuple[Path, ...]:
+    if tag == "zh_cn":
+        return (_CLI_LOCALES_DIR / "zh_cn.json",)
+    return (_CLI_LOCALES_DIR / "zh_cn.json", _CLI_LOCALES_DIR / f"{tag}.json")
+
+
+def _path_stamps(paths: Sequence[Path]) -> tuple[tuple[Path, int, int], ...]:
+    stamps: list[tuple[Path, int, int]] = []
+    for path in paths:
+        try:
+            if not path.is_file():
+                continue
+            stat = path.stat()
+        except OSError:
+            continue
+        stamps.append((path.resolve(), stat.st_mtime_ns, stat.st_size))
+    return tuple(stamps)
+
+
 def _load_cli_locale(locale: str) -> dict[str, str]:
     tag = normalize_locale_tag(locale)
+    candidates = _locale_candidates(tag)
+    stamp = _path_stamps(candidates)
+    cached = _LOCALE_CACHE.get(tag)
+    if cached is not None and cached[0] == stamp:
+        return dict(cached[1])
     merged: dict[str, str] = {}
-    candidates = [_CLI_LOCALES_DIR / "zh_cn.json"]
-    if tag != "zh_cn":
-        candidates.append(_CLI_LOCALES_DIR / f"{tag}.json")
     for path in candidates:
         if not path.is_file():
             continue
@@ -293,6 +356,7 @@ def _load_cli_locale(locale: str) -> dict[str, str]:
             for key, value in payload.items():
                 if isinstance(key, str) and isinstance(value, str):
                     merged[key] = value
+    _LOCALE_CACHE[tag] = (stamp, dict(merged))
     return merged
 
 
@@ -316,9 +380,7 @@ def _collect_env_vars_dataset() -> dict[str, Any]:
     from akaribot.cli.invocation import CLI_BIN_ENV
     from akaribot.cli.venv import CACHE_DIR_ENV, UV_ENV_VAR
 
-    template_dir_env = _read_string_constant(
-        _CLI_ROOT / "commands" / "new.py", "TEMPLATE_DIR_ENV", "AKARIBOT_TEMPLATE_DIR"
-    )
+    template_dir_env = _read_string_constant(_NEW_COMMAND_PATH, "TEMPLATE_DIR_ENV", "AKARIBOT_TEMPLATE_DIR")
     tui_graphics_env = _read_string_constant(_TUI_GRAPHICS_PATH, "GRAPHICS_ENV_OVERRIDE", "AKARIBOT_TUI_GRAPHICS")
     rows = [
         {"name": INSTANCE_DIR_ENV, "description": "未传入 `--instance` 时的默认实例根目录（命令行参数优先）。"},
@@ -470,9 +532,19 @@ def _parse_ast(path: Path) -> ast.Module | None:
     if not path.is_file():
         return None
     try:
-        return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        stat = path.stat()
+        resolved = path.resolve()
+    except OSError:
+        return None
+    cached = _AST_CACHE.get(resolved)
+    if cached is not None and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size:
+        return cached[2]
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     except (OSError, UnicodeDecodeError, SyntaxError):
         return None
+    _AST_CACHE[resolved] = (stat.st_mtime_ns, stat.st_size, tree)
+    return tree
 
 
 def _simple_assignment(node: ast.stmt) -> tuple[str, ast.expr | None]:

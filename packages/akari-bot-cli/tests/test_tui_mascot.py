@@ -1712,7 +1712,7 @@ async def _test_clean_quit_and_focus_invariants() -> bool:
 
 @func_case
 async def test_tui_mascot(tester: Tester):
-    """cli.tui.mascot 角色装饰插槽、布局缩放与页面互动测试"""
+    """cli.tui.mascot 角色装饰插槽、交互反应与偏好持久化测试"""
     _use_cli_locale()
     await tester.test(_test_decoupling_without_brand_slot, "缺少品牌插槽时停靠区不挂载且切换键不异常")
     await tester.test(_test_entry_point_discovers_brand_slot, "入口发现机制加载品牌包小可插槽")
@@ -1722,6 +1722,13 @@ async def test_tui_mascot(tester: Tester):
     await tester.test(_test_page_content_aware_reactions, "页面切换、实时状态、错误通知与主题切换触发对应反馈")
     await tester.test(_test_toggle_and_prefs_persistence, "开关切换、关闭按钮、启动覆盖与偏好持久化正确")
     await tester.test(_test_responsive_autohide_and_resize_scaling, "窄屏幕自动隐藏并在扩大终端时提升像素分辨率")
+    return tester
+
+
+@func_case
+async def test_tui_mascot_rendering_and_modes(tester: Tester):
+    """cli.tui.mascot 角色拖拽缩放、渲染模式与位置模式测试"""
+    _use_cli_locale()
     await tester.test(_test_drag_and_keyboard_resizing, "水平与垂直拖拽、双击重置及画布键盘缩放生效")
     await tester.test(
         _test_cli_flag_parsing,

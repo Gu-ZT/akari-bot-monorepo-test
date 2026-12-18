@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import shutil
@@ -5,10 +6,12 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from akaribot.core.config import CFGManager
+from akaribot.core.entrypoints import config as config_entry
 from akaribot.testing import Tester, func_case
 
 
@@ -43,24 +46,50 @@ def _run(root, *args):
     return result.returncode, json.loads(result.stdout) if result.stdout.strip() else None
 
 
+@contextmanager
+def _in_process_config(root: Path):
+    # 仅首条写入与最小配置用例使用真实子进程验证 CLI 接口约定，其余断言在进程内复用入口主函数。
+    original_path = CFGManager.config_path
+    original_readonly = CFGManager.readonly
+    CFGManager.switch_config_path(root / "config")
+    CFGManager.readonly = False
+    try:
+        with patch.object(config_entry, "_bootstrap", return_value=None):
+            yield
+    finally:
+        CFGManager.readonly = original_readonly
+        CFGManager.switch_config_path(original_path)
+
+
+def _run_in_process(*args: str):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = config_entry.main([*args, "--json"])
+    text = out.getvalue().strip()
+    return code, json.loads(text) if text else None
+
+
 def _test_core_types_and_top_level_keys():
     with _instance() as root:
-        for field, raw, expected in (
-            ("enable_analytics", "false", False),
-            ("tos_warning_counts", "12", 12),
-            ("media_compression_threshold", "2.5", 2.5),
-            ("command_prefix", '["~", "!"]', ["~", "!"]),
-            ("default_locale", "zh_cn", "zh_cn"),
-        ):
-            code, payload = _run(root, "set", field, raw, "--table", "config")
-            if code or type(payload["value"]) is not type(expected) or payload["value"] != expected:
-                return False
+        code, payload = _run(root, "set", "enable_analytics", "false", "--table", "config")
+        if code or payload["value"] is not False:
+            return False
+        with _in_process_config(root):
+            for field, raw, expected in (
+                ("tos_warning_counts", "12", 12),
+                ("media_compression_threshold", "2.5", 2.5),
+                ("command_prefix", '["~", "!"]', ["~", "!"]),
+                ("default_locale", "zh_cn", "zh_cn"),
+            ):
+                code, payload = _run_in_process("set", field, raw, "--table", "config")
+                if code or type(payload["value"]) is not type(expected) or payload["value"] != expected:
+                    return False
         document = tomllib.loads((root / "config" / "config.toml").read_text(encoding="utf-8"))
         return document["config"]["enable_analytics"] is False and "default_locale" not in document["config"]
 
 
 def _test_secret_and_instance_fields_keep_schema_types():
-    with _instance() as root:
+    with _instance() as root, _in_process_config(root):
         cases = (
             ("secret", "db_path", "sqlite://database/typed.db", "sqlite://database/typed.db"),
             ("smtp_secret", "smtp_password", "typed password", "typed password"),
@@ -68,20 +97,20 @@ def _test_secret_and_instance_fields_keep_schema_types():
             ("bot_web-alt_secret", "forwarded_allow_ips", '["127.0.0.1", "::1"]', ["127.0.0.1", "::1"]),
         )
         for table, field, raw, expected in cases:
-            code, payload = _run(root, "set", field, raw, "--table", table)
+            code, payload = _run_in_process("set", field, raw, "--table", table)
             if code or payload["value"] != expected:
                 return False
-            code, payload = _run(root, "get", field, "--table", table)
+            code, payload = _run_in_process("get", field, "--table", table)
             if code or payload["value"] != expected:
                 return False
-        code, schema = _run(root, "schema", "--table", "bot_web-alt_secret")
+        code, schema = _run_in_process("schema", "--table", "bot_web-alt_secret")
         field = next(item for item in schema if item["key"] == "forwarded_allow_ips")
         base = tomllib.loads((root / "config" / "bot_web.toml").read_text(encoding="utf-8"))
         return code == 0 and field["type"] == "list" and field["secret"] and base["bot_web"]["heartbeat_timeout"] == 5
 
 
 def _test_invalid_values_leave_config_unchanged():
-    with _instance() as root:
+    with _instance() as root, _in_process_config(root):
         before = {path.name: path.read_bytes() for path in (root / "config").glob("*.toml")}
         for field, value in (
             ("enable_analytics", "perhaps"),
@@ -90,7 +119,7 @@ def _test_invalid_values_leave_config_unchanged():
             ("command_prefix", "[broken"),
             ("unknown_config_field", "value"),
         ):
-            code, payload = _run(root, "set", field, value, "--table", "config")
+            code, payload = _run_in_process("set", field, value, "--table", "config")
             if code != 2 or payload is not None:
                 return False
         after = {path.name: path.read_bytes() for path in (root / "config").glob("*.toml")}

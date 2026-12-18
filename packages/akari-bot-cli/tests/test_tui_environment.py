@@ -55,7 +55,12 @@ def _source(**kwargs) -> StaticEnvironmentSource:
 
 async def _with_page(body, source=None, size=(120, 34)):
     chosen = source if source is not None else _source()
-    app = TuiApp(sources={"environment": chosen}, initial_page="environment", boot_started_at=time.monotonic())
+    app = TuiApp(
+        sources={"environment": chosen},
+        initial_page="environment",
+        boot_started_at=time.monotonic(),
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=size) as pilot:
         page = app.page("environment")
         await page.wait_for_idle()

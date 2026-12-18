@@ -44,7 +44,12 @@ class _FlowPage(compat.Vertical):
 
 
 async def _measure(body, *, size, specs=SPECS, breaks=("b3",)):
-    app = TuiApp(source=StaticModuleSource([RECORD]), initial_page="modules", boot_started_at=0.0)
+    app = TuiApp(
+        source=StaticModuleSource([RECORD]),
+        initial_page="modules",
+        boot_started_at=0.0,
+        mascot_provider=None,
+    )
     async with compat.app_test(app, size=size) as pilot:
         page = _FlowPage(specs=specs, breaks=breaks, id="page-flow")
         await app.query_one("#content", compat.Vertical).mount(page)

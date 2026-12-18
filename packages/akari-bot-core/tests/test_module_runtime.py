@@ -9,6 +9,26 @@ from akaribot.core.module_runtime import ModuleRuntimeManager
 from akaribot.testing import Tester, func_case
 
 
+def _snapshot_runtime_manager():
+    return (
+        dict(ModuleRuntimeManager._current),
+        dict(ModuleRuntimeManager._staging),
+        set(ModuleRuntimeManager._reload_created),
+        ModuleRuntimeManager._reload_in_progress,
+    )
+
+
+def _restore_runtime_manager(snapshot):
+    current, staging, reload_created, reload_in_progress = snapshot
+    ModuleRuntimeManager._current.clear()
+    ModuleRuntimeManager._current.update(current)
+    ModuleRuntimeManager._staging.clear()
+    ModuleRuntimeManager._staging.update(staging)
+    ModuleRuntimeManager._reload_created.clear()
+    ModuleRuntimeManager._reload_created.update(reload_created)
+    ModuleRuntimeManager._reload_in_progress = reload_in_progress
+
+
 def _reset_runtime_manager():
     ModuleRuntimeManager._current.clear()
     ModuleRuntimeManager._staging.clear()
@@ -282,6 +302,8 @@ async def _test_removed_module_runtime_is_pruned_after_reload():
 @func_case
 async def test_module_runtime(tester: Tester):
     """模块运行时状态、资源、任务与版本切换。"""
+    snapshot = _snapshot_runtime_manager()
+    _reset_runtime_manager()
     try:
         await tester.test(_test_state_preserve_reset_and_migrate, "状态重置、保留与版本迁移")
         await tester.test(
@@ -309,5 +331,5 @@ async def test_module_runtime(tester: Tester):
         )
     finally:
         await ModuleRuntimeManager.shutdown()
-        _reset_runtime_manager()
+        _restore_runtime_manager(snapshot)
     return tester

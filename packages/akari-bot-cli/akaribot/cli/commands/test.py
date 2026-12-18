@@ -40,6 +40,7 @@ def test(
     ci: Annotated[bool, typer.Option("--ci", help=i18n.t("cli.test.option_ci"))] = False,
     coverage: Annotated[bool, typer.Option("--coverage", help=i18n.t("cli.test.option_coverage"))] = False,
     case: Annotated[list[str] | None, typer.Option("--case", help=i18n.t("cli.test.option_case"))] = None,
+    workers: Annotated[str | None, typer.Option("-j", "--workers", help=i18n.t("cli.test.option_workers"))] = None,
     instance: InstancePathOption = None,
 ) -> None:
     """在实例环境中运行测试。未知参数原样传递给 akaribot.testing。"""
@@ -53,6 +54,8 @@ def test(
         args.append(str(path))
     for name in case or []:
         args += ["--case", name]
+    if workers is not None:
+        args += ["--workers", workers]
     args += list(ctx.args)
     # 测试执行器在导入阶段即读取 CI 与 COVERAGE，仅通过 argv 传入会生效过晚，因此模式必须通过环境变量传递。
     # 同时在 argv 中保留对应选项，确保 2 个入口的行为一致。

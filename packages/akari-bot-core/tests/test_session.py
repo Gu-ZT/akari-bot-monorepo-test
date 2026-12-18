@@ -2166,10 +2166,10 @@ async def _test_waits_restore_typing_prompt_after_timeout():
         features=Features(support_quote=True),
     )
     waits = {
-        "wait_confirm": lambda msg: msg.wait_confirm("prompt", timeout=0.01 * TIME_SCALE),
-        "wait_next_message": lambda msg: msg.wait_next_message("prompt", timeout=0.01 * TIME_SCALE),
-        "wait_anyone": lambda msg: msg.wait_anyone("prompt", timeout=0.01 * TIME_SCALE),
-        "wait_reply": lambda msg: msg.wait_reply("prompt", timeout=0.01 * TIME_SCALE),
+        "wait_confirm": lambda msg: msg.wait_confirm("prompt", timeout=0.01),
+        "wait_next_message": lambda msg: msg.wait_next_message("prompt", timeout=0.01),
+        "wait_anyone": lambda msg: msg.wait_anyone("prompt", timeout=0.01),
+        "wait_reply": lambda msg: msg.wait_reply("prompt", timeout=0.01),
     }
     SessionTaskManager._task_list.clear()
     try:
@@ -2465,7 +2465,7 @@ async def _test_wait_reply_timeout_covers_pending_send():
     SessionTaskManager._task_list.clear()
     try:
         try:
-            await asyncio.wait_for(waiting.wait_reply("prompt", timeout=0.2 * TIME_SCALE), timeout=10)
+            await asyncio.wait_for(waiting.wait_reply("prompt", timeout=0.05), timeout=10)
         except WaitCancelException:
             pass
         except asyncio.TimeoutError:
@@ -2924,7 +2924,7 @@ async def _test_task_bg_check_timeout():
         flag = asyncio.Event()
         SessionTaskManager.add_task(msg, flag, timeout=0)
 
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(0.01)
 
         await SessionTaskManager.bg_check()
 
@@ -3046,9 +3046,7 @@ async def _test_wait_confirm_strict_rejects_confirm_word():
     msg = await _make_strict_confirm_waiter("TEST|Group|strict-reject", "TEST|strict-reject", "是")
     try:
         with patch.object(PlatformAPI, "hold_context", new=AsyncMock(return_value=None)):
-            await msg.wait_confirm(
-                "prompt", confirm_token=STRICT_CONFIRM_TOKEN, delete=False, timeout=0.05 * TIME_SCALE
-            )
+            await msg.wait_confirm("prompt", confirm_token=STRICT_CONFIRM_TOKEN, delete=False, timeout=0.02)
     except WaitCancelException:
         return msg.captured is not None
     finally:
@@ -3067,9 +3065,7 @@ async def _test_wait_confirm_strict_ignores_no_confirm_config():
             patch.object(CoreConfig, "no_confirm", True),
             patch.object(PlatformAPI, "hold_context", new=AsyncMock(return_value=None)),
         ):
-            await msg.wait_confirm(
-                "prompt", confirm_token=STRICT_CONFIRM_TOKEN, delete=False, timeout=0.05 * TIME_SCALE
-            )
+            await msg.wait_confirm("prompt", confirm_token=STRICT_CONFIRM_TOKEN, delete=False, timeout=0.02)
     except WaitCancelException:
         return msg.captured is not None
     finally:
