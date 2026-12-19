@@ -4,7 +4,7 @@ order: 54
 
 # post-whitelist
 
-此模块用于设置目标群聊的主动推送优先级。模块级权限为超级用户。
+设置目标 QQ 群聊的主动推送白名单状态，需要超级用户权限。
 
 ## 命令
 
@@ -12,7 +12,7 @@ order: 54
 
 <CommandUsage usage="post-whitelist <group_id> (true|false)" :params="['group_id=QQ 群 ID，必须带平台前缀', 'true|false=启用或停用主动推送白名单']" permission="superuser" platforms="QQ" :aliases="['post_whitelist']" />
 
-此命令用于设置指定群聊的主动推送白名单状态。`<group_id>` 必须是以 `QQ|Group|` 开头的完整 ID。若数据库中尚无该群聊的场景记录，机器人会先请求确认，确认通过后再创建记录。
+`<group_id>` 必须是以 `QQ|Group|` 开头的完整 ID。数据库中尚无该群聊的场景记录时，会先请求确认再创建。
 
 此开关的值写入场景数据的 `in_post_whitelist`。适配器在主动推送时根据此设置将场景排入高优先级队列。
 

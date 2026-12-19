@@ -1,18 +1,12 @@
 # 消息 API 参考
 
-本文列出模块处理函数可用的会话接口、消息链与消息元素，所有符号均从 `akaribot.core.api` 导入。若尚未创建过模块，建议先阅读[模块开发](module-development.md)。
+本页收录模块处理函数可用的会话对象、消息链与消息元素，所有符号均从 `akaribot.core.api` 导入。首次编写模块可先看[模块开发](module-development.md)。
 
-## 高频操作速查
-
-编写命令处理函数时，最常使用以下 3 类接口：
-
-- **读取上下文**：通过 `msg.session_info` 获取平台、场景、发送者、语言、时区与平台能力标志。
-- **发送回复**：调用 `await msg.send_message(...)` 发送中间结果，调用 `await msg.finish(...)` 发送最终结果并结束会话。
-- **等待交互**：调用 `msg.wait_confirm()`、`msg.wait_next_message()`、`msg.wait_reply()` 或 `msg.wait_anyone()` 收集后续回复。
+日常编写命令时，最常用的是读取上下文（`msg.session_info`）、发送回复（`await msg.send_message(...)`、`await msg.finish(...)`）以及多轮等待交互（`wait_confirm()`、`wait_next_message()`、`wait_reply()`、`wait_anyone()`）。
 
 ## 会话对象
 
-模块处理函数接收 `Bot.MessageSession` 实例，用于访问当前会话快照与解析状态。常用字段与属性如下：
+模块处理函数接收 `Bot.MessageSession` 实例，用于访问当前会话快照与解析状态。
 
 | 字段或属性 | 说明 |
 | --- | --- |
@@ -21,7 +15,7 @@
 | `matched_msg` / `parsed_msg` | 正则或事件匹配结果 / 命令参数解析结果（无模板时可能为 `None`） |
 | `t` / `t_str` / `target` | 按会话语言翻译键或文本（`target` 已弃用，等价于 `session_info`） |
 
-`msg.session_info` 常用字段如下：
+`msg.session_info` 的常用字段列于下表。
 
 | 字段 | 说明 |
 | --- | --- |
@@ -42,7 +36,7 @@
 | `send_direct_message()` | `message_chain`、`disable_secret_check=False` | 提交后立即返回 `None` |
 | `send_private_message()` | `message_chain`、`user_id=None`、`disable_secret_check=False` | 私聊发送，返回消息 ID 列表（空列表表示失败） |
 
-示例：
+发送图文消息并在需要时撤回：
 
 ```python
 from akaribot.core.api import Bot, I18NContext, Image, Plain
@@ -55,10 +49,8 @@ async def show(msg: Bot.MessageSession):
     await msg.finish(I18NContext("demo.done"))
 ```
 
-说明：
-
 - `FinishedSession.message_id` 记录已发送的消息 ID 列表（平台未返回时为空列表），调用 `await sent.delete()` 可撤回该消息。
-- `callback` 在用户引用回复或点击交互按钮时触发，输入参数为响应的 `MessageSession`。`callback_timeout` 默认 1800 秒（传入 `None` 时不限制有效时间），`callback_once=True` 表示仅触发一次。
+- `callback` 在用户引用回复或点击交互按钮时触发，输入参数为响应的 `MessageSession`。`callback_timeout` 默认 1800 秒（传入 `None` 时不限时长），`callback_once=True` 表示仅触发一次。
 - 省略 `callback_id` 时，框架会为无 `reply_id` 的按钮生成虚拟 ID。消息无按钮时按实际消息 ID 绑定。
 
 <NoticeBox type="warning">
@@ -78,8 +70,6 @@ async def show(msg: Bot.MessageSession):
 | `wait_reply()` | `message_chain`、`quote=True`、`delete=False`、`timeout=120`、`all_=False`、`append_instruction=True` | 等待引用该消息的回复，返回 `MessageSession` |
 | `wait_anyone()` | `message_chain=None`、`quote=False`、`delete=False`、`timeout=120` | 等待场景内任意成员回复，返回 `MessageSession` |
 
-示例：
-
 ```python
 from akaribot.core.api import Bot, WaitCancelException
 
@@ -92,14 +82,10 @@ async def choose(msg: Bot.MessageSession):
         await msg.finish("等待超时")
 ```
 
-说明：
-
-- **超时与锁**：默认超时 120 秒（传入 `None` 时不限制等待时间），等待期间释放执行锁并在返回前重新获取。超时、取消或重新获取锁失败时抛出 `WaitCancelException`。
-- **确认模式（`wait_confirm`）**：
-  - 传入 `confirm_token` 时要求原样回复这个口令，未传入时接受常规确认词（回复 `no` 返回 `False`）。
-  - 若启用全局 `no_confirm`，直接返回 `no_confirm_action`。设置 `consume_any_message=True` 时，任意消息都会结束等待。
+- **超时与锁**：默认超时 120 秒（传入 `None` 时不限等待时间），等待期间释放执行锁并在返回前重新获取。超时、取消或重新获取锁失败时抛出 `WaitCancelException`。
+- **确认模式（`wait_confirm`）**：传入 `confirm_token` 时要求原样回复这个口令，未传入时接受常规确认词（回复 `no` 返回 `False`）。启用全局 `no_confirm` 时直接返回 `no_confirm_action`，设置 `consume_any_message=True` 时任意消息都会结束等待。
 - **引用回复回退（`wait_reply`）**：平台不支持引用回复时，自动转为 `wait_next_message()`（`all_=True` 时转为 `wait_anyone()`），并以 `quote=False` 发送提示。
-- **匹配消息的处理方式**：`wait_confirm()` 与 `wait_reply()` 会直接取走匹配消息。`wait_next_message()` 与 `wait_anyone()` 收到的消息仍会经过常规解析器，命令消息不会结束等待。
+- **消息取走规则**：`wait_confirm()` 与 `wait_reply()` 会直接取走匹配消息。`wait_next_message()` 与 `wait_anyone()` 收到的消息仍会经过常规解析器，命令消息不会结束等待。
 
 <NoticeBox type="warning">
 
@@ -116,8 +102,6 @@ async def choose(msg: Bot.MessageSession):
 | `check_super_user()` | 同步 | 发送者是否为超级用户 |
 | `check_permission()` | 异步 | 自定义管理员或超级用户返回 `True`，否则查询平台原生管理员权限 |
 | `check_native_permission(user_id=None)` | 异步 | 查询指定成员或发送者的平台原生管理员权限 |
-
-示例：
 
 ```python
 from akaribot.core.api import Bot
@@ -147,7 +131,7 @@ async def manage(msg: Bot.MessageSession):
 
 ### 消息链
 
-`MessageChain` 用于组合与操作消息元素，常用方法如下：
+`MessageChain` 用于组合与操作消息元素：
 
 | 方法或运算 | 参数 | 说明 |
 | --- | --- | --- |
@@ -157,8 +141,6 @@ async def manage(msg: Bot.MessageSession):
 | `contains()` / `only()` / `in` | 元素类型或类型元组 | 检查包含或唯一类型（`in` 仅接受元素类型，传入实例抛出 `TypeError`） |
 | `+` / `+=` | `MessageChain`、元素列表或单个元素 | 返回深拷贝的新消息链或原地追加（不支持纯字符串） |
 | `to_str(text_only=True)` | `text_only`、`element_filter`、`connector` | 序列化为文本（默认 `text_only=True`，而 `as_display()` 默认 `False`） |
-
-示例：
 
 ```python
 from akaribot.core.api import Image, MessageChain, Plain
@@ -175,7 +157,7 @@ text = chain.to_str(text_only=True)
 
 ### 消息元素
 
-核心框架提供 <DocMetric name="core.message_elements" /> 个消息元素构造器：
+核心框架提供 <DocMetric name="core.message_elements" /> 个消息元素构造器。
 
 <FactList source="core.message_elements" />
 
@@ -189,9 +171,7 @@ text = chain.to_str(text_only=True)
 
 ### 消息节点与自动回退
 
-`MessageNodes.assign(values, name=None)` 将多条 `MessageChain` 组合为转发消息节点，支持直接传入 `send_message()`。
-
-示例：
+`MessageNodes.assign(values, name=None)` 将多条 `MessageChain` 组合为转发消息节点，可直接传入 `send_message()`：
 
 ```python
 from akaribot.core.api import MessageChain, MessageNodes, Plain
@@ -203,7 +183,7 @@ nodes = MessageNodes.assign([
 await msg.send_message(nodes)
 ```
 
-发送阶段，框架会按目标平台能力自动回退，对应规则如下：
+发送阶段会按目标平台能力自动回退：
 
 | 元素 | 所需平台能力 | 不支持时的回退行为 |
 | --- | --- | --- |

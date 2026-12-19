@@ -2,13 +2,13 @@
 
 `akaribot.testing` 是 AkariBot 的测试框架，提供自研运行器与 pytest 插件 2 种运行入口。两者共用用例写法、匹配器、环境隔离与模拟组件，区别在于收集方式与报告输出。
 
-日常开发通常按场景选择入口：
+按场景选择入口：
 
-- 调试单个测试文件或测试函数时，请使用 `python -m akaribot.testing.run_one`，启动最快。
-- 运行仓库级脚本测试或指定包内用例时，请使用 `pytest`。
-- 运行完整集成测试与包内测试用例时，请使用 `python -m akaribot.testing` 或 `akaribot test --ci`。
+- 调试单个测试文件或测试函数时，使用 `python -m akaribot.testing.run_one`，启动最快。
+- 运行仓库级脚本测试或指定包内用例时，使用 `pytest`。
+- 运行完整集成测试与包内测试用例时，使用 `python -m akaribot.testing` 或 `akaribot test --ci`。
 
-2 种测试前端的对应入口与适用场景如下：
+入口对照：
 
 | 前端 | 入口 | 适用场景 |
 | --- | --- | --- |
@@ -25,16 +25,16 @@
 CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing
 ```
 
-根目录 `tester.py` 是兼容实现。该脚本会将调用转发至同一运行器，参数与行为一致。
+根目录 `tester.py` 是兼容入口，会将调用转发至同一运行器，参数与行为一致。
 
-单元测试由 pytest 执行，运行命令如下：
+使用 pytest 运行单元测试：
 
 ```sh
 CI=1 .venv/bin/python -m pytest .agents/scripts/tests .github/scripts/tests tools/tests
 CI=1 .venv/bin/python -m pytest packages/<包名>/tests
 ```
 
-包安装至实例后，也可以使用以下 CLI 命令：
+安装至实例后，也可通过 CLI 运行：
 
 ```sh
 akaribot test --ci
@@ -61,12 +61,12 @@ akaribot test packages/akari-bot-core/tests/test_registry.py --ci
 
 ## 收集范围
 
-运行器按以下范围收集测试文件：
+默认收集范围：
 
 - 源码仓库中的 `packages/*/tests/` 与 `packages/*/*/tests/`，跳过 `helpers/` 辅助进程目录以及名称以 `_` 或 `.` 开头的辅助模块。
 - 设置 `AKARI_TEST_FILTER` 后，仅保留路径包含该子串的测试文件。
 
-测试文件按归属目录存放：
+目录约定：
 
 - 包内单元与集成测试存放在 `packages/<包名>/tests/` 与 `packages/<分类>/<包名>/tests/`。
 - 包级 HTTP 与 WebRender 录制数据存放在 `packages/<分类>/<包名>/tests/fixtures/{http,webrender}/`。
@@ -75,9 +75,9 @@ akaribot test packages/akari-bot-core/tests/test_registry.py --ci
 
 ## CI 模式
 
-自动化运行必须设置 `CI=1` 或指定 `--ci`。未指定 `expected` 的用例与交互输入耗尽的用例在非 CI 模式下会调用 `input()`，从而在非交互终端中阻塞。
+自动化运行必须设置 `CI=1` 或指定 `--ci`。非 CI 模式下，未指定 `expected` 或交互输入耗尽的用例会调用 `input()`，在非交互终端中阻塞。
 
-CI 模式跳过人工复核，交互输入不足时直接判定为失败。`CI=1` 时测试时限系数默认为 10，可以通过 `AKARI_TEST_TIME_SCALE` 覆盖。
+CI 模式跳过人工复核，交互输入不足时直接判定为失败。`CI=1` 时测试时限系数默认为 10，可通过 `AKARI_TEST_TIME_SCALE` 覆盖。
 
 CI 模式下全量测试结束后，运行器会在输出根目录生成 `junit.xml`（在源码仓库中运行时为仓库根目录）。存在失败用例或未收集到用例时，进程返回非 0 退出码。
 
@@ -103,7 +103,7 @@ pytest 插件将每个 `@func_case` 收集为独立用例，并将 `Tester` 替�
 
 ## 单入口运行
 
-开发阶段若仅需运行单个测试文件或单个入口函数，可执行以下命令：
+调试单个测试文件或入口函数：
 
 ```sh
 CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing.run_one packages/akari-bot-core/tests/test_registry.py
@@ -112,19 +112,16 @@ CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing.run_one package
 
 第二个参数为入口函数名称，省略时运行该文件中全部以 `test_` 开头的入口函数。该模块强制启用 CI 模式，结束时调用 `os._exit` 退出，避免框架残留的后台任务阻塞进程。
 
-该模块跳过 JUnit 报告生成，且仅适用于自动化验证用例（需要 `expected=None` 人工复核的用例，请使用完整运行器）。
+该模块跳过 JUnit 报告生成，且仅适用于自动化验证用例（需要 `expected=None` 人工复核的用例，使用完整运行器）。
 
 ## 环境隔离
 
 运行器在导入阶段建立隔离环境，这一步必须先于任何 `akaribot.core` 导入：
 
-- 环境变量 `AKARI_CONFIG_PATH` 指向临时目录，测试结束后自动清理。运行器生成最小配置并补全模板默认值，同时覆盖 `config.enable_petal=True`、`config.enable_tos=False` 与 `jobqueue.jobqueue_backend="database"`。
-- 环境变量 `AKARI_UNION_MERGE_LOGS_PATH` 默认指向临时目录，用于保存 Union 合并日志，测试结束后自动清理。外部明确设置该环境变量时优先采用外部值。
-- 环境变量 `AKARI_BOT_I18N_CACHE_DIR` 默认指向临时目录，用于保存语言快照缓存，测试结束后自动清理。外部明确设置该环境变量时优先采用外部值。
-- 数据库使用内存 SQLite，在每个测试函数执行前重新构建。
-- HTTP 与 WebRender 的录制数据从各包的 `tests/fixtures/{http,webrender}/` 目录自动发现并回放，默认拦截未录制的网络请求。设置 `AKARI_TEST_ALLOW_LIVE_HTTP=1` 时放行未录制的请求。
-
-需要留存合并日志时，将 `AKARI_UNION_MERGE_LOGS_PATH` 指向待保存的目录即可。
+- `AKARI_CONFIG_PATH`：指向临时目录，测试结束后自动清理。运行器生成最小配置并补全模板默认值，同时覆盖 `config.enable_petal=True`、`config.enable_tos=False` 与 `jobqueue.jobqueue_backend="database"`。
+- `AKARI_UNION_MERGE_LOGS_PATH` 与 `AKARI_BOT_I18N_CACHE_DIR`：分别用于保存 Union 合并日志与语言快照缓存。默认指向临时目录并在测试结束后清理，外部明确设置时优先采用外部值（需要留存合并日志时指向目标目录）。
+- 数据库：使用内存 SQLite，在每个测试函数执行前重新构建。
+- HTTP 与 WebRender 录制数据：从各包的 `tests/fixtures/{http,webrender}/` 目录自动发现并回放，默认拦截未录制的网络请求。设置 `AKARI_TEST_ALLOW_LIVE_HTTP=1` 时放行未录制的请求。
 
 ## 编写用例
 

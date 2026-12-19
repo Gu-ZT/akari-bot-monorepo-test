@@ -8,13 +8,13 @@ Milky 适配器通过 Milky 协议端连接 QQ，接入群聊和私聊。好友�
 
 ## 安装
 
-请在实例目录中执行以下命令：
+在实例目录中运行：
 
 ```sh
 akaribot module add akari-bot-adapter-milky
 ```
 
-安装完成后，守护进程按配置加载该适配器，并在 `bot_milky.enable = true` 时启动服务。
+安装完成后，守护进程按配置加载该适配器，`bot_milky.enable = true` 时启动连接。
 
 ## 配置
 
@@ -35,7 +35,7 @@ akaribot module add akari-bot-adapter-milky
 
 <AdapterCapabilities adapter="milky" />
 
-说明：
+平台特性：
 
 - 表情回应仅在群聊中可用。
 - 输入状态通过为消息添加回应表情表示正在处理。
@@ -45,12 +45,17 @@ akaribot module add akari-bot-adapter-milky
 
 ## 私聊与群聊
 
-- 群聊的目标前缀为 `QQ|Group`，私聊的目标前缀为 `QQ|Private`。2 个前缀同属 `QQ` 客户端身份。
+会话与触发：
+
+- 群聊的目标前缀为 `QQ|Group`，私聊为 `QQ|Private`，2 个前缀同属 `QQ` 客户端身份。
 - 临时会话由 `qq_enable_temp_session` 控制。
 - 群聊是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
 - 机器人默认忽略自身发送的消息。启用 `qq_enable_listening_self_message` 后，机器人也会处理自身发送的消息。
-- 对于好友请求与群邀请，适配器默认仅自动同意超级用户和白名单用户发起的请求。
-- 其他用户发起的好友请求与群邀请，分别由 `qq_allow_approve_friend` 与 `qq_allow_approve_group_invite` 控制。
+
+好友请求与群邀请：
+
+- 默认仅自动同意超级用户和白名单用户发起的请求。
+- 其他用户发起的请求，分别由 `qq_allow_approve_friend` 与 `qq_allow_approve_group_invite` 控制。
 
 ## 外部依赖
 

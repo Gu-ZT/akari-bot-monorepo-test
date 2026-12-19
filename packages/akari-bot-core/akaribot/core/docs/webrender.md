@@ -1,18 +1,16 @@
 # WebRender
 
-本文介绍 WebRender 的运行模式选型、配置方式、模块调用接口以及回退与运维方法。
-
-WebRender 通过 `akari-bot-webrender` 客户端将 HTML、网页或页面元素渲染为图片，常用于帮助菜单、Wiki 信息框、图片表格与网页截图。
+WebRender 通过 `akari-bot-webrender` 客户端将 HTML、网页或页面元素渲染为图片，常见于帮助菜单、Wiki 信息框、图片表格与网页截图。
 
 ## 运行模式选型
 
-部署前可按宿主机环境直接选择模式：
+按宿主机条件选择运行模式：
 
-- **无需图片渲染**：保持默认 `enable=false`，帮助菜单等模块自动输出纯文本或表格。
+- **无需图片渲染**：保持默认 `enable=false`，帮助菜单等模块会直接输出纯文本或表格。
 - **本机可运行浏览器**：设置 `enable=true` 且 `remote_only=false`，由本机 Playwright 浏览器渲染。
-- **本机资源受限**：部署独立的远程渲染服务，配置 `remote_web_render_url` 并启用 `remote_only=true`。
+- **本机资源受限**：部署独立的远程渲染服务，填写 `remote_web_render_url` 并开启 `remote_only=true`。
 
-完整组合行为如下：
+各配置组合的实际行为列于下表。
 
 | 配置组合 | 实际行为 |
 | --- | --- |
@@ -28,7 +26,7 @@ WebRender 通过 `akari-bot-webrender` 客户端将 HTML、网页或页面元素
 
 <ModuleConfigFields table="webrender" />
 
-以下示例展示如何通过 CLI 修改配置：
+通过 CLI 修改配置时，可执行：
 
 ```sh
 akaribot config schema --table webrender
@@ -36,15 +34,11 @@ akaribot config set enable true --table webrender
 akaribot config set browser_type firefox --table webrender
 ```
 
-修改配置后需要重启实例才能生效，<CommandInline command="webrender reload" /> 仅重启浏览器实例。
-
-远程渲染服务的部署方式参见独立项目 [`akari-bot-webrender`](https://github.com/Teahouse-Studios/akari-bot-webrender)。
+修改配置后需要重启实例才能生效，<CommandInline command="webrender reload" /> 仅重启浏览器实例。远程渲染服务的部署方式参见独立项目 [`akari-bot-webrender`](https://github.com/Teahouse-Studios/akari-bot-webrender)。
 
 ## 在模块中调用
 
-模块通过 `akaribot.core.api` 导入 `web_render` 单例与选项类，调用前建议先检查服务状态。
-
-示例：
+模块从 `akaribot.core.api` 导入 `web_render` 单例与选项类。调用前先检查服务状态，可避免在未启用时发起无效请求。
 
 ```python
 from akaribot.core.api import (
@@ -69,9 +63,7 @@ if await check_web_render_status():
 
 ## 文本回退与远程回退
 
-`await check_web_render_status()` 返回 `False` 时，调用方无需发起截图请求。
-
-帮助菜单在渲染前检查 `Bot.Info.web_render_status`，服务不可用时自动展示为文字或表格。未预先检查的模块在调用失败返回 `None` 后同样转为纯文本输出。
+`await check_web_render_status()` 返回 `False` 时，调用方跳过截图请求即可。帮助菜单在渲染前会读取 `Bot.Info.web_render_status`，服务不可用时自动转为文字或表格输出。未预先检查的模块在调用返回 `None` 后，同样按纯文本处理。
 
 <NoticeBox type="info" title="远程回退">
 
@@ -85,9 +77,7 @@ if await check_web_render_status():
 
 ## 运维命令与生命周期
 
-Server 启动时在后台任务中调用 `init_web_render()`，并将 `check_web_render_status()` 的结果写入 `Bot.Info.web_render_status`。
-
-初始化失败时，系统仅记录日志并将服务状态标记为不可用。进程退出时由 `close_web_render()` 关闭本机浏览器。
+Server 启动时在后台任务中调用 `init_web_render()`，并将 `check_web_render_status()` 的结果写入 `Bot.Info.web_render_status`。初始化失败时仅记录日志并标记服务不可用。进程退出时由 `close_web_render()` 关闭本机浏览器。
 
 内置基础模块 `webrender` 提供以下超级用户管理命令：
 

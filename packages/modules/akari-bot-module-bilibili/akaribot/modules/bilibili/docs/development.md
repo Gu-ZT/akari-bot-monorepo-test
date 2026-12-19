@@ -8,13 +8,13 @@ title: 安装与开发
 
 ## 安装
 
-请使用以下命令安装此模块：
+安装命令：
 
 ```bash
 akaribot module add akari-bot-module-bilibili
 ```
 
-安装完成后，管理员需要在会话中执行 <CommandInline command="module enable bilibili" /> 启用此模块。
+由管理员在会话中执行 <CommandInline command="module enable bilibili" /> 启用。
 
 ## 配置项
 
@@ -22,7 +22,7 @@ akaribot module add akari-bot-module-bilibili
 
 ## 权限与平台能力
 
-此模块通过 WebRender 以 `stealth` 模式请求 `api.bilibili.com`，因此实例需要启用 `webrender.enable`。在 Discord 平台中，此模块以 Embed 卡片形式输出，要求平台适配器支持 Embed 消息元素与图片消息。
+视频接口 `api.bilibili.com` 经由 WebRender 的 `stealth` 模式请求，实例必须启用 `webrender.enable`。在 Discord 平台中，输出形式为 Embed 卡片，适配器需要支持 Embed 与图片消息元素。
 
 ## 数据表
 
@@ -32,4 +32,4 @@ akaribot module add akari-bot-module-bilibili
 
 <PackageDependencies package="akari-bot-module-bilibili" />
 
-此模块使用 `httpx` 解析短链接跳转。外部服务包括 `api.bilibili.com`（通过 WebRender 访问）与 `b23.tv` 短链接跳转服务。
+短链接跳转通过 `httpx` 解析。外部服务包括 `api.bilibili.com`（经由 WebRender 访问）和 `b23.tv` 短链接服务。

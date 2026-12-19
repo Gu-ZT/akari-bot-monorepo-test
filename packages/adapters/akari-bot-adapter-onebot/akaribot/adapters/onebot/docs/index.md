@@ -10,13 +10,13 @@ OneBot 适配器通过 OneBot 反向 WebSocket 接入 QQ，处理群聊、私聊
 
 ## 安装
 
-在实例目录中执行以下命令：
+在实例目录中运行：
 
 ```sh
 akaribot module add akari-bot-adapter-onebot
 ```
 
-安装完成后，守护进程按配置加载该适配器，并在 `bot_onebot.enable = true` 时启动服务。
+安装完成后，守护进程按配置加载该适配器，`bot_onebot.enable = true` 时启动监听服务。
 
 ## 配置
 
@@ -31,14 +31,14 @@ akaribot module add akari-bot-adapter-onebot
 ## 监听地址与端口
 
 - 适配器按 `qq_host` 监听本机地址与端口，默认值来自 `config/global/bot_onebot.global.toml`（`127.0.0.1:8080`），可在 `config/bot_onebot.toml` 中修改为其他 `host:port`。
-- OneBot 协议端需要通过反向 WebSocket 连接，可用路径为 `/ws`、`/ws/event` 与 `/ws/api`。
+- OneBot 协议端通过反向 WebSocket 连接，可用路径为 `/ws`、`/ws/event` 与 `/ws/api`。
 - 服务启动超时时间为 120 秒。
 
 ## 平台能力
 
 <AdapterCapabilities adapter="onebot" />
 
-各项能力在 OneBot 平台上的补充说明如下：
+平台特性：
 
 - 表情回应通过群消息表情点赞实现。
 - 输入状态仅在群聊中生效，通过添加回应表情或在部分协议端发送戳一戳表示正在处理。
@@ -48,13 +48,17 @@ akaribot module add akari-bot-adapter-onebot
 
 ## 私聊与群聊
 
-- 群聊的目标前缀为 `QQ|Group`，私聊的目标前缀为 `QQ|Private`。2 个前缀同属 `QQ` 客户端身份。
-- 是否处理群临时会话由 `qq_enable_temp_session` 控制。
+会话与触发：
+
+- 群聊的目标前缀为 `QQ|Group`，私聊为 `QQ|Private`，2 个前缀同属 `QQ` 客户端身份。
+- 群临时会话由 `qq_enable_temp_session` 控制。
 - 群聊是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
-- 机器人默认仅处理收到的他人消息。启用 `qq_enable_listening_self_message` 后，机器人也会处理自身发送的消息。
+- 机器人默认仅处理他人消息。启用 `qq_enable_listening_self_message` 后，机器人也会处理自身发送的消息。
 - 启用 core 的 `config.quick_confirm` 时，戳一戳会触发确认命令。
-- 对于好友请求与群邀请，适配器默认仅自动同意超级用户和白名单用户发起的请求。
-- 其他用户发起的请求是否自动同意，分别由 `qq_allow_approve_friend` 与 `qq_allow_approve_group_invite` 控制。
+
+请求与通知：
+
+- 好友请求与群邀请默认仅自动同意超级用户和白名单用户发起的请求。其他用户发起的请求，分别由 `qq_allow_approve_friend` 与 `qq_allow_approve_group_invite` 控制。
 - 启用 core 的 `config.enable_tos` 后，机器人被禁止发言或移出群聊时，适配器会记录违规事件并封禁对应场景。
 
 ## 外部依赖

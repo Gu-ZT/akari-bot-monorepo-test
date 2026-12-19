@@ -8,13 +8,13 @@ title: 安装与开发
 
 ## 安装
 
-使用以下命令安装此模块：
+执行以下命令安装：
 
 ```bash
 akaribot module add akari-bot-module-color
 ```
 
-安装后，管理员需要在会话中执行 <CommandInline command="module enable color" /> 启用模块。
+由管理员在会话中执行 <CommandInline command="module enable color" /> 启用。
 
 ## 配置项
 
@@ -22,9 +22,9 @@ akaribot module add akari-bot-module-color
 
 ## 权限与平台能力
 
-此模块的 `color` 命令为公开权限。此模块以 Embed 消息回复，要求运行平台支持 Embed 消息元素与图片消息。
+`color` 命令为公开权限，回复使用 Embed 卡片，要求平台支持 Embed 与图片消息元素。
 
-色卡中的文本使用字体资源包提供的 Noto Sans CJK DemiLight，文本颜色根据背景亮度在黑色与白色之间自动切换。Material Design 颜色名称表随模块安装包分发，存储于 `assets/material_colors.json`。
+色卡文字采用字体资源包提供的 Noto Sans CJK DemiLight，文字颜色随背景亮度自动在黑白间切换。Material Design 颜色表随模块打包在 `assets/material_colors.json`。
 
 ## 数据表
 
@@ -34,4 +34,4 @@ akaribot module add akari-bot-module-color
 
 <PackageDependencies package="akari-bot-module-color" />
 
-此模块完全离线运行，无需访问外部网络服务。所有颜色名称表均随模块安装包或依赖包分发。
+全程离线计算，颜色数据均随安装包或依赖分发。

@@ -8,29 +8,29 @@ title: 安装与开发
 
 ## 安装
 
-请运行以下命令安装此模块：
+运行以下命令安装包：
 
 ```bash
 akaribot module add akari-bot-module-github
 ```
 
-安装完成后，管理员需要在会话中执行 <CommandInline command="module enable github" /> 启用此模块。
+管理员在会话中执行 <CommandInline command="module enable github" /> 后生效。
 
 ## 配置项
 
 <ModuleConfig table="module_github_secret" />
 
-以下为该配置表包含的配置项：
+密钥表 `module_github_secret` 包含以下字段：
 
 <ModuleConfigFields table="module_github_secret" />
 
-当 `github_pat` 为空时，模块发送匿名请求访问 GitHub API，速率限制较低。
+`github_pat` 留空时，请求会以匿名方式访问 GitHub API，速率限制较低。
 
 ## 权限与平台能力
 
-所有命令均为公开权限，对所有用户开放。此模块无平台限制，所有已接入平台均可以正常使用。
+全部命令均为公开权限，支持所有已接入平台。
 
-查询结果会经过内容安全检查。未通过检查时，模块返回占位内容。查询仓库时，模块会发送 OpenGraph 预览图，因此对应平台需要支持图片消息。
+查询结果均经过内容安全检查，未通过时返回占位内容。仓库查询会附带 OpenGraph 预览图，平台需支持图片消息。
 
 ## 数据表
 
@@ -40,7 +40,7 @@ akaribot module add akari-bot-module-github
 
 <PackageDependencies package="akari-bot-module-github" />
 
-此模块访问以下外部服务：
+外部服务清单：
 
-- GitHub REST API（`https://api.github.com`）：提供仓库、用户与搜索接口。
-- OpenGraph 预览图服务（`https://opengraph.githubassets.com`）：提供仓库预览图。
+- GitHub REST API（`https://api.github.com`）：仓库、用户与搜索接口。
+- OpenGraph 预览图服务（`https://opengraph.githubassets.com`）：仓库预览图。

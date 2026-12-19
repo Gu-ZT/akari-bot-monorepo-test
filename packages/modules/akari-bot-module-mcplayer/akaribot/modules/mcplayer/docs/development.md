@@ -8,13 +8,13 @@ title: 安装与开发
 
 ## 安装
 
-请运行以下命令安装此模块：
+安装模块：
 
 ```bash
 akaribot module add akari-bot-module-mcplayer
 ```
 
-安装完成后，管理员需要在会话中执行 <CommandInline command="module enable mcplayer" /> 命令以启用此模块。
+安装后，管理员在会话中执行 <CommandInline command="module enable mcplayer" /> 即可启用。
 
 ## 配置项
 
@@ -22,21 +22,21 @@ akaribot module add akari-bot-module-mcplayer
 
 ## 权限与平台能力
 
-此模块的命令对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。成功获取皮肤与渲染图时，此命令会发送图片消息，因此目标平台需要支持发送图片。
+命令对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。皮肤与渲染图以图片消息发送，目标平台需支持发送图片。
 
 ## 数据表
 
 <ModuleData />
 
-披风图片的缓存文件保存在 core 的缓存目录下，文件名为 `<uuid>_fixed.png`。
+披风缓存文件写入 core 缓存目录，命名为 `<uuid>_fixed.png`。
 
 ## 依赖与外部服务
 
 <PackageDependencies package="akari-bot-module-mcplayer" />
 
-外部服务接口如下：
+运行时会访问以下外部接口：
 
-- **`api.mojang.com`**：用于按 UUID 查询玩家名称（`user/profile`），以及按玩家名称查询 UUID（`users/profiles/minecraft`）。
-- **`crafatar.com`**：提供渲染图、皮肤与披风资源。
+- **`api.mojang.com`**：按 UUID 查询玩家名称（`user/profile`），以及按玩家名称反查 UUID（`users/profiles/minecraft`）。
+- **`crafatar.com`**：提供渲染图、皮肤与披风图片。
 
-结果中的 NameMC 链接根据玩家名称直接拼接生成，指向 `namemc.com`。
+NameMC 链接基于玩家名称直接拼接，指向 `namemc.com`。

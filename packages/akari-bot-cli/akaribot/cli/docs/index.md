@@ -22,32 +22,26 @@ CLI 安装在实例环境之外，可以使用系统解释器安装，也可以�
 
 ## 安装
 
-请使用以下命令将 CLI 安装为独立工具并确认版本：
+将 CLI 安装为独立工具并核对版本：
 
 ```sh
 uv tool install akari-bot-cli
 akaribot --version
 ```
 
-运行环境需要满足 CLI 包声明的 `requires-python`，仓库中各成员包使用同一版本区间。
-
-CLI 独立于实例环境运行。实例所需的 core、适配器与模块，由 `akaribot init` 安装至独立的实例虚拟环境（venv）中。
+运行环境需要满足 CLI 包声明的 `requires-python`，仓库内各成员包使用同一版本区间。CLI 独立于实例环境运行，实例所需的 core、适配器与模块由 `akaribot init` 安装至独立的实例虚拟环境（venv）。
 
 ## 实例解析与目录结构
 
 ### 实例解析顺序
 
-多数子命令需要一个实例根目录（包含 `akaribot.toml` 的目录），解析顺序固定如下：
+多数子命令需要一个包含 `akaribot.toml` 的实例根目录，按以下优先级解析：
 
-1. 通过 `--instance` 或 `-I` 明确指定的路径。
+1. `--instance` 或 `-I` 指定的路径。
 2. 环境变量 `AKARI_INSTANCE_DIR`。
 3. 从当前目录向上逐级查找到的 `akaribot.toml` 所在目录。
 
-若 3 种方式均未找到实例，命令会输出异常提示，要求先初始化实例或指定实例目录。
-
-直接运行 `akaribot` 或 `akaribot tui` 时属于例外。若当前路径下未找到实例，界面会改用注册表中的默认实例。
-
-注册表位于 `~/.akaribot/instances.toml`，由 `akaribot instance` 子命令维护。
+3 种方式均未命中时，命令会报错并提示先初始化或指定实例目录。直接运行 `akaribot` 或 `akaribot tui` 时例外，当前路径无实例时界面改用注册表（`~/.akaribot/instances.toml`，由 `akaribot instance` 维护）中的默认实例。
 
 ### 实例目录结构
 
@@ -71,32 +65,26 @@ CLI 独立于实例环境运行。实例所需的 core、适配器与模块，�
 
 ### 与 core 的子进程边界
 
-CLI 与 core 通过子进程隔离。需要 core 参与的读写操作均由实例解释器作为子进程执行，调用形式如下：
+CLI 与 core 通过子进程隔离。需要 core 参与的读写操作均由实例解释器作为子进程执行：
 
 ```sh
 <实例>/.venv/bin/python -m akaribot.core.entrypoints.<入口> ...
 ```
 
-CLI 向子进程注入 `AKARI_INSTANCE_DIR` 与 `AKARI_CONFIG_PATH`，由命令层解析标准输出与退出码。读写职责划分如下：
+CLI 会注入 `AKARI_INSTANCE_DIR` 与 `AKARI_CONFIG_PATH`，由命令层解析标准输出与退出码：
 
 - **进程内直接读取**：目录结构、锁文件、日志文件与注册表等本机状态。
 - **交由子进程执行**：配置结构、模块清单、数据库读写与环境检查。
 
-使用 Nuitka 打包后，`sys.executable` 指向二进制文件本身，因此 CLI 始终通过实例记录的虚拟环境解释器或系统 Python 解释器启动实例子进程。
-
-未启用托管虚拟环境时，CLI 通过 `system_python()` 解析系统 Python 解释器，并支持通过 `AKARIBOT_PYTHON` 覆盖。
+Nuitka 打包后 `sys.executable` 指向二进制文件自身，因此 CLI 始终通过实例记录的虚拟环境解释器或系统 Python 解释器启动子进程。未启用托管虚拟环境时，CLI 通过 `system_python()` 解析系统 Python，并支持用 `AKARIBOT_PYTHON` 覆盖。
 
 ### 界面与命令的关系
 
-在可交互终端直接运行 `akaribot` 或执行 `akaribot tui` 即可进入界面。
-
-界面的所有写入操作同样通过 `akaribot <子命令>` 子进程执行，参数校验与确认逻辑统一维护在命令层。
+在可交互终端运行 `akaribot` 或 `akaribot tui` 即可进入界面。界面的写入操作同样经由 `akaribot <子命令>` 子进程执行，参数校验与确认逻辑统一维护在命令层。
 
 ### 本地化
 
-界面文案由 CLI 内置语言文件提供，可通过全局选项 `--lang zh_cn` 或 `--lang en_us` 指定本次调用语言。
-
-执行 `akaribot init --locale` 时会将实例默认语言写入元数据，`--lang` 仅影响本次调用。
+界面文案由 CLI 内置语言文件提供，全局选项 `--lang zh_cn` 或 `--lang en_us` 仅影响本次调用。实例默认语言由 `akaribot init --locale` 写入元数据。
 
 ## 相关文档
 

@@ -12,7 +12,7 @@ Web 控制台适配器在实例内启动 Web 服务，提供 WebUI 控制台与�
 
 ## 安装
 
-在实例目录中执行以下命令：
+在实例目录中运行：
 
 ```sh
 akaribot module add akari-bot-adapter-web
@@ -46,7 +46,7 @@ akaribot module add akari-bot-adapter-web
 
 内置 API 提供模块包、适配器包与适配器实例的管理接口，覆盖 `akaribot module`、`akaribot adapter` 与 `akaribot config set` 的主要功能。接口范围参见 [WebUI 控制台](webui.md)。
 
-接口的主要行为如下：
+接口行为：
 
 - 读取接口返回 `akaribot` 命令的 `--json` 输出。
 - 写入接口交由 `akaribot` 子进程执行。
@@ -57,7 +57,7 @@ akaribot module add akari-bot-adapter-web
 
 <AdapterCapabilities adapter="web" />
 
-补充说明：
+平台特性：
 
 - 出站支持发送图片、音频与视频，入站支持文本与图片。
 - 你可以在控制台界面中切换是否渲染 Markdown。

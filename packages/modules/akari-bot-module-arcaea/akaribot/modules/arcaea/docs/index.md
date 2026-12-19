@@ -8,15 +8,17 @@ hero:
 
 # arcaea
 
-此模块可以查询 Arcaea 的最新版本与下载地址、官方游玩排行榜，随机抽取一首曲目，并按分数与谱面定数计算单曲潜力值。
+提供 Arcaea 最新版本与下载地址查询、官方游玩排行、随机抽曲及单曲潜力值计算。
 
 ## 命令
+
+联网查询类命令在请求失败时返回错误提示。
 
 ### `arcaea download`
 
 <CommandUsage usage="arcaea download" permission="public" :aliases="['arc download']" />
 
-此命令用于查询游戏 Android 安装包（APK）的最新版本号与下载地址。查询失败时返回错误提示。
+查询游戏 Android 安装包（APK）的最新版本号与下载地址。
 
 <ChatExample
   :messages="[
@@ -29,7 +31,7 @@ hero:
 
 <CommandUsage usage="arcaea random" permission="public" :aliases="['arc random']" />
 
-此命令用于从官方曲目列表中随机抽取一首曲目，并附上曲绘。曲绘缺失时仅发送曲目名称。查询失败时返回错误提示。
+从官方曲目列表中随机抽取 1 首曲目并附上曲绘。曲绘缺失时仅发送曲目名称。
 
 <ChatExample
   :log="[
@@ -42,7 +44,7 @@ hero:
 
 <CommandUsage usage="arcaea rank free" permission="public" :aliases="['arc rank free']" />
 
-此命令用于查看当前免费曲目的游玩排行榜，输出名次、曲目名称与状态。查询失败时返回错误提示。
+查看当前免费曲目的游玩排行榜，输出名次、曲目名称与状态。
 
 <ChatExample
   :log="[
@@ -57,7 +59,7 @@ hero:
 
 <CommandUsage usage="arcaea rank paid" permission="public" :aliases="['arc rank paid']" />
 
-此命令用于查看当前付费曲目的游玩排行榜，输出名次、曲目名称与状态。查询失败时返回错误提示。
+查看当前付费曲目的游玩排行榜，输出名次、曲目名称与状态。
 
 <ChatExample
   :log="[
@@ -72,15 +74,15 @@ hero:
 
 <CommandUsage usage="arcaea calc <score> <rating>" :params="['score=游玩分数', 'rating=谱面定数']" permission="public" :aliases="['arc calc']" />
 
-此命令用于按分数与谱面定数计算单曲潜力值。
+按分数与谱面定数离线计算单曲潜力值。
 
-计算规则如下：
+分段公式：
 
-- 分数不低于 10000000 时，按 `谱面定数 + 2` 计算。
-- 分数为 9800000 至 9999999 时，按 `谱面定数 + 1 + (分数 - 9800000) / 200000` 计算。
-- 分数低于 9800000 时，按 `谱面定数 + (分数 - 9500000) / 300000` 计算。
+- 分数不低于 10000000：`谱面定数 + 2`。
+- 分数为 9800000 至 9999999：`谱面定数 + 1 + (分数 - 9800000) / 200000`。
+- 分数低于 9800000：`谱面定数 + (分数 - 9500000) / 300000`。
 
-结果保留 2 位小数，若低于 0 则按 0 输出。
+结果保留 2 位小数，低于 0 时按 0 输出。
 
 <ChatExample
   :log="[

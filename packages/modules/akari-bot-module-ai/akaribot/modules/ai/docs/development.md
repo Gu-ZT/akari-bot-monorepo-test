@@ -8,31 +8,31 @@ title: 安装与开发
 
 ## 安装
 
-使用以下命令安装此模块：
+通过 CLI 安装模块：
 
 ```bash
 akaribot module add akari-bot-module-ai
 ```
 
-安装后，管理员需要在会话中执行 <CommandInline command="module enable ai" /> 启用模块。
+之后由管理员在目标会话中执行 <CommandInline command="module enable ai" /> 即可启用。
 
 ## 配置项
 
 <ModuleConfig table="module_ai" secret />
 
-配置表 `module_ai` 字段说明如下：
+公开配置表 `module_ai` 包含以下字段：
 
 <ModuleConfigFields table="module_ai" />
 
-`ai_default_llm` 的取值必须出现在模型清单中。
+`ai_default_llm` 的值必须存在于模型清单中。
 
-密钥表 `module_ai_secret` 字段说明如下：
+密钥表 `module_ai_secret` 的字段说明：
 
 <ModuleConfigFields table="module_ai_secret" />
 
-仅在填写 `e2b_api_key` 后，模块才会注册代码执行工具。
+代码执行工具仅在填写 `e2b_api_key` 后注册。
 
-模型配置与提示词文件保存在实例数据目录 `data/module/ai/` 中。各文件用途如下：
+模型清单与提示词文件存放在实例数据目录 `data/module/ai/` 下：
 
 | 文件 | 内容 |
 | --- | --- |
@@ -42,27 +42,27 @@ akaribot module add akari-bot-module-ai
 
 ## 权限与平台能力
 
-命令对运行平台无特殊限制。当前会话支持引用回复时，机器人会在回复后等待引用消息以延续对话。不支持引用回复时，机器人单次回复后即结束，用户需要通过 `--ctx` 参数续接上下文。
+各平台均可使用模块命令。会话支持引用回复时，机器人会等待用户引用上条回复以延续对话。不支持时则单次回复结束，需靠 `--ctx` 参数手动续接上下文。
 
-其他运行依赖与状态存储说明：
+运行依赖与状态存储规则：
 
-- 网页抓取工具优先使用内置 HTTP 请求，失败或无正文时回退至 WebRender（`webrender.enable`）。网页与图片搜索工具使用 ddgs。
-- 花瓣计费仅在 core 启用花瓣系统时生效。用户花瓣余额不足时，模块会在发起模型调用前终止命令。
-- 会话级默认模型（`ai_default_llm`）、人格化开关（`ai_enable_persona`）与自定义提示词（`ai_custom_instructions`）保存在 Union 数据中。
+- 网页抓取工具优先走内置 HTTP 请求，失败或未取到正文时回退至 WebRender（`webrender.enable`）。网页与图片搜索工具依赖 ddgs。
+- 花瓣计费仅在 core 启用花瓣系统时生效。余额不足时，模块在调用模型前终止命令。
+- 会话级默认模型（`ai_default_llm`）、人格化开关（`ai_enable_persona`）与自定义提示词（`ai_custom_instructions`）写入 Union 数据。
 
 ## 数据表
 
 <ModuleData />
 
-会话设置保存在 core 的 Union 数据中。对话上下文保存在进程内缓存中，服务重启后即失效。
+会话设置保存在 core 的 Union 数据中，对话上下文仅缓存在进程内存里，重启服务后失效。
 
 ## 依赖与外部服务
 
 <PackageDependencies package="akari-bot-module-ai" />
 
-除 Python 依赖外，模块还会调用 YAML 清单中指定的模型接口、E2B 代码沙箱、ddgs 搜索与 WebRender。
+除 Python 依赖外，模块还依赖 YAML 清单中的模型接口、E2B 代码沙箱、ddgs 搜索和 WebRender。
 
-模块对外提供带名称的 Hook `ai.ask`，供其他模块发起对话调用，该 Hook 无超时限制。
+对外暴露带名称的 Hook `ai.ask`，供其他模块调用对话能力，无超时限制。
 
 输入参数：
 

@@ -1,36 +1,30 @@
 # 核心运行时
 
-本文介绍 AkariBot 核心运行时的阅读路径、文档结构与整体定位。
+`akaribot.core` 是 AkariBot 的核心运行时框架，由 `akari-bot-core` 包提供。它负责守护进程、消息解析、会话模型、配置、数据库、计划任务与跨进程通信，并内置 `akaribot.modules.core` 基础模块（参见[内置模块](../../modules/core/docs/index.md)）。
 
-`akaribot.core` 是 AkariBot 的核心运行时框架，由 `akari-bot-core` 包提供。
-
-该包负责守护进程、消息解析、会话模型、配置、数据库、计划任务与跨进程通信，并内置 `akaribot.modules.core` 基础模块（参见[内置模块](../../modules/core/docs/index.md)）。
-
-## 阅读指引
-
-首次阅读核心文档时，请按当前目标选择对应的阅读顺序。
+## 阅读路径
 
 ### 开发功能模块
 
-1. 先按[模块开发](module-development.md)前半部分完成最小模块 `greet` 的生成、安装与运行。
-2. 查阅[消息 API](message-api.md)，了解回复消息、多轮等待交互与消息元素构造。
-3. 按需查阅[权限](permissions.md)、[配置](config.md)、[数据库](database.md)与[本地化](i18n.md)，为模块补充对应功能。
+1. 按[模块开发](module-development.md)完成最小模块 `greet` 的生成、安装与运行。
+2. 查阅[消息 API](message-api.md)，掌握回复消息、等待交互与消息元素构造。
+3. 需要对应能力时，再查阅[权限](permissions.md)、[配置](config.md)、[数据库](database.md)与[本地化](i18n.md)。
 
 ### 接入新聊天平台
 
-1. 先阅读[适配器开发](adapter-development.md)，了解适配器包结构、能力声明与 `ContextManager` 实现。
-2. 结合[架构](architecture.md)，理解平台进程、Server 进程与消息收发流程。
+1. 阅读[适配器开发](adapter-development.md)，了解适配器包结构、能力声明与 `ContextManager` 实现。
+2. 结合[架构](architecture.md)，理清平台进程、Server 进程与消息收发路径。
 3. 需要自定义跨进程接口或控制信号时，查阅 [JobQueue](queue.md) 与[公开 API](public-api.md)。
 
 ### 参与仓库开发或排查故障
 
-1. 先阅读[开发流程](development-workflow.md)，完成环境搭建并了解测试与提交前检查命令。
-2. 遇到启动、权限或模块无响应问题时，优先查阅[常见问题](faq.md)。
-3. 排查多进程、存储或渲染问题时，再深入阅读[架构](architecture.md)、[配置](config.md)、[数据库](database.md)、[JobQueue](queue.md) 与 [WebRender](webrender.md)。
+1. 先看[开发流程](development-workflow.md)，完成环境搭建并熟悉测试与提交前检查命令。
+2. 遇到启动、权限或模块无响应时，先查[常见问题](faq.md)。
+3. 涉及多进程、存储或渲染故障时，再查阅[架构](architecture.md)、[配置](config.md)、[数据库](database.md)、[JobQueue](queue.md) 与 [WebRender](webrender.md)。
 
-## 文档地图
+## 文档索引
 
-核心文档按“开发入门 → 常用开发能力 → 底层机制 → 接口参考与故障排查”分为 4 组。
+按任务阶段将核心文档分为 4 组。
 
 ### 开发入门
 
@@ -69,19 +63,17 @@
 
 ## 核心定位与依赖
 
-功能模块与平台适配器均通过稳定公开接口接入核心运行时。
+功能模块与平台适配器均通过公开接口接入核心运行时。模块导入 `akaribot.core.api`，适配器额外导入 `akaribot.core.api.adapters`，内置模块同样遵循这一边界。
 
-模块导入 `akaribot.core.api`，适配器额外导入 `akaribot.core.api.adapters`，内置模块同样遵循该分层约束。
-
-关键约定如下：
+基础约定：
 
 - `akaribot`、`akaribot.modules`、`akaribot.adapters` 为无 `__init__.py` 的 [PEP 420](https://peps.python.org/pep-0420/) 命名空间目录，`akaribot.core` 为常规包。
 - `CORE_API_VERSION` 定义公开 API 版本号，运行时通过 `__api_version__` 导出。各成员包在 `manifest.toml` 的 `requires_core_api` 中声明兼容区间。
-- 实例根目录由环境变量 `AKARI_INSTANCE_DIR` 指定，未设置时使用进程当前目录。配置目录可通过 `AKARI_CONFIG_PATH` 单独覆盖。
+- 实例根目录由环境变量 `AKARI_INSTANCE_DIR` 指定，未设置时取进程当前目录。配置目录可通过 `AKARI_CONFIG_PATH` 单独覆盖。
 
 核心运行时依赖：<PackageDependencies package="akari-bot-core" />。
 
-可选依赖组（extra）如下：
+可选依赖组（extra）包括：
 
 | extra | 内容 |
 | --- | --- |

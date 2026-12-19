@@ -4,7 +4,7 @@ order: 17
 
 # purge
 
-此模块用于清理实例缓存。模块级权限为超级用户。
+清理实例缓存目录，需要超级用户权限。
 
 ## 命令
 
@@ -12,7 +12,7 @@ order: 17
 
 <CommandUsage usage="purge" permission="superuser" />
 
-此命令清空实例的 `cache/` 目录。若目录为空，机器人会输出提示信息。
+清空实例的 `cache/` 目录，目录为空时返回提示。
 
 此模块同时注册了定时清理任务，按 `auto_purge_crontab` 执行（默认值定义于 `config/global/config.global.toml`，为 `0 0 * * *`），清理范围与 <CommandInline command="purge" /> 命令相同。
 

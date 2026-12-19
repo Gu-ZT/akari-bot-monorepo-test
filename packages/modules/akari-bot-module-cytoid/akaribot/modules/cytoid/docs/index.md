@@ -8,17 +8,17 @@ hero:
 
 # cytoid
 
-此模块用于查询 Cytoid 玩家资料，生成 B30（最佳 30 首）与 R10（最近 10 首）成绩图片，并支持绑定 Cytoid 账号。
+查询 Cytoid 玩家资料、生成 B30（最佳 30 首）与 R10（最近 10 首）成绩图片，并支持绑定玩家账号。
 
 ## 命令
+
+`profile`、`b30` 与 `r10` 均可省略用户名以查询已绑定的账号。未绑定时提示先执行 <CommandInline command="cytoid bind" />，目标用户不存在时返回未找到提示。
 
 ### `cytoid profile`
 
 <CommandUsage usage="cytoid profile [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd profile']" />
 
-此命令用于查询 Cytoid 玩家资料，返回头像图片，以及经验、等级、Rating 与评级分布。未提供用户名时，机器人查询你绑定的账号。
-
-若未绑定账号，机器人会提示你先执行 <CommandInline command="cytoid bind" />。指定的用户名不存在时，机器人返回未找到对应用户的提示。
+获取玩家头像以及经验、等级、Rating 与评级分布。
 
 示例：
 
@@ -48,9 +48,7 @@ hero:
 
 <CommandUsage usage="cytoid b30 [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd b30']" />
 
-此命令用于生成 B30 成绩图片，展示最多 30 条最佳成绩记录。未提供用户名时，机器人查询你绑定的账号。
-
-若未绑定账号，机器人会提示你先执行 <CommandInline command="cytoid bind" />。指定的用户名不存在时，机器人返回未找到对应用户的提示。
+生成 B30 成绩图片，最多展示 30 条最佳记录。
 
 示例：
 
@@ -65,9 +63,7 @@ hero:
 
 <CommandUsage usage="cytoid r10 [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd r10']" />
 
-此命令用于生成 R10 成绩图片，展示最近 60 天内最多 10 条成绩记录，参数用法与 <CommandInline command="cytoid b30" /> 相同。
-
-若未绑定账号，机器人同样会提示你先执行 <CommandInline command="cytoid bind" />。指定的用户名不存在时，机器人返回未找到对应用户的提示。
+生成 R10 成绩图片，展示最近 60 天内最多 10 条成绩，参数写法同 <CommandInline command="cytoid b30" />。
 
 示例：
 
@@ -82,7 +78,7 @@ hero:
 
 <CommandUsage usage="cytoid bind <username>" :params="['username=要绑定的 Cytoid 用户名']" permission="public" :aliases="['ctd bind']" />
 
-此命令用于绑定 Cytoid 用户名。绑定信息按发送者保存，在任何会话中均有效。指定的用户名不存在时，机器人返回绑定失败的提示。
+将 Cytoid 用户名绑定到当前发送者，在所有会话中通用。用户名不存在时返回绑定失败提示。
 
 示例：
 
@@ -97,7 +93,7 @@ hero:
 
 <CommandUsage usage="cytoid unbind" permission="public" :aliases="['ctd unbind']" />
 
-此命令用于解除你的 Cytoid 账号绑定。解绑后，若查询时未提供用户名，你需要先重新执行 <CommandInline command="cytoid bind" />。
+解除当前发送者的账号绑定。之后若想省略用户名查询，需重新执行 <CommandInline command="cytoid bind" />。
 
 示例：
 

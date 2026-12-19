@@ -8,13 +8,13 @@ title: 安装与开发
 
 ## 安装
 
-运行以下命令安装此模块：
+安装命令：
 
 ```bash
 akaribot module add akari-bot-module-image
 ```
 
-安装后，管理员需要在会话中执行 <CommandInline command="module enable image" /> 启用模块。
+由管理员在会话中执行 <CommandInline command="module enable image" /> 启用。
 
 ## 配置项
 
@@ -22,9 +22,9 @@ akaribot module add akari-bot-module-image
 
 ## 权限与平台能力
 
-- 此模块声明了 `required_superuser=True`，仅超级用户可以执行模块内的命令。
-- 运行平台需要支持接收与发送图片消息。
-- 此模块从当前消息或后续消息中提取图片元素，填充白色背景后发送转换生成的图片。
+- 声明了 `required_superuser=True`，仅超级用户可调用。
+- 平台需要支持接收与发送图片消息。
+- 会从当前消息或后续等待的消息中提取图片，填充白色背景后回传。
 
 ## 数据表
 
@@ -34,4 +34,4 @@ akaribot module add akari-bot-module-image
 
 <PackageDependencies package="akari-bot-module-image" />
 
-所有图片处理均在本机完成，无需访问外部网络服务。
+图片处理完全在本地执行，不依赖外部网络。

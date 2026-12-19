@@ -4,7 +4,7 @@ order: 50
 
 # about
 
-此模块用于输出机器人的简介、版本、制作人员、权限配置链接与运行状态。
+输出机器人的简介、版本、制作人员、权限配置链接与运行状态。
 
 ## 简介与版本
 
@@ -12,9 +12,7 @@ order: 50
 
 <CommandUsage usage="about" permission="public" />
 
-此命令输出机器人简介、仓库与反馈链接，以及制作人员入口。配图来自品牌资产，链接读取自 `repo_url`、`issue_url` 与 `donate_url`。
-
-若平台支持按钮交互，上述入口以按钮形式展示。
+展示机器人简介、仓库与反馈链接，以及制作人员入口。配图来自品牌资产，链接读取自 `repo_url`、`issue_url` 与 `donate_url`。支持按钮交互的平台会将其渲染为按钮。
 
 <ChatExample
   :messages="[
@@ -33,9 +31,9 @@ order: 50
 
 <CommandUsage usage="about version" permission="public" :aliases="['version']" />
 
-此命令输出机器人版本，版本号未知时返回提示信息。
+查看当前运行版本。版本号未知时返回提示。
 
-从源码运行时附带对应的提交链接，正式发布版本附带发行标签链接。是否附带链接由 `enable_commit_url` 配置项控制。
+从源码运行时附带提交链接，正式发布版本附带发行标签链接，是否附带由 `enable_commit_url` 控制。
 
 <ChatExample
   :messages="[
@@ -54,7 +52,7 @@ order: 50
 
 <CommandUsage usage="about credits" permission="public" />
 
-此命令输出制作人员名单。如果品牌资产中缺少名单文件或名单内容为空，机器人提示该功能不可用。
+查看制作人员名单。品牌资产缺少名单文件或内容为空时，提示该功能不可用。
 
 <ChatExample
   :messages="[
@@ -77,7 +75,7 @@ order: 50
 
 <CommandUsage usage="about permissions [<qq_group_id>]" :params="['qq_group_id=QQ 群号，用于生成权限链接']" permission="public" platforms="QQBot" />
 
-此命令仅在 QQBot 平台可用，用于生成群聊的权限配置链接。省略群号时返回包含占位提示的命令补全入口，群号不是数字时返回格式无效提示。
+仅在 QQBot 平台可用，生成指定群聊的权限配置链接。省略群号时返回带占位提示的补全入口，群号非数字时提示格式无效。
 
 <ChatExample
   :messages="[
@@ -90,7 +88,7 @@ order: 50
 
 <CommandUsage usage="about ping" permission="public" :aliases="['ping']" />
 
-此命令返回 Pong 以及运行时长、CPU、内存与磁盘占用信息。
+返回 Pong 以及运行时长、CPU、内存与磁盘占用。
 
 <ChatExample
   :messages="[
@@ -117,7 +115,7 @@ order: 50
 
 <CommandUsage usage="about status" permission="superuser" :aliases="['status']" />
 
-此命令输出系统与运行时详情，包含进程占用与 WebRender 状态。
+查看系统与运行时详情，包含进程资源占用与 WebRender 状态。
 
 <ChatExample
   :messages="[

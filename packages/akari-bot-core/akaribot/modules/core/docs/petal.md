@@ -4,7 +4,19 @@ order: 42
 
 # petal
 
-此模块用于管理跨平台积分“花瓣”的查询、每日签到、转账与红包发放，仅在 `enable_petal` 为 `true` 时加载。
+管理跨平台积分“花瓣”的查询、每日签到、转账与红包发放，仅在 `enable_petal` 为 `true` 时加载。
+
+| 命令 | 权限 | 用途 |
+| --- | --- | --- |
+| `petal` | 公开（查他人需要超级用户） | 查询花瓣数量 |
+| `petal sign` | 公开 | 每日签到领取花瓣 |
+| `petal give` | 公开 | 向同平台用户转账花瓣 |
+| `petal modify` | 超级用户 | 增减指定用户的花瓣数量 |
+| `petal clear` | 超级用户 | 清零指定用户的花瓣 |
+| `petal bud send` | 公开 | 发放花瓣红包（花苞） |
+| `petal bud` | 公开 | 通过口令领取花瓣红包 |
+| `petal bud info` | 公开 | 查看红包详情与领取记录 |
+| `petal bud release` | 超级用户 | 强制释放全部过期红包 |
 
 ## 签到与查询
 
@@ -12,9 +24,9 @@ order: 42
 
 <CommandUsage :usage="['petal', 'petal [<user>]']" :params="['user=带平台前缀的用户完整 ID']" permission="public" :aliases="['petals']" />
 
-此命令用于查询花瓣数量。省略用户参数时，查询发送者自身的花瓣数量。指定用户时要求具备超级用户权限。
+查询花瓣数量。省略参数时查询发送者自身，指定其他用户需要超级用户权限。
 
-若数据库中尚无该用户的 Union 记录，机器人会先请求确认，确认通过后再创建记录。
+数据库中尚无该用户的 Union 记录时，会先请求确认再创建。
 
 <ChatExample
   :messages="[
@@ -27,7 +39,7 @@ order: 42
 
 <CommandUsage usage="petal sign" permission="public" :aliases="['sign', 'petals sign']" />
 
-此命令用于每日签到，签到后获取花瓣。场景管理员可以通过 <CommandInline command="setup sign false" /> 停用签到功能。签到功能停用时返回停用提示，当日已签到则返回已签到提示。
+每日签到领取花瓣。场景管理员可通过 <CommandInline command="setup sign false" /> 停用。已停用或当日已签到时返回对应提示。
 
 <ChatExample
   :messages="[
@@ -48,9 +60,7 @@ order: 42
 
 <CommandUsage usage="petal give <petal> <user>" :params="['petal=转账的花瓣数量', 'user=带平台前缀的用户完整 ID']" permission="public" :aliases="['petals give']" />
 
-此命令用于向同一实例内的用户转账花瓣，执行前要求确认。目标用户 ID 必须为包含平台前缀的完整 ID，且前缀与当前会话的 `client_name` 一致。
-
-目标不可为发送者自身，花瓣数量小于或等于 0 时返回错误提示。
+向同一实例内的用户转账花瓣，执行前需要确认。目标 ID 必须带平台前缀，且前缀与当前会话的 `client_name` 一致。不可转给自身，数量小于或等于 0 时返回错误提示。
 
 <ChatExample
   :messages="[
@@ -65,9 +75,7 @@ order: 42
 
 <CommandUsage usage="petal modify <petal> [<user>]" :params="['petal=增减的花瓣数量，负数表示扣除', 'user=带平台前缀的用户完整 ID']" permission="superuser" :aliases="['petals modify']" />
 
-此命令用于增减指定用户的花瓣数量，负数表示扣除。省略用户参数时，修改发送者自身的花瓣数量。
-
-若数据库中尚无该用户的 Union 记录，机器人会先请求确认，确认通过后再创建记录。
+增减指定用户的花瓣数量，负数表示扣除。省略用户参数时修改发送者自身。尚无 Union 记录时同样需要先确认再创建。
 
 <ChatExample
   :messages="[
@@ -80,7 +88,7 @@ order: 42
 
 <CommandUsage usage="petal clear [<user>]" :params="['user=带平台前缀的用户完整 ID']" permission="superuser" :aliases="['petals clear']" />
 
-此命令用于将花瓣清零。省略用户参数时，清空发送者自身的花瓣。
+将花瓣清零，省略用户参数时清空发送者自身。
 
 <ChatExample
   :messages="[
@@ -95,13 +103,7 @@ order: 42
 
 <CommandUsage usage="petal bud send <petal> <count> <passcode>" :params="['petal=红包的花瓣总额', 'count=红包份数', 'passcode=领取口令']" permission="public" :aliases="['petals bud send']" />
 
-此命令用于发放花瓣红包（机器人消息中称为“花苞”），执行前要求确认。
-
-- `<petal>` 为总额。
-- `<count>` 为份数。
-- `<passcode>` 为领取口令。
-
-总额不可小于份数。口令重复时退回已扣除的花瓣。执行成功时返回红包 ID。
+发放花瓣红包（机器人消息中称为“花苞”），执行前需要确认。总额 `<petal>` 不可小于份数 `<count>`，口令 `<passcode>` 重复时会退回已扣除的花瓣。成功后返回红包 ID。
 
 <ChatExample
   :messages="[
@@ -116,7 +118,7 @@ order: 42
 
 <CommandUsage usage="petal bud <passcode>" :params="['passcode=领取口令']" permission="public" :aliases="['petals bud']" />
 
-此命令用于通过口令领取红包，返回领取结果与获取的花瓣数量。
+使用口令领取红包，返回领取结果与获得的花瓣数量。
 
 <ChatExample
   :messages="[
@@ -135,7 +137,7 @@ order: 42
 
 <CommandUsage usage="petal bud info <id>" :params="['id=红包 ID']" permission="public" :aliases="['petals bud info']" />
 
-此命令用于查看红包的发送者、口令、总额、份数与领取记录。
+查看红包的发送者、口令、总额、份数与领取记录。
 
 <ChatExample
   :messages="[
@@ -155,7 +157,7 @@ order: 42
 
 <CommandUsage usage="petal bud release" permission="superuser" :aliases="['petals bud release']" />
 
-此命令用于强制释放所有过期的花瓣红包（花苞），返回释放数量。无可释放的过期红包时返回提示信息。
+强制释放全部过期的花瓣红包（花苞），返回释放数量。无过期红包时返回提示。
 
 <ChatExample
   :messages="[

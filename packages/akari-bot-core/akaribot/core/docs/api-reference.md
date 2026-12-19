@@ -7,8 +7,8 @@ outline: [2, 4]
 
 # API 导出索引
 
-本页按模块列出 `akaribot.core.api` 与 `akaribot.core.api.adapters` 的全部公开导出。类的方法、函数签名、参数类型、默认值与说明由构建过程读取源码自动生成。
+`akaribot.core.api` 与 `akaribot.core.api.adapters` 的全部公开导出按模块列在下方。类方法、函数签名、参数类型、默认值与说明均由构建流程从源码自动提取。
 
-若某个参数在 docstring 中未写明用途，清单仅显示其名称与类型。
+参数未在 docstring 中注明用途时，清单仅展示名称与类型。
 
 <!-- API_CATALOG -->

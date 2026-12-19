@@ -5,7 +5,7 @@ submenu: 钩子
 
 # parser_errors
 
-此模块用于统一处理命令与正则表达式抛出的异常，当前区分 <DocMetric name="core.parser_errors" /> 类反馈路径：
+统一处理命令与正则表达式抛出的异常，当前区分 <DocMetric name="core.parser_errors" /> 类反馈路径：
 
 <FactList source="core.parser_errors" />
 

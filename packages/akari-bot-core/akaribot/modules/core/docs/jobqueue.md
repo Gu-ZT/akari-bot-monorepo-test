@@ -4,7 +4,7 @@ order: 55
 
 # jobqueue
 
-此模块可以清空数据库后端的 JobQueue 任务队列。模块级权限为超级用户。
+清空数据库后端的 JobQueue 任务队列，需要超级用户权限。
 
 ## 命令
 
@@ -12,7 +12,7 @@ order: 55
 
 <CommandUsage usage="jobqueue clear" permission="superuser" />
 
-此命令用于清空数据库后端的 JobQueue 任务队列，正在执行的任务也会一并删除。
+删除队列中的全部任务，正在执行的任务也会一并清除。
 
 <ChatExample
   :messages="[

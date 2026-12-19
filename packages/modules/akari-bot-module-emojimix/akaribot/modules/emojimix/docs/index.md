@@ -1,6 +1,6 @@
 # emojimix
 
-此模块用于将 2 个 Emoji 合成为一张 Emoji Kitchen 图片，支持随机组合，也可以查询支持的 Emoji 列表。
+将 2 个 Emoji 合成为 1 张 Emoji Kitchen 图片，支持随机组合与可用列表查询。
 
 ## 命令
 
@@ -8,19 +8,12 @@
 
 <CommandUsage :usage="['emojimix', 'emojimix <emoji1> [<emoji2>]']" :params="['emoji1=参与合成的第一个 Emoji', 'emoji2=可省略，参与合成的另一个 Emoji']" permission="public" />
 
-此命令用于将 2 个 Emoji 合成为一张图片。
+生成 2 个 Emoji 的合成图片，回复首行以 `+` 连接原 Emoji，下方附上图片。
 
-说明：
-
-- 省略参数时，机器人会随机选取一对可合成的 Emoji。
-- 仅提供 1 个参数时，机器人会随机选取能够与该参数合成的 Emoji。
-- 提供 2 个参数时，除了使用空格分隔，也可以连写为 `emoji1+emoji2`，或直接连续输入 2 个 Emoji。
-- 每个参数为单个 Emoji，支持由多个码位组成的 Emoji（例如带有肤色修饰的 Emoji）。
-- 参数包含非 Emoji 字符时，机器人会提示输入的 Emoji 无效。
-- 参数为 Emoji 但未收录在支持列表中时，机器人会提示对应的 Emoji 不受支持。
-- 2 个 Emoji 均在支持列表中但无法组合时，机器人会提示不支持该 Emoji 组合。
-
-返回结果的第一行为使用 `+` 连接的 2 个 Emoji，下方为合成后的图片。
+- 省略参数：随机选取 1 对可合成的 Emoji。
+- 仅传 1 个参数：随机抽取可与之合成的搭档。
+- 传入 2 个参数：可用空格分隔，也可连写为 `emoji1+emoji2` 或直接相邻输入。支持多码位 Emoji（例如带肤色修饰的字符）。
+- 异常提示：含非 Emoji 字符提示无效，不在支持列表内提示不受支持，2 个均可识别但无对应合成图则提示不支持该组合。
 
 示例：
 
@@ -36,13 +29,11 @@
 
 <CommandUsage usage="emojimix list [<emoji>]" :params="['emoji=要查询搭档的 Emoji']" permission="public" />
 
-此命令用于列出全部支持的 Emoji，或查询可与指定 Emoji 组合的其他 Emoji。
+查询全部支持的 Emoji，或查看指定 Emoji 的可合成搭档。
 
-说明：
-
-- 省略参数时，机器人会列出全部支持的 Emoji。
-- 提供 `<emoji>` 参数时，机器人会列出可与该 Emoji 组合的其他 Emoji。如果指定的 Emoji 未收录在支持列表中，机器人会提示该 Emoji 不受支持。
-- 当结果超过 200 个 Emoji 时，机器人在 Discord 平台上按每 200 个一组分批发送，在其余平台则合并为一条消息发送。
+- 省略参数时列出全部支持的 Emoji。
+- 指定 `<emoji>` 时返回可与之合成的列表，未收录则提示不受支持。
+- 结果超过 200 个时，Discord 平台每 200 个分批发送，其他平台合并为 1 条消息发出。
 
 示例：
 

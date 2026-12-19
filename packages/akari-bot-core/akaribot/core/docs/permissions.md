@@ -1,30 +1,26 @@
 # 权限
 
-本文介绍 AkariBot 的权限分层模型、代码声明方式与运行时管理命令。阅读前建议先通过[模块开发](module-development.md)了解模块与命令注册方式。
+AkariBot 的权限体系涵盖角色分层、模块与命令级门槛，以及机器人自身在平台侧的能力权限。模块与命令注册方式参见[模块开发](module-development.md)。
 
 ## 权限分层速查
 
-权限由低到高分为 <DocMetric name="core.permission_levels" /> 层，按使用场景选择对应门槛即可：
+权限由低到高分为 <DocMetric name="core.permission_levels" /> 层。
 
 <FactList source="core.permission_levels" />
 
-框架按 `required_base_superuser` → `required_superuser` → `required_admin` 的顺序校验，任一项未通过即拒绝执行。
+框架依次校验 `required_base_superuser`、`required_superuser` 与 `required_admin`，任一项未通过即拒绝执行。
 
 ## 在代码中声明权限
 
 ### 模块级权限
 
-在 `module()` 中声明的权限对模块内全部命令生效。
-
-示例：
+`module()` 中声明的权限对模块内全部命令生效。
 
 ```python
 from akaribot.core.api import module
 
 demo = module("demo", required_admin=True)
 ```
-
-说明：
 
 - 非基础模块仍需要在场景内执行 <CommandInline command="module enable" /> 后才可使用。声明了 `required_superuser=True` 的模块仅允许超级用户启用。
 - 声明了 `available_without_enable=True` 的命令不受场景启用状态限制。
@@ -33,33 +29,25 @@ demo = module("demo", required_admin=True)
 
 `@<模块>.command()` 与 `@<模块>.regex()` 接受同名的 3 个布尔参数，用于为单个入口追加更严格的要求。
 
-示例：
-
 ```python
 @demo.command("export <target>", required_superuser=True)
 async def _(msg, target: str):
     ...
 ```
 
-命令级权限仅能在模块级权限的基础上提高要求，不能降低限制门槛。
-
-运行时也可调用 `await msg.check_permission()` 或 `msg.check_super_user()` 动态判断权限。
+命令级权限仅能在模块级权限的基础上提高要求，不能降低限制门槛。运行时也可调用 `await msg.check_permission()` 或 `msg.check_super_user()` 动态判断权限。
 
 ### 机器人平台权限
 
-通过 `required_bot_permissions` 声明模块在启用前要求机器人具备的平台权限。
-
-示例：
+`required_bot_permissions` 声明模块在启用前要求机器人具备的平台权限。
 
 ```python
 demo = module("demo", required_bot_permissions=["can_manage_messages"])
 ```
 
-可选字段对应 `BotState` 的 <DocMetric name="core.platform_permissions" /> 个属性，按类别说明如下：
+可选字段对应 `BotState` 的 <DocMetric name="core.platform_permissions" /> 个属性。
 
 <FactList source="core.platform_permissions" />
-
-说明：
 
 - `event` 与 `regex` 模块自动附带 `can_read_all_messages`，`rss` 模块自动附带 `can_send_proactive_messages`。
 - 仅当平台明确返回 `False` 时判定为缺少权限，返回 `None` 或查询失败时按未知状态放行。<CommandInline command="module enable all" /> 会跳过缺少机器人权限的模块。
@@ -70,7 +58,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 场景自定义管理员以 Union ID 保存在 `TargetUnionInfo.custom_admins`，同一用户绑定的多个平台账号共享该权限。
 
-`admin` 模块提供以下命令（模块本身要求场景管理员权限）：
+`admin` 模块本身要求场景管理员权限，提供以下命令：
 
 | 命令 | 说明 |
 | --- | --- |
@@ -80,16 +68,14 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 ### 超级用户与基础超级用户
 
-超级用户由 `superuser` 模块（别名 `su`）管理，`<user>` 必须为形如 `QQ|284719305` 的完整用户 ID。常用命令如下：
+超级用户由 `superuser` 模块（别名 `su`）管理，`<user>` 必须为形如 `QQ|284719305` 的完整用户 ID。
 
 | 命令 | 说明 |
 | --- | --- |
 | <CommandInline command="superuser add <user>" /> | 标记为超级用户（数据库中尚无记录时先交互确认并初始化 Union） |
 | <CommandInline command="superuser remove <user>" /> | 撤销超级用户标志（移除自己时要求确认） |
 
-`base_superuser` 仅能通过 `config.toml` 的 `[config]` 配置表维护（支持列表或单个字符串）。
-
-在初始化前阶段（`pre-init`），名单中的账号会自动写入数据库并标记为超级用户。
+`base_superuser` 仅能通过 `config.toml` 的 `[config]` 配置表维护（支持列表或单个字符串）。在初始化前阶段（`pre-init`），名单中的账号会自动写入数据库并标记为超级用户。
 
 <NoticeBox type="danger" title="谨慎授予超级用户">
 
@@ -101,7 +87,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 ### 单模块授权
 
-超级用户可通过 `auth` 模块将单个 `required_superuser` 模块的执行权授予普通用户。常用命令如下：
+超级用户可通过 `auth` 模块将单个 `required_superuser` 模块的执行权授予普通用户。
 
 | 命令 | 说明 |
 | --- | --- |

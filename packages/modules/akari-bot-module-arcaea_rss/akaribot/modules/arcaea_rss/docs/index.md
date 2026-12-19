@@ -1,10 +1,10 @@
 # arcaea-rss
 
-此模块用于定时检查 Arcaea 的官方安装包信息，发现新版本时向已启用此模块的会话推送版本号与下载地址。
+定时轮询 Arcaea 官方安装包信息，检测到新版本后向已启用的会话推送版本号与下载地址。
 
 ## 推送
 
-管理员在需要接收推送的会话中执行 <CommandInline command="module enable arcaea-rss" /> 启用此模块。此后，后台定时任务会在发现新版本时自动发送推送消息，同一版本仅推送一次。
+管理员在目标会话执行 <CommandInline command="module enable arcaea-rss" /> 即可订阅。后台任务发现版本更新时自动推送，同一版本仅推送 1 次。
 
 ## 推送示例
 

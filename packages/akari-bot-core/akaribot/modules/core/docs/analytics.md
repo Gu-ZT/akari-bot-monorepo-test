@@ -4,7 +4,7 @@ order: 61
 
 # analytics
 
-此模块用于统计命令的调用次数与分布。模块级权限为超级用户。
+统计命令的调用次数与分布，全模块需要超级用户权限。
 
 ## 统计查询
 
@@ -12,7 +12,7 @@ order: 61
 
 <CommandUsage usage="analytics" permission="superuser" :aliases="['ana']" />
 
-此命令输出命令总调用次数、今日调用次数与首条记录的时间。
+输出总调用次数、今日调用次数与首条记录的时间。
 
 <ChatExample
   :messages="[
@@ -29,7 +29,7 @@ order: 61
 
 <CommandUsage usage="analytics days [<module>]" :params="['module=按模块名筛选，省略则不筛选']" permission="superuser" :aliases="['ana days']" />
 
-此命令输出近 30 天的命令调用次数折线图，可按模块筛选。
+绘制近 30 天的命令调用次数折线图，支持按模块筛选。
 
 <ChatExample
   :messages="[
@@ -46,7 +46,7 @@ order: 61
 
 <CommandUsage usage="analytics year [<module>]" :params="['module=按模块名筛选，省略则不筛选']" permission="superuser" :aliases="['ana year']" />
 
-此命令输出近 12 个月的命令调用次数折线图，可按模块筛选。
+绘制近 12 个月的命令调用次数折线图，支持按模块筛选。
 
 <ChatExample
   :messages="[
@@ -63,7 +63,7 @@ order: 61
 
 <CommandUsage usage="analytics modules [<rank>]" :params="['rank=列出的模块数，默认为 30']" permission="superuser" :aliases="['ana modules']" />
 
-此命令以横向条形图展示各模块的命令调用排行榜，`<rank>` 默认为 30。
+以横向条形图展示各模块的调用排行榜，`<rank>` 默认为 30。
 
 <ChatExample
   :messages="[
@@ -72,6 +72,8 @@ order: 61
   ]"
 />
 
-统计功能停用时，机器人提示该功能已停用。缺少 `matplotlib` 时，机器人仅提示安装 `image` 可选依赖组（extra）并跳过图表生成。
+## 运行条件与数据来源
 
-统计数据通过 `telemetry` 写入，参见 [telemetry](telemetry.md)。
+- 统计功能停用时，所有子命令均提示已停用。
+- 缺少 `matplotlib` 时跳过图表生成，仅提示安装 `image` 可选依赖组（extra）。
+- 统计数据由 `telemetry` 写入，参见 [telemetry](telemetry.md)。

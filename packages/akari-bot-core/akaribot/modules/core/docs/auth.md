@@ -4,7 +4,7 @@ order: 13
 
 # auth
 
-此模块用于将指定模块的超级用户权限授予其他用户。模块级权限为超级用户。授权仅对声明了 `required_superuser` 的模块生效。
+将指定模块的超级用户权限授予其他用户，全模块需要超级用户权限。授权仅对声明了 `required_superuser` 的模块生效。
 
 ## 权限转授
 
@@ -12,7 +12,7 @@ order: 13
 
 <CommandUsage usage="auth add <user> <module>" :params="['user=带平台前缀的用户完整 ID', 'module=声明了仅超级用户授权使用的模块名']" permission="superuser" />
 
-此命令将指定模块的超级用户权限授予目标用户。执行前需要按提示确认，授权信息中会同时记录授权者。目标模块未声明 `required_superuser` 时，此命令会被拒绝。
+向目标用户授予指定模块的超级用户权限。执行前需要按提示确认，记录中会保留授权者。目标模块未声明 `required_superuser` 时拒绝授权。
 
 <ChatExample
   :messages="[
@@ -38,7 +38,7 @@ order: 13
 
 <CommandUsage usage="auth remove <user> <module>" :params="['user=带平台前缀的用户完整 ID', 'module=声明了仅超级用户授权使用的模块名']" permission="superuser" />
 
-此命令用于撤销授权，仅删除当前用户自身授予的条目。授权者失去超级用户身份后，对应的授权随之失效。
+撤销授权，仅删除当前用户自身授予的条目。授权者失去超级用户身份后，对应授权随之失效。
 
 <ChatExample
   :messages="[
@@ -51,7 +51,7 @@ order: 13
 
 <CommandUsage usage="auth list <user>" :params="['user=带平台前缀的用户完整 ID']" permission="superuser" />
 
-此命令用于列出用户获得的模块授权。
+列出指定用户获得的模块授权。
 
 <ChatExample
   :messages="[

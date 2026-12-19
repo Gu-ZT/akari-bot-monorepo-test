@@ -1,8 +1,6 @@
 # 编写用例
 
-本文介绍测试用例的目录约定、装饰器写法、常用匹配器与测试环境差异。运行器与 pytest 插件的差异参见[测试框架](index.md)。
-
-`@func_case` 适用于独立测试文件中的集成测试，`@case` 适用于直接在命令定义上方声明的命令内联用例。
+独立测试文件中的集成测试使用 `@func_case`，命令定义上方的内联用例使用 `@case`。运行器与 pytest 插件的差异参见[测试框架](index.md)。
 
 ## 文件位置
 
@@ -19,7 +17,7 @@
 
 ## `@func_case`
 
-由 `@func_case` 标记的异步函数为一个测试用例，其参数为 `Tester`。用例通常在末尾返回 `tester`，框架也会从传入对象中收集测试结果。在 pytest 前端下，任一子测试失败时，该 pytest 用例直接判定为失败。
+由 `@func_case` 标记的异步函数为一个测试用例，参数为 `Tester`。用例通常在末尾返回 `tester`，框架也会从传入对象中收集测试结果。在 pytest 前端下，任一子测试失败时，该 pytest 用例直接判定为失败。
 
 示例：
 
@@ -37,14 +35,16 @@ async def test_version(tester: Tester):
     return tester
 ```
 
-`Tester` 提供 2 个检查方法：
+### `Tester` 常用方法
 
 - `await tester.integrate(input_, expected=None, note=None, timeout=None, *, platform=None, require_enable=False, superuser=True, admin=True)`：发送一条命令并校验输出。`input_` 为字符串列表时表示连续多条消息，用于交互式命令。关键字参数用于覆盖会话平台、模块启用检查与权限身份。
 - `await tester.test(func, note=None)`：调用纯函数或布尔判断函数，返回 `True` 即通过，支持同步与异步函数。
+- `tester.mock_config(ConfigCls, 字段=值)`：返回上下文管理器，用于在进程内覆盖配置项。
 
-`Tester` 还提供 `mock_config(ConfigCls, 字段=值)`，返回上下文管理器，用于在进程内覆盖配置项。
+`expected` 参数接收 `Expectation` 实例。传入 `None` 时，不同前端的处理方式不同：
 
-`expected` 参数接收 `Expectation` 实例。在自研运行器中传入 `None` 表示需要人工复核，在 CI 模式下该子测试会标记为 SKIP。pytest 前端将 `expected=None` 的子测试直接判定为通过。
+- **自研运行器**：非 CI 模式下等待人工复核，CI 模式下标记为 SKIP。
+- **pytest 前端**：直接判定为通过。
 
 ## `@case`
 
@@ -88,21 +88,25 @@ async def _(msg: Bot.MessageSession, word: str):
 
 `Contains` 同时检查纯文本与带媒体描述的完整文本。`ActionContains` 用于撤回、禁止发言等平台操作。
 
-`HasI18N(key, **params)` 用于校验本地化文案键名与插值参数，按以下规则判定：
+### `HasI18N` 判定规则
+
+`HasI18N(key, **params)` 用于校验本地化文案键名与插值参数：
 
 - **捕获与参数匹配**：在 `as_sendable()` 渲染前捕获 `I18NContext` 与内嵌的 `{I18N:...}` 记录。支持按 `params` 子集匹配，参数值可传入具体值、`Expectation` 或布尔判断函数。
-- **渲染回退**：对于直接调用 `session.locale.t(...)` 的命令，当 `params` 提供了模板声明的全部占位符取值时，匹配器会自动改用当前 `session_info` 渲染文案并匹配输出文本。
+- **渲染回退**：对于直接调用 `session.locale.t(...)` 的命令，当 `params` 提供了模板声明的全部占位符取值时，匹配器自动改用当前 `session_info` 渲染文案并匹配输出文本。
 - **键名与完整性校验**：语言文件中不存在指定键名时直接抛出 `KeyError`，防止拼写错误或已删除的键在 `Not(HasI18N(...))` 中误判定为通过。输出中残留未展开的 `{I18N:...}`、`${...}` 或 `{TERM:...}` 标记时判定为失败。
 
 ## 测试环境
 
-集成测试直接调用生产解析器 `akaribot/core/builtins/parser/message.py` 中的 `parser()`，会话对象由 `akaribot/testing/mock/session.py` 的 `MockMessageSession` 提供。`run_test_case()` 在消息进入解析器前准备好默认测试状态：
+### 默认状态与参数覆盖
+
+集成测试直接调用生产解析器 `akaribot/core/builtins/parser/message.py` 中的 `parser()`，会话对象由 `akaribot/testing/mock/session.py` 的 `MockMessageSession` 提供。`run_test_case()` 在消息进入解析器前准备好默认状态：
 
 - 为测试发送者设置超级用户标记。
 - 在测试场景中一次性启用全部模块，使 <CommandInline command="coin" /> 等命令可以直接发送。
 - 通过测试配置停用服务条款（ToS），防止连续命令触发频率限制。
 
-需要验证平台过滤、模块启用状态或权限判定时，可以为 `tester.integrate()` 或 `@case` 传入下列关键字参数（省略时保持默认行为）：
+验证平台过滤、模块启用状态或权限判定时，向 `tester.integrate()` 或 `@case` 传入下列关键字参数（省略时保持默认行为）：
 
 | 参数 | 作用 |
 | --- | --- |
@@ -128,7 +132,7 @@ await tester.integrate(
 
 每次调用 `tester.integrate()` 前，测试框架都会清除解析器的重复匹配指纹缓存，确保连续发送相同格式的正则消息都能独立触发。用例本身仍应仅校验对外可观察行为，避免依赖这些内部实现细节。
 
-测试环境还提供以下模拟组件：
+### 模拟组件
 
 - `mock/environment.py`：`MockEnvironment` 定义会话的场景前缀、启用检查与权限身份。
 - `mock/database.py`：内存 SQLite，运行用例前重新构建。
@@ -140,31 +144,32 @@ await tester.integrate(
 - `mock/webrender.py`：按 URL 回放 WebRender 源码与占位截图。
 - `mock/session.py`：记录 `sent`、`action` 与按钮数据，并按 `MockEnvironment` 判定原生管理权限。
 
-需要替换 `Config` 等全局对象时，请使用 `unittest.mock.patch`。
+需要替换 `Config` 等全局对象时，使用 `unittest.mock.patch`。
 
 ## Fixture
 
-`load_modules()` 默认调用 `load_http_fixtures()` 与 `load_webrender_fixtures()`，自动发现并加载各包 `tests/fixtures/http/` 与 `tests/fixtures/webrender/` 下的录制数据，同时默认拦截未录制的网络请求。
+`load_modules()` 默认调用 `load_http_fixtures()` 与 `load_webrender_fixtures()`，自动发现并加载各包 `tests/fixtures/http/` 与 `tests/fixtures/webrender/` 下的录制数据，同时默认拦截未录制的网络请求。设置 `AKARI_TEST_ALLOW_LIVE_HTTP=1` 时放行未录制的请求。
 
-新增网络模块用例或合成数据时，请使用以下工具录制或构造数据：
+录制或构造工具：
 
-- HTTP 响应使用 `tools/capture_http_fixtures.py` 录制，手动构造时可调用 `save_fixture()`。
-- WebRender 数据使用 `tools/capture_webrender_fixtures.py` 录制。
-- 定时任务的 HTTP 与 WebRender Fixture 使用 `tools/capture_schedule_fixtures.py` 捕获。
-- 无法录制的合成 Fixture 使用 `tools/build_synthetic_fixtures.py` 构造。
-
-设置 `AKARI_TEST_ALLOW_LIVE_HTTP=1` 时放行未录制的请求。
-
-HTTP 录制数据的文件名根据 URL、请求方法与请求体摘要计算哈希值生成。同一 URL 的不同请求体分别保存为独立文件。
+- HTTP 响应：使用 `tools/capture_http_fixtures.py` 录制，手动构造时调用 `save_fixture()`。文件名根据 URL、请求方法与请求体摘要计算哈希值生成，同一 URL 的不同请求体分别保存为独立文件。
+- WebRender 数据：使用 `tools/capture_webrender_fixtures.py` 录制。
+- 定时任务 Fixture：使用 `tools/capture_schedule_fixtures.py` 捕获 HTTP 与 WebRender 数据。
+- 合成 Fixture：无法录制时使用 `tools/build_synthetic_fixtures.py` 构造。
 
 ## 常见陷阱
+
+### 运行方式
 
 - 自动化运行必须设置 `CI=1`，未设置时人工复核与交互输入会在非交互终端中阻塞。
 - 包内 `@func_case` 用例也可由 pytest 收集。子测试失败时，该 pytest 用例直接判定为失败。
 - pytest 前端的单个用例超时通过 `@pytest.mark.akari_timeout` 或 `AKARI_TEST_TIMEOUT` 调整。
 - `python -m akaribot.testing.run_one` 强制启用 CI 模式，仅适用于自动化验证用例。结束时调用的 `os._exit` 会跳过常规清理。
+- 请勿在本机运行全量测试。全量测试在 CI 中运行，本机开发仅需运行与改动相关的测试文件或测试函数。
+
+### 断言与环境
+
 - 仅检查对外行为，避免依赖私有属性、调用次数、日志条数或提示文案的完整措辞。校验固定提示、状态消息或错误分支时，优先使用 `HasI18N` 匹配本地化键名与关键参数。
 - 比较结构化返回值时优先声明必需字段，避免因新增字段导致既有用例失败。
 - 集成用例会启动队列轮询与后台任务。用例结束前确保会话正常关闭，避免残留未完成的后台任务。
-- 在 Windows 下运行中文测试时，请设置 `PYTHONIOENCODING=UTF-8`。
-- 请勿在本机运行全量测试。全量测试在 CI 中运行，本机开发仅需运行与改动相关的测试文件或测试函数。
+- 在 Windows 下运行中文测试时，设置 `PYTHONIOENCODING=UTF-8`。

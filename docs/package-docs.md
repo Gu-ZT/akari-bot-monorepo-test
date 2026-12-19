@@ -1,10 +1,8 @@
 # 包文档编写指南
 
-本文说明成员包文档的目录结构、元数据配置、主题组件与编写规范。
+仓库内每个可安装包都在各自的导入包目录下维护 `docs/` 目录。文档引擎收集这些目录并合并构建为 VitePress 站点，同一文档入口配置同时供 `akaribot docs list` 与站点构建使用。
 
-仓库内每个可安装包都在各自的导入包目录下包含 `docs/` 目录。文档引擎收集各成员包文档目录并合并构建为 VitePress 站点，同一文档入口配置同时供 `akaribot docs list` 与站点构建使用。
-
-为成员包接入文档站点通常仅需 4 步：
+接入文档站点需要 4 步：
 
 1. 在导入包根目录下新建 `docs/index.md`（模块包可按需补充 `development.md`）。模块包存在该文件时，`module()` 会在运行时自动标记该模块有在线文档，供 `~help` 展示文档链接。
 2. 在 `docs/config/global/docs.global.toml` 中声明标题、简介与侧边栏分类。
@@ -15,7 +13,7 @@
 
 `docs/` 必须位于**导入包根目录**，包根目录、仓库根目录与测试目录下的 `docs/` 不参与收集。发现过程按 `akaribot.docs` entry point 的导入路径静态定位包目录，直接读取静态文件，因此 `docs/` 必须随 wheel 分发。
 
-模块包的标准目录结构如下：
+模块包的标准目录结构：
 
 ```text
 packages/akari-bot-module-my/
@@ -33,7 +31,7 @@ packages/akari-bot-module-my/
 
 ## `docs/config/global/docs.global.toml`
 
-该文件是包文档元数据的默认层。包内可以再放置 `docs/config/docs.toml`，按同名键覆盖默认值。2 个位置都接受 JSON 文件，文件名分别为 `docs.global.json` 与 `docs.json`。若缺少 `docs/config/` 则回退读取兼容路径 `docs/doc.toml`。
+该文件是包文档元数据的默认层。包内可再放置 `docs/config/docs.toml`，按同名键覆盖默认值。2 个位置都接受 JSON 文件，分别为 `docs.global.json` 与 `docs.json`。缺少 `docs/config/` 时回退读取兼容路径 `docs/doc.toml`。
 
 | 字段 | 说明 |
 | --- | --- |
@@ -50,27 +48,23 @@ packages/akari-bot-module-my/
 | `avatar` | 相对包目录的图片文件，作为命令对话示例中的机器人头像。多个包声明时优先采用目录顺序靠前的项 |
 | `[locales.<标签>]` | 该语言的 `title` 与 `summary`。未列出的语言沿用默认值 |
 
-若 `logo` 或 `avatar` 指向包目录之外，或对应文件不存在，生成器会忽略该项并触发告警。若 `category` 配置为数组或其他非字符串类型，生成器同样会忽略该项并触发告警。
+字段校验与排序规则：
 
-同一分类的包在侧边栏放入同一 2 级分组。`category_order` 仅控制分类之间的顺序，包在分类内仍按 `order`、标题与 key 排序。
+- `logo` 或 `avatar` 指向包目录之外或文件不存在时，生成器忽略该项并触发告警。`category` 为数组或其他非字符串类型时同理。
+- 同一分类的包放入同一 2 级分组。`category_order` 仅控制分类间顺序，分类内部仍按 `order`、标题与 key 排序。
+- `overview = false` 适用于直接以多页面呈现的包。生成器跳过 `index.md` 与包根目录链接，`nav`、分组页与包入口指向按 `order` 与路径排序的第一页。分组内仅有 1 个无概览页的包时，侧边栏省略重复的包标题。
 
-`overview = false` 适用于直接以多页面形式呈现的包。生成器会跳过 `index.md` 与包根目录链接。
-
-`nav`、分组页与包入口指向该包按 `order` 与路径排序后的第一页，侧边栏仅列出页面。分组内仅包含 1 个无概览页的包时，侧边栏省略重复的包标题。
-
-未填写 `kind` 时，生成器按包 key 推断分组：
+未填写 `kind` 时，生成器按包 key 推断分组（因此第三方模块包与适配器包建议分别使用 `module-` 与 `adapter-` 前缀）：
 
 - `core`、`builtin`、`cli`、`testing`：保持原样。
 - `module-*`、`adapter-*`、`assets-*`：分别归入模块、适配器与资源分组。
 - 其他 key：归入 `library`。
 
-分组控制导航入口与所在分组页的位置，因此第三方模块包与适配器包建议使用 `module-` 与 `adapter-` 前缀。
-
 ## 模块属性卡
 
-`docs/config/global/docs.global.toml` 支持使用 `[[meta.modules]]` 声明页首属性卡，生成器会将其渲染为 `ModuleMeta` 组件，无需在 Markdown 中手写标签。
+`docs/config/global/docs.global.toml` 支持通过 `[[meta.modules]]` 声明页首属性卡，由生成器渲染为 `ModuleMeta` 组件，无需手写标签。
 
-当前仓库的模块文档省略该表，因为模块名称、别名与权限已配置在每条命令的 `CommandUsage` 上，页首无需重复展示。第三方包需要概览表时仍可按以下格式声明：
+当前仓库的模块文档省略该表。模块名称、别名与权限已写在每条命令的 `CommandUsage` 上，页首无需重复。第三方包需要概览表时可按以下格式声明：
 
 ```toml
 [[meta.modules]]
@@ -97,7 +91,7 @@ permission = "public"
 | `forced` / `hidden` | 强制启用 / 已隐藏 |
 | `note` | 卡片上的补充说明 |
 
-属性卡描述模块级信息。命令级权限配置在每条命令的 `CommandUsage` 上。单个包注册多个模块时按声明顺序列出。
+属性卡描述模块级信息，命令级权限配置在每条命令的 `CommandUsage` 上。单个包注册多个模块时按声明顺序列出。
 
 ## 站点主题与组件
 
@@ -142,41 +136,37 @@ source = "auto"   # auto | bundled | file:<模板路径>
 | `<ChatExample :buttons="[{ label: { key: 'my.btn.detail' }, reply: '用户：~wiki 词条' }]" />` | 消息下方的操作按钮，`label`、`loading`、`reply` 均支持字符串或 `{ key, params?, scope? }`，点击后将 `reply` 或 `messages` 追加至对话末尾。`oneShot` 为 `true` 时点击后禁用同组其余按钮 |
 | `<ChatExample :card="{ title: '歌曲名', description: '歌手', url: 'https://example.com' }" />` | 机器人回复末尾的卡片消息 |
 
-内置 `bundled` 主题提供简化呈现，与外部模板的主要差异如下：
+内置 `bundled` 主题提供简化呈现，与外部模板的差异：
 
 - **同名基础组件**：提供 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`NoticeBox`、`CommandUsage`、`ChatExample`、`PackageDependencies`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CliCommandList`、`PackageCatalog`、`DocMetric` 与 `FactList` 的基础实现。
 - **仅外部模板支持**：`CommandUsage` 的 `params` 悬浮提示与 `platforms` / `excluded` 平台徽章。
 - **`ChatExample` 差异**：内置主题按纯文本渲染气泡并隐藏头像，图片点击后在新标签页打开。
 
-跨多个页面重复出现的固定说明段落（例如开发者提示、适配器出站代理规则、开放平台公共参考链接）统一存放在 `packages/akari-bot-cli/akaribot/cli/docs_engine/snippets/` 下。生成站点时这些片段会复制至 `_snippets/`，页面通过单独成行的 `<!-- @include: @/_snippets/<文件名>.md -->` 引入。
+跨页重复的固定说明（例如开发者提示、适配器出站代理规则、开放平台公共参考链接）统一放在 `packages/akari-bot-cli/akaribot/cli/docs_engine/snippets/`。生成站点时这些片段会复制至 `_snippets/`，页面用单独成行的 `<!-- @include: @/_snippets/<文件名>.md -->` 引入。
 
-外部模板的组件使用 Material 3 Expressive（M3E）配色变量，外观会随读者的主题色、深色与浅色模式以及对比度设置自动变化。组件仅在构建后的站点中渲染，直接在 Markdown 阅读器中会显示为标签。
+外部模板的组件使用 Material 3 Expressive（M3E）配色变量，外观随主题色、深色与浅色模式及对比度设置自动变化。组件仅在构建后的站点中渲染，在 Markdown 阅读器中直接显示为标签。
 
-属性卡由生成器注入，其他组件按需使用，正文仍以 Markdown 为主。数据流向、进程内状态这类补充说明放在卡片之后的正文段落中。
+属性卡由生成器注入，其余组件按需使用，正文以 Markdown 为主。数据流向、进程内状态等补充说明放在卡片之后的正文中。
 
 ## 模块页面结构
 
-模块文档通常分为“使用方法”和“安装与开发”2 部分，按读者划分内容。
+模块文档通常分为“使用方法”和“安装与开发”2 部分，按读者拆分。
 
-内置模块省略包级概览页，每个模块各自独立成页。页面文件名使用模块名称，其中 `update&restart` 命名为 `update-restart.md`。
+内置模块省略包级概览页，每个模块独立成页，文件名使用模块名称（`update&restart` 命名为 `update-restart.md`）。导航默认进入第一页，侧边栏直接列出命令模块与配置、工具页面，非命令钩子归入“钩子”子菜单。
 
-导航默认进入第一页。侧边栏直接列出命令模块与配置、工具页面，非命令钩子页面归入“钩子”子菜单。
+- **`index.md`（使用说明）**：面向使用者，仅写模块用途、触发方式、返回内容及用户可见的限制与提示。安装命令、配置字段、数据表、依赖与内部实现归入开发页。
+- **多子命令分组**：用 `##` 分组，命令仍用 `###`，独立成节并保留在同一页面内。
+- **对话示例与图片**：使用默认前缀 `~`，仅展示默认配置下可直接使用的结果。图片放在包内 `docs/` 下，用 `![说明](相对路径)` 引用。
+- **配置、数据与别名**：使用 `ModuleConfig`、`ModuleData` 与 `ModuleAlias` 展示，每项仅说明 1 次，不在每条命令下重复。
+- **内置模块省略属性卡**：`docs/config/global/docs.global.toml` 默认省略 `[[meta.modules]]`，页面顶部不显示模块清单表。第三方包仍可声明。
 
-- `index.md` 是使用说明，面向使用者。仅说明模块用途、触发方式、返回内容及用户可见的限制与提示（安装命令、配置字段、数据表、依赖与内部实现均归入开发页）。
-- 模块有多个子命令组时使用 `##` 分组，命令仍使用 `###`，独立成节并保留在同一页面内。
-- 对话示例使用默认前缀 `~`，仅展示仓库默认配置下可直接使用的结果。需要图片结果时使用 `![说明](相对路径)` 引用包内图片，图片存放在包内 `docs/` 目录下。
-- 配置与数据表 2 节使用 `ModuleConfig` 与 `ModuleData` 展示对应信息，模块级别名使用 `ModuleAlias`。每项仅说明 1 次，避免在每条命令上重复。
-- 仓库内置模块的 `docs/config/global/docs.global.toml` 默认省略 `[[meta.modules]]`，页面顶部无需展示模块清单表。第三方包仍可声明该表以渲染页首属性卡。
+使用 `akari-bot-docs-template` 时，同一模块目录的页面共享 1 个侧边栏条目，名称取模块名称。有概览页时默认打开“使用方法”页，无概览页时默认打开第一页。
 
-生成器会将同一模块目录下的页面视为同级页面。使用 `akari-bot-docs-template` 时，侧边栏仅显示 1 个模块条目，条目名称使用模块名称。
-
-有概览页时默认打开“使用方法”页，无概览页时默认打开第一页。`development.md` 的标签默认为“安装与开发”，可由实例 `docs.toml` 的 `[labels]` 覆盖，并通过标签栏切换访问。
-
-内置回退主题省略标签栏，开发页作为常规页面在侧边栏直接列出。
+`development.md` 的标签默认为“安装与开发”（可由实例 `docs.toml` 的 `[labels]` 覆盖），通过标签栏切换访问。内置回退主题省略标签栏，开发页直接列在侧边栏。
 
 ## 页面与 front matter
 
-文档目录中的每个 Markdown 文件对应 1 个页面，文件名小写、使用连字符分词。页面可按以下格式添加 front matter：
+每个 Markdown 文件对应 1 个页面，文件名小写、用连字符分词。front matter 示例：
 
 ```markdown
 ---
@@ -189,15 +179,10 @@ submenu: 钩子
 # 命令
 ```
 
-引擎解析 `title`、`order`、`description` 与 `submenu` 4 个单行键值对，分别用于标题、排序、简介与侧边栏分组（仅接受标量，跳过列表或嵌套结构）。其余键原样保留并交由主题读取，例如首页的 `hero`。
-
-页面标题默认提取正文中的第一个一级标题（跳过代码块），无一级标题时使用文件名。
-
-包有概览页时 `index.md` 始终排在最前，无概览页的包按 `order` 与路径排序。
-
-`submenu` 将同一包内取值相同的页面归入同一无链接的 2 级分组，分组名称即字段值。未设置该字段的页面仍在包下直接列出，2 级分组排在未分组页面之后。
-
-文档目录允许收录的文件后缀包括 `.md`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.svg`、`.webp`、`.avif`、`.txt`、`.pdf`，其他后缀的文件会被忽略。文档目录中的符号链接不得指向目录之外。
+- **解析字段**：引擎解析 `title`、`order`、`description` 与 `submenu` 4 个单行标量键值对，跳过列表或嵌套结构。其余键原样传给主题（例如首页的 `hero`）。
+- **默认标题与顺序**：标题默认取正文首个一级标题（跳过代码块），缺失时用文件名。有概览页时 `index.md` 始终排在最前，否则按 `order` 与路径排序。
+- **子菜单**：`submenu` 将同包取值相同的页面归入无链接的 2 级分组，分组名称即字段值，排在未分组页面之后。
+- **允许的文件**：仅收录 `.md`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.svg`、`.webp`、`.avif`、`.txt` 与 `.pdf`，其他后缀会被忽略。符号链接不得指向 `docs/` 目录之外。
 
 ## 声明 entry point
 
@@ -208,38 +193,37 @@ submenu: 钩子
 module-my-module = "akaribot.modules.my_module"
 ```
 
-- key 确定 URL、生成目录名与默认分组，必须匹配 `[A-Za-z0-9][A-Za-z0-9._-]*`。
-- 值仅截取 `:` 之前的导入路径。填写为 `akaribot.modules.my_module:app` 也按包路径处理。
-- key 重复时，排序靠后的条目会被忽略并触发告警。包已安装但 `docs/` 不存在或缺少 Markdown 页面时，系统会跳过该包并记录告警。
-- entry point 仅在安装时写入包元数据。可编辑安装的包若在安装之后才声明 `akaribot.docs`，发现过程会按源码 `pyproject.toml` 的声明补充收录该包并触发告警。
-- 重新安装可刷新元数据，工作区实例可运行 `akaribot module update --all`。按源码补充收录的回退逻辑仅适用于可编辑安装的包。
+- **key 规则**：确定 URL、生成目录名与默认分组，必须匹配 `[A-Za-z0-9][A-Za-z0-9._-]*`。key 重复时，排序靠后的条目被忽略并触发告警。
+- **值规则**：仅截取 `:` 之前的导入路径，写成 `akaribot.modules.my_module:app` 同样按包路径处理。
+- **缺失跳过**：包已安装但 `docs/` 不存在或缺少 Markdown 页面时，跳过该包并记录告警。
+- **可编辑安装回退**：entry point 在安装时写入包元数据。可编辑安装的包若安装后才新增 `akaribot.docs`，发现过程会按源码 `pyproject.toml` 补充收录并触发告警。重新安装或工作区运行 `akaribot module update --all` 可刷新元数据。
 
 `akaribot.core` 与 `akaribot.modules.core` 分别以 `core`、`builtin` 提供文档。CLI 的 `cli` 条目由命令行工具自身合并。
 
 ## 命令与生成产物
 
-`akaribot docs` 提供文档目录查看、主题同步、依赖安装、本机预览、开发热重载、站点构建、部署、状态查询与清理等子命令。完整子命令列表与选项参见 `packages/akari-bot-cli/akaribot/cli/docs/docs-engine.md`，或直接运行 `akaribot docs --help`。
+`akaribot docs` 提供文档目录查看、主题同步、依赖安装、本机预览、开发热重载、构建、部署、状态查询与清理等子命令。完整清单参见 `packages/akari-bot-cli/akaribot/cli/docs/docs-engine.md`，或运行 `akaribot docs --help`。
 
-构建依赖 Node.js 与 `npm`，版本要求和依赖安装方式均由主题清单声明。其中 `install_mode` 为 `ci` 时执行 `npm ci`（内置主题采用此模式），为 `install` 时执行 `npm install`（`akari-bot-docs-template` 采用此模式）。
+构建依赖 Node.js 与 `npm`，版本要求与安装方式由主题清单声明。`install_mode` 为 `ci` 时执行 `npm ci`（内置主题），为 `install` 时执行 `npm install`（`akari-bot-docs-template`）。
 
-生成产物与状态文件默认位于以下路径：
+默认产物路径：
 
 - `cache/docs/src`：生成的站点源码。
 - `cache/docs`：Node.js 工具链与 `node_modules`。
 - `cache/docs/site`：站点构建输出（可由 `build.out_dir` 覆盖）。
 - `.docs/state.json`：构建校验信息与部署记录。
 
-部署目标配置在实例根目录 `docs.toml` 的 `[deploy]` 段。部署密钥仅从环境变量读取，保持配置文件与状态文件无敏感信息。基础路径默认为 `/`，环境变量 `AKARIBOT_DOCS_BASE` 优先。
+部署目标配置在实例根目录 `docs.toml` 的 `[deploy]` 段，密钥仅从环境变量读取。基础路径默认为 `/`，环境变量 `AKARIBOT_DOCS_BASE` 优先。
 
 ## 编写规则
 
-- **简体中文**：包内文档仅使用简体中文。面向用户的固定文案仍使用 `I18NContext`。禁止为文档创建或修改 `locales/` 下 `zh_cn.json` 以外的语言文件，翻译由 Weblate 自动提交。
-- **仅描述当前行为**：省略历史演进，变更历史由 git 记录。
-- **段落不手动折行**：每个段落写在同一行，由渲染器自动换行。中文没有词间空格，源码中的手动换行会在页面上产生多余空格。
-- **一级标题开头**：每页以 `# 标题` 开始，标题与 front matter 的 `title` 一致。
-- **篇幅**：单页 40 至 120 行，仅覆盖功能概述、基本使用与接口行为。
-- **链接**：同包页面使用相对路径。跨包页面按源码目录填写相对路径，生成器会转换为站点 URL，也可直接填写 `/<包 key>/<页面>`。
-- **图片与附件**：放在 `docs/` 下并使用相对路径引用。图片、`.txt` 与 `.pdf` 均会发布至 `/<包 key>/` 路径下，组件内的相对路径同样可用。
+- **简体中文**：仅使用简体中文，面向用户的固定文案仍走 `I18NContext`。禁止为文档改动 `locales/` 下 `zh_cn.json` 以外的文件，翻译由 Weblate 自动提交。
+- **仅描述当前行为**：省略历史演进，历史交给 git 记录。
+- **段落不手动折行**：每段写在同一行，由渲染器自动换行。中文无词间空格，硬换行会在页面上多出空格。
+- **一级标题开头**：每页以 `# 标题` 开头，与 front matter 的 `title` 一致。
+- **篇幅**：单页 40 至 120 行，聚焦功能概述、基本使用与接口行为。
+- **链接**：同包用相对路径。跨包可填源码相对路径（由生成器转为站点 URL），也可直接填 `/<包 key>/<页面>`。
+- **图片与附件**：放在 `docs/` 下并用相对路径引用。图片、`.txt` 与 `.pdf` 会发布至 `/<包 key>/`，组件内相对路径同样可用。
 
 ## 最小示例
 
@@ -268,4 +252,4 @@ summary = "示例模块的功能与命令。"
 order = 100
 ```
 
-`index.md` 以 `# my-module` 开头，说明模块用途，然后按命令分节。安装、配置、权限、数据表与依赖写入 `development.md`。新增页面后运行 `python -m akaribot.core.entrypoints.docs --json` 核对清单与告警，再构建站点。
+`index.md` 以 `# my-module` 开头，说明用途后按命令分节。安装、配置、权限、数据表与依赖放入 `development.md`。新增页面后运行 `python -m akaribot.core.entrypoints.docs --json` 核对清单与告警，再构建站点。

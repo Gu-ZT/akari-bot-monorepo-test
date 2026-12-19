@@ -8,32 +8,27 @@ title: 安装与开发
 
 ## 安装
 
-执行以下命令安装此模块：
-
 ```bash
 akaribot module add akari-bot-module-mod_dl
 ```
 
-安装后，管理员需要在会话中执行 <CommandInline command="module enable mod-dl" /> 启用模块。此模块建议与 `mcmod` 模块搭配使用。
+安装后，管理员在会话中执行 <CommandInline command="module enable mod-dl" /> 启用。可按需与 `mcmod` 搭配使用，也可单独部署。
 
 ## 配置项
 
-此模块使用密钥配置表 `module_mod_dl_secret`，配置文件路径如下：
+密钥配置表 `module_mod_dl_secret` 的路径与覆盖方式：
 
 <ModuleConfig table="module_mod_dl_secret" />
 
-配置表包含以下字段：
+字段说明：
 
 <ModuleConfigFields table="module_mod_dl_secret" />
 
-说明：
-
-- `curseforge_api_key` 为空时，CurseForge 请求改用 `https://mcim.z0z0r4.top` 镜像服务。填写密钥后，请求直接连接官方接口并携带 `x-api-key` 请求标头。
-- 该字段已列入 `manifest.toml` 的 `credential_fields`，框架在启动时会据此检查密钥是否重复。
+`curseforge_api_key` 为空时，CurseForge 请求自动改走 `https://mcim.z0z0r4.top` 镜像。填入密钥后直连官方接口并携带 `x-api-key` 请求标头。该字段已列入 `manifest.toml` 的 `credential_fields`，供框架启动时检查重复密钥。
 
 ## 权限与平台能力
 
-此模块的命令对所有用户开放，适用于全部已接入平台。搜索与版本选择依赖会话内的连续回复。
+命令对所有用户开放，适用于全部已接入平台，交互过程依赖会话内的连续回复。
 
 ## 数据表
 
@@ -41,12 +36,6 @@ akaribot module add akari-bot-module-mod_dl
 
 ## 依赖与外部服务
 
-此模块的运行依赖如下：
-
 <PackageDependencies package="akari-bot-module-mod_dl" />
 
-说明：
-
-- 搜索与文件信息来自 `https://api.modrinth.com/v2` 与 `https://api.curseforge.com/v1`。未配置密钥时，CurseForge 请求改用 `https://mcim.z0z0r4.top` 镜像服务。
-- 2 个站点每次搜索最多返回 10 条结果。未指定版本时，Modrinth 的候选版本来自项目版本列表，CurseForge 的候选版本来自 `latestFilesIndexes` 中的游戏版本。
-- `mcmod` 仅为可选搭配模块，你可以单独安装此模块。
+搜索与文件信息取自 `https://api.modrinth.com/v2` 与 `https://api.curseforge.com/v1`（无密钥时改走镜像站），单站每次最多返回 10 条结果。未指定版本时，Modrinth 候选版本来自项目版本列表，CurseForge 候选版本来自 `latestFilesIndexes` 中的游戏版本。

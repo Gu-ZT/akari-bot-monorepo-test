@@ -8,13 +8,13 @@ title: 安装与开发
 
 ## 安装
 
-请运行以下命令安装此模块：
+运行以下命令安装：
 
 ```bash
 akaribot module add akari-bot-module-langconv
 ```
 
-安装后，管理员需要在会话中执行 <CommandInline command="module enable langconv" /> 启用模块。
+由管理员在会话中执行 <CommandInline command="module enable langconv" /> 启用。
 
 ## 配置项
 
@@ -22,9 +22,9 @@ akaribot module add akari-bot-module-langconv
 
 ## 权限与平台能力
 
-此模块的命令对所有用户开放，可以在所有已接入平台上正常使用。转换目标完全由命令参数指定，适用于任意会话语言。
+命令公开可用，适用于全部已接入平台。目标语言完全由参数决定，与当前会话语言无关。
 
-3 个转换器在首次调用时按需加载，并在进程内复用。
+3 个转换器在首次调用时按需加载，并在进程内缓存复用。
 
 ## 数据表
 
@@ -34,4 +34,4 @@ akaribot module add akari-bot-module-langconv
 
 <PackageDependencies package="akari-bot-module-langconv" />
 
-所有文本转换均在本机进程内完成，无需访问外部网络服务。
+转换全程在本地进程内完成，无需联网。

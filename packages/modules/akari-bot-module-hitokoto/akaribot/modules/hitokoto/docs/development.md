@@ -8,13 +8,13 @@ title: 安装与开发
 
 ## 安装
 
-请使用以下命令安装此模块：
+安装命令：
 
 ```bash
 akaribot module add akari-bot-module-hitokoto
 ```
 
-安装后，管理员需要在会话中执行 <CommandInline command="module enable hitokoto" /> 启用此模块。
+由管理员在会话中执行 <CommandInline command="module enable hitokoto" /> 启用。
 
 ## 配置项
 
@@ -22,9 +22,9 @@ akaribot module add akari-bot-module-hitokoto
 
 ## 权限与平台能力
 
-<CommandInline command="hitokoto" /> 命令对所有用户开放，此模块适用于所有已接入平台。由于回复内容包含链接，运行平台需要支持 URL 消息元素。
+<CommandInline command="hitokoto" /> 对所有用户开放，适用于全部已接入平台。由于回复附带链接，平台需支持 URL 消息元素。
 
-此模块声明支持 `zh_cn` 与 `zh_tw` 2 种语言。会话语言为 `zh_tw` 时，此模块会先通过 `langconv` 将接口返回的文本字段转换为繁体中文，再发送消息。
+模块支持 `zh_cn` 与 `zh_tw`。会话语言为 `zh_tw` 时，会先通过 `langconv` 将接口文本转为繁体中文再发送。
 
 ## 数据表
 
@@ -34,4 +34,4 @@ akaribot module add akari-bot-module-hitokoto
 
 <PackageDependencies package="akari-bot-module-hitokoto" />
 
-此模块调用一言 API（`https://v1.hitokoto.cn/`），并通过查询参数 `c` 传递类型代码。回复中的链接指向一言主页（`https://hitokoto.cn`）。
+请求一言 API（`https://v1.hitokoto.cn/`），以查询参数 `c` 传入类型代码。回复中的主页链接指向 `https://hitokoto.cn`。

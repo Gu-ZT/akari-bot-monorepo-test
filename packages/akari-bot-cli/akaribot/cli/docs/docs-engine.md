@@ -1,16 +1,14 @@
 # 文档引擎
 
-本文介绍 AkariBot 文档引擎（实现于 `akaribot/cli/docs_engine/`），面向文档作者、主题维护者与部署运维人员。
-
-文档引擎负责将实例中所有已安装包的 `docs/` 汇总为一个 VitePress 站点，支持构建缓存、静态预览、热更新开发预览与远程部署。
+文档引擎（位于 `akaribot/cli/docs_engine/`）将实例中全部已安装包的 `docs/` 汇总为 VitePress 站点，支持构建缓存、静态预览、热更新开发预览与远程部署。
 
 ## 快速开始
 
-在本机编写与预览文档通常仅需 3 步：
+本机编写与预览文档需要 3 步：
 
-1. 执行 `akaribot docs list`，确认目标包的文档已被收录且无目录警告。
-2. 执行 `akaribot docs dev`，启动热更新开发服务器实时预览改动。
-3. 执行 `akaribot docs build` 与 `akaribot docs serve`，生成并核对最终静态产物。
+1. 运行 `akaribot docs list`，确认目标包的文档已收录且无目录警告。
+2. 运行 `akaribot docs dev`，启动热更新开发服务器实时预览改动。
+3. 运行 `akaribot docs build` 与 `akaribot docs serve`，生成并核对最终静态产物。
 
 ## 前置条件与命令速查
 
@@ -192,37 +190,30 @@ cache_control = ""        # 为空时 HTML 使用 no-cache，assets/ 使用 immu
 - **cleanUrls**：站点启用 `cleanUrls`，例如 `a.md` 映射为 `/a`，`index.md` 映射为 `/<包 key>/`。
 - **静态预览**：`serve` 默认绑定本机回环地址，所有响应附带 `Cache-Control: no-store`，未匹配到静态文件时返回 `404.html`。
 
-### 热更新开发模式（`dev`）
+### `dev` 热更新开发模式
 
-`dev` 监听参与构建的包的 `docs/` 目录、公共片段目录 `snippets/`、主题目录与 `docs.toml`。
+`dev` 监听参与构建的包的 `docs/` 目录、公共片段目录 `snippets/`、主题目录与 `docs.toml`。变更先写入 `cache/docs/.dev-staging`，再按内容对比增量同步至 `cache/docs/dev`，避免触发 Vite 全量缓存重建。
 
-变更内容先写入 `cache/docs/.dev-staging`，再按文件内容对比增量同步至 `cache/docs/dev`，避免触发 Vite 全量缓存重建。开发模式的运行规则如下：
-
-- 文件变动在 0.6 秒防抖间隔内合并处理（可通过 `--interval` 调整）。指定 `--package` 可限定监听的包范围，其余已安装包仍参与跨包链接解析。
-- 开发服务器默认使用端口 `5173`，端口被占用或传入 `--port 0` 时交由系统自动分配。运行期间会写入 `.dev.lock`，与 `clean`、`install-deps` 及 `serve` 静态预览互斥。
-- 指定 `--json` 时逐行输出 `stage`、`ready`、`sync`、`warn`、`error` 与 `stopped` 事件。开发模式输出独立于正式构建，保持 `.docs/state.json` 与 `cache/docs/site` 不变。
+- **防抖与范围**：文件变动在 0.6 秒防抖间隔内合并处理（可通过 `--interval` 调整）。指定 `--package` 可限定监听范围，其余已安装包仍参与跨包链接解析。
+- **端口与互斥锁**：默认使用端口 `5173`，端口被占用或传入 `--port 0` 时由系统自动分配。运行期间写入 `.dev.lock`，与 `clean`、`install-deps` 及 `serve` 静态预览互斥。
+- **输出隔离**：指定 `--json` 时逐行输出 `stage`、`ready`、`sync`、`warn`、`error` 与 `stopped` 事件。开发模式输出独立于正式构建，保持 `.docs/state.json` 与 `cache/docs/site` 不变。
 
 ### 主题清单与组件
 
 外部主题通过根目录 `docs-theme.json` 声明 `name`、`version`、`theme_dir`、`vitepress`、`node`、`dependencies`、`install_mode` 与 `config`。
 
-- **页脚插槽**：若主题提供 `composables/useAkariConfig.ts`，生成器将原入口 `index.ts` 重命名为 `theme-entry.ts`，通过新入口调用 `provideAkariComponents()` 覆盖 `Footer` 插槽，模板仓库目录保持原样。
-- **主题更新**：仓库通过 `vendor/akari-bot-docs-template` 子模块（submodule）管理外部主题，克隆仓库后需要执行 `git submodule update --init --recursive`。更新主题可运行 `akaribot docs sync-theme`，依赖项变化后运行 `akaribot docs install-deps`。
-- **可用组件与片段**：
-  - 外部模板与内置 `bundled` 主题各自注册 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CommandUsage`、`ChatExample`、`NoticeBox`、`ApiCatalog`、`SupportedLanguages`、`PackageDependencies` 与 `PixelPreview`。
-  - 文档引擎还会为 2 套主题统一注册 `DocMetric`、`PackageCatalog`、`CliCommandList` 与 `FactList`，用于自动渲染动态计数、包目录、CLI 命令清单与源码静态枚举。`ModuleData` 与 `ModuleAlias` 在省略 `tables` 或 `names` 时由引擎在构建阶段自动补齐属性。
-  - 正文行内会话命令使用 `<CommandInline command="module enable <模块名称>" />`（可通过 `prefix` 属性覆盖前缀）。文档引擎在构建阶段按 `site.command_prefix` 或核心配置 `[config].command_prefix` 首项将其展开为行内代码，无可用前缀时回退至 `~`。
-  - 其中 `PackageDependencies` 按包元数据 `Requires-Dist` 过滤可选依赖组（`extra`）后自动渲染。外部模板的 `PixelPreview` 基于 `@m3e/web` 组件实现，内置 `bundled` 主题提供原始样式回退。
-  - `akaribot/cli/docs_engine/snippets/` 下的公共 Markdown 片段在生成阶段复制至 `_snippets/`，页面通过 `<!-- @include: @/_snippets/<文件名>.md -->` 复用。
-- **`ChatExample` 构建阶段 i18n 与扩展**：
-  - 机器人回复支持在 `:messages` 与 `:buttons` 中传入 `key`、`params`、`parts`、`lines` 与 `scope`。文档引擎会在构建阶段按目标语言读取对应包的 `locales/<语言>.json` 与核心术语表生成文本，同时保留 `:log` 与纯 `{ role, text }` 用于动态结果。
-  - 外部模板支持 `markdown: true`、图片预览浮层与 `{natural}` 原始尺寸、`image-width`、波浪号与带居中文字的分隔线（`〰〰〰` / `--- 文字 ---`），以及尾部图片合并气泡、`:card` 机器人卡片、嵌套按钮、`dismiss: true` 与 `:one-shot="true"`。
+- **页脚插槽**：主题提供 `composables/useAkariConfig.ts` 时，生成器将原入口 `index.ts` 重命名为 `theme-entry.ts`，通过新入口调用 `provideAkariComponents()` 覆盖 `Footer` 插槽，模板仓库目录保持原样。
+- **主题更新**：仓库通过 `vendor/akari-bot-docs-template` 子模块（submodule）管理外部主题，克隆后需运行 `git submodule update --init --recursive`。日常更新运行 `akaribot docs sync-theme`，依赖变化后运行 `akaribot docs install-deps`。
+- **双主题内置组件**：外部模板与内置 `bundled` 主题各自注册 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CommandUsage`、`ChatExample`、`NoticeBox`、`ApiCatalog`、`SupportedLanguages`、`PackageDependencies` 与 `PixelPreview`。其中 `PackageDependencies` 按包元数据 `Requires-Dist` 过滤可选依赖组（`extra`）后渲染，外部模板的 `PixelPreview` 基于 `@m3e/web`，内置主题提供原始样式回退。
+- **引擎统一注册组件**：文档引擎为 2 套主题统一注册 `DocMetric`、`PackageCatalog`、`CliCommandList` 与 `FactList`，渲染动态计数、包目录、CLI 命令清单与源码静态枚举。`ModuleData` 与 `ModuleAlias` 省略 `tables` 或 `names` 时在构建阶段自动补齐。
+- **行内命令与片段**：正文行内会话命令使用 `<CommandInline command="module enable <模块名称>" />`（支持 `prefix` 覆盖），构建阶段按 `site.command_prefix` 或核心配置 `[config].command_prefix` 首项展开，无可用前缀时回退至 `~`。`akaribot/cli/docs_engine/snippets/` 下的公共片段复制至 `_snippets/`，通过 `<!-- @include: @/_snippets/<文件名>.md -->` 复用。
+- **`ChatExample` 构建阶段 i18n 与扩展**：`:messages` 与 `:buttons` 支持 `key`、`params`、`parts`、`lines` 与 `scope`，构建阶段按目标语言读取对应包的 `locales/<语言>.json` 与核心术语表生成文本。动态结果仍保留 `:log` 与纯 `{ role, text }`。外部模板另支持 `markdown: true`、图片预览浮层与 `{natural}` 原始尺寸、`image-width`、波浪号与居中文字分隔线（`〰〰〰` / `--- 文字 ---`）、尾部图片合并气泡、`:card` 卡片、嵌套按钮、`dismiss: true` 与 `:one-shot="true"`。
 
 ### 文档编写约定
 
 - 包内文档使用简体中文，页面以一级标题开头，文件名采用小写英文与连字符。
 - 图片放在 `docs/` 下随页面发布至 `/<包 key>/`，组件按相对路径引用。
-- 站内链接遵循 `cleanUrls` 形式，页面正文仅描述当前行为，变更历史交由 git 记录。
+- 站内链接遵循 `cleanUrls` 形式，正文仅描述当前行为，变更历史交给 git 记录。
 
 ## 相关文档
 

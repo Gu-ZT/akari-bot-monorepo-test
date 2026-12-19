@@ -4,7 +4,7 @@ order: 53
 
 # post
 
-此模块用于向指定场景推送主动消息，执行前需要确认。模块级权限为超级用户。
+向指定场景或全部已启用场景推送主动消息，全模块需要超级用户权限。发送前均会请求确认。
 
 ## 主动推送
 
@@ -12,7 +12,7 @@ order: 53
 
 <CommandUsage usage="post <target> <post_msg>" :params="['target=目标场景 ID，必须带平台前缀', 'post_msg=推送内容，支持 KE 码']" permission="superuser" />
 
-此命令用于向指定场景推送主动消息，执行前需要确认。目标场景 ID 必须包含平台前缀，缺少前缀时机器人会提示当前场景所使用的前缀。
+向指定场景推送消息。`<target>` 必须带平台前缀，缺少前缀时会提示当前场景使用的前缀。
 
 `<post_msg>` 支持 KE 码（富媒体消息占位符，参见[占位符](../../../core/docs/placeholders.md)）。
 
@@ -36,7 +36,7 @@ order: 53
 
 <CommandUsage usage="post global <post_msg>" :params="['post_msg=广播内容，支持 KE 码']" permission="superuser" />
 
-此命令向全部已启用的场景广播主动消息，执行前需要确认。
+向全部已启用的场景广播消息。
 
 <ChatExample
   scope="qq.group"

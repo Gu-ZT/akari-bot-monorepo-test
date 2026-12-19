@@ -4,9 +4,24 @@ order: 62
 
 # url-audit
 
-此模块用于维护全局 URL 允许规则与阻止规则。模块内的命令均需要超级用户权限。
+维护全局 URL 允许规则与阻止规则，存储在实例的 `data/url_audit/` 目录中。机器人发送消息前会按这些规则检查消息中的 URL，全部命令均需要超级用户权限。
 
-规则存储在实例的 `data/url_audit/` 目录中。机器人发送消息前会按这些规则检查消息中的 URL。
+`allowlist`（允许列表）与 `blocklist`（阻止列表）提供 6 组对称操作：
+
+| 子命令 | 参数 | 作用 |
+| --- | --- | --- |
+| `add` | `<url>` | 添加精确 URL 规则 |
+| `add-regex` | `<url>` | 添加正则表达式规则（完整匹配目标 URL） |
+| `remove` | `<url>` | 移除精确 URL 规则 |
+| `remove-regex` | `<url>` | 移除正则表达式规则 |
+| `query` | `<url>` | 查询 URL 匹配的规则 |
+| `list` | 无 | 以图片表格列出全部规则（来源、类型与规则内容） |
+
+通用行为：
+
+- 规则重复添加、移除不存在的规则或列表为空时，均会返回对应提示。
+- 正则表达式必须完整匹配目标 URL，表达式无效时会返回具体原因。
+- `query` 会逐条列出匹配的规则来源与内容，未匹配时提示未被允许或未被阻止。
 
 ## 允许列表（allowlist）
 
@@ -14,7 +29,7 @@ order: 62
 
 <CommandUsage usage="url-audit allowlist add <url>" :params="['url=要加入允许列表的 URL']" permission="superuser" />
 
-向用户自定义的全局允许列表添加一条精确 URL 规则。若规则已经存在，则返回提示信息。
+添加一条精确 URL 允许规则。
 
 <ChatExample
   :messages="[
@@ -27,7 +42,7 @@ order: 62
 
 <CommandUsage usage="url-audit allowlist add-regex <url>" :params="['url=要加入的正则表达式，需完整匹配']" permission="superuser" />
 
-向允许列表添加正则表达式规则。正则表达式必须能够完整匹配目标 URL。若规则无效，机器人会返回具体原因。
+添加一条正则表达式允许规则，必须完整匹配目标 URL。
 
 <ChatExample
   :messages="[
@@ -40,7 +55,7 @@ order: 62
 
 <CommandUsage usage="url-audit allowlist remove <url>" :params="['url=要移除的精确 URL']" permission="superuser" />
 
-从允许列表移除精确 URL 规则。若规则不存在，则返回提示信息。
+移除一条精确 URL 允许规则。
 
 <ChatExample
   :messages="[
@@ -53,7 +68,7 @@ order: 62
 
 <CommandUsage usage="url-audit allowlist remove-regex <url>" :params="['url=要移除的正则表达式']" permission="superuser" />
 
-从全局允许列表中移除正则表达式规则。
+移除一条正则表达式允许规则。
 
 <ChatExample
   :messages="[
@@ -66,7 +81,7 @@ order: 62
 
 <CommandUsage usage="url-audit allowlist query <url>" :params="['url=要查询的 URL']" permission="superuser" />
 
-查询 URL 匹配的允许规则，逐条列出规则来源与内容。若未匹配到规则，则提示该 URL 未被允许。
+检查目标 URL 匹配的允许规则。未匹配时提示该 URL 未被允许。
 
 <ChatExample
   :messages="[
@@ -83,7 +98,7 @@ order: 62
 
 <CommandUsage usage="url-audit allowlist list" permission="superuser" />
 
-列出全部允许规则，以图片表格展示来源、类型与规则内容。若列表为空，则返回提示信息。
+以图片表格列出当前全部允许规则。
 
 <ChatExample
   :messages="[
@@ -114,7 +129,7 @@ order: 62
 
 <CommandUsage usage="url-audit blocklist add <url>" :params="['url=要加入阻止列表的 URL']" permission="superuser" />
 
-向用户自定义的全局阻止列表添加一条精确 URL 规则。若规则已经存在，则返回提示信息。
+添加一条精确 URL 阻止规则。
 
 <ChatExample
   :messages="[
@@ -127,7 +142,7 @@ order: 62
 
 <CommandUsage usage="url-audit blocklist add-regex <url>" :params="['url=要加入的正则表达式，需完整匹配']" permission="superuser" />
 
-向阻止列表添加正则表达式规则。正则表达式必须能够完整匹配目标 URL。若规则无效，机器人会返回具体原因。
+添加一条正则表达式阻止规则，必须完整匹配目标 URL。
 
 <ChatExample
   :messages="[
@@ -140,7 +155,7 @@ order: 62
 
 <CommandUsage usage="url-audit blocklist remove <url>" :params="['url=要移除的精确 URL']" permission="superuser" />
 
-从阻止列表移除精确 URL 规则。若规则不存在，则返回提示信息。
+移除一条精确 URL 阻止规则。
 
 <ChatExample
   :messages="[
@@ -153,7 +168,7 @@ order: 62
 
 <CommandUsage usage="url-audit blocklist remove-regex <url>" :params="['url=要移除的正则表达式']" permission="superuser" />
 
-从全局阻止列表中移除正则表达式规则。
+移除一条正则表达式阻止规则。
 
 <ChatExample
   :messages="[
@@ -166,7 +181,7 @@ order: 62
 
 <CommandUsage usage="url-audit blocklist query <url>" :params="['url=要查询的 URL']" permission="superuser" />
 
-查询 URL 匹配的阻止规则。若未匹配到任何规则，则提示该 URL 未被阻止。
+检查目标 URL 匹配的阻止规则。未匹配时提示该 URL 未被阻止。
 
 <ChatExample
   :messages="[
@@ -183,7 +198,7 @@ order: 62
 
 <CommandUsage usage="url-audit blocklist list" permission="superuser" />
 
-列出全部阻止规则，以图片表格展示来源、类型与规则内容。若列表为空，则返回提示信息。
+以图片表格列出当前全部阻止规则。
 
 <ChatExample
   :messages="[

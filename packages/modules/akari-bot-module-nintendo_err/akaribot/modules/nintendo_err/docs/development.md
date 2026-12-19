@@ -8,13 +8,11 @@ title: 安装与开发
 
 ## 安装
 
-请执行以下命令安装此模块：
-
 ```bash
 akaribot module add akari-bot-module-nintendo_err
 ```
 
-安装后，管理员需要在会话中执行 <CommandInline command="module enable nintendo-err" /> 启用模块。
+管理员在会话中执行 <CommandInline command="module enable nintendo-err" /> 后启用。
 
 ## 配置项
 
@@ -22,16 +20,14 @@ akaribot module add akari-bot-module-nintendo_err
 
 ## 权限与平台能力
 
-此模块的命令对所有用户公开，适用于全部已接入平台。结果以嵌入卡片返回，提示文案与已本地化的字段名称随会话语言展示。各错误代码的具体说明来自包内收录数据。
+命令对所有用户开放，适用于全部已接入平台。结果以嵌入卡片返回，提示文案与已本地化的字段名称随会话语言展示。
 
 ## 数据表
 
 <ModuleData />
 
-错误代码数据随模块安装包分发。
-
 ## 依赖与外部服务
 
 <PackageDependencies package="akari-bot-module-nintendo_err" />
 
-错误代码数据内置于包内的 `ctr_support.py`、`ctr_results.py`、`wiiu_support.py`、`wiiu_results.py` 与 `switch.py` 中。所有查询过程均在本机完成。
+错误代码表随包内置在 `ctr_support.py`、`ctr_results.py`、`wiiu_support.py`、`wiiu_results.py` 与 `switch.py` 中，全部查询均在本机离线完成。

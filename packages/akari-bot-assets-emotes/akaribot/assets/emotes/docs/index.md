@@ -16,13 +16,13 @@
 
 ## 安装与使用
 
-若需要单独安装该包，请在实例虚拟环境中执行以下命令：
+在实例虚拟环境中可单独安装该包：
 
 ```sh
 uv pip install akari-bot-assets-emotes
 ```
 
-调用方通过 `emotes_dir()` 获取表情资源根目录，`common`、`captcha_held` 与 `typing` 均位于该目录下。以下示例展示如何获取验证码表情目录：
+调用方通过 `emotes_dir()` 获取表情资源根目录，`common`、`captcha_held` 与 `typing` 均位于该目录下。例如获取验证码表情目录：
 
 ```python
 from akaribot.assets.emotes import emotes_dir
@@ -35,8 +35,6 @@ captcha = emotes_dir() / "captcha_held"
 - core 的错误钩子使用 `common/` 为错误提示配图。
 - `akari-bot-module-captcha` 使用 `captcha_held/` 生成按钮验证码。
 - `akari-bot-adapter-qqbot` 使用 `typing/` 发送输入状态提示。
-
-资源包缺失时，调用方会跳过错误配图或输入状态提示，继续正常执行命令。
 
 ## 维护约定
 

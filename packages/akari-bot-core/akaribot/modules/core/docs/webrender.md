@@ -4,7 +4,7 @@ order: 63
 
 # webrender
 
-此模块用于控制网页渲染服务。模块内全部命令均需要超级用户权限。
+管理网页渲染服务的启停、重载与状态查询，全部命令均需要超级用户权限。
 
 ## 渲染服务管理
 
@@ -18,13 +18,13 @@ order: 63
 
 <CommandUsage usage="webrender start" permission="superuser" />
 
-启动本机渲染服务。启动成功后重新检查渲染状态，并将结果写入运行时记录。
+启动本机渲染服务，成功后重新检查状态并更新运行时记录。
 
 ### `webrender stop`
 
 <CommandUsage usage="webrender stop" permission="superuser" />
 
-停止渲染服务，随后重新检查渲染状态，并将结果写入运行时记录。
+停止渲染服务，并重新检查状态以更新运行时记录。
 
 <ChatExample
   :messages="[
@@ -41,7 +41,7 @@ order: 63
 
 <ModuleConfig table="webrender" />
 
-主要配置项分类如下（完整字段说明参见[网页渲染配置](../../../core/docs/webrender.md)）：
+主要配置项按运行位置分为 2 组（完整字段说明参见[网页渲染配置](../../../core/docs/webrender.md)）：
 
 - 本机浏览器配置项中，`enable` 控制开关，`browser_type` 与 `browser_executable_path` 指定浏览器类型与路径，`headless` 控制无界面模式（headless）。
 - 远程服务配置项中，`remote_only` 与 `remote_web_render_url` 用于连接外部 WebRender 实例。

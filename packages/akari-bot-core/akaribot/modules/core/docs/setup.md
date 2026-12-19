@@ -4,19 +4,39 @@ order: 21
 
 # setup
 
-此模块用于查看与修改机器人的设置。
+查看与修改机器人的运行设置，按生效范围分为**场景域**与**个人域**。场景域影响当前群聊或频道的所有成员，修改通常需要场景管理员权限。个人域仅影响你本人，所有用户均可自行调整。
 
-模块内的命令分别作用于**场景域**与**个人域**。场景域设置影响当前群聊或频道的所有成员，通常需要场景管理员权限。个人域设置仅影响你本人，所有用户均可自行调整。
+发送 <CommandInline command="setup list" /> 可直接查看当前全部设置项与可修改入口。
 
-发送 <CommandInline command="setup list" /> 可以直接查看当前全部设置项与可修改入口。
+| 域 | 命令 | 权限 | 用途 |
+| --- | --- | --- | --- |
+| 个人 | `setup typing` | 公开 | “正在输入”状态提示（默认启用） |
+| 个人 | `setup check` | 公开 | 命令拼写检查（默认启用） |
+| 个人 | `setup markdown` | 公开 | Markdown 渲染开关 |
+| 个人 | `setup dark` | 公开 | 深色模式开关 |
+| 个人 | `setup timezone` | 公开 | 个人显示时区偏移（覆盖场景时区） |
+| 场景 | `setup list` | 公开 | 展示场景域或个人域设置面板 |
+| 场景 | `setup prefix list` | 公开 | 列出默认前缀与自定义前缀 |
+| 场景 | `setup prefix add` / `remove` / `reset` | 场景管理员 | 管理场景自定义命令前缀 |
+| 场景 | `setup locale` | 公开（修改需要管理员） | 查看可用语言或切换场景语言 |
+| 场景 | `setup locale reload` | 超级用户 | 重新加载语言文件 |
+| 场景 | `setup alias list` | 公开 | 列出场景自定义命令别名 |
+| 场景 | `setup alias add` / `remove` / `reset` | 场景管理员 | 管理场景自定义命令别名 |
+| 场景 | `setup timeoffset` | 场景管理员 | 设置场景时区偏移（-12 至 +14 小时） |
+| 场景 | `setup cooldown` | 场景管理员 | 设置场景全局或单模块冷却秒数 |
+| 场景 | `setup invalid-module-prompt` | 场景管理员 | 未知模块提示开关 |
+| 场景 | `setup sign` | 场景管理员 | 签到开关（仅 `enable_petal` 启用时注册） |
+| 场景 | `setup emote` | 场景管理员 | 表情开关（仅 `use_emote` 启用时注册） |
 
 ## 个人域设置
+
+以下开关保存在个人域，仅影响你本人。
 
 ### `setup typing`
 
 <CommandUsage usage="setup typing (true|false)" :params="['true|false=启用或停用输入状态提示']" permission="public" :aliases="['toggle typing']" />
 
-设置“正在输入”状态提示开关。此开关默认处于启用状态，设置保存在个人域。
+控制“正在输入”状态提示，默认启用。
 
 <ChatExample
   :messages="[
@@ -29,7 +49,7 @@ order: 21
 
 <CommandUsage usage="setup check (true|false)" :params="['true|false=启用或停用命令拼写检查']" permission="public" :aliases="['toggle check']" />
 
-设置命令拼写检查开关。此开关默认处于启用状态，设置保存在个人域。
+控制命令拼写检查，默认启用。
 
 <ChatExample
   :messages="[
@@ -42,7 +62,7 @@ order: 21
 
 <CommandUsage usage="setup markdown (true|false)" :params="['true|false=启用或停用 Markdown 渲染']" permission="public" :aliases="['toggle markdown']" />
 
-设置 Markdown 渲染开关。该设置保存在个人域。若平台不支持 Markdown，机器人会返回提示信息并保留原有设置。
+控制 Markdown 渲染。平台不支持时保持原有设置并提示。
 
 <ChatExample
   :messages="[
@@ -55,7 +75,7 @@ order: 21
 
 <CommandUsage usage="setup dark (true|false)" :params="['true|false=启用或停用深色模式']" permission="public" :aliases="['toggle dark']" />
 
-设置深色模式开关。该设置保存在个人域。
+切换深色模式。
 
 <ChatExample
   :messages="[
@@ -70,7 +90,7 @@ order: 21
 
 <CommandUsage :usage="['setup list', 'setup list target', 'setup list sender']" permission="public" :aliases="['toggle list']" />
 
-展示设置面板。若省略域参数，面板会同时列出场景域与个人域。场景域的修改入口仅向场景管理员显示，个人域向所有用户开放。
+打开设置面板。省略域参数时同时列出场景域与个人域。场景域的修改入口仅向场景管理员显示，个人域对所有用户开放。
 
 <ChatExample
   scope="qq.group"
@@ -124,7 +144,7 @@ order: 21
 
 <CommandUsage usage="setup prefix add <prefix>" :params="['prefix=要添加的命令前缀']" permission="admin" :aliases="['prefix add', 'toggle prefix add']" />
 
-为当前场景添加命令前缀。若前缀已经存在，机器人会返回重复提示信息。
+为当前场景添加命令前缀。前缀已存在时返回重复提示。
 
 <ChatExample
   :messages="[
@@ -137,7 +157,7 @@ order: 21
 
 <CommandUsage usage="setup prefix remove <prefix>" :params="['prefix=要移除的命令前缀']" permission="admin" :aliases="['prefix remove', 'toggle prefix remove']" />
 
-移除当前场景的命令前缀。若前缀不存在，机器人会返回未找到该前缀的提示。
+移除当前场景的命令前缀。前缀不存在时提示未找到。
 
 <ChatExample
   :messages="[
@@ -163,9 +183,7 @@ order: 21
 
 <CommandUsage :usage="['setup locale', 'setup locale [<lang>]']" :params="['lang=语言代码，如 zh_cn']" permission="public" :aliases="['locale', 'lang', 'toggle locale']" />
 
-省略语言代码时，此命令列出可用语言及其各自的翻译进度。指定语言代码时，此命令设置当前场景的语言。
-
-修改场景语言需要场景管理员权限。若语言代码未包含在可用列表中，机器人会返回提示信息并列出可选值。
+不带参数时列出可用语言与翻译进度，指定语言代码时切换当前场景语言（需要场景管理员权限）。传入不可用语言代码时返回可选列表。
 
 <ChatExample
   :messages="[
@@ -219,7 +237,7 @@ order: 21
 
 为当前场景添加命令别名。替换文本必须以命令前缀开头。
 
-别名与替换文本均必须包含占位符（写作 `${名称}`）之外的正文字符。若格式不符合要求，机器人会返回错误提示。若别名已存在，机器人会返回重复提示信息。
+别名与替换文本都必须包含占位符（`${名称}`）之外的正文字符。格式不符或别名已存在时分别返回对应提示。
 
 <ChatExample
   :messages="[
@@ -258,9 +276,9 @@ order: 21
 
 <CommandUsage usage="setup timeoffset <offset>" :params="['offset=时区偏移，如 8、-5:30，reset 恢复默认值']" permission="admin" :aliases="['toggle timeoffset']" />
 
-设置场景的时区偏移，支持 `8`、`-5:30` 等格式。总偏移取值范围为 -12 到 +14 小时。分钟达到 60 或总偏移超出范围时，此命令返回格式错误提示。
+设置场景时区偏移，支持 `8`、`-5:30` 等格式，总偏移取值范围为 -12 到 +14 小时。写入时规范化为 `+8`、`-5:30` 形式，分钟达到 60 或超出范围时返回格式错误。
 
-偏移值写入时统一规范化为 `+8`、`-5:30` 形式。传入 `reset` 时，此命令清除场景偏移并恢复默认值。
+传入 `reset` 可清除场景偏移并恢复默认值。
 
 <ChatExample
   scope="qq.group"
@@ -282,7 +300,7 @@ order: 21
 
 <CommandUsage usage="setup timezone <offset>" :params="['offset=显示时区偏移，如 8、-5:30，reset 跟随场景时区']" permission="public" :aliases="['toggle timezone']" />
 
-设置个人显示时区偏移。该设置会覆盖场景时区，格式与 `setup timeoffset` 一致。传入 `reset` 时，此命令清除个人偏移，恢复为跟随场景时区。
+设置个人显示时区偏移（覆盖场景时区），格式与 `setup timeoffset` 相同。传入 `reset` 后恢复跟随场景时区。
 
 <ChatExample
   :messages="[
@@ -325,7 +343,7 @@ order: 21
 
 <CommandUsage usage="setup invalid-module-prompt (true|false)" :params="['true|false=启用或停用未知模块提示']" permission="admin" :aliases="['toggle invalid-module-prompt']" />
 
-设置未知模块提示信息的开关。
+控制未匹配到模块时是否发送提示。
 
 <ChatExample
   :messages="[
@@ -338,13 +356,13 @@ order: 21
 
 <CommandUsage usage="setup sign (true|false)" :params="['true|false=启用或停用签到功能']" permission="admin" :aliases="['toggle sign']" />
 
-此命令仅在 `enable_petal` 为 `true` 时注册，用于设置场景的签到开关。该开关默认处于启用状态，`petal` 模块的签到命令会读取此设置。
+仅在 `enable_petal` 为 `true` 时注册，控制当前场景是否允许每日签到（默认启用，供 `petal` 模块读取）。
 
 ### `setup emote`
 
 <CommandUsage usage="setup emote (true|false)" :params="['true|false=启用或停用表情展示']" permission="admin" :aliases="['toggle emote']" />
 
-此命令仅在 `use_emote` 为 `true` 时注册，用于设置场景的表情开关。
+仅在 `use_emote` 为 `true` 时注册，控制当前场景是否展示表情。
 
 ## 数据键
 

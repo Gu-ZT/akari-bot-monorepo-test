@@ -9,20 +9,13 @@ hero:
 
 # wiki
 
-此模块可以查询 MediaWiki 页面与模板、按 InterWiki 前缀跨站查询，并支持自定义请求标头与标题前缀，同时提供以下站点维护与订阅功能：
+面向 MediaWiki 站点的综合工具集，涵盖条目与模板查询、InterWiki 跨站查询、请求标头与标题前缀定制，以及允许/阻止列表审核、机器人账号管理、日志监控与周报订阅。
 
-- 维护 Wiki API 地址的允许列表与阻止列表，并管理 Wiki 机器人账号。
-- 监控滥用日志与最近更改。
-- 订阅中文 Minecraft Wiki 的每周页面与茶馆周报。
+`wiki`、`ab`、`rc`、`newbie` 与 `user` 默认请求当前会话绑定的 Wiki，`wiki-audit` 与 `wiki-bot` 直接在命令参数中指定目标地址。
 
-`wiki`、`ab`、`rc`、`newbie` 与 `user` 的查询使用当前会话设置的默认 Wiki。`wiki-audit` 与 `wiki-bot` 允许直接指定目标 Wiki 地址。
-
-首次使用可以按以下步骤配置与查询：
-
-1. 管理员执行 <CommandInline command="wiki set <站点地址>" /> 绑定当前会话的默认 Wiki。
-2. 用户使用 <CommandInline command="wiki <标题>" /> 查询条目，或在启用 `wiki-inline` 后直接在消息中使用 `[[标题]]`。
-3. 需要跨站查询时，管理员通过 <CommandInline command="wiki iw add <前缀> <站点地址>" /> 添加自定义 InterWiki。
-4. 站点维护人员可以使用 <CommandInline command="ab" />、<CommandInline command="rc" /> 查询日志，超级用户还可以通过 <CommandInline command="wikilog" /> 配置自动日志监控。
+- 管理员先执行 <CommandInline command="wiki set <站点地址>" /> 绑定默认站点，再按需通过 <CommandInline command="wiki iw add <前缀> <站点地址>" /> 配置跨站前缀。
+- 绑定后即可用 <CommandInline command="wiki <标题>" /> 查条目，启用 `wiki-inline` 后也可在消息内直接写 `[[标题]]`。
+- 站点维护可使用 <CommandInline command="ab" />、<CommandInline command="rc" /> 查看日志，超级用户可通过 <CommandInline command="wikilog" /> 开启自动监控。
 
 ## wiki
 
@@ -30,17 +23,12 @@ hero:
 
 <CommandUsage :usage="['wiki', 'wiki <pagename> [-l <lang>]']" :params="['pagename=页面标题，可带 InterWiki 前缀', 'lang=语言代码，如 zh、en']" permission="public" :options="[{flag: '-l', desc: '查找该页面的对应语言版本，无结果时返回当前语言。'}]" />
 
-若省略标题，此命令会查询默认 Wiki 的主页。若尚未设置默认 Wiki，此命令会返回配置提示。
+省略标题时返回默认 Wiki 主页，尚未绑定默认站点时提示先执行配置。
 
-填写标题时，此命令会查询对应页面。若参数包含模板或解析函数表达式，此命令会先对魔术字与解析函数求值，并查询其中包含的普通模板页面。
-
-已设置自定义前缀时，此命令会在标题前添加该前缀。若标题包含已配置的 InterWiki 前缀，此命令会查询对应的 Wiki。
-
-若平台支持按钮，页面预览默认采用 `button` 模式。回复内容包含摘要与链接，并附带“渲染预览图”和“╳”2 个按钮。
-
-点击“渲染预览图”后，机器人会发送页面截图。点击“╳”后，机器人会删除该回复以及已发送的截图。
-
-若平台不支持按钮，页面预览会自动采用 `auto` 模式。使用 <CommandInline command="wiki style card" /> 将当前会话切换为卡片样式后，页面回复展示为无按钮的图文卡片。
+- 填写标题后查询对应页面，参数含模板或解析函数表达式时先对魔术字与解析函数求值，再查询其中的普通模板页面。
+- 若会话设置了自定义前缀，会自动拼接到标题前。标题带已配置的 InterWiki 前缀时路由至对应站点。
+- 平台支持按钮时默认采用 `button` 模式，回复摘要与链接并附带“渲染预览图”（发送截图）与“╳”（删除回复及已发截图）2 个按钮。
+- 平台不支持按钮时自动使用 `auto` 模式。切换为 <CommandInline command="wiki style card" /> 后展示为无按钮的图文卡片。
 
 示例：
 
@@ -94,9 +82,7 @@ hero:
 
 <CommandUsage usage="wiki magic <expression> [-p <page>]" :params="['expression=魔术字表达式，可省略花括号', 'page=求值用的页面上下文']" permission="public" :options="[{flag: '-p', desc: '指定魔术字求值时的页面上下文，含空格的标题用引号包裹。'}]" />
 
-此命令用于查询目标 Wiki 注册的魔术字与扩展解析函数，返回短文本或查询链接。表达式支持 `#expr`、字符串处理与站点变量。
-
-若表达式不完整、包含不支持的魔术字、缺少页面上下文或结果过长，此命令会返回对应提示。
+对目标 Wiki 注册的魔术字与扩展解析函数求值（支持 `#expr`、字符串处理与站点变量），返回短文本或查询链接。表达式不完整、魔术字不受支持、缺少页面上下文或结果过长时返回对应提示。
 
 示例：
 
@@ -111,7 +97,7 @@ hero:
 
 <CommandUsage usage="wiki id <pageid> [-l <lang>]" :params="['pageid=数字页面 ID，可带 InterWiki 前缀', 'lang=语言代码，如 zh、en']" permission="public" :options="[{flag: '-l', desc: '查找该页面的对应语言版本，无结果时返回当前语言。'}]" />
 
-此命令按照页面 ID 查询对应页面。`<pageid>` 可以包含 InterWiki 前缀，移除前缀后必须为纯数字，否则此命令会返回错误提示。
+按数字页面 ID 查询条目，可带 InterWiki 前缀。移除前缀后必须为纯数字，否则返回错误提示。
 
 示例：
 
@@ -127,7 +113,7 @@ hero:
 
 <CommandUsage usage="wiki random" permission="public" />
 
-此命令用于随机查询一个条目命名空间页面。
+从默认 Wiki 的条目命名空间随机抽取一个页面返回。
 
 示例：
 
@@ -143,7 +129,7 @@ hero:
 
 <CommandUsage usage="wiki search <pagename>" :params="['pagename=搜索关键词']" permission="public" />
 
-此命令用于搜索页面，最多返回 5 条结果。你可以回复结果前的编号或点击对应按钮查询页面。
+搜索页面并返回最多 5 条候选结果，回复编号或点击按钮即可打开对应条目。
 
 示例：
 
@@ -199,13 +185,11 @@ hero:
 
 <CommandUsage usage="wiki render (button|auto|off)" :params="['button|auto|off=渲染方式']" permission="admin" />
 
-此命令用于切换页面渲染方式。
+设置页面截图的触发方式：
 
-说明：
-
-- `button` 模式：在回复中附带预览按钮。
-- `auto` 模式：自动补发页面截图。
-- `off` 模式：停用页面渲染。
+- `button`：回复中附带预览按钮。
+- `auto`：自动补发页面截图。
+- `off`：关闭页面渲染。
 
 示例：
 
@@ -270,13 +254,7 @@ hero:
 
 <CommandUsage usage="wiki style (text|card)" :params="['text|card=消息样式']" permission="admin" platforms="QQ（官方）机器人" />
 
-此命令用于切换 Wiki 消息样式，默认样式为 `text`。
-
-说明：
-
-- `card` 模式将页面回复渲染为图文卡片。卡片标题使用页面标题，摘要使用页面描述，配图使用页面代表图的 100 像素缩略图。
-- 若页面未设置代表图，或查询目标包含修订号或属于差异对比，则展示无图卡片。
-- 卡片消息不支持按钮，`button` 预览模式因此自动转为 `auto`。
+切换消息展示样式（默认 `text`）。`card` 模式将页面回复渲染为图文卡片，取页面标题、页面描述与代表图的 100 像素缩略图。页面无代表图，或目标包含修订号/差异对比时展示无图卡片。由于卡片不支持按钮，`button` 预览模式会自动转为 `auto`。
 
 示例：
 
@@ -304,9 +282,7 @@ hero:
 
 <CommandUsage usage="wiki set <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="admin" :aliases="['wiki_start_site']" />
 
-此命令用于设置当前会话的默认 Wiki，参数为页面地址、站点地址或 API 地址。每个会话仅保存 1 个默认 Wiki，再次设置会覆盖原有设置。
-
-若地址无法解析，此命令会返回失败详情。若地址已列入全局阻止列表，此命令会拒绝设置。
+绑定当前会话的默认 Wiki（支持传入页面、站点或 API 地址），每个会话仅保留 1 个，重复设置会覆盖原值。地址无法解析时返回失败详情，命中全局阻止列表时拒绝设置。
 
 示例：
 
@@ -321,11 +297,7 @@ hero:
 
 <CommandUsage usage="wiki iw add <interwiki> <wikiurl>" :params="['interwiki=InterWiki 前缀名', 'wikiurl=站点地址，解析为 API 地址']" permission="admin" :aliases="['wiki iw set']" />
 
-此命令用于添加自定义 InterWiki。`<interwiki>` 为前缀名称，`<wikiurl>` 会先解析为 API 地址再保存。
-
-若前缀已存在，此命令会覆盖原有设置。若地址无法解析，此命令会返回失败详情。
-
-`wiki iw` 系列子命令中的 `wiki iw` 命令前缀均可以替换为 `interwiki`，例如 <CommandInline command="interwiki list" />。
+添加或覆盖自定义 InterWiki 前缀，`<wikiurl>` 会先解析为 API 地址再保存，解析失败时返回详情。本组子命令的 `wiki iw` 前缀均可简写为 `interwiki`（例如 <CommandInline command="interwiki list" />）。
 
 示例：
 
@@ -344,7 +316,7 @@ hero:
 
 <CommandUsage usage="wiki iw remove <interwiki>" :params="['interwiki=InterWiki 前缀名']" permission="admin" :aliases="['wiki iw del', 'wiki iw delete']" />
 
-此命令用于删除自定义 InterWiki。若前缀未设置，此命令同样返回成功。
+删除指定的自定义 InterWiki 前缀，前缀未设置时也返回成功。
 
 示例：
 
@@ -359,9 +331,7 @@ hero:
 
 <CommandUsage usage="wiki iw list [--legacy]" permission="public" :options="[{flag: '--legacy', desc: '强制使用文本列表。'}]" />
 
-此命令用于列出当前设置的自定义 InterWiki，结果会附带查看默认 Wiki InterWiki 的链接。
-
-平台支持图片时，此命令将列表渲染为表格图片。指定 `--legacy` 选项时，结果以文本列表展示。若未设置自定义 InterWiki，此命令会返回添加提示。
+列出当前会话的自定义 InterWiki，并附带查看默认 Wiki 内置表的链接。支持图片时渲染为表格图片，传入 `--legacy` 时输出纯文本。未配置任何前缀时提示添加方法。
 
 示例：
 
@@ -386,7 +356,7 @@ hero:
 
 <CommandUsage usage="wiki iw get <interwiki>" :params="['interwiki=InterWiki 前缀名']" permission="public" />
 
-此命令用于获取 InterWiki 对应的 API 地址。若前缀未配置，此命令会返回未找到该前缀的提示。
+查看指定 InterWiki 前缀映射的 API 地址，未配置时提示未找到该前缀。
 
 示例：
 
@@ -401,7 +371,7 @@ hero:
 
 <CommandUsage usage="wiki headers show" permission="public" />
 
-此命令用于列出当前会话设置的自定义请求标头，结果以 JSON 对象形式返回。若未设置，此命令会返回空对象。
+以 JSON 对象输出当前会话的自定义请求标头，未设置时返回 `{}`。
 
 示例：
 
@@ -420,7 +390,7 @@ hero:
 
 <CommandUsage usage="wiki headers add <headers>" :params="['headers=JSON 对象，标头名与内容']" permission="admin" />
 
-此命令用于添加或覆盖请求标头。`<headers>` 为 JSON 对象，键为标头名称，值为对应标头内容。若参数不是有效的 JSON 对象，此命令会返回失败提示。
+添加或覆盖请求标头，传入由标头名称与内容组成的 JSON 对象，格式无效时返回失败提示。
 
 示例：
 
@@ -439,7 +409,7 @@ hero:
 
 <CommandUsage usage="wiki headers remove <headerkey>" :params="['headerkey=要删除的标头名']" permission="admin" />
 
-此命令按照名称删除指定的请求标头。若标头不存在，此命令会返回失败提示。
+按名称移除指定请求标头，不存在时返回失败提示。
 
 示例：
 
@@ -454,7 +424,7 @@ hero:
 
 <CommandUsage usage="wiki headers reset" permission="admin" />
 
-此命令用于清空当前会话设置的全部自定义请求标头。
+清空当前会话的全部自定义请求标头。
 
 示例：
 
@@ -469,7 +439,7 @@ hero:
 
 <CommandUsage usage="wiki prefix set <prefix>" :params="['prefix=拼在查询标题前的文本']" permission="admin" />
 
-此命令用于设置查询标题时附加的前缀。设置后，查询页面时会自动在标题前添加该前缀。该前缀可以用于统一命名空间或区分同名页面。
+设置查询标题的默认前缀，用于统一命名空间或区分同名页面。设置后查询时会自动拼接在标题之前。
 
 示例：
 
@@ -484,7 +454,7 @@ hero:
 
 <CommandUsage usage="wiki prefix reset" permission="admin" />
 
-此命令用于清除自定义前缀，恢复直接查询原始标题。
+清除自定义标题前缀，恢复按原始标题查询。
 
 示例：
 
@@ -499,7 +469,7 @@ hero:
 
 <CommandUsage usage="wiki redlink (true|false)" :params="['true|false=启用或停用编辑链接']" permission="admin" />
 
-此命令用于设置页面不存在时是否返回编辑链接。
+控制查询的页面不存在时是否附带编辑链接。
 
 示例：
 
@@ -514,7 +484,7 @@ hero:
 
 <ModuleAlias names="wiki_inline, wiki_regex" />
 
-此模块通过正则表达式匹配消息内容自动触发，支持以下语法：
+无需命令前缀，机器人自动匹配消息中的以下语法：
 
 - `[[标题]]`：查询页面，忽略以 `#` 开头的标题。去除重复标题后，最多处理 5 个页面。
 - 使用双层花括号包裹的模板名称或表达式：解析模板调用、魔术字与解析函数。
@@ -527,7 +497,7 @@ hero:
 
 <CommandUsage usage="wiki-audit trust <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit trust', 'wau trust']" />
 
-此命令用于从 Wiki 页面、站点或 API 地址中解析出 API 地址，并将其添加至全局 URL 允许列表。若地址无法解析，或已列入阻止列表，此命令会返回失败提示。
+从 Wiki 页面、站点或 API 地址解析出 API 地址并加入全局 URL 允许列表。解析失败或已位于阻止列表时返回失败提示。
 
 示例：
 
@@ -546,7 +516,7 @@ hero:
 
 <CommandUsage usage="wiki-audit block <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit block', 'wau block']" />
 
-此命令用于从 Wiki 页面、站点或 API 地址中解析出 API 地址，并将其添加至全局 URL 阻止列表。若地址无法解析，此命令会返回失败提示。
+解析出 API 地址并加入全局 URL 阻止列表。无法解析时返回失败提示。
 
 示例：
 
@@ -565,7 +535,7 @@ hero:
 
 <CommandUsage usage="wiki-audit distrust <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit distrust', 'wau distrust']" />
 
-此命令用于从全局 URL 用户允许列表中移除指定的 API 地址。若该地址未列入用户允许列表，此命令会返回未找到该地址的提示。
+从全局 URL 用户允许列表中移除对应 API 地址，未收录时提示未找到。
 
 示例：
 
@@ -584,7 +554,7 @@ hero:
 
 <CommandUsage usage="wiki-audit unblock <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit unblock', 'wau unblock']" />
 
-此命令用于从全局 URL 用户阻止列表中移除指定的 API 地址。若该地址未列入用户阻止列表，此命令会返回未找到该地址的提示。
+从全局 URL 用户阻止列表中移除对应 API 地址，未收录时提示未找到。
 
 示例：
 
@@ -603,7 +573,7 @@ hero:
 
 <CommandUsage usage="wiki-audit query <wikiurl>" :params="['wikiurl=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_audit query', 'wau query']" />
 
-此命令用于解析 API 地址并查询匹配的全局允许列表规则，返回规则来源。若未匹配到任何规则，此命令会返回未授权提示。
+解析 API 地址并核对匹配的全局允许列表规则及其来源，无匹配规则时返回未授权提示。
 
 示例：
 
@@ -633,19 +603,19 @@ hero:
 
 <CommandUsage usage="wiki-bot login <apilink> <account> <password>" :params="['apilink=页面、站点或 API 地址', 'account=机器人账号用户名', 'password=账号密码']" permission="superuser" :aliases="['wiki_bot login', 'wbot login']" />
 
-此命令用于登录 Wiki 机器人账号并保存账号信息。若该站点的账号已存在，此命令会提示先登出。若登录失败，此命令会返回失败原因。
+登录并保存指定站点的 Wiki 机器人账号。该站点已有账号时提示先登出，登录失败时返回具体原因。
 
 ### `wiki-bot logout`
 
 <CommandUsage usage="wiki-bot logout <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" :aliases="['wiki_bot logout', 'wbot logout']" />
 
-此命令用于删除已保存的 Wiki 机器人账号。
+删除已保存的指定站点机器人账号。
 
 ### `wiki-bot toggle`
 
 <CommandUsage usage="wiki-bot toggle (true|false)" :params="['true|false=启用或停用机器人账号']" permission="superuser" :aliases="['wiki_bot toggle', 'wbot toggle']" />
 
-此命令用于设置当前会话是否使用 Wiki 机器人账号。
+开启或关闭当前会话的 Wiki 机器人账号调用。
 
 示例：
 
@@ -662,9 +632,7 @@ hero:
 
 <CommandUsage usage="ab [--legacy]" permission="public" :options="[{flag: '--legacy', desc: '强制使用文本模式。'}]" />
 
-此命令用于获取默认 Wiki 的最近滥用日志。在 QQ 平台具备合并转发或渲染能力时，此命令优先返回合并转发消息或渲染图片，否则返回纯文本消息。
-
-若获取失败或日志受到查看权限限制，此命令会返回错误提示。
+拉取默认 Wiki 的最近滥用日志。QQ 平台支持合并转发或渲染时优先返回转发消息或图片，其余情况返回纯文本。获取失败或权限不足时返回错误提示。
 
 示例：
 
@@ -700,9 +668,7 @@ hero:
 
 <CommandUsage usage="rc [--legacy]" permission="public" :options="[{flag: '--legacy', desc: '强制使用文本模式。'}]" />
 
-此命令用于获取默认 Wiki 的最近更改。在 QQ 平台具备合并转发或渲染能力时，此命令优先返回合并转发消息或渲染图片，否则返回纯文本消息。
-
-若获取失败或日志受到查看权限限制，此命令会返回错误提示。
+拉取默认 Wiki 的最近更改，输出格式与异常处理同 <CommandInline command="ab" />。
 
 示例：
 
@@ -717,7 +683,7 @@ hero:
 
 <CommandUsage usage="newbie" permission="public" />
 
-此命令用于获取默认 Wiki 的新用户日志。
+列出默认 Wiki 的最新注册用户日志。
 
 示例：
 
@@ -732,7 +698,7 @@ hero:
 
 <CommandUsage usage="user <username>" :params="['username=用户名，可带 InterWiki 前缀']" permission="public" />
 
-此命令用于查询 MediaWiki 用户信息。`<username>` 可以包含 InterWiki 前缀。前缀必须为已配置的 InterWiki，否则此命令会将完整输入作为用户名查询。
+查询 MediaWiki 用户资料（编辑数、用户组、性别与注册时间等）。`<username>` 支持已配置的 InterWiki 前缀，前缀未配置时将整段输入视作用户名。
 
 示例：
 
@@ -769,7 +735,7 @@ hero:
 
 <CommandUsage usage="wikilog add wiki <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于将指定的 Wiki 添加至监控列表。若地址无法解析，此命令会返回失败原因。若该 Wiki 已列入监控列表，此命令会返回操作失败的提示。
+将目标 Wiki 加入日志监控列表。地址无法解析时返回原因，已存在时返回操作失败的提示。
 
 示例：
 
@@ -784,7 +750,7 @@ hero:
 
 <CommandUsage usage="wikilog reset wiki <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于将该 Wiki 的监控配置恢复为默认值。
+将该站点的监控配置重置为默认值。
 
 示例：
 
@@ -799,7 +765,7 @@ hero:
 
 <CommandUsage usage="wikilog remove wiki <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于从监控列表移除指定的 Wiki。若该 Wiki 未列入监控列表，此命令会返回操作失败的提示。
+从监控列表中移除目标 Wiki，站点不在列表中时返回操作失败的提示。
 
 示例：
 
@@ -814,7 +780,7 @@ hero:
 
 <CommandUsage usage="wikilog enable <apilink> <logtype>" :params="['apilink=页面、站点或 API 地址', 'logtype=日志类型，ab、rc 或全名']" permission="superuser" />
 
-此命令用于启用指定类型的日志监控，`<logtype>` 可选 `ab`、`rc` 或对应全称。若参数取值无效或目标 Wiki 未加入监控列表，此命令会返回失败提示。
+开启指定类型的日志监控（`<logtype>` 取值参见下方 `wikilog list` 小节）。参数无效或站点未加入列表时返回失败提示。
 
 示例：
 
@@ -833,7 +799,7 @@ hero:
 
 <CommandUsage usage="wikilog disable <apilink> <logtype>" :params="['apilink=页面、站点或 API 地址', 'logtype=日志类型，ab、rc 或全名']" permission="superuser" />
 
-此命令用于停用指定类型的日志监控。
+关闭指定类型的日志监控。
 
 示例：
 
@@ -852,7 +818,7 @@ hero:
 
 <CommandUsage usage="wikilog filter set <apilink> <logtype> ..." :params="['apilink=页面、站点或 API 地址', 'logtype=日志类型，ab、rc 或全名']" permission="superuser" />
 
-此命令用于为指定类型的日志设置条件过滤器，`...` 处可以填写 1 条或多条正则表达式。若未指定条件，此命令会提示条件为空。
+为指定日志配置 1 条或多条正则过滤条件，省略条件时提示为空。
 
 示例：
 
@@ -871,7 +837,7 @@ hero:
 
 <CommandUsage usage="wikilog filter reset <apilink> <logtype>" :params="['apilink=页面、站点或 API 地址', 'logtype=日志类型，ab、rc 或全名']" permission="superuser" />
 
-此命令用于重置指定类型日志的条件过滤器。
+清空并重置指定类型日志的正则过滤条件。
 
 示例：
 
@@ -890,7 +856,7 @@ hero:
 
 <CommandUsage usage="wikilog filter test <filters> <example>" :params="['filters=匹配样本的正则表达式', 'example=用于匹配的样例文本']" permission="superuser" />
 
-此命令用于测试条件过滤器能否匹配输入的示例文本，并返回匹配位置。若正则表达式存在语法错误，此命令会提示匹配失败。
+校验正则表达式能否匹配示例文本并返回起止位置，正则语法有误时提示匹配失败。
 
 示例：
 
@@ -909,7 +875,7 @@ hero:
 
 <CommandUsage usage="wikilog filter example <example>" :params="['example=待转换的 JSON 数据']" permission="superuser" />
 
-此命令用于将输入的 JSON 数据转换为条件过滤器可匹配的文本格式。若输入内容不是有效的 JSON，此命令会提示格式无效。
+将 JSON 数据格式化为过滤正则实际匹配的文本格式，非有效 JSON 时提示格式无效。
 
 示例：
 
@@ -924,7 +890,7 @@ hero:
 
 <CommandUsage usage="wikilog api get <apilink> <logtype>" :params="['apilink=页面、站点或 API 地址', 'logtype=日志类型，ab、rc 或全名']" permission="superuser" />
 
-此命令用于获取指定 Wiki 上对应日志类型的 API 数据链接。
+返回目标站点对应日志类型的 API 查询链接。
 
 示例：
 
@@ -939,7 +905,7 @@ hero:
 
 <CommandUsage usage="wikilog rcshow set <apilink> ..." :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于为最近更改日志设置筛选条件，可选取值参见下文 `wikilog list` 小节。若条件无效，此命令会返回错误提示。
+配置最近更改日志的 `rcshow` 筛选条件（可选值参见下方 `wikilog list` 小节），条件无效时返回错误提示。
 
 示例：
 
@@ -958,7 +924,7 @@ hero:
 
 <CommandUsage usage="wikilog rcshow reset <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于重置最近更改日志的筛选条件。
+清除最近更改日志的 `rcshow` 筛选条件。
 
 示例：
 
@@ -977,7 +943,7 @@ hero:
 
 <CommandUsage usage="wikilog bot enable <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于启用 Wiki 机器人账号获取日志的功能。
+允许监控任务使用已保存的 Wiki 机器人账号拉取日志。
 
 示例：
 
@@ -992,7 +958,7 @@ hero:
 
 <CommandUsage usage="wikilog bot disable <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于停用 Wiki 机器人账号获取日志的功能。
+停用监控任务使用 Wiki 机器人账号拉取日志。
 
 示例：
 
@@ -1007,7 +973,7 @@ hero:
 
 <CommandUsage usage="wikilog keepalive enable <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于启用 Wiki 机器人账号的登录状态检查。
+开启 Wiki 机器人账号的登录态保活检查。
 
 示例：
 
@@ -1022,7 +988,7 @@ hero:
 
 <CommandUsage usage="wikilog keepalive disable <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于停用 Wiki 机器人账号的登录状态检查。
+关闭 Wiki 机器人账号的登录态保活检查。
 
 示例：
 
@@ -1037,7 +1003,7 @@ hero:
 
 <CommandUsage usage="wikilog note set <apilink> ..." :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于设置指定 Wiki 的备注，监控消息会使用该备注代替 Wiki 名称。若该 Wiki 未加入监控列表，此命令会返回失败提示。
+为监控站点设置别名备注，推送时以备注替代原站点名称。站点未在监控列表中时返回失败提示。
 
 示例：
 
@@ -1056,7 +1022,7 @@ hero:
 
 <CommandUsage usage="wikilog note remove <apilink>" :params="['apilink=页面、站点或 API 地址']" permission="superuser" />
 
-此命令用于移除指定 Wiki 的备注。
+清除目标监控站点的备注。
 
 示例：
 
@@ -1075,9 +1041,9 @@ hero:
 
 <CommandUsage usage="wikilog list" permission="superuser" />
 
-此命令用于列出各个 Wiki 的监控配置。
+汇总展示所有已监控 Wiki 的当前配置。
 
-上述各命令的参数取值如下：
+公共参数取值：
 
 - **`logtype`**：`ab` / `abuselog` / `AbuseLog`（滥用日志），或 `rc` / `recentchanges` / `RecentChanges`（最近更改）。
 - **最近更改筛选条件（`rcshow`）**：正向条件支持 `anon`、`autopatrolled`、`bot`、`minor`、`patrolled`、`redirect`、`unpatrolled`，前 6 项均可以添加 `!` 前缀表示排除（例如 `!bot`、`!minor`）。
@@ -1112,7 +1078,7 @@ hero:
 
 <CommandUsage usage="weekly" permission="public" />
 
-此命令用于获取中文 Minecraft Wiki 的每周页面，在 QQ 平台中还会附带条目配图。
+获取中文 Minecraft Wiki 的当周推荐页面，QQ 平台附带条目配图。
 
 示例：
 
@@ -1145,7 +1111,7 @@ hero:
 
 <CommandUsage usage="weekly image" permission="public" />
 
-此命令用于获取每周页面的截图版本。
+返回当周推荐页面的网页截图。
 
 示例：
 
@@ -1160,7 +1126,7 @@ hero:
 
 <CommandUsage usage="weekly teahouse" permission="public" />
 
-此命令用于获取茶馆周报。
+获取最新一期茶馆周报文本。
 
 示例：
 
@@ -1175,7 +1141,7 @@ hero:
 
 <CommandUsage usage="weekly teahouse image" permission="public" />
 
-此命令用于获取茶馆周报的截图版本。
+返回最新一期茶馆周报的网页截图。
 
 ## RSS
 
@@ -1188,7 +1154,7 @@ hero:
 
 ### 每周页面订阅
 
-启用 `weekly-rss` 后，机器人会按周推送中文 Minecraft Wiki 的每周页面。在 QQ 平台中，机器人会将整条推送内容渲染为图片发送。在其他平台中，机器人直接发送文字与链接。
+QQ 平台将整条每周页面推送渲染为图片，其他平台直接发送文字与链接。
 
 示例：
 
@@ -1227,7 +1193,7 @@ hero:
 
 ### 茶馆周报订阅
 
-启用 `teahouse-weekly-rss` 后，机器人会按周推送茶馆周报。
+启用后每周定时推送最新一期茶馆周报。
 
 示例：
 

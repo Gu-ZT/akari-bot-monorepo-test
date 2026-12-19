@@ -1,26 +1,17 @@
 # minecraft-news
 
-此模块用于定时推送 Minecraft 官网新闻与 Minecraft Feedback 更新记录。该包提供 `minecraft-news` 与 `feedback-news` 2 个推送模块。
+每 600 秒轮询 1 次 Minecraft 官网新闻与 Minecraft Feedback 更新记录，本包提供 `minecraft-news` 与 `feedback-news` 2 个推送模块。
 
 ## 推送
 
-管理员可以在目标会话中执行 <CommandInline command="module enable minecraft-news" /> 或 <CommandInline command="module enable feedback-news" /> 启用对应模块。2 个模块互为推荐模块，启用其中一个时，机器人会提示启用另一个。
+管理员在目标会话中执行 <CommandInline command="module enable minecraft-news" /> 或 <CommandInline command="module enable feedback-news" /> 即可订阅。2 个模块互为推荐，启用其一时机器人会提示一并启用另一个。
 
-启用后，机器人通过定时任务每 600 秒检查一次更新。各模块的推送内容如下：
-
-- `minecraft-news`：推送 Minecraft 官网文章的标题、摘要、链接与封面图片。
-- `feedback-news`：推送 Minecraft Feedback 中 `beta` 与 `article` 2 个分区的文章名称与链接。
-
-推送去重规则如下：
-
-- `minecraft-news`：按文章标题去重。首次检查时会将现有文章标题记录为初始状态，此后仅推送新发布的文章。
-- `feedback-news`：按文章名称去重。首次检查时会直接推送尚未记录的文章。
+- `minecraft-news`：推送官网文章标题、摘要、链接与封面图片，按标题去重。首次检查仅记录现有文章标题作为基准，后续推送新增文章。
+- `feedback-news`：推送 `beta` 与 `article` 2 个分区的文章名称与链接，按文章名称去重。首次检查会直接推送未记录的文章。
 
 ## 推送示例
 
 ### 官网新闻
-
-以下示例展示启用模块后推送 Minecraft 官网新闻的效果：
 
 <ChatExample
   :messages="[
@@ -51,8 +42,6 @@
 
 ### Feedback 更新
 
-以下示例展示启用模块后推送 Minecraft Feedback 更新记录的效果：
-
 <ChatExample
   :messages="[
     { role: 'user', text: '~module enable minecraft-news feedback-news' },
@@ -74,7 +63,7 @@
 
 ### 更新日志
 
-`mcv-rss` 检测到 Minecraft：Java 版发布新版本，且对应更新日志的标题尚未记录时，会向启用了 `minecraft-news` 的会话追加一条更新日志。以下示例展示更新日志的推送效果：
+`mcv-rss` 检测到 Java 版新版本且对应更新日志标题尚未记录时，会向已启用 `minecraft-news` 的会话追加一条更新日志链接：
 
 <ChatExample
   :messages="[

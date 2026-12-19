@@ -1,12 +1,8 @@
 # 公开 API
 
-本文按功能分类整理 `akaribot.core.api` 与 `akaribot.core.api.adapters` 的主要公开接口。
-
-若需要查看全部导出符号的完整签名与参数清单，参见自动生成的[完整 API 导出清单](api-reference.md)。
+`akaribot.core.api` 与 `akaribot.core.api.adapters` 是模块和适配器接入核心运行时的稳定入口。全部导出符号的完整签名与参数清单参见自动生成的[完整 API 导出清单](api-reference.md)。
 
 模块统一从 `akaribot.core.api` 导入所需符号，适配器额外导入 `akaribot.core.api.adapters`。
-
-示例：
 
 ```python
 from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
@@ -25,8 +21,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ## 版本与兼容
 
-- `akaribot.core.api.__api_version__` 读取 `akaribot.core.registry.CORE_API_VERSION`，各成员包在 `manifest.toml` 的 `requires_core_api` 中声明兼容的核心 API 版本区间。
-- 包注册前框架会校验兼容区间，版本超出区间时拒绝注册并记录原因。
+- `akaribot.core.api.__api_version__` 读取 `akaribot.core.registry.CORE_API_VERSION`。各成员包在 `manifest.toml` 的 `requires_core_api` 中声明兼容区间，注册前框架会校验版本，超出区间时拒绝注册并记录原因。
 - `__all__` 列出全部公开导出名称，新增导出时必须同步更新 `__all__` 与来源映射。未就绪的配置相关符号支持首次访问时延迟解析，确保 CLI 可在配置加载前读取 `__api_version__`。
 
 ## 运行时与会话
@@ -43,7 +38,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### `MessageSession`
 
-`MessageSession` 代表当前会话上下文，提供消息发送、等待交互、权限判断与执行锁管理（完整参数参见[消息 API](message-api.md)）：
+`MessageSession` 封装当前会话上下文，提供消息发送、等待交互、权限判断与执行锁管理（完整参数参见[消息 API](message-api.md)）：
 
 - 发送与结束：`send_message()`（返回 `FinishedSession`）、`finish()`（发送后抛出 `SessionFinished`）、`delete()`。
 - 交互等待：`wait_confirm()`、`wait_next_message()`、`wait_reply()`、`wait_anyone()`。等待期间释放执行锁，超时、取消或重新获取锁失败时抛出 `WaitCancelException`。
@@ -65,7 +60,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### 消息元素与辅助函数
 
-便捷构造器用于快速创建消息元素，对应的真实类型名称为 `*Element`（基类为 `BaseElement`），详细参数参见[消息 API](message-api.md#消息元素)。按用途分类如下：
+便捷构造器用于快速创建消息元素，对应的真实类型名称为 `*Element`（基类为 `BaseElement`），详细参数参见[消息 API](message-api.md#消息元素)。
 
 - **文本与富文本**：`Plain`、`Markdown`、`Embed`、`EmbedField`、`Url`、`Raw`。
 - **媒体**：`Image`、`Audio`、`Video`。
@@ -77,7 +72,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### `module()` 与 `Bind.Module`
 
-`module(name, ...)` 声明模块并返回 `Bind.Module`，常用装饰器如下：
+`module(name, ...)` 声明模块并返回 `Bind.Module`：
 
 - `command(template, ...)`：绑定命令模板与处理函数，支持 `Annotated[T, Choice()]` 选项类型标注与 `parallel=True` 并行执行。
 - `regex(pattern, mode="M", ...)`：绑定正则（`mode="M"` 开头匹配，`mode="A"` 全文查找）。
@@ -147,7 +142,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ## 适配器接口
 
-`akaribot.core.api.adapters` 收录仅供平台适配器使用的接口，与模块共有的 `Bot`、`SessionInfo`、消息元素等仍从 `akaribot.core.api` 导入。主要导出如下：
+`akaribot.core.api.adapters` 收录仅供平台适配器使用的接口，与模块共有的 `Bot`、`SessionInfo`、消息元素等仍从 `akaribot.core.api` 导入：
 
 - **核心基类与能力**：`ContextManager`（上下文管理）、`PlatformAPI`（RPC 绑定）、`Features`（平台能力）与 `BotState`（机器人权限快照）。
 - **生命周期与队列**：`client_init()` 初始化客户端与数据库，`client_cleanup()` 退出清理，`check_queue()` 检查队列连接。
@@ -155,7 +150,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 - **按钮辅助**：`register_button_rows()` 与 `consume_button()` 负责按钮令牌记录与点击核销（配合 `RegisteredButton`、`ButtonState` 等类型）。
 - **媒体辅助**：`compress_image()`、`compress_media_chain()`、`image_split()` 与 `resolve_media_path()` 处理图片压缩、长图切分与路径解析。
 
-详细实现方式，参见[适配器开发](adapter-development.md)。
+详细实现方式参见[适配器开发](adapter-development.md)。
 
 ## 完整导出清单
 

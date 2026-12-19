@@ -1,17 +1,13 @@
 # 数据库
 
-本文介绍 AkariBot 的业务模型定义、Union 跨平台实体、双连接布局、迁移脚本与热重载机制。阅读前建议先通过[模块开发](module-development.md)了解成员包清单结构。
+AkariBot 的数据层建立在 2 项核心设计之上，成员包清单结构参见[模块开发](module-development.md)：
 
-数据库层采用以下 2 项核心设计：
+- **业务数据与本机缓存分离**：长期保留的业务数据通过 `default` 连接写入主数据库，可随时重建的本机缓存通过 `local` 连接单独存储。
+- **通过 Union 实体统一跨平台身份**：平台原生账号或场景 ID 可能变动，同一用户也可能在多个平台绑定账号，因此业务数据统一关联至持久化 `union_id`。
 
-- **业务数据与本机缓存分离**：需要长期保存的业务数据通过 `default` 连接写入主数据库，可随时重建的本机缓存通过 `local` 连接单独存储。
-- **通过 Union 实体统一跨平台身份**：平台原生账号或场景 ID 可能变动，且同一用户可能跨平台绑定多个账号，因此业务数据统一关联至持久化 `union_id`。
+## 定义模块数据模型
 
-## 在模块中定义数据模型
-
-模块自有模型放在 `database/models.py` 中，继承 `akaribot.core.api.DBModel` 并在 `Meta.table` 声明表名。
-
-示例：
+模块自有模型放在 `database/models.py`，继承 `akaribot.core.api.DBModel` 并在 `Meta.table` 中指定表名。
 
 ```python
 from tortoise import fields
@@ -27,15 +23,13 @@ class MyModuleData(DBModel):
         table = "module_my_data"
 ```
 
-说明：
-
 - 继承 `DBModel` 后，可直接通过 `get_by_target_id()` 与 `get_by_sender_id()` 按会话或 Union 查询记录。
-- 新增数据表必须在所属成员包 `manifest.toml` 的 `owned_tables` 中声明，以便清理数据时识别数据表所属的包。
-- 框架启动时会自动收集各成员包中的 `DBModel` 并注册至 `models` 应用，<CommandInline command="database" /> 命令据此展示表结构。
+- 新增数据表必须在所属成员包 `manifest.toml` 的 `owned_tables` 中声明，以便清理数据时识别归属。
+- 启动时框架会自动收集各成员包中的 `DBModel` 并注册至 `models` 应用，<CommandInline command="database" /> 命令据此展示表结构。
 
 ## Union 实体与并发写入
 
-所有业务数据统一关联至 4 张核心 Union 表：
+业务数据统一关联至 4 张核心 Union 表：
 
 | 表名 | 关键列 | 说明 |
 | --- | --- | --- |
@@ -44,16 +38,14 @@ class MyModuleData(DBModel):
 | `target_union_info` | `union_id` | 保存场景数据，包括 `muted`、`locale`、`modules`、`custom_admins`、`banned_users` 与 `target_data` |
 | `target_union_bind` | `target_id` → `union_id`、`channel_id` | 平台场景到场景 Union 的映射及消息通道编号 |
 
-常用操作规则：
+常用操作：
 
 - **解析或创建**：调用 `resolve_union(id, create=True)` 获取所属 Union，记录不存在时自动创建。
-- **安全更新 JSON 字段**：场景数据（`config_module()`、`switch_mute()`、`edit_target_data()`）与用户数据（`edit_sender_data()`）的内置方法均在事务内加行锁更新，避免并发覆盖。
+- **安全更新 JSON 字段**：场景数据（`config_module()`、`switch_mute()`、`edit_target_data()`）与用户数据（`edit_sender_data()`）的内置方法都在事务内加行锁更新，防止并发覆盖。
 - **同通道去重**：同一 Union 下共享 `channel_id` 的场景属于同一消息通道，主动推送按通道仅投递一次。
-- **清理关联数据**：`delete_union()` 会先校验外部引用，再清理该 Union 作用域下的全部记录。
+- **清理关联数据**：`delete_union()` 先校验外部引用，再清理该 Union 作用域下的全部记录。
 
-跨表写入同一 Union 时，必须先进入 `union_mutation()`，再在 `default` 事务中锁定 Union 行，且查询与写入必须共用同一 `connection`。
-
-示例：
+跨表写入同一 Union 时，先进入 `union_mutation()`，再在 `default` 事务中锁定 Union 行，查询与写入共用同一个 `connection`：
 
 ```python
 from tortoise.transactions import in_transaction
@@ -89,8 +81,6 @@ async def bind(union_id: str, username: str) -> bool:
 | `default` | `sqlite://database/save.db` | `models` | 核心模型与各成员包业务模型 |
 | `local` | `sqlite://database/local.db` | `local_models` | 敏感词缓存、外部平台活动记录等本机缓存表 |
 
-说明：
-
 - `default` 连接字符串由 `CoreSecretConfig.db_path` 提供。SQLite 相对路径始终以实例根目录为基准解析，独立于进程当前目录。
 - SQLite 连接默认设置 `busy_timeout=30000` 并启用预写日志（WAL）模式，降低并发启动时的锁等待冲突。
 
@@ -98,9 +88,7 @@ async def bind(union_id: str, username: str) -> bool:
 
 ### 数据库迁移
 
-成员包将迁移脚本存放于 `migrations/` 目录（或 `manifest.toml` 的 `migrations` 字段指定路径），每个脚本对应一条迁移记录（revision）。
-
-示例：
+成员包将迁移脚本放在 `migrations/` 目录（或 `manifest.toml` 的 `migrations` 字段指定路径），每个脚本对应一条迁移记录（revision）。
 
 ```python
 REVISION = "0003_union_core"
@@ -111,14 +99,12 @@ async def upgrade(ctx):
     ...
 ```
 
-说明：
-
 - **版本与执行顺序**：`REVISION` 不可为空，`DEPENDS_ON` 仅能指向同包内的迁移记录（未声明时按字典序执行）。启动时固定先执行 `core` 的迁移，再按包名字典序执行各成员包迁移。
 - **记录与校验**：已应用的迁移记录至 `schema_migrations` 数据表，按 `(package, revision)` 去重，并通过 `checksum` 校验脚本是否被篡改。
-- **幂等性要求**：SQLite 将单条迁移与版本记录纳入同一事务，而 MySQL 的数据定义语句（DDL）会自动提交事务，因此脚本必须先检查数据表或列是否存在再执行变更。
+- **幂等性要求**：SQLite 将单条迁移与版本记录纳入同一事务，而 MySQL 的数据定义语句（DDL）会自动提交事务，因此脚本必须先检查数据表或列是否存在再变更结构。
 - **运行边界**：迁移仅在具备写入权限的初始化前阶段（`pre-init`）进程中运行，平台进程与 Server 仅读写数据。
 
-`upgrade(ctx)` 接收的 `MigrationContext` 会按当前数据库方言生成 SQL，常用方法分为 3 类：
+`upgrade(ctx)` 接收的 `MigrationContext` 会按当前数据库方言生成 SQL：
 
 | 类别 | 方法 | 用途 |
 | --- | --- | --- |
@@ -133,7 +119,7 @@ async def upgrade(ctx):
 1. `prepare_db_reload()` 在旧连接仍可用时初始化新上下文。
 2. 等待 JobQueue 处理完队列中的现有任务，并使 Scheduler 进入维护时段。
 3. `activate_db_reload()` 原子替换全局上下文并关闭旧连接。
-4. 若准备或切换失败，`close_prepared_db_reload()` 丢弃新上下文，保持原有连接可用。
+4. 准备或切换失败时，`close_prepared_db_reload()` 丢弃新上下文，保持原有连接可用。
 
 进程退出时，`close_db()` 释放连接并清理 Tortoise 的全局与任务级上下文。
 

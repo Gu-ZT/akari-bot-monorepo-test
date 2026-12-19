@@ -1,19 +1,12 @@
 # JobQueue
 
-本文介绍 JobQueue 的常用通信接口、传输后端选型以及节点状态与关闭机制。阅读前建议先通过[架构](architecture.md)了解平台进程与 Server 的多进程关系。
-
-不同角色对本页的关注点如下：
-
-- **模块开发者**：通常无需直接调用 JobQueue，通过 `MessageSession` 收发消息时框架会自动完成跨进程通信。
-- **适配器与框架开发者**：重点阅读“常用通信接口”与“后端选型与配置”，了解 `PlatformAPI`、`ServerAPI` 与 `@signal` 的调用约定。
+JobQueue 承担平台进程与 Server 之间的跨进程通信（多进程分工参见[架构](architecture.md)）。模块开发者通常直接调用 `MessageSession`，底层传输由框架完成。适配器与框架开发者可重点查阅下方接口约定与后端配置。
 
 ## 常用通信接口
 
 ### RPC 调用
 
 共享 RPC 接口约定声明在 `akaribot/core/queue/contracts.py`。
-
-示例：
 
 ```python
 from akaribot.core.queue.contracts import PlatformAPI, ServerAPI
@@ -22,8 +15,6 @@ message_ids = await PlatformAPI.send_message(session_info, message, quote=False)
 modules = await ServerAPI.get_modules_list()
 task_id = await PlatformAPI.post_message.submit(session_info, message, module_name)
 ```
-
-说明：
 
 - **调用方式**：直接 `await` 会等待远端执行结果，调用 `.submit()` 仅等待后端接收任务。`ContextManager` 上的平台方法由 `context_method()` 自动绑定，参数签名与原方法一致。
 - **默认超时**：常规调用 120 秒，信号 30 秒，消息处理与发送最长 7200 秒，每个请求独立计时。
@@ -39,8 +30,6 @@ task_id = await PlatformAPI.post_message.submit(session_info, message, module_na
 ### 广播信号
 
 信号按发送时刻的在线实例逐条投递，各接收端独立确认。
-
-示例：
 
 ```python
 from akaribot.core.queue.peer import PeerSelector
@@ -59,8 +48,6 @@ receipt = await invalidate_cache.emit(PeerSelector.role("server"), version=8)
 report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8)
 ```
 
-说明：
-
 - `.emit()` 仅发送信号，`.gather()` 等待各在线实例确认。
 - 信号处理函数必须具备幂等性，重复接收时保持结果一致。带有版本号的数据以持久化状态为准。
 
@@ -68,7 +55,7 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 
 <ModuleConfig table="jobqueue" secret />
 
-通过 `jobqueue_backend` 选择 `websocket` 或 `database`。同一集群内所有进程必须使用相同后端，切换后需要重启进程。
+`jobqueue_backend` 可选 `websocket` 或 `database`。同一集群内所有进程必须使用相同后端，切换后需要重启进程。
 
 | 比较项 | `websocket`（默认） | `database` |
 | --- | --- | --- |
@@ -91,12 +78,12 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 
 ### 节点身份与路由
 
-每个进程同时拥有 2 个身份标识：
+每个进程同时持有 2 个身份标识：
 
 - `peer_id`：启动时生成，用于将请求定向发送至指定进程。
 - `service`：固定服务组名称（例如 `Server`、`QQ`），同组节点竞争认领常规 RPC 请求，单次请求仅由一个节点处理。
 
-节点生命周期状态依次为 `starting` → `ready` → `maintenance` → `draining` → `stopped`：
+节点生命周期依次为 `starting` → `ready` → `maintenance` → `draining` → `stopped`：
 
 - `check_job_queue()` 注册实例并切换至 `ready`。节点每 15 秒刷新注册信息、每 10 秒核对注册表，超过 45 秒未刷新判定为离线。
 - `core.alive.Alive` 为进程内路由缓存，仅复用注册表确认的记录。需要将同一业务键固定路由至同一实例时，可通过 `ServiceRoute` 按 Rendezvous Hash 从 `ready` 实例中选取目标。
@@ -107,9 +94,7 @@ report = await invalidate_cache.gather(PeerSelector.service("Server"), version=8
 
 `job_queues` 存储任务记录（目标、来源、操作、参数、状态、认领者与结果），`job_queue_peers` 维护节点注册表（角色、service、状态、能力、元数据与有效期）。
 
-`database` 后端以 `pending` 条件原子认领任务（每轮上限 100 条），已完成任务的记录在调用方读取后删除，遗漏记录由后台定时任务每小时清理一次。
-
-`websocket` 后端仅在内存中实时转发任务。
+`database` 后端以 `pending` 条件原子认领任务（每轮上限 100 条），已完成任务的记录在调用方读取后删除，遗漏记录由后台定时任务每小时清理一次。`websocket` 后端仅在内存中实时转发任务。
 
 ### 维护窗口与关闭
 
