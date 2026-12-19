@@ -1,6 +1,6 @@
 schema = 1
 title = "exchange-rate"
-summary = "按实时汇率换算货币金额。"
+summary = "按当日汇率换算货币金额。"
 order = 500
 category = "实用工具"
 category_order = 400
