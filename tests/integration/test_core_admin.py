@@ -1,4 +1,4 @@
-"""modules/core 管理员与模块授权命令集成测试。"""
+"""akaribot.modules.core 管理员与模块授权命令集成测试。"""
 
 from unittest.mock import AsyncMock, patch
 
@@ -38,13 +38,13 @@ async def test_admin_add_remove(tester: Tester):
 
 @func_case
 async def test_admin_native_admin(tester: Tester):
-    """平台原生管理员不受机器人管理员名单限制。"""
+    """admin add 与 remove 处理平台原生管理员测试。"""
     native = AsyncMock(side_effect=_is_native_admin)
     with patch.object(MockMessageSession, "check_native_permission", new=native):
         await tester.integrate(
             "~admin add TEST|999",
             Contains("无需重复授予机器人管理员权限"),
-            "目标为平台原生管理员时应提示无须设置",
+            "目标为平台原生管理员时应提示无需设置",
         )
         await tester.integrate(
             "~admin remove TEST|999",
@@ -71,12 +71,12 @@ async def test_auth_add_strict_confirmation(tester: Tester):
 
 @func_case
 async def test_auth_add_rejects_wrong_confirmation(tester: Tester):
-    """auth add 未原样回复确认口令时不得授权。"""
+    """auth add 未原样回复确认口令时拒绝授权测试。"""
     with patch("akaribot.modules.core.su_tools.auth.Alive.determine_sender_from", return_value="TEST"):
         await tester.integrate(
             ["~auth add TEST|998 auth", "是", "确认"],
             All(ActionContains("我授权用户 TEST|998 使用模块 auth。"), Not(Contains("成功授权"))),
-            "确认语句不符时不应提示授权结果",
+            "确认语句不符时应展示确认语句并拒绝授权",
         )
-        await tester.integrate("~auth list TEST|998", Contains("当前无任何授权记录"), "auth list 应无授权记录")
+        await tester.integrate("~auth list TEST|998", Contains("当前无任何授权记录"), "auth list 应提示当前无授权记录")
     return tester

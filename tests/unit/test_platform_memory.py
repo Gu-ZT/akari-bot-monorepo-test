@@ -1,4 +1,4 @@
-"""平台适配器的长期缓存、主动推送队列与输入状态生命周期测试。"""
+"""平台适配器的长期缓存、主动推送队列、输入状态生命周期与按需导入隔离测试。"""
 
 import asyncio
 import importlib
@@ -425,18 +425,18 @@ async def _test_discord_typing_end_cannot_miss_registration() -> bool:
 
 @func_case
 async def test_platform_memory(tester: Tester):
-    """平台端长期运行内存的有界性与清理路径测试。"""
-    await tester.test(_test_onebot_typing_cache_is_bounded_and_expires, "OneBot typing 缓存有界并过期")
-    await tester.test(_test_qqbot_permission_cache_is_safe_and_bounded, "QQBot 权限缓存安全且有界")
+    """平台适配器长期运行时的缓存上限、资源清理与导入隔离测试。"""
+    await tester.test(_test_onebot_typing_cache_is_bounded_and_expires, "OneBot 输入状态缓存有界并按期过期")
+    await tester.test(_test_qqbot_permission_cache_is_safe_and_bounded, "QQBot 权限缓存仅记录授权结果且有上限")
     await tester.test(_test_initiative_queue_fairness, "主动推送队列公平调度")
     await tester.test(_test_initiative_queue_capacity_and_cancel_cleanup, "主动推送队列容量与取消清理")
     await tester.test(_test_high_priority_queue_keeps_reserved_capacity, "主动推送高优先级保留容量")
-    await tester.test(_test_initiative_workers_stop_and_release_waiters, "主动推送 worker 关闭并释放等待者")
-    await tester.test(_test_onebot_typing_end_cannot_miss_registration, "OneBot typing 注册竞态")
-    await tester.test(_test_web_typing_end_cannot_miss_registration, "Web typing 注册竞态")
-    await tester.test(_test_web_disconnect_keeps_newer_websocket, "Web 旧连接断开不清除新连接")
-    await tester.test(_test_discord_typing_end_cannot_miss_registration, "Discord typing 注册竞态")
-    await tester.test(_test_telegram_imports_stay_in_platform_process, "Telegram 重依赖保持平台进程隔离")
-    await tester.test(_test_core_api_imports_skip_heavy_modules, "core.api 按需导入不加载重型模块")
-    await tester.test(_test_chat_adapters_skip_orm_modules, "聊天适配器导入不加载 ORM 与重型模块")
+    await tester.test(_test_initiative_workers_stop_and_release_waiters, "主动推送后台任务关闭并释放等待对象")
+    await tester.test(_test_onebot_typing_end_cannot_miss_registration, "OneBot 输入状态启动与停止并发竞争")
+    await tester.test(_test_web_typing_end_cannot_miss_registration, "Web 输入状态启动与停止并发竞争")
+    await tester.test(_test_web_disconnect_keeps_newer_websocket, "Web 旧连接断开时保留新连接")
+    await tester.test(_test_discord_typing_end_cannot_miss_registration, "Discord 输入状态启动与停止并发竞争")
+    await tester.test(_test_telegram_imports_stay_in_platform_process, "Telegram 重型依赖保持平台进程隔离")
+    await tester.test(_test_core_api_imports_skip_heavy_modules, "core.api 按需导入隔离重型模块")
+    await tester.test(_test_chat_adapters_skip_orm_modules, "聊天适配器导入隔离 ORM 与重型模块")
     return tester

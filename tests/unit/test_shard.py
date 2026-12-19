@@ -1,7 +1,6 @@
-""".github/scripts/test_shard.py 加权 LPT 分片单元测试。
+""".github/scripts/test_shard.py 加权最长处理时间优先（LPT）分片单元测试。
 
-验证分片覆盖完整（0 遗漏、0 重复）、静态启发式与历史 JUnit 耗时的均衡度提升，
-以及 `--shard`、`--total`、`--junit` 命令行接口行为。
+验证分片覆盖完整（0 遗漏、0 重复）、静态启发式与历史 JUnit 耗时的均衡度提升，以及 `--shard`、`--total`、`--junit` 命令行接口行为。
 """
 
 import contextlib
@@ -151,12 +150,12 @@ def _test_cli_compatibility_and_bounds():
 
 @func_case
 async def test_shard_distribution(tester: Tester):
-    """测试文件 LPT 加权分片脚本验证。"""
+    """test_shard 加权分片脚本测试。"""
     for function, label in (
-        (_test_full_repo_shards_cover_all_files_without_duplicates, "整个仓库 8 分片完整覆盖全部文件且无遗漏和重复"),
+        (_test_full_repo_shards_cover_all_files_without_duplicates, "整个仓库 8 个分片完整覆盖全部文件且无遗漏和重复"),
         (_test_static_heuristic_weights_and_skew_reduction, "静态启发式权重分级正确且显著降低分片倾斜"),
         (_test_junit_durations_drive_lpt_and_fallback_for_new_files, "历史 JUnit 耗时驱动 LPT 均衡且新增文件平滑回退"),
-        (_test_cli_compatibility_and_bounds, "命令行参数与空分片和越界检查正常"),
+        (_test_cli_compatibility_and_bounds, "命令行参数、空分片与越界检查"),
     ):
         await tester.test(function, label)
     return tester

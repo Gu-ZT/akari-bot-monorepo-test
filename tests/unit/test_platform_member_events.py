@@ -1,4 +1,4 @@
-"""各平台成员加入事件转换测试。"""
+"""各平台成员加入与离开事件转换测试。"""
 
 import json
 from datetime import UTC, datetime
@@ -24,7 +24,7 @@ async def _capture_event(module, callback, *args, **kwargs):
 
 
 def _event_matches(actual, expected) -> bool:
-    # 仅校验声明过的字段，平台后续追加事件字段时不会误报。
+    # 仅校验预期字典中声明的字段，避免平台新增事件字段触发误报。
     if isinstance(expected, dict):
         return isinstance(actual, dict) and all(
             key in actual and _event_matches(actual[key], value) for key, value in expected.items()

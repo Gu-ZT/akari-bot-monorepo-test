@@ -14,5 +14,5 @@ def _test_daemon_log_filter():
 
 @func_case
 async def test_daemon_logger(tester: Tester):
-    await tester.test(_test_daemon_log_filter, "pre-init 核心异常会进入 BotDaemon 日志")
+    await tester.test(_test_daemon_log_filter, "`pre-init` 核心异常会进入 BotDaemon 日志")
     return tester

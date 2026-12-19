@@ -1,4 +1,4 @@
-"""wiki 模块高级集成测试，覆盖 search、iw、headers 与 prefix。"""
+"""wiki 模块高级集成测试，覆盖 URL 策略、search、iw、headers 与 prefix。"""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,7 +20,7 @@ async def _init_url_manager_session(self, msg):
 
 @func_case
 async def test_wiki_set_url_policy(tester: Tester):
-    """wiki set 必须以规范 API 端点的全局 URL 策略作为唯一认证来源。"""
+    """wiki set 按规范 API 端点的全局 URL 策略判定可信状态测试。"""
     from akaribot.modules.wiki.database.models import WikiTargetInfo
 
     api = "https://zh.minecraft.wiki/api.php"
@@ -47,7 +47,7 @@ async def test_wiki_set_url_policy(tester: Tester):
                     "wiki set 应拦截全局 URL 阻止列表中的 API",
                 )
                 blocked_target = await WikiTargetInfo.get_by_target_id("TEST|Console|0")
-                await tester.test(lambda: blocked_target.api_link is None, "阻止列表中的 Wiki 不应写入默认绑定")
+                await tester.test(lambda: blocked_target.api_link is None, "处于阻止列表中的 Wiki 默认绑定应保持为空")
 
                 GlobalURLBlocklist.remove_user_rule(api)
                 await tester.integrate(
@@ -56,7 +56,9 @@ async def test_wiki_set_url_policy(tester: Tester):
                     "wiki set 应提示 API 未加入全局 URL 允许列表",
                 )
                 untrusted_target = await WikiTargetInfo.get_by_target_id("TEST|Console|0")
-                await tester.test(lambda: untrusted_target.api_link == api, "未认证 Wiki API 提示后仍应完成绑定")
+                await tester.test(
+                    lambda: untrusted_target.api_link == api, "未加入允许列表的 Wiki API 提示后仍应完成绑定"
+                )
 
                 GlobalURLAllowlist.add_user_rule(api)
                 await tester.integrate(
@@ -101,7 +103,7 @@ async def test_wiki_search(tester: Tester):
 @func_case
 async def test_wiki_iw_manage(tester: Tester):
     """wiki iw 管理测试。"""
-    await tester.integrate("~wiki iw list", Contains("Interwiki"), "wiki iw list 应显示列表")
+    await tester.integrate("~wiki iw list", Contains("Interwiki"), "wiki iw list 应显示 InterWiki 列表")
     return tester
 
 
@@ -109,7 +111,7 @@ async def test_wiki_iw_manage(tester: Tester):
 async def test_wiki_headers_manage(tester: Tester):
     """wiki headers 管理测试。"""
     await tester.integrate(START_WIKI, Contains("成功设置默认 Wiki"), "设置 Wiki")
-    await tester.integrate("~wiki headers show", Contains("请求标头"), "wiki headers show 应显示标头")
+    await tester.integrate("~wiki headers show", Contains("请求标头"), "wiki headers show 应显示请求标头")
     return tester
 
 
@@ -133,6 +135,6 @@ async def test_wiki_not_found(tester: Tester):
 @func_case
 async def test_wiki_start_wiki_not_set(tester: Tester):
     """未设置默认 Wiki 提示测试。"""
-    await tester.integrate("~wiki Minecraft", Contains("尚未设置默认 Wiki"), "wiki 查询应提示未设置")
-    await tester.integrate("~wiki search Minecraft", Contains("尚未设置默认 Wiki"), "wiki search 应提示未设置")
+    await tester.integrate("~wiki Minecraft", Contains("尚未设置默认 Wiki"), "wiki 查询应提示未设置默认 Wiki")
+    await tester.integrate("~wiki search Minecraft", Contains("尚未设置默认 Wiki"), "wiki search 应提示未设置默认 Wiki")
     return tester

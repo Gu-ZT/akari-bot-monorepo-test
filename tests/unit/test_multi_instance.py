@@ -1,12 +1,11 @@
 """多实例身份模型单元测试，覆盖以下 4 项核心行为：
 
-- 身份生成：默认实例的 client_name 保持不变，命名实例名称带 `-<实例 ID>` 后缀。
-- 配置的实例作用域：实例表存在时接管读取、`enable` 不回退、写入仅作用于实例表。
-- 守护进程的实例发现与前置冲突检查：孤立配置仅告警，端口与登录信息冲突中止启动。
-- 四元组平台判断条件：`available_for="Telegram"` 覆盖全部 Telegram 实例，
-  `_return_cache` 不会混淆 2 个实例的结果。
+- 身份生成：默认实例的 `client_name` 保持不变，命名实例的名称带有 `-<实例 ID>` 后缀。
+- 配置的实例作用域：实例配置表存在时优先读取该表，传入 `_fallback=False` 时 `enable` 仅查询实例配置表，写入与删除仅作用于实例配置表。
+- 守护进程的实例发现与前置冲突检查：孤立配置仅触发告警，端口或密钥冲突时中止启动。
+- 四元组平台判断条件：`available_for="Telegram"` 覆盖全部 Telegram 实例，`_return_cache` 区分不同作用域参数的缓存结果。
 
-守护进程与配置表的用例一律使用临时配置目录，退出时完整还原 CFGManager 与 Info 的类属性。
+守护进程与配置表的用例一律使用临时配置目录，退出时完整还原 `CFGManager` 与 `Info` 的类属性。
 """
 
 import ast
@@ -28,7 +27,7 @@ from akaribot.testing import Tester, func_case
 from akaribot.core.types import Module
 from akaribot.core.types.module.component_meta import CommandMeta, EventMeta
 
-# 目录名映射为平台展示名称。onebot 与 milky 都为 "QQ"，因为二者是同一批账号与场景数据的 2 种协议接入。
+# 目录名映射为平台展示名称。`onebot` 与 `milky` 均为 `"QQ"`，因为二者对应同一批账号与场景数据的 2 种协议实现。
 PLATFORM_NAMES = {
     "discord": "Discord",
     "kook": "KOOK",
@@ -158,7 +157,7 @@ def _test_platform_identity_derivation():
             return False
         if resolve_platform_identity("Telegram|Group", "Telegram") != ("Telegram", "Telegram|Group"):
             return False
-        # 前缀仅相差一个字符时，保持客户端段原样。
+        # 前缀仅相差 1 个字符时，保持客户端段原样。
         if resolve_platform_identity("Telegram2|Group", "Telegram") != ("Telegram", "Telegram2|Group"):
             return False
         # 明确指定的 2 段优先于推导结果。
@@ -167,7 +166,7 @@ def _test_platform_identity_derivation():
             "Telegram|Group",
         ):
             return False
-        # 进程无法获取平台名称（如 Server 或模拟环境）时改用 client_name。
+        # 进程无法获取平台名称（例如 Server 或模拟环境）时改用 `client_name`。
         Info.platform_name = ""
         return resolve_platform_identity("Telegram-alt|Group", "Telegram-alt") == (
             "Telegram-alt",
@@ -194,7 +193,7 @@ def _test_instance_config_scope():
         if not CFGManager.has("telegram_token", secret=True, table_name="bot_telegram"):
             return False
 
-        # 实例表不存在时改用基础表，enable 除外（保持独立，跳过回退）。
+        # 实例配置表不存在时默认回退至基础配置表，传入 `_fallback=False` 时仅查询实例配置表。
         if CFGManager.get("kook_token", secret=True, table_name="bot_kook") != "kook-token":
             return False
         if CFGManager.get("enable", table_name="bot_kook", _fallback=False) is not None:
@@ -202,16 +201,16 @@ def _test_instance_config_scope():
         if CFGManager.get("enable", table_name="bot_kook") is not True:
             return False
 
-        # 模块配置与全局配置不参与实例作用域。
+        # 实例作用域仅作用于适配器配置表，模块配置表与全局配置表保持原始表名。
         if CFGManager._resolve_table("module_dice") != "module_dice":
             return False
         if CFGManager._resolve_table("config") != "config":
             return False
-        # 已指定实例表名时不重复拼接后缀。
+        # 已指定实例配置表名时保持原始表名，避免重复拼接后缀。
         if CFGManager._resolve_table("bot_telegram-alt") != "bot_telegram-alt":
             return False
 
-        # 写入与删除均仅作用于实例表。
+        # 写入与删除均仅作用于实例配置表。
         CFGManager.write("telegram_api_url", "https://written.example", str, False, "bot_telegram")
         Info.instance_id = ""
         if CFGManager.get("telegram_api_url", table_name="bot_telegram") != "https://base.example":
@@ -293,7 +292,7 @@ def _test_instance_conflict_checks():
         if not isinstance(terminal, SystemExit) or terminal.code != 1:
             return False
 
-        # milky 的 qq_host 为远端服务地址，同端口不同主机不构成冲突。
+        # `milky` 的 `qq_host` 为远程服务地址，不同主机使用相同端口时允许共存。
         terminal, _ = _run_conflict_check(
             [_instance("onebot", platform_name="QQ"), _instance("milky", platform_name="QQ")]
         )
@@ -355,13 +354,13 @@ def _test_adapter_manifests_match_config_templates():
     if not adapters:
         return False
     for name, entry in adapters.items():
-        # 适配器名称包含 `-` 会导致 bot_<平台>-<实例> 的拆分产生歧义。
+        # 适配器名称包含 `-` 会导致 `bot_<平台>-<实例>` 的拆分产生歧义。
         if "-" in name:
             return False
         config_source = (entry.root / "config.py").read_text(encoding="utf-8")
         if _declared_bot_tables(config_source) != {entry.manifest.config_table}:
             return False
-        # 登录信息字段必须声明于对应配置模板类中，否则重复检查将静默失效。
+        # 密钥字段必须声明于对应配置模板类中，否则冲突检查会遗漏该字段。
         if not set(entry.manifest.credential_fields) <= _declared_field_names(config_source):
             return False
     return True
@@ -386,7 +385,7 @@ def _test_four_way_scope_matches():
             return False
         if "__test_mi_instance" in base or "__test_mi_instance" not in alt_scoped:
             return False
-        # exclude_from 的平台级声明同样覆盖实例。
+        # `exclude_from` 的平台级声明同样覆盖实例。
         if "__test_mi_excluded" in base or "__test_mi_excluded" in alt_scoped:
             return False
 
@@ -429,7 +428,7 @@ async def _test_session_info_platform_fields():
         )
         if (session.platform_name, session.platform_from) != ("Telegram", "Telegram|Group"):
             return False
-        # 升级前入队的历史会话未包含平台 2 段，且 server 进程未具备平台身份。
+        # 队列中的历史会话可能未包含平台 2 段，且 Server 进程未设置平台名称。
         session.platform_name = ""
         session.platform_from = ""
         Info.platform_name = ""
@@ -460,18 +459,16 @@ def _test_alive_prefix_disambiguation():
 
 @func_case
 async def test_multi_instance(tester: Tester):
-    """多实例身份模型。"""
-    await tester.test(_test_default_instance_names_are_byte_identical, "默认实例 client_name 逐字节不变")
-    await tester.test(_test_platform_identity_derivation, "平台两段的推导与退化")
-    await tester.test(_test_instance_config_scope, "配置的实例作用域与 enable 不回退")
-    await tester.test(_test_discover_adapter_instances, "实例发现与孤立配置跳过")
-    await tester.test(_test_instance_conflict_checks, "端口与凭据冲突中止启动")
-    await tester.test(
-        _test_remote_milky_and_shared_gateway_token_are_allowed, "远端 Milky 与共享网关令牌不构成本机或账号冲突"
-    )
+    """多实例身份模型测试。"""
+    await tester.test(_test_default_instance_names_are_byte_identical, "默认实例 client_name 与平台名称完全一致")
+    await tester.test(_test_platform_identity_derivation, "平台 2 段的推导与回退")
+    await tester.test(_test_instance_config_scope, "配置的实例作用域与 enable 禁用回退")
+    await tester.test(_test_discover_adapter_instances, "实例发现与跳过孤立配置")
+    await tester.test(_test_instance_conflict_checks, "端口与密钥冲突时中止启动")
+    await tester.test(_test_remote_milky_and_shared_gateway_token_are_allowed, "远程 Milky 与共享网关令牌允许共存")
     await tester.test(_test_adapter_manifests_match_config_templates, "适配器清单与配置模板一致")
-    await tester.test(_test_four_way_scope_matches, "四元组平台判据")
+    await tester.test(_test_four_way_scope_matches, "四元组平台判断条件")
     await tester.test(_test_return_cache_does_not_collide, "return_modules_list 缓存键互相隔离")
-    await tester.test(_test_session_info_platform_fields, "会话的平台两段填充与退化")
-    await tester.test(_test_alive_prefix_disambiguation, "实例前缀不被平台前缀抢占")
+    await tester.test(_test_session_info_platform_fields, "会话的平台 2 段填充与回退")
+    await tester.test(_test_alive_prefix_disambiguation, "实例前缀优先于平台前缀匹配")
     return tester

@@ -1,4 +1,4 @@
-"""定时任务与钩子集成测试。"""
+"""定时任务与 Hook 集成测试。"""
 
 from datetime import UTC, datetime, timedelta
 
@@ -79,7 +79,7 @@ async def _test_arcaea_rss_posts_new_version():
 
 async def _test_arcaea_rss_deduplicates():
     await _run("arcaea-rss", "akaribot.modules.arcaea_rss", ("arcaea_rss",))
-    # 第二次不清空持久化列表，仅重置队列，验证去重生效。
+    # 第二次保留持久化列表，仅重置队列，验证去重生效。
     await _reset_queue()
     with strict_http():
         results = await force_run_schedule("arcaea-rss", "akaribot.modules.arcaea_rss", (), timeout=25)
@@ -243,7 +243,7 @@ async def test_scheduled_tasks(tester: Tester):
         await tester.test(_test_feedback_news_posts_articles, "feedback_news 推送文章测试")
         await tester.test(_test_teahouse_weekly_posts, "teahouse_weekly_rss 推送测试")
         await tester.test(_test_purge_recreates_cache_dir, "purge 重建缓存目录测试")
-        await tester.test(_test_schedules_report_failure_explicitly, "未录制语料显式失败测试")
+        await tester.test(_test_schedules_report_failure_explicitly, "缺少 HTTP 录制数据时明确抛出异常测试")
     finally:
         Alive.values.clear()
         Alive.values.update(alive)
@@ -255,15 +255,15 @@ async def test_scheduled_tasks(tester: Tester):
 
 @func_case
 async def test_module_hooks(tester: Tester):
-    """模块钩子手动触发测试。"""
+    """模块 Hook 手动触发测试。"""
     alive = Alive.values.copy()
     try:
-        await tester.test(_test_all_named_hooks_are_reachable, "具名钩子可达测试")
+        await tester.test(_test_all_named_hooks_are_reachable, "带名称的 Hook 均已注册测试")
         await tester.test(_test_wikilog_keepalive_hook_runs, "wikilog.keepalive 触发测试")
-        await tester.test(_test_wikilog_keepalive_reports_failure_to_target, "wikilog.keepalive 失败转会话消息测试")
-        await tester.test(_test_wiki_autosearch_hook_returns_titles, "wiki.autosearch 返回候选测试")
+        await tester.test(_test_wikilog_keepalive_reports_failure_to_target, "wikilog.keepalive 失败时发送会话通知测试")
+        await tester.test(_test_wiki_autosearch_hook_returns_titles, "wiki.autosearch 返回候选标题测试")
         await tester.test(_test_wiki_custom_iw_hook_returns_list, "wiki.auto_get_custom_iw_list 返回列表测试")
-        await tester.test(_test_wiki_bot_login_hook_accepts_cookies, "wiki_bot.login_wiki_bots 触发测试")
+        await tester.test(_test_wiki_bot_login_hook_accepts_cookies, "wiki-bot.login_wiki_bots 触发测试")
     finally:
         Alive.values.clear()
         Alive.values.update(alive)

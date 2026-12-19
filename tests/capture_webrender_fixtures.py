@@ -1,4 +1,4 @@
-"""WebRender 语料捕获工具。"""
+"""WebRender Fixture 捕获工具。"""
 
 import asyncio
 import sys

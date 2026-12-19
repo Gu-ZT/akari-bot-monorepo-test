@@ -1,4 +1,4 @@
-"""构造无法录制的测试语料。"""
+"""构造无法录制的测试 Fixture。"""
 
 import json
 import sys
@@ -12,7 +12,7 @@ MINECRAFT_NEWS_URL = (
     "jcr:content/root/container/image_grid_a_copy_64.articles.page-1.json"
 )
 
-# minecraft_news 逐条读取 default_tile.title / sub_header 与 article_url、image.imageURL。
+# minecraft_news 逐条读取 default_tile 中的 title、sub_header、image.imageURL 与 article_url。
 MINECRAFT_NEWS_PAYLOAD = {
     "article_grid": [
         {
@@ -34,32 +34,32 @@ MINECRAFT_NEWS_PAYLOAD = {
     ]
 }
 
-# mcv_rss 的 get_article 仅从页面中提取首个 h1 作为标题，并以 "404" 判定页面不存在。
+# mcv_rss 的 get_article 仅从页面中提取首个 h1 作为标题，并以 `"404"` 判定页面不存在。
 MCV_ARTICLE_TEMPLATE = (
     "<!DOCTYPE html><html><head><title>{title}</title></head>"
     "<body><h1>{title}</h1><p>Synthetic changelog body.</p></body></html>"
 )
 
-# minecraft_news 获取图片链接后通过 get_raw 获取图片内容，语料按照 URL 匹配即可满足要求。
+# minecraft_news 读取图片链接后调用 get_raw 获取图片内容，Fixture 按 URL 匹配即可满足要求。
 NEWS_IMAGE_URLS = [
     "https://www.minecraft.net/content/test-alpha.png",
     "https://www.minecraft.net/content/test-beta.png",
 ]
 
-# 需要预置变更日志语料的版本号。线上版本推进后需要同步更新，
-# 缺失时 mcv_rss 无法获取文章标题，版本推送检查仍可正常执行。
+# 需要预置变更日志 Fixture 的版本号。线上发布新版本后需要同步更新，
+# 缺失时 mcv_rss 无法获取文章标题，但版本推送检查仍可正常执行。
 MCV_VERSIONS = ("26.2", "26.3-snapshot-6")
 
 
-# 稳定失败的外部端点。录制工具仅保存成功响应，此类请求在测试中会改用真实网络，
-# 携带重试与超时耗时较长，且结果随对方服务状态波动。此处将其真实状态码固定记录，
-# 使模块进入与线上一致的错误分支，同时将耗时降为零。
+# 稳定失败的外部端点。录制工具仅保存成功响应，未录制时此类请求会发起真实网络请求，
+# 受重试、超时及外部服务状态波动影响。此处固定记录真实状态码，
+# 使模块进入与线上一致的错误分支，同时避免网络等待耗时。
 NEGATIVE_RESPONSES = [
     # 该推文不存在，接口稳定返回 404，模块据此提示“未找到推文”。
     ("https://react-tweet.vercel.app/api/tweet/1", 404, "Not Found"),
     # 皮肤渲染服务源站长期不可用，Cloudflare 返回 521。
     ("https://crafatar.com/renders/body/069a79f444e94726a5befca90e38aaf5?overlay", 521, ""),
-    # 基岩版查询接口无响应，以 5xx 复现其超时后的对外表现。
+    # 基岩版查询接口无响应，使用 502 状态码模拟其超时后的响应表现。
     ("http://motd.wd-api.com/v1/bedrock?host=mc.hypixel.net&port=19132", 502, ""),
 ]
 
@@ -77,7 +77,7 @@ def build():
     for url in NEWS_IMAGE_URLS:
         saved.append(save_webrender_fixture(url, "synthetic-image-bytes"))
 
-    # 变更日志的 URL 通过模块自身推导，此处直接复用其实现，避免规则不一致。
+    # 变更日志的 URL 由模块自身推导，此处直接复用其实现，避免规则不一致。
     from akaribot.modules.mcv_rss import get_changelog_url
 
     for version in MCV_VERSIONS:

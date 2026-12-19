@@ -22,8 +22,7 @@ from akaribot.adapters.onebot.config import AiocqhttpConfig
 from akaribot.adapters.qqbot.config import QQBotConfig
 from akaribot.adapters.telegram.config import AiogramConfig
 
-# Adapter modules register handlers on import; local enabled credentials must
-# never turn an isolated lifecycle test into a live platform connection.
+# 适配器模块在导入时会注册事件处理函数，此处将各平台设为停用状态，避免导入时依据本机配置建立真实连接。
 with (
     patch.object(MatrixConfig, "enable", False),
     patch.object(AiocqhttpConfig, "enable", False),
@@ -374,7 +373,7 @@ async def _test_kook_shutdown_cleans_core_and_http_session():
 
 @func_case
 async def test_platform_shutdown(tester: Tester):
-    """平台退出时必须释放核心客户端与 SDK 资源。"""
+    """平台退出时释放核心客户端与 SDK 资源测试。"""
     await tester.test(_test_web_lifespan_cleans_up_after_application_error, "Web lifespan 异常退出时清理客户端")
     await tester.test(_test_matrix_sync_failure_cleans_up_client, "Matrix 同步失败时清理客户端")
     await tester.test(_test_matrix_runner_closes_event_loop, "Matrix 入口关闭事件循环")
@@ -383,10 +382,10 @@ async def test_platform_shutdown(tester: Tester):
         _test_onebot_shutdown_releases_typing_tasks_and_cache,
         "OneBot 退出时释放输入状态任务与缓存",
     )
-    await tester.test(_test_discord_close_releases_typing_tasks, "Discord 关闭时释放普通与 Slash 输入状态")
+    await tester.test(_test_discord_close_releases_typing_tasks, "Discord 关闭时释放常规与斜杠命令输入状态")
     await tester.test(
         _test_qqbot_close_releases_adapter_tasks_and_waiters,
-        "QQBot 关闭时释放适配器任务与发送等待者",
+        "QQBot 关闭时释放适配器任务与发送等待对象",
     )
-    await tester.test(_test_kook_shutdown_cleans_core_and_http_session, "KOOK 退出时清理核心与 HTTP Session")
+    await tester.test(_test_kook_shutdown_cleans_core_and_http_session, "KOOK 退出时清理核心客户端与 HTTP 会话")
     return tester

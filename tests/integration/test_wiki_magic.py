@@ -72,6 +72,8 @@ async def test_wiki_magic_inline(tester: Tester):
 
         with patch("akaribot.modules.wiki.wiki.query_pages", new=page_query):
             await tester.integrate(
-                "~wiki List of magic words -l en", Match("List of magic words"), "页名中的 magic 保持普通查询"
+                "~wiki List of magic words -l en",
+                Match("List of magic words"),
+                "页面名称包含 magic 时执行常规查询",
             )
     return tester

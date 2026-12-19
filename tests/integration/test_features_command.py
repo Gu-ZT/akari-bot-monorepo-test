@@ -29,7 +29,7 @@ async def test_features(tester: Tester):
         await tester.integrate(
             "~features",
             ContainsAll("*support_image", "*require_enable_modules", "2 项两侧不一致"),
-            "features 应标出两侧不一致的特性并给出计数",
+            "features 应标注两端不一致的特性并显示差异数量",
         )
 
     async def failed_fetch(target_id, sender_id=None, create=False):
@@ -39,7 +39,7 @@ async def test_features(tester: Tester):
         await tester.integrate(
             "~features",
             ContainsAll("无法主动获取", "未知"),
-            "features 在主动获取失败时应把右侧一列标为未知",
+            "features 在主动获取失败时应将右侧列标注为未知",
         )
 
     return tester

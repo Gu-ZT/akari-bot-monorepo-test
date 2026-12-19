@@ -1,7 +1,6 @@
 """.agents/scripts/lint_versions.py 的 V5 测试。
 
-用 Nuitka 打包后的产物不包含 .dist-info，CLI 的 `--version` 会回退至包内常量。常量若与
-`[project].version` 不一致，二进制报告的版本就会与实际发布版本不符，因此该用例校验两者是否一致。
+用 Nuitka 打包后的产物不包含 `.dist-info`，CLI 的 `--version` 会回退至包内常量。若常量与 `[project].version` 不一致，打包产物输出的版本会与实际发布版本不符，因此该用例校验两者是否一致。
 """
 
 import importlib.util
@@ -79,7 +78,7 @@ def _test_constant_under_tests_is_ignored():
 @func_case
 async def test_lint_versions(tester: Tester):
     """lint_versions 版本常量一致性测试。"""
-    await tester.test(_test_mismatched_constant_is_reported, "包内常量与分发版本不一致时报错")
-    await tester.test(_test_matching_constant_passes, "常量与分发版本一致时通过")
-    await tester.test(_test_constant_under_tests_is_ignored, "tests 目录下的常量不参与比对")
+    await tester.test(_test_mismatched_constant_is_reported, "包内常量与包版本不一致时报告违规")
+    await tester.test(_test_matching_constant_passes, "包内常量与包版本一致时通过")
+    await tester.test(_test_constant_under_tests_is_ignored, "忽略 tests 目录下的常量")
     return tester
