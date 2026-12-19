@@ -22,8 +22,8 @@ def _test_markdown_image_list_size():
 
 @func_case
 async def test_qqbot_image(tester: Tester):
-    """QQBot Markdown 图片尺寸。"""
+    """QQBot Markdown 图片尺寸测试。"""
     await tester.test(_test_default_markdown_image_width, "QQBot Markdown 图片默认宽度测试")
-    await tester.test(_test_small_markdown_image_is_not_upscaled, "QQBot Markdown 小图不放大测试")
+    await tester.test(_test_small_markdown_image_is_not_upscaled, "QQBot Markdown 小尺寸图片保持原尺寸测试")
     await tester.test(_test_markdown_image_list_size, "QQBot Markdown 图片列表缩略图尺寸测试")
     return tester

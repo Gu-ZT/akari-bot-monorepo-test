@@ -216,15 +216,15 @@ async def _test_only_self_mention_falls_back_to_help():
 
 @func_case
 async def test_qqbot_delivery(tester: Tester):
-    await tester.test(_test_group_message_redelivery_is_processed_once, "同一群消息重投只派发一次")
+    await tester.test(_test_group_message_redelivery_is_processed_once, "同一群消息重复投递时仅派发 1 次")
     await tester.test(_test_concurrent_callbacks_are_claimed_before_await, "并发回调在等待会话创建前认领消息")
     await tester.test(_test_distinct_messages_and_targets_are_preserved, "同文本不同消息及不同目标均可派发")
-    await tester.test(_test_failed_callback_can_be_redelivered, "回调失败或取消后允许重投")
-    await tester.test(_test_other_message_callbacks_share_deduplication, "频道、私信及单聊回调共用去重边界")
+    await tester.test(_test_failed_callback_can_be_redelivered, "回调失败或取消后允许重新投递")
+    await tester.test(_test_other_message_callbacks_share_deduplication, "频道、频道私聊及单聊回调共用去重缓存")
     await tester.test(_test_cache_expires_and_stays_bounded, "入站去重缓存过期与容量限制")
     await tester.test(_test_unidentified_messages_are_not_suppressed, "缺少消息 ID 的事件不合并")
-    await tester.test(_test_mention_prefix_survives_overlapping_callbacks, "普通与提及回调顺序不影响群提及命令前缀")
+    await tester.test(_test_mention_prefix_survives_overlapping_callbacks, "常规与提及回调顺序不影响群提及命令前缀")
     await tester.test(_test_group_self_mention_is_filtered, "群聊入站自身提及被过滤")
     await tester.test(_test_guild_self_mention_is_filtered, "频道入站自身提及被过滤")
-    await tester.test(_test_only_self_mention_falls_back_to_help, "仅 @ 自己时回退到帮助")
+    await tester.test(_test_only_self_mention_falls_back_to_help, "仅 @ 机器人自身时回退至帮助命令")
     return tester

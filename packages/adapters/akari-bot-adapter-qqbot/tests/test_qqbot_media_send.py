@@ -1,4 +1,4 @@
-"""QQBot 媒体消息的预上传与发送边界。"""
+"""QQBot 媒体消息的预上传与发送边界测试。"""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -124,8 +124,8 @@ async def _test_invalid_upload_response_never_sends():
 
 @func_case
 async def test_qqbot_media_send(tester: Tester):
-    await tester.test(_test_c2c_single_image_uses_plain_upload_once, "C2C Markdown 单图走普通上传且只发一次")
+    await tester.test(_test_c2c_single_image_uses_plain_upload_once, "C2C Markdown 单张图片使用常规上传且仅发送 1 次")
     await tester.test(_test_group_media_prepares_everything_before_send, "群媒体预上传完成后依次发送")
-    await tester.test(_test_upload_failure_propagates_without_sending, "上传失败直接上抛且不发送")
+    await tester.test(_test_upload_failure_propagates_without_sending, "上传失败时直接向上抛出异常且不发送")
     await tester.test(_test_invalid_upload_response_never_sends, "缺少 file_info 的上传结果不发送")
     return tester

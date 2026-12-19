@@ -139,7 +139,7 @@ async def test_qqbot_action_text(tester: Tester):
     await tester.test(_test_render_full_attributes, "标签属性完整性测试")
     await tester.test(_test_render_escapes_quotes, "属性值编码测试")
     await tester.test(_test_render_truncates_text, "text 截断测试")
-    await tester.test(_test_render_empty_text, "空 text 不产出标签测试")
+    await tester.test(_test_render_empty_text, "空 text 不生成标签测试")
     await tester.test(_test_button_element_builds_keyboard, "ButtonElement 构建键盘测试")
     await tester.test(_test_keyboard_reflows_and_caps_qq_limits, "QQBot 键盘行列限制测试")
 

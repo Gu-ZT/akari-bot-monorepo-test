@@ -1,7 +1,7 @@
 # 适配器包清单。
-# config_table 为适配器 config.py 中 on_bot_config() 声明的配置表，
+# config_table 为适配器 config.py 中 on_bot_config() 声明的配置表。
 # credential_fields 供守护进程在启动前检查同一平台的 2 个实例是否配置了同一账号。
 
 config_table = "bot_qqbot"
-# QQ 机器人（官方）的 AppID 与 AppSecret 校验，AppID 相同的 2 个实例对应同一机器人账号。
+# 守护进程比对 AppID 与 AppSecret，2 项均相同的实例视为同一机器人账号。
 credential_fields = ["qq_bot_appid", "qq_bot_secret"]

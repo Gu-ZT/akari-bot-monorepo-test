@@ -17,9 +17,9 @@ from akaribot.core.logger import Logger
 from akaribot.testing import func_case, Tester
 from akaribot.testing.mock.config import mock_config
 
-# 压缩生产默认的等待秒数，使各用例能够在毫秒级完成。
+# 缩短生产环境默认的等待秒数，使各用例能够在毫秒级完成。
 TEST_DELAY = 0.005
-# 异步事件等待的安全上限，避免在并发高负载下误判超时。
+# 异步事件等待的安全上限，避免在并发高负载下错误触发超时。
 EVENT_TIMEOUT = 1.0
 
 
@@ -365,8 +365,8 @@ async def _test_in_flight_prompt_recalled_after_response() -> bool:
             await QQBotContextManager.start_typing(session)
             await asyncio.wait_for(rec.prompt_started.wait(), timeout=EVENT_TIMEOUT)
 
-            # 正常回复先发送成功。随后 parser 会调用 end_typing。此时 typing 请求已经
-            # 被平台受理，但 SDK 尚未返回其消息 ID。
+            # 正常回复先发送成功，随后 parser 会调用 end_typing。
+            # 此时输入提示请求已被平台受理，但 SDK 尚未返回其消息 ID。
             await QQBotContextManager.send_message(session, None)
             end_task = asyncio.create_task(QQBotContextManager.end_typing(session))
             await asyncio.sleep(TEST_DELAY)
@@ -672,17 +672,17 @@ async def _test_not_marked_while_converting_image() -> bool:
 async def test_qqbot_typing(tester: Tester):
     """akaribot.adapters.qqbot.context 群聊输入提示的撤回时机测试。"""
     await tester.test(_test_c2c_uses_native_typing, "C2C 原生输入状态测试")
-    await tester.test(_test_prompt_recalled_when_context_dropped, "上下文销毁后撤回输入提示测试")
-    await tester.test(_test_prompt_recalled_on_repeated_start, "重复开启输入状态撤回测试")
+    await tester.test(_test_prompt_recalled_when_context_dropped, "上下文回收后撤回输入提示测试")
+    await tester.test(_test_prompt_recalled_on_repeated_start, "重复启动输入状态时撤回测试")
     await tester.test(_test_no_prompt_when_message_sent_early, "窗口内已发言不补发提示测试")
-    await tester.test(_test_prompt_recalled_on_end_typing, "输入状态结束撤回提示测试")
-    await tester.test(_test_in_flight_prompt_recalled_after_response, "响应先于输入提示落地时的撤回测试")
-    await tester.test(_test_group_typing_uses_emote_when_enabled, "开启表情后的群聊输入提示测试")
-    await tester.test(_test_group_typing_omits_emote_when_disabled, "关闭表情后的群聊输入提示测试")
+    await tester.test(_test_prompt_recalled_on_end_typing, "输入状态结束时撤回提示测试")
+    await tester.test(_test_in_flight_prompt_recalled_after_response, "响应先于输入提示发送完成时的撤回测试")
+    await tester.test(_test_group_typing_uses_emote_when_enabled, "启用表情后的群聊输入提示测试")
+    await tester.test(_test_group_typing_omits_emote_when_disabled, "停用表情后的群聊输入提示测试")
     await tester.test(_test_group_typing_preuploads_emote_immediately, "群聊输入提示立即预上传图片测试")
     await tester.test(_test_send_queue_drops_stale_typing_prompt, "发送队列取消过期输入提示测试")
-    await tester.test(_test_marked_after_send_succeeds, "发送成功后标记发言")
-    await tester.test(_test_not_marked_when_send_fails, "发送失败时不标记发言")
-    await tester.test(_test_not_marked_while_converting_image, "图片预上传期间不标记发言")
+    await tester.test(_test_marked_after_send_succeeds, "发送成功后标记发言测试")
+    await tester.test(_test_not_marked_when_send_fails, "发送失败时不标记发言测试")
+    await tester.test(_test_not_marked_while_converting_image, "图片预上传期间不标记发言测试")
 
     return tester

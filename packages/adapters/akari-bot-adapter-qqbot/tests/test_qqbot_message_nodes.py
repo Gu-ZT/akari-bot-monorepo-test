@@ -193,7 +193,7 @@ async def _test_markdown_element_selects_markdown_path() -> bool:
 async def test_qqbot_message_nodes(tester: Tester):
     """akaribot.adapters.qqbot.context 消息节点表格化测试。"""
     await tester.test(_test_table_shape, "表格行列数测试")
-    await tester.test(_test_rows_are_uniform, "表格列数齐平测试")
+    await tester.test(_test_rows_are_uniform, "表格各行列数一致测试")
     await tester.test(_test_index_sits_above_content, "编号在上内容在下测试")
     await tester.test(_test_multiline_content_uses_br, "多行内容换行测试")
     await tester.test(_test_pipes_are_escaped, "内容竖线转义测试")
