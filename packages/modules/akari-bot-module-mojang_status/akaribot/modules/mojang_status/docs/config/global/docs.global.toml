@@ -1,6 +1,6 @@
 schema = 1
 title = "mojang-status"
-summary = "检查 Mojang 与 Minecraft 后端各服务的实时在线情况。"
+summary = "查询 Mojang 与 Minecraft 后端各服务的实时在线状态。"
 order = 500
 category = "Minecraft"
 category_order = 200
