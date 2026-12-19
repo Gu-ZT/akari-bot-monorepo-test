@@ -1,4 +1,4 @@
-"""Milky 消息适配器的出站消息转换单元测试。"""
+"""Milky 适配器单元测试。"""
 
 import os
 import tempfile
@@ -94,7 +94,7 @@ async def _test_atcode_converts_to_mention_segments() -> bool:
     element_segments = await convert_chain_to_segments(
         session, MessageChain.assign([MentionElement.assign("QQ|10002")]), quote=False
     )
-    # 相邻文本段会合并，因此 2 段文本必须各自成段。
+    # 当前平台的 AT 码会转换为提及段并分隔前后文本，其他平台的 AT 码则保留原样并与前后文本合并。
     return (
         _segment_types(mention_segments) == ["text", "mention", "text"]
         and mention_segments[1].data.user_id == 10001
@@ -410,18 +410,18 @@ async def _test_policy_and_unfriendly_actions_use_server_rpc() -> bool:
 
 @func_case
 async def test_milky_adapter(tester: Tester):
-    """Milky 适配器的出站消息转换与会话组装。"""
-    await tester.test(_test_unavailable_media_elements_are_skipped, "Milky 不可用的媒体元素被跳过")
+    """Milky 适配器消息转换、事件分发与策略处理测试。"""
+    await tester.test(_test_unavailable_media_elements_are_skipped, "Milky 跳过不可用的媒体元素")
     await tester.test(_test_unavailable_media_keeps_remaining_text, "Milky 媒体不可用时保留文本")
     await tester.test(_test_atcode_converts_to_mention_segments, "Milky AT 码转换为提及段")
     await tester.test(_test_image_segment_uses_normal_subtype_and_newline, "Milky 图片段携带 sub_type 与换行")
-    await tester.test(_test_quote_uses_message_seq, "Milky 引用使用消息序列号")
-    await tester.test(_test_self_mention_is_not_rendered, "Milky 出站不 @ 机器人自己")
-    await tester.test(_test_self_mention_is_filtered_from_inbound_message, "Milky 入站自身提及被过滤")
-    await tester.test(_test_only_self_mention_falls_back_to_help, "Milky 仅 @ 自己时回退到帮助")
+    await tester.test(_test_quote_uses_message_seq, "Milky 引用消息使用消息序列号")
+    await tester.test(_test_self_mention_is_not_rendered, "Milky 出站消息过滤自身提及")
+    await tester.test(_test_self_mention_is_filtered_from_inbound_message, "Milky 入站消息过滤自身提及")
+    await tester.test(_test_only_self_mention_falls_back_to_help, "Milky 仅提及机器人自身时回退至帮助命令")
     await tester.test(_test_group_reaction_targets_message_seq, "Milky 表情回应使用消息序列号")
     await tester.test(_test_message_dispatch_builds_session, "Milky 消息事件组装会话")
-    await tester.test(_test_group_message_ignored_when_not_addressed, "Milky 群聊未 @ 机器人时忽略")
+    await tester.test(_test_group_message_ignored_when_not_addressed, "Milky 忽略未提及机器人的群聊消息与自身消息")
     await tester.test(_test_sdk_message_model_is_supported, "Milky 兼容 SDK 消息模型")
-    await tester.test(_test_policy_and_unfriendly_actions_use_server_rpc, "Milky 策略查询与违规记录通过服务端 RPC 执行")
+    await tester.test(_test_policy_and_unfriendly_actions_use_server_rpc, "Milky 通过服务端 RPC 执行策略查询与违规记录")
     return tester

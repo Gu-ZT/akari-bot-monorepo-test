@@ -58,7 +58,7 @@ class MilkyContextManager(ContextManager):
 
     @classmethod
     async def check_native_permission(cls, session_info: SessionInfo, user_id: str | None = None) -> bool:
-        """检查指定成员（默认发送者）是否具备群管理权限。"""
+        """检查指定成员是否具备当前场景的原生管理权限，未传入 user_id 时检查消息发送者。"""
 
         @retry(stop=stop_after_attempt(3), wait=wait_fixed(3), reraise=True)
         async def _check() -> bool:
@@ -77,7 +77,7 @@ class MilkyContextManager(ContextManager):
         try:
             return await _check()
         except Exception:
-            # 被查询的成员可能已退出群聊，平台无法查询到成员记录时会直接抛出异常，按无权限处理。
+            # 查询指定成员时，该成员可能已退出群聊并导致接口抛出异常，此时按无权限处理。
             if user_id is None:
                 raise
             Logger.exception(f"Failed to check native permission for {user_id} in {session_info.target_id}: ")
@@ -145,7 +145,7 @@ class MilkyContextManager(ContextManager):
         quote: bool = True,
     ) -> list[str]:
         if session_info.sender_id is None:
-            # 发送主动消息前先查询列表，避免目标已退出群聊或删除好友导致无效请求。
+            # 发送主动消息前先核对群聊或好友列表，避免向未加入的群聊或非好友发送无效请求。
             if session_info.target_from == target_group_prefix:
                 group_list = await get_available_group_list()
                 if group_list and int(session_info.get_common_target_id()) not in group_list:
@@ -166,7 +166,7 @@ class MilkyContextManager(ContextManager):
             segments = await convert_chain_to_segments(session_info, message, quote=quote)
 
         if not segments:
-            # 元素因底层媒体不可用而被跳过时不发送空消息。
+            # 转换后无有效消息段时直接返回，避免发送空消息。
             return []
 
         try:
@@ -181,7 +181,7 @@ class MilkyContextManager(ContextManager):
         except (MilkyError, MilkyHttpError):
             Logger.exception(f"Failed to send message to {session_info.target_id}: ")
             try:
-                # 协议端拒绝消息内容时回退为提示文本，确保调用方仍能明确获知本次发送失败。
+                # 协议端拒绝原消息时向会话发送受限提示文本，告知本次发送失败。
                 fallback = OutgoingTextSegment(
                     data=TextSegmentData(text=session_info.locale.t("error.message.limited"))
                 )
@@ -210,7 +210,7 @@ class MilkyContextManager(ContextManager):
 
         try:
             # 未添加机器人为好友时私聊必然无法送达，先查询好友列表以避免无效请求。
-            # 查询本身同样属于平台调用，网络错误等异常必须遵守私聊失败返回空列表的约定。
+            # 该查询置于异常处理块内，确保查询或发送失败时均按约定返回空列表。
             private_list = await get_available_private_list()
             if private_list and int(uid) not in private_list:
                 Logger.warning(f"User {uid} not found in private list, skipping private message send.")
@@ -534,7 +534,7 @@ _tasks = deque()
 
 
 class MilkyFetchedContextManager(MilkyContextManager):
-    """主动消息上下文管理器，用于按冷却排队发送协议端主动消息。"""
+    """主动消息上下文管理器，用于按冷却间隔排队发送消息。"""
 
     _processor_task: asyncio.Task[None] | None = None
     _high_priority_count = 0
@@ -546,8 +546,8 @@ class MilkyFetchedContextManager(MilkyContextManager):
         message: MessageChain | MessageNodes,
         quote: bool = True,
     ) -> list[str]:
-        # 主动消息必须按冷却排队发出，但调用方需要获取真实的消息 ID 才能判断本次发送是否送达，
-        # 因此入队的是“任务 + future”，待实际发送完成后再返回结果。
+        # 主动消息必须按冷却间隔排队发送，而调用方需要真实的消息 ID 判断发送结果。
+        # 因此将发送任务与 Future 对象一并加入队列，待实际发送完成后再返回结果。
         future = asyncio.get_running_loop().create_future()
         high_priority = session_info.target_union_info.target_data.get("in_post_whitelist", False)
         append_tsk = _tasks_high_priority if high_priority else _tasks
@@ -615,7 +615,7 @@ class MilkyFetchedContextManager(MilkyContextManager):
 
     @classmethod
     async def stop_task_processor(cls) -> None:
-        """停止主动消息工作任务，使尚未完成处理的调用方接收发送失败通知。"""
+        """停止主动消息工作任务，并为队列中尚未发送的任务返回空列表。"""
         task = cls._processor_task
         cls._processor_task = None
         if task is not None:

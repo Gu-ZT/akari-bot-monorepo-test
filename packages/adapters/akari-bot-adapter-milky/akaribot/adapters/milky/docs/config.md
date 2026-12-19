@@ -14,5 +14,5 @@
 
 ## 说明
 
-- `qq_host` 未填写协议时会自动补全 `http://` 前缀，并移除末尾的斜杠。
+- 适配器会自动移除 `qq_host` 末尾的斜杠，并在未填写协议前缀时补全 `http://`。
 <!-- @include: @/_snippets/qq-reaction-emoji.md -->
