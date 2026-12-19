@@ -5,5 +5,5 @@ locales = "locales"
 migrations = "migrations"
 # 该包通过 module() 注册的全部模块名称。
 provides_modules = ["captcha"]
-# 供 --purge-data 使用，读取自 database/models.py 的 Meta.table。
+# 供 --purge-data 清理数据使用，对应 database/models.py 中各模型的 Meta.table。
 owned_tables = ["module_captcha_challenge", "module_captcha_trust"]

@@ -120,9 +120,9 @@ async def _release_restriction_after_delivery_failure(
 async def member_left(event: EventInfo):
     async with union_mutation():
         async with in_transaction("default") as connection:
-            # 解绑与事件可能并发。锁内按平台 ID 重新解析，确保清理的是成员当前所属的 Union。
-            # Challenge 与 Trust 必须同时删除。若中途异常，退出群聊事件不会再次触发，残留记录将无法清理。
-            # 事务内仅有一条连接，避免 EventInfo.refresh_info() 通过 gather 并发占用该连接。
+            # 解绑与事件可能并发，锁内按平台 ID 重新解析，确保清理成员当前所属的 Union。
+            # CaptchaChallenge 与 CaptchaTrust 必须同时删除，因为退出群聊事件仅触发 1 次，中途失败会残留记录。
+            # 事务内仅有 1 条连接，因此顺序查询，避免 EventInfo.refresh_info() 并发占用连接。
             target = await TargetUnionInfo.resolve_union(event.target_id, create=False)
             sender = await SenderUnionInfo.resolve_union(event.sender_id, create=False)
             if not target:
@@ -153,8 +153,8 @@ async def member_left(event: EventInfo):
 
 @captcha.event("member_joined", available_for="QQBot|Group")
 async def member_joined(event: EventInfo):
-    # 仅在 mutation 锁内重新解析 Union 并创建或重置验证记录，避免并发解绑插入其间。
-    # 平台禁止发言与发送消息等网络操作置于锁外执行，避免阻塞其他 Union 管理操作。
+    # 仅在 Union 变更锁内重新解析 Union 并创建或重置验证记录，防止并发解绑交错执行。
+    # 禁止发言与发送消息等平台网络操作放在锁外执行，避免阻塞其他 Union 管理操作。
     async with union_mutation():
         await event.refresh_info()
         challenge_id = verification_id(event.target_union_id, event.sender_union_id)
@@ -204,7 +204,7 @@ async def member_joined(event: EventInfo):
             challenge = existing
             update_fields = []
             if challenge.reminder_stage:
-                # 复用的验证记录可能已发送过提醒，重新投递后提醒阶段从头开始。
+                # 复用的验证记录可能已发送过提醒，重新投递时将提醒阶段重置为 0。
                 challenge.reminder_stage = 0
                 update_fields.append("reminder_stage")
             if len(challenge.choices) != CAPTCHA_CHOICE_COUNT:
@@ -238,7 +238,7 @@ async def member_joined(event: EventInfo):
     try:
         await session.restrict_member(event.sender_id, CAPTCHA_MUTE_SECONDS, wait=True)
     except Exception:
-        # 平台会以原始异常类型返回当前进程（如机器人不是群管理员），因此捕获全部 Exception。
+        # 平台异常会按原始异常类型抛出至当前进程（例如机器人不是群管理员），因此捕获全部 Exception。
         # 超时同样无法证明禁止发言未生效，保留 failed 状态以便后续清理。
         challenge.status = "failed"
         await challenge.save(update_fields=["status"])
@@ -323,8 +323,8 @@ async def token(msg: Bot.MessageSession, token: str, answer: int | None = None):
         await msg.finish(I18NContext("token.message.unavailable"))
 
     if answer is not None and answer != challenge.answer:
-        # 仅允许 pending 状态的记录写入失败。若正确请求刚完成验证，
-        # 覆盖 verified 会留下“已信任但验证失败”的矛盾状态。
+        # 仅允许 pending 状态的记录更新为失败。若正确请求刚完成验证，
+        # 直接覆盖 verified 会产生“已信任但验证失败”的矛盾状态。
         updated = await CaptchaChallenge.filter(challenge_id=challenge.challenge_id, status="pending").update(
             status="failed"
         )
@@ -342,7 +342,7 @@ async def token(msg: Bot.MessageSession, token: str, answer: int | None = None):
         challenge.status = "failed"
         # 群成员管理权限无法预先查询，移出结果仅在实际尝试后确定。
         removing = await kick_enabled(challenge.target_union_id)
-        # 在群内验证时当前会话即来源会话，仅发送这一条提示，避免群通知与命令回复重复。
+        # 在群内验证时当前会话即来源会话，仅发送命令回复，避免与来源群聊通知重复。
         other_target = msg.session_info.target_id != challenge.target_id
         if other_target:
             await notify_origin(challenge, "captcha.message.failed_kicked" if removing else "captcha.message.failed")
@@ -355,7 +355,7 @@ async def token(msg: Bot.MessageSession, token: str, answer: int | None = None):
             # 提示发送失败时仍继续移出，遵循管理员已启用的设置。
             Logger.exception("Failed to send captcha failure notice: ")
         if removing:
-            # 待成员收到提示后再移出，避免提示消息随成员离群一并消失。
+            # 等待成员收到提示后再移出，避免提示消息随成员被移出群聊而消失。
             await asyncio.sleep(CAPTCHA_KICK_DELAY_SECONDS)
             if await kick_challenge_member(challenge) == KICK_FAILED and other_target:
                 await notify_origin(challenge, "captcha.message.failed_kick_failed")
@@ -367,7 +367,7 @@ async def token(msg: Bot.MessageSession, token: str, answer: int | None = None):
     try:
         await origin.unrestrict_member(challenge.sender_id, wait=True)
     except Exception:
-        # 平台异常会以原始类型返回当前进程，统一按解除禁止发言失败提示。
+        # 平台异常会按原始异常类型抛出至当前进程，此处统一返回解除禁止发言失败的提示。
         await msg.finish(I18NContext("token.message.unrestrict_failed"))
 
     if not await trust_challenge(challenge):

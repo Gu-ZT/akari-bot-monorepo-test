@@ -1696,7 +1696,7 @@ async def _test_restrict_platform_error_marks_challenge_failed():
     sent = []
 
     async def restrict_member(_self, _user_id, _duration=None, **_kwargs):
-        # 平台拒绝（如机器人不是群管理员）会以原始异常类型返回模块进程。
+        # 平台拒绝操作（例如机器人不是群管理员）时会按原始异常类型抛出至模块进程。
         raise PermissionError("机器人不是群管理员")
 
     async def send_message(_self, message, **_kwargs):
@@ -1760,73 +1760,75 @@ async def test_captcha(tester: Tester):
     """captcha 的验证码生成、场景前缀、事件幂等及私聊解除禁止发言测试。"""
     await tester.test(_test_captcha_indexes_fit_mysql_limit, "验证码数据库索引兼容 MySQL 长度限制")
     await tester.test(_test_emote_choices_are_valid, "表情验证码选项与资源映射")
-    await tester.test(_test_token_command_registered_under_captcha, "token 命令并入 captcha 且免启用")
+    await tester.test(_test_token_command_registered_under_captcha, "token 命令注册在 captcha 模块下且免启用")
     await tester.test(_test_captcha_event_and_private_token, "入群事件、场景前缀与私聊 token 验证")
-    await tester.test(_test_challenge_prompt_reports_timeout_minutes, "验证提示带出场景超时时长")
-    await tester.test(_test_wrong_button_marks_challenge_failed, "错误按钮使验证失败")
-    await tester.test(_test_preparing_challenge_resumes_after_restart, "重启后继续未完成的验证挑战")
+    await tester.test(_test_challenge_prompt_reports_timeout_minutes, "验证提示包含场景超时时长")
+    await tester.test(_test_wrong_button_marks_challenge_failed, "点击错误按钮将验证记录标记为失败")
+    await tester.test(_test_preparing_challenge_resumes_after_restart, "重启后继续未完成的验证记录")
     await tester.test(
         _test_delivery_failure_marks_error_after_successful_unrestrict,
-        "验证码投递失败且解禁成功后标记普通错误",
+        "验证码投递失败且解除禁止发言成功后标记为常规错误",
     )
     await tester.test(
         _test_delivery_failure_keeps_active_status_when_unrestrict_fails,
-        "验证码投递失败且解禁失败时保留活跃状态",
+        "验证码投递失败且解除禁止发言失败时保留未完成状态",
     )
     await tester.test(_test_emote_captcha_uses_localized_buttons, "表情验证码图片、机器人名称及按钮本地化")
     await tester.test(
         _test_emote_captcha_restores_markdown_after_send_error,
-        "表情验证码发送异常恢复 Markdown 能力",
+        "表情验证码发送异常后恢复 Markdown 支持标记",
     )
-    await tester.test(_test_member_left_removes_verification_records, "退群事件清除对应的验证记录")
-    await tester.test(_test_sender_union_merge_migrates_captcha_references, "用户 Union 合并迁移验证码引用")
-    await tester.test(_test_sender_unbind_moves_active_challenge_only, "用户 Union 解绑迁移活跃验证码引用")
+    await tester.test(_test_member_left_removes_verification_records, "退出群聊事件清除对应的验证记录")
+    await tester.test(_test_sender_union_merge_migrates_captcha_references, "用户 Union 合并时迁移验证记录引用")
+    await tester.test(_test_sender_unbind_moves_active_challenge_only, "用户 Union 解绑时仅迁移未完成的验证记录引用")
     await tester.test(
         _test_sender_unbind_during_member_join_preserves_challenge_migration,
-        "入群处理中用户解绑不回写旧 Union",
+        "入群处理期间用户解绑后验证记录关联至新 Union",
     )
     await tester.test(
         _test_sender_unbind_during_token_moves_trust_to_current_union,
-        "token 解禁期间用户解绑后信任写入新 Union",
+        "token 解除禁止发言期间用户解绑后将信任记录写入新 Union",
     )
     await tester.test(
         _test_token_does_not_report_success_when_trust_fails,
-        "信任落库失败时 token 不伪报成功",
+        "信任记录写入数据库失败时 token 返回状态不可用提示",
     )
-    await tester.test(_test_trust_challenge_rolls_back_partial_persistence, "信任与挑战状态原子落库测试")
-    await tester.test(_test_member_left_rolls_back_partial_cleanup, "退群验证记录原子清理测试")
+    await tester.test(_test_trust_challenge_rolls_back_partial_persistence, "信任记录与验证记录状态原子写入数据库")
+    await tester.test(_test_member_left_rolls_back_partial_cleanup, "退出群聊时原子清理验证记录")
     await tester.test(
         _test_member_left_waits_for_sender_unbind_and_cleans_current_challenge,
-        "退群与用户解绑并发时清理当前挑战",
+        "退出群聊与用户解绑并发时清理当前验证记录",
     )
-    await tester.test(_test_target_union_merge_migrates_captcha_references, "场景 Union 合并迁移验证码引用")
-    await tester.test(_test_target_unbind_moves_active_challenge_only, "场景 Union 解绑迁移活跃验证码引用")
+    await tester.test(_test_target_union_merge_migrates_captcha_references, "场景 Union 合并时迁移验证记录引用")
+    await tester.test(_test_target_unbind_moves_active_challenge_only, "场景 Union 解绑时仅迁移未完成的验证记录引用")
     await tester.test(
         _test_target_unbind_during_member_join_preserves_challenge_migration,
-        "入群处理中场景解绑不回写旧 Union",
+        "入群处理期间场景解绑后验证记录关联至新 Union",
     )
     await tester.test(
         _test_target_unbind_during_token_moves_trust_to_current_union,
-        "token 解禁期间场景解绑后信任写入新 Union",
+        "token 解除禁止发言期间场景解绑后将信任记录写入新 Union",
     )
-    await tester.test(_test_kick_command_registered_under_captcha, "kick 命令注册为群管理开关")
-    await tester.test(_test_kick_command_sets_target_setting, "kick 命令按参数设置场景移出设置")
+    await tester.test(_test_kick_command_registered_under_captcha, "kick 命令注册为群聊管理员命令")
+    await tester.test(_test_kick_command_sets_target_setting, "kick 命令按参数更新场景移出配置")
     await tester.test(_test_kick_challenge_member_follows_target_setting, "验证失败移出成员遵循场景设置")
-    await tester.test(_test_wrong_answer_kicks_member_after_prompt_in_group, "群内验证失败时提示 1 条并在提示后移出")
-    await tester.test(_test_wrong_answer_sends_single_message_without_kick, "未启用移出时群内仅提示 1 条")
-    await tester.test(_test_token_reports_timeout_status, "超时验证码提示已失效")
+    await tester.test(
+        _test_wrong_answer_kicks_member_after_prompt_in_group, "群内验证失败时仅发送 1 条提示并在提示后移出成员"
+    )
+    await tester.test(_test_wrong_answer_sends_single_message_without_kick, "未启用移出时群内仅发送 1 条提示")
+    await tester.test(_test_token_reports_timeout_status, "提交超时验证令牌时返回超时失效提示")
     await tester.test(_test_wrong_answer_reports_kick_failure, "移出失败时告知管理员检查权限")
     await tester.test(
-        _test_restrict_platform_error_marks_challenge_failed, "平台拒绝禁止发言时不抛出异常并提示权限问题"
+        _test_restrict_platform_error_marks_challenge_failed, "平台拒绝禁止发言时标记验证失败并发送权限提示"
     )
-    await tester.test(_test_token_reports_platform_unrestrict_error, "平台拒绝解除禁止发言时提示解除失败")
-    await tester.test(_test_timeout_command_registered_under_captcha, "timeout 命令注册为群管理命令")
-    await tester.test(_test_timeout_command_sets_and_reports_value, "timeout 命令设置并回显超时时长")
+    await tester.test(_test_token_reports_platform_unrestrict_error, "平台拒绝解除禁止发言时返回解除失败提示")
+    await tester.test(_test_timeout_command_registered_under_captcha, "timeout 命令注册为群聊管理员命令")
+    await tester.test(_test_timeout_command_sets_and_reports_value, "timeout 命令设置并查询超时时长")
     await tester.test(_test_timeout_command_rejects_out_of_range, "timeout 命令拒绝越界时长")
     await tester.test(_test_reminder_sent_at_percentage_stages, "按 10%/50%/90% 分阶段提醒未验证成员")
     await tester.test(_test_reminder_uses_target_timeout, "提醒与超时按场景配置的时长计算")
-    await tester.test(_test_timeout_moves_member_when_enabled, "超时未验证移出成员")
-    await tester.test(_test_timeout_marks_expired_without_kick, "未启用时超时仅标记不移出成员")
+    await tester.test(_test_timeout_moves_member_when_enabled, "启用移出时超时未验证会移出成员")
+    await tester.test(_test_timeout_marks_expired_without_kick, "未启用移出时超时仅标记为超时状态")
     await tester.test(_test_timeout_kick_failure_notifies_admin, "超时移出失败时提示管理员")
 
     return tester
