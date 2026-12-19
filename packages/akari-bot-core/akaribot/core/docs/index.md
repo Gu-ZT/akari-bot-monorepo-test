@@ -85,9 +85,10 @@
 
 | extra | 内容 |
 | --- | --- |
-| `s3` | `boto3`，对象存储 |
+| `s3` | `akari-bot-s3`，S3 兼容对象存储 |
+| `smtp` | `akari-bot-smtp`，SMTP 邮件上报；未安装时强制停用邮件功能 |
 | `mysql` | `asyncmy` 驱动 |
 | `image`、`chart` | `matplotlib`，统计图表 |
-| `full` | 上述 3 项以及品牌与表情资源包 |
+| `full` | 上述 4 项以及品牌与表情资源包 |
 
 多进程职责与运行细节参见[架构](architecture.md)。

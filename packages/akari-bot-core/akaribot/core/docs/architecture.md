@@ -41,6 +41,8 @@ AkariBot 采用多进程与模块化多包架构。`core` 提供运行时与公�
 ```text
 packages/
   akari-bot-core/       akaribot.core 与内置模块 akaribot.modules.core
+  akari-bot-s3/         akaribot.s3，core 的可选依赖组 s3
+  akari-bot-smtp/       akaribot.smtp，core 的可选依赖组 smtp
   akari-bot-testing/    akaribot.testing
   akari-bot-cli/        akaribot.cli
   akari-bot-html2text/  内嵌的 html2text 副本
@@ -52,6 +54,7 @@ packages/
 说明：
 
 - `akaribot`、`akaribot.modules`、`akaribot.adapters`、`akaribot.assets` 是无 `__init__.py` 的 PEP 420 命名空间目录。
+- `akaribot.core`、`akaribot.s3`、`akaribot.smtp`、`akaribot.testing` 与各模块、适配器、资源包是常规包。
 - 核心业务服务按领域集中在 `akaribot.core.services`（涵盖冷却、花瓣、小游戏、图像与媒体处理、敏感词检测、会话与存储数据等），`akaribot.core.utils` 仅保留通用工具函数。
 - `akaribot.core.runtime` 提供基于 `ContextVar` 的 `CoreRuntime` 运行时容器，以及按当前运行事件循环隔离的 `LoopLocalLock` 与 `LoopLocalEvent` 同步原语。
 - 包发现以 `pyproject.toml` 声明的入口点为准，仅在入口点缺失时才扫描目录。

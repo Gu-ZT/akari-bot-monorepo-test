@@ -1,11 +1,10 @@
 """上报服务单元测试。"""
 
-from email.utils import parsedate_to_datetime
+import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from akaribot.core.config.base import BaseConfig, CoreConfig, SMTPConfig, SMTPSecretConfig
-from akaribot.core.i18n import Locale
-from akaribot.core.smtp import send_email, send_report
+from akaribot.core.config.base import SMTPConfig, SMTPSecretConfig
+from akaribot.core.smtp import email_report_enabled, send_email, send_report
 from akaribot.testing import Tester, func_case
 
 
@@ -68,9 +67,21 @@ async def _test_no_targets_does_not_send():
     return not direct_sender.called
 
 
-async def _test_external_smtp_client_uses_starttls_and_login():
-    smtp = MagicMock()
-    smtp_context = smtp.__enter__.return_value
+async def _test_email_disabled_without_smtp_package():
+    direct_sender = AsyncMock()
+    with (
+        patch.object(SMTPConfig, "enable_email_report", True),
+        patch.object(SMTPConfig, "smtp_host", "smtp.example.com"),
+        patch.object(SMTPConfig, "smtp_recipients", ["ops@example.com"]),
+        patch.dict(sys.modules, {"akaribot.smtp": None}),
+    ):
+        enabled = email_report_enabled()
+        await send_report("message", "subject", "body", direct_sender=direct_sender, targets=[])
+    return enabled is False and not direct_sender.called
+
+
+async def _test_send_email_delegates_to_smtp_package():
+    send_message = MagicMock()
     with (
         patch.object(SMTPConfig, "smtp_host", "smtp.example.com"),
         patch.object(SMTPConfig, "smtp_port", 587),
@@ -79,31 +90,23 @@ async def _test_external_smtp_client_uses_starttls_and_login():
         patch.object(SMTPConfig, "smtp_starttls", True),
         patch.object(SMTPConfig, "smtp_ssl", False),
         patch.object(SMTPSecretConfig, "smtp_password", "app-password"),
-        patch.object(SMTPConfig, "smtp_recipients", ["ops@example.com", "backup@example.com"]),
-        patch("akaribot.core.smtp.smtplib.SMTP", return_value=smtp) as smtp_constructor,
+        patch.object(SMTPConfig, "smtp_recipients", ["ops@example.com"]),
+        patch("akaribot.smtp.send_message", send_message),
     ):
-        send_email("subject", "body")
+        send_email("subject", "body", timeout=15)
 
-    message = smtp_context.send_message.call_args.args[0]
-    plain_part = message.get_body(preferencelist=("plain",))
-    html_part = message.get_body(preferencelist=("html",))
-    inline_logo = [part for part in message.walk() if part.get("Content-ID") == "<akaribot_logo>"]
-    issue_url = CoreConfig.issue_url
-    footer = Locale(BaseConfig.default_locale).t("smtp.report.footer", issue_url=issue_url)
+    settings, message = send_message.call_args.args
     return (
-        smtp_constructor.call_args.args == ("smtp.example.com", 587)
-        and smtp_context.ehlo.called
-        and smtp_context.starttls.called
-        and smtp_context.login.call_args.args == ("bot@example.com", "app-password")
+        settings.host == "smtp.example.com"
+        and settings.port == 587
+        and settings.username == "bot@example.com"
+        and settings.password == "app-password"
+        and settings.recipients == ("ops@example.com",)
+        and settings.timeout == 15
         and message["From"] == "bot@example.com"
-        and message["To"] == "ops@example.com, backup@example.com"
+        and message["To"] == "ops@example.com"
         and message["Subject"] == "subject"
-        and plain_part.get_content() == f"body\n\n{footer}\n"
-        and "body" in html_part.get_content()
-        and f'<a href="{issue_url}">{issue_url}</a>' in html_part.get_content()
-        and len(inline_logo) == 1
-        and inline_logo[0].get_content_type() == "image/png"
-        and parsedate_to_datetime(message["Date"]).tzinfo is not None
+        and "body" in message.get_body(preferencelist=("plain",)).get_content()
     )
 
 
@@ -114,5 +117,6 @@ async def test_report(tester: Tester):
     await tester.test(_test_email_subject_and_body_are_localized, "邮件标题与正文本地化测试")
     await tester.test(_test_targets_are_used_without_email, "未启用 SMTP 时场景上报测试")
     await tester.test(_test_no_targets_does_not_send, "无上报场景时跳过测试")
-    await tester.test(_test_external_smtp_client_uses_starttls_and_login, "外部 SMTP 服务商连接测试")
+    await tester.test(_test_email_disabled_without_smtp_package, "缺少 smtp 可选依赖组时停用邮件上报")
+    await tester.test(_test_send_email_delegates_to_smtp_package, "邮件配置与内容传递给 smtp 包")
     return tester

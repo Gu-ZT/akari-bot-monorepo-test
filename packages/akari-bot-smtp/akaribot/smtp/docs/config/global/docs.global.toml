@@ -1,0 +1,4 @@
+schema = 1
+title = "SMTP 邮件"
+summary = "AkariBot 的 SMTP 邮件构建与发送工具，供邮件上报与安全通知使用。"
+order = 46

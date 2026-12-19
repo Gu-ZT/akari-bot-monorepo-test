@@ -1,0 +1,4 @@
+# akari-bot-s3 的包说明清单。
+# 该包为对象存储客户端库，无 registry 条目。
+schema = 1
+requires_core_api = ">=1,<2"

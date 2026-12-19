@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # 复制源码与各成员包的 pyproject.toml 后按 workspace 安装，使 python -m akaribot.core.entrypoints.run 可导入 akaribot.*。
-# 通过 --all-extras 安装全部可选依赖组（包含 s3、mysql、image 等），并使用 BuildKit 缓存挂载复用 uv 缓存。
+# 通过 --all-extras 安装全部可选依赖组（包含 s3、smtp、mysql、image 等），并使用 BuildKit 缓存挂载复用 uv 缓存。
 COPY . .
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --all-extras
 

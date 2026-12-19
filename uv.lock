@@ -69,6 +69,8 @@ members = [
     "akari-bot-module-wiki",
     "akari-bot-module-wolframalpha",
     "akari-bot-module-wordle",
+    "akari-bot-s3",
+    "akari-bot-smtp",
     "akari-bot-testing",
 ]
 
@@ -459,7 +461,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-assets-brand"
-version = "0.5.0"
+version = "0.1.0"
 source = { editable = "packages/akari-bot-assets-brand" }
 
 [[package]]
@@ -545,7 +547,8 @@ chart = [
 full = [
     { name = "akari-bot-assets-brand" },
     { name = "akari-bot-assets-emotes" },
-    { name = "boto3" },
+    { name = "akari-bot-s3" },
+    { name = "akari-bot-smtp" },
     { name = "matplotlib" },
     { name = "tortoise-orm", extra = ["asyncmy"] },
 ]
@@ -556,7 +559,10 @@ mysql = [
     { name = "tortoise-orm", extra = ["asyncmy"] },
 ]
 s3 = [
-    { name = "boto3" },
+    { name = "akari-bot-s3" },
+]
+smtp = [
+    { name = "akari-bot-smtp" },
 ]
 
 [package.metadata]
@@ -565,11 +571,13 @@ requires-dist = [
     { name = "akari-bot-assets-brand", marker = "extra == 'full'", editable = "packages/akari-bot-assets-brand" },
     { name = "akari-bot-assets-emotes", marker = "extra == 'full'", editable = "packages/akari-bot-assets-emotes" },
     { name = "akari-bot-i18n", specifier = "==0.2.2" },
+    { name = "akari-bot-s3", marker = "extra == 'full'", editable = "packages/akari-bot-s3" },
+    { name = "akari-bot-s3", marker = "extra == 's3'", editable = "packages/akari-bot-s3" },
+    { name = "akari-bot-smtp", marker = "extra == 'full'", editable = "packages/akari-bot-smtp" },
+    { name = "akari-bot-smtp", marker = "extra == 'smtp'", editable = "packages/akari-bot-smtp" },
     { name = "akari-bot-webrender", specifier = "==0.7.4" },
     { name = "apscheduler", specifier = ">=3.9.1.post0,<4.0.0.0" },
     { name = "attrs", specifier = ">=26.1.0" },
-    { name = "boto3", marker = "extra == 'full'", specifier = ">=1.35.0,<2.0.0" },
-    { name = "boto3", marker = "extra == 's3'", specifier = ">=1.35.0,<2.0.0" },
     { name = "cattrs", specifier = ">=26.1.0,<27.0.0" },
     { name = "deprecated", specifier = ">=1.2.18,<4.0.0" },
     { name = "fastapi", specifier = ">=0.120.0,<1.0.0" },
@@ -599,7 +607,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.38.0,<1.0.0" },
     { name = "websockets", specifier = ">=14.0,<17.0" },
 ]
-provides-extras = ["s3", "mysql", "image", "chart", "full"]
+provides-extras = ["s3", "smtp", "mysql", "image", "chart", "full"]
 
 [[package]]
 name = "akari-bot-html2text"
@@ -1321,6 +1329,28 @@ requires-dist = [
     { name = "attrs", specifier = ">=26.1.0" },
     { name = "pillow", specifier = ">=13.0.0,<13.1.0" },
 ]
+
+[[package]]
+name = "akari-bot-s3"
+version = "0.1.0"
+source = { editable = "packages/akari-bot-s3" }
+dependencies = [
+    { name = "boto3" },
+    { name = "loguru" },
+    { name = "orjson" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "boto3", specifier = ">=1.35.0,<2.0.0" },
+    { name = "loguru", specifier = ">=0.7.0,<1.0.0" },
+    { name = "orjson", specifier = ">=3.10.9,<4.0.0" },
+]
+
+[[package]]
+name = "akari-bot-smtp"
+version = "0.1.0"
+source = { editable = "packages/akari-bot-smtp" }
 
 [[package]]
 name = "akari-bot-testing"

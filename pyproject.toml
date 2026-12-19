@@ -12,6 +12,8 @@ akari-bot-assets-emotes = { workspace = true }
 akari-bot-assets-fonts = { workspace = true }
 akari-bot-core = { workspace = true }
 akari-bot-html2text = { workspace = true }
+akari-bot-s3 = { workspace = true }
+akari-bot-smtp = { workspace = true }
 
 [dependency-groups]
 dev = [

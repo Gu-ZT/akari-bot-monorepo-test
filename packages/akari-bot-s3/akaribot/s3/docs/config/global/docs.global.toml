@@ -1,0 +1,4 @@
+schema = 1
+title = "S3 对象存储"
+summary = "AkariBot 的 S3 兼容对象存储客户端，提供文件上传、临时文件配额与预签名链接生成。"
+order = 45

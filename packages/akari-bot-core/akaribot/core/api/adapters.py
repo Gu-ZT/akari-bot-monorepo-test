@@ -5,7 +5,7 @@
 模块公开接口参见 :mod:`akaribot.core.api`。
 两者共享的名称（``Bot``、``SessionInfo``、消息元素等）仅在 :mod:`akaribot.core.api` 导出，适配器同时依赖 2 个公开接口模块。
 
-全部导出名称由 ``__getattr__`` 在首次访问时按需导入并缓存。``akaribot.core.utils.s3`` 依赖可选的 boto3，仅在访问对应名称时检查并抛出依赖缺失异常。
+全部导出名称由 ``__getattr__`` 在首次访问时按需导入并缓存。``akaribot.core.utils.s3`` 依赖可选依赖组 ``s3``，仅在访问对应名称时检查并抛出依赖缺失异常。
 """
 
 from __future__ import annotations
@@ -98,7 +98,7 @@ if TYPE_CHECKING:
         resolve_media_path,
     )
 
-    # 对象存储依赖可选的 boto3，放在导入块末尾，缺失时仅影响这 2 个名称。
+    # 对象存储依赖可选依赖组 s3，放在导入块末尾，缺失时仅影响这 2 个名称。
     # `S3Storage` 为按 core 配置创建的单例，`S3StorageAPI` 供适配器自行创建客户端（缺少依赖时提供安装指引）。
     from akaribot.core.utils.s3 import S3Storage, S3StorageAPI
 # 名称到来源模块的映射，运行时由 `__getattr__` 按需导入。

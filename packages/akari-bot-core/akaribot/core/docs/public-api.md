@@ -151,7 +151,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 - **核心基类与能力**：`ContextManager`（上下文管理）、`PlatformAPI`（RPC 绑定）、`Features`（平台能力）与 `BotState`（机器人权限快照）。
 - **生命周期与队列**：`client_init()` 初始化客户端与数据库，`client_cleanup()` 退出清理，`check_queue()` 检查队列连接。
-- **存储与临时目录**：`Temp` 管理临时文件，`S3Storage` / `S3StorageAPI` 上传外部对象存储。
+- **存储与临时目录**：`Temp` 管理临时文件，`S3Storage` / `S3StorageAPI` 上传外部对象存储，依赖 core 的可选依赖组 `s3`。
 - **按钮辅助**：`register_button_rows()` 与 `consume_button()` 负责按钮令牌记录与点击核销（配合 `RegisteredButton`、`ButtonState` 等类型）。
 - **媒体辅助**：`compress_image()`、`compress_media_chain()`、`image_split()` 与 `resolve_media_path()` 处理图片压缩、长图切分与路径解析。
 

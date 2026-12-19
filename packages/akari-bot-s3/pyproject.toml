@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "akari-bot-s3"
+version = "0.1.0"
+readme = "README.md"
+description = "AkariBot 的 S3 兼容对象存储客户端"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<4.0"
+dependencies = [
+    "boto3>=1.35.0,<2.0.0",
+    "loguru>=0.7.0,<1.0.0",
+    "orjson>=3.10.9,<4.0.0",
+]
+
+[project.entry-points."akaribot.docs"]
+s3 = "akaribot.s3"
+
+[tool.hatch.build.targets.wheel]
+packages = ["akaribot"]
+
+[project.urls]
+Documentation = "https://github.com/Teahouse-Studios/akari-bot/blob/master/README.md"
+Source = "https://github.com/Teahouse-Studios/akari-bot"
+Issues = "https://github.com/Teahouse-Studios/akari-bot/issues"
