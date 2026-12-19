@@ -9,12 +9,12 @@ readme = "README.md"
 authors = [
     { name = "OasisAkari" },
 ]
-description = "查询 Cytoid 相关内容。"
+description = "AkariBot 的 Cytoid 模块，用于查询玩家资料、生成 B30 与 R10 成绩图片并绑定账号。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    # 成绩图片中的文字使用字体资源包中的 Noto Sans CJK DemiLight，缺失该字体将导致图片渲染失败。
+    # 成绩图片中的曲目名称使用字体资源包中的 Noto Sans CJK DemiLight，缺少该字体会导致图片渲染失败。
     "akari-bot-assets-fonts>=0.1.0,<1.0",
     "akari-bot-core>=0.1.0,<1.0",
     "akari-bot-html2text>=0.1.0,<1.0",
