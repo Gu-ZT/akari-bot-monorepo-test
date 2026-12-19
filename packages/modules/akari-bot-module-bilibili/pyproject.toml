@@ -9,7 +9,7 @@ readme = "README.md"
 authors = [
     { name = "DoroWolf" },
 ]
-description = "哔哩哔哩视频相关工具。"
+description = "AkariBot 的哔哩哔哩模块，用于解析视频编号与短链接并展示视频信息。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
