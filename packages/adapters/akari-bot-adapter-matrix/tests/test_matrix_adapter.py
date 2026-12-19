@@ -1,4 +1,4 @@
-"""Matrix 消息适配器的边界行为单元测试。"""
+"""Matrix 适配器边界行为单元测试。"""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -396,25 +396,27 @@ async def _test_matrix_in_room_verify_uses_locale():
 
 @func_case
 async def test_matrix_adapter(tester: Tester):
-    """Matrix 输入与媒体发送必须安全处理缺失字段和 MIME 类型。"""
+    """Matrix 适配器的消息收发、私聊、表情回应、权限与验证边界测试。"""
     await tester.test(_test_invalid_matrix_image_is_ignored, "Matrix 无 URL 图片被忽略")
     await tester.test(_test_matrix_image_preserves_detected_mimetype, "Matrix 图片保留 MIME 类型")
     await tester.test(_test_matrix_unavailable_media_is_skipped, "Matrix 不可用的媒体元素被跳过")
     await tester.test(_test_matrix_private_room_handles_error_response, "Matrix 私聊房间处理错误响应")
-    await tester.test(_test_matrix_private_room_create_error_returns_none, "Matrix 私聊房间创建错误返回空")
+    await tester.test(_test_matrix_private_room_create_error_returns_none, "Matrix 私聊房间创建失败时返回 None")
     await tester.test(_test_matrix_initial_sync_is_not_replayed, "Matrix 初始同步不重复回放")
-    await tester.test(_test_matrix_reaction_filters_self_and_ignored_sender, "Matrix Reaction 过滤机器人和忽略用户")
-    await tester.test(_test_matrix_reaction_reply_quotes_origin_event, "Matrix Reaction 回复引用原消息")
+    await tester.test(
+        _test_matrix_reaction_filters_self_and_ignored_sender, "Matrix 表情回应过滤机器人自身与忽略列表发送者"
+    )
+    await tester.test(_test_matrix_reaction_reply_quotes_origin_event, "Matrix 表情回应回复引用原消息")
     await tester.test(
         _test_matrix_reaction_entry_preserves_event_and_origin_ids,
-        "Matrix Reaction 入口保留事件与原消息 ID",
+        "Matrix 表情回应入口保留事件与原消息 ID",
     )
     await tester.test(
         _test_matrix_reaction_operations_keep_event_and_origin_distinct,
-        "Matrix Reaction 删除事件且操作原消息",
+        "Matrix 表情回应删除事件且操作原消息",
     )
-    await tester.test(_test_matrix_permission_state_error_returns_false, "Matrix 权限状态错误安全返回")
-    await tester.test(_test_matrix_upload_error_returns_empty_result, "Matrix 上传错误返回空消息 ID")
+    await tester.test(_test_matrix_permission_state_error_returns_false, "Matrix 权限状态错误时返回 False")
+    await tester.test(_test_matrix_upload_error_returns_empty_result, "Matrix 上传错误时返回空消息 ID 列表")
     await tester.test(_test_matrix_preserves_ids_before_send_failure, "Matrix 后续失败保留已发送 ID")
     await tester.test(_test_matrix_in_room_verify_uses_locale, "Matrix 房间内验证拒绝提示使用本地化文案")
     return tester

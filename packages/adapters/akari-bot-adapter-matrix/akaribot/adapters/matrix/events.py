@@ -12,7 +12,7 @@ def should_dispatch_member_joined(
     sender_id: str,
     ignored_sender: list[str],
 ) -> bool:
-    """过滤首次全量同步、重复 join 状态、机器人自身及忽略列表中的发送者。"""
+    """判断是否触发成员加入事件。跳过首次全量同步、重复 join 状态、机器人自身及忽略列表中的发送者。"""
     return (
         initial_sync_complete
         and membership == "join"
@@ -32,7 +32,7 @@ def should_dispatch_member_left(
     sender_id: str,
     ignored_sender: list[str],
 ) -> bool:
-    """仅处理真实成员从 join 状态离开或被移出房间的变化。"""
+    """判断是否触发成员离开事件。仅匹配首次全量同步后从 join 变为 leave 或 ban 的成员，并排除机器人自身与忽略列表中的发送者。"""
     return (
         initial_sync_complete
         and membership in {"leave", "ban"}

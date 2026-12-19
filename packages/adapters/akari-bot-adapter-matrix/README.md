@@ -1,6 +1,6 @@
 # akari-bot-adapter-matrix
 
-提供 Matrix 平台适配器。
+`akari-bot-adapter-matrix` 是 AkariBot 的 Matrix 平台适配器，用于登录 Matrix 主服务器（Homeserver）并通过客户端同步协议收发房间消息。
 
 ## 安装
 
