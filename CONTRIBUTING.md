@@ -6,7 +6,7 @@
 
 > [!NOTE]
 > 即使暂无代码贡献计划，也可以通过以下方式支持本项目：
-> - 为本仓库点 Star
+> - 为本仓库添加 Star
 > - 在自己项目的 README 中引用本项目
 > - 将机器人加入群聊或服务器
 > - 向他人推荐本项目
@@ -34,13 +34,13 @@
 > [!NOTE]
 > 建议先阅读[《提问的智慧》](https://github.com/ryanhanwu/How-To-Ask-Questions-The-Smart-Way/blob/main/README-zh_CN.md)。
 >
-> 本指南不提供本项目的实际支持服务。
+> 《提问的智慧》仅介绍通用提问方法，若需要本项目支持，请使用下方联系渠道。
 
 提问前请先搜索是否已有同类 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues)。能在搜索引擎中找到答案的问题，请避免提交 Issue。
 
 需要联系开发者时，可通过以下渠道：
 
-- 在 Issue 中[创建新问题](https://github.com/Teahouse-Studios/akari-bot/issues/new)
+- 在 GitHub 中[提交新 Issue](https://github.com/Teahouse-Studios/akari-bot/issues/new)
 - 加入 QQ 平台的[小可公共实例测试群（738829671）](https://qm.qq.com/q/Rmuo5ORYgq)或[茶馆工作室聊天群（979982065）](https://qm.qq.com/q/sjwFNX1NVC)
 
 无论通过何种渠道，都请**详尽描述**问题。
@@ -50,11 +50,11 @@
 ### 报告错误
 
 > [!WARNING]
-> **绝对不要**在 Issue 或其他任何公开渠道报告或复现包含敏感信息的安全问题或漏洞。
+> **严禁**在 Issue 或其他任何公开渠道报告或复现包含敏感信息的安全问题或漏洞。
 >
 > 涉及敏感内容的问题必须通过电子邮件或私聊联系开发者，参见 [`SECURITY.md`](/SECURITY.md)。
 >
-> 违反本条规则的内容会被删除，由此产生的后果由发布者承担。
+> 违反该规则的内容会被删除，由此产生的后果由发布者承担。
 
 提交前请确认是否已有同类 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues)。
 
@@ -70,7 +70,7 @@
 
 提交前请确认是否已有同类 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues)。
 
-若未查询到相关条目，请使用[功能建议模板](https://github.com/Teahouse-Studios/akari-bot/issues/new?template=feature_request.yaml)创建新的 Issue，并提供：
+若未查询到相关条目，请使用[功能建议模板](https://github.com/Teahouse-Studios/akari-bot/issues/new?template=feature_request.yaml)创建新的 Issue，并提供以下信息：
 - 建议的简要描述
 - 可能的实现方案（若有）
 - 建议对项目有益的理由（推荐）
@@ -79,9 +79,9 @@
 
 ### 本地化
 
-多语言内容由 Weblate 托管，翻译改进请前往 [Weblate](https://hosted.weblate.org/engage/akaribot)。
+多语言内容由 Weblate 托管，参与翻译或改进文案请前往 [Weblate](https://hosted.weblate.org/engage/akaribot)。
 
-除简体中文外，翻译问题请在 Weblate 讨论，请勿提交至 Issue。
+除简体中文外，翻译问题请在 Weblate 中讨论，避免提交至 Issue。
 
 若无 Weblate 账号，可在平台注册。
 
@@ -117,7 +117,7 @@ uv add <包名>
 
 新增依赖必须放入 `pyproject.toml` 中对应的注释分组，并按字母顺序排列。
 
-改动依赖后更新锁文件：
+修改依赖后更新锁文件：
 
 ```sh
 uv lock
@@ -125,9 +125,9 @@ uv lock
 
 ### 依赖冲突与联合求解
 
-本项目采用 uv workspace 结构，全部官方包共用根目录的 `uv.lock`。生成锁文件时会对全部成员包执行**联合求解**。
+本项目采用 uv workspace 结构，全部官方成员包共用根目录的 `uv.lock`。生成锁文件时会对全部成员包执行**联合求解**。
 
-若各成员包声明的第三方依赖互不相容（例如对 `packaging` 的版本区间无交集），`uv lock` 会直接失败：
+若各成员包声明的第三方依赖互不相容（例如对 `packaging` 的版本区间无交集），`uv lock` 会直接失败。报错示例如下：
 
 ```sh
   × No solution found when resolving dependencies:
@@ -140,22 +140,23 @@ uv lock
 
 CI 在 PR 阶段执行 `uv sync --locked`（参见 [`.github/workflows/run-builtin-tester.yml`](/.github/workflows/run-builtin-tester.yml)）。若依赖无解或锁文件过期，该命令会直接失败，从而在 PR 阶段发现第三方依赖冲突。
 
-联合求解由单仓库（monorepo）共享锁文件的机制保证，多仓库布局不具备这一检查。
+联合求解仅在单仓库（monorepo）共享锁文件的结构下生效。
 
 该检查存在 2 处边界：
 
-- 仅覆盖 workspace 内成员包之间的**第三方**依赖互斥，**内部**版本约束不一致另由专用工具检查。例如某个包声明 `akari-bot-core>=2.0,<3.0`，而 core 的当前版本不在该区间内，此时 `uv lock` 仍然通过，约束却会原样写入发布的 wheel。内部版本约束由 `uv run python .agents/scripts/lint_versions.py` 检查。
-- 若包使用独立 workspace，依赖关系不会参与联合求解，互斥仅能通过干净环境安装验证发现。
+- 联合求解仅覆盖 workspace 内成员包之间的**第三方**依赖互斥，成员包之间的**内部**版本约束另由 `uv run python .agents/scripts/lint_versions.py` 检查：
+  - 例如某个成员包声明 `akari-bot-core>=2.0,<3.0`，而 core 当前版本不在该区间内时，`uv lock` 仍会通过，该约束会原样写入发布的 wheel。
+- 使用独立 workspace 的包未纳入联合求解，其依赖互斥仅能通过干净环境安装验证发现。
 
-`uv lock` 失败时应调整 `pyproject.toml` 中的约束，使冲突双方的区间重新相容并说明原因。禁止通过 `--no-verify` 绕过检查、手动编辑 `uv.lock` 或放宽约束来规避失败，这类做法仅会将冲突推迟至用户安装阶段显现。
+`uv lock` 失败时应调整 `pyproject.toml` 中的约束，使冲突双方的区间重新相容并说明原因。禁止通过 `--no-verify` 绕过检查、手动编辑 `uv.lock` 或放宽约束以规避失败，这类做法仅会将冲突推迟至用户安装阶段显现。
 
-仓库已配置 pre-commit 钩子，安装方式：
+仓库已配置 pre-commit 钩子。安装命令如下：
 
 ```sh
 pre-commit install
 ```
 
-提交时自动执行格式化、静态分析与依赖导出。
+安装后，每次提交会自动执行格式化、静态分析与依赖导出。
 
 ### 分支命名
 
@@ -163,7 +164,7 @@ pre-commit install
 
 ### 提交规范
 
-提交信息使用英文或简体中文。遵循 Conventional Commits 规范更佳。
+提交信息使用英文或简体中文，建议遵循 Conventional Commits 规范。
 
 ### PR 描述
 
@@ -173,7 +174,7 @@ PR 必须通过全部 CI 检查，并获得至少 1 名开发者的同意（Look
 
 ### 代码风格
 
-本项目使用 [Ruff](https://docs.astral.sh/ruff) 格式化与静态分析。提交前运行：
+本项目使用 [Ruff](https://docs.astral.sh/ruff) 完成代码格式化与静态分析。提交前运行以下命令：
 
 ```sh
 ruff format .
@@ -184,49 +185,49 @@ VS Code 用户可安装 Ruff 扩展。
 
 ### 新增模块包
 
-每个官方模块对应一个独立的 workspace 成员（`packages/modules/akari-bot-module-<名>/`）。新增模块可使用脚手架生成模板后再按需修改：
+每个官方模块对应一个独立的 workspace 成员（`packages/modules/akari-bot-module-<名>/`）。新增模块时可使用脚手架生成模板后再按需修改，命令如下：
 
 ```sh
 akaribot new module <名>          # 交互问答，也可使用 --non-interactive 配合逐项参数
-akaribot module add -e .          # 在生成的包目录内执行，脚手架 --add 默认会自动运行
+akaribot module add -e .          # 在生成的包目录内执行，脚手架默认启用 --add 并自动执行
 ```
 
-脚手架生成 `<--dir>/akari-bot-module-<名>/`，与 `packages/modules/akari-bot-module-<名>/` 目录结构一致。基础文件为 `pyproject.toml`、`manifest.toml`、`README.md` 与 `akaribot/modules/<名>/`，可选文件由以下开关控制：
+脚手架生成 `<--dir>/akari-bot-module-<名>/`，与 `packages/modules/akari-bot-module-<名>/` 目录结构一致。基础文件为 `pyproject.toml`、`manifest.toml`、`README.md` 与 `akaribot/modules/<名>/`，可选文件由以下选项控制：
 
 - `--config`：生成 `config.py`，默认停用。
 - `--database`：生成 `database/models.py` 与 `migrations/`，默认停用。
 - `--assets`：生成 `assets/`，默认停用。
 - `--tests`：生成 `tests/test_<名>.py`，默认启用。未勾选 `command` 组件时不生成测试文件。
 
-`--add` 默认启用，生成后会在该目录内执行 `akaribot module add -e .`。若需要手动执行，请先进入包目录。
+默认启用 `--add` 选项，生成后会在该目录内自动执行 `akaribot module add -e .`。若需要手动执行，请先进入包目录。
 
-`manifest.toml` 放在导入包目录内，字段与 `akaribot/core/registry.py` 的 `PackageManifest` 一一对应，未启用的配置项可整行省略：
+`manifest.toml` 放在导入包目录内，字段与 `akaribot/core/registry.py` 的 `PackageManifest` 一一对应，未使用的字段可整行省略。各字段说明如下：
 
 | 字段 | 用途 |
 | --- | --- |
 | `schema` | 清单版本，当前为 `1` |
 | `requires_core_api` | 兼容的 core 公开 API 区间，当前填写 `">=1,<2"` |
-| `locales` / `assets` / `migrations` / `config_migrations` | 各目录相对包根目录的路径，未使用的配置项可省略 |
-| `config_table` / `config_schema_version` | `config.py` 中 `on_module_config("<名>")` 声明的表名与配置版本 |
+| `locales` / `assets` / `migrations` / `config_migrations` | 各目录相对包根目录的路径，未使用的字段可省略 |
+| `config_table` / `config_schema_version` | `config.py` 中 `on_module_config("<名>")` 声明的配置表名与配置版本 |
 | `provides_modules` | 该包 `module()` 注册的全部模块名称 |
 | `owned_tables` | 该包拥有的数据表，供 `akaribot module remove --purge-data` 使用 |
 
-清单中**不包含版本号与依赖清单**，两者的来源是包元数据（distribution metadata）。生成后请核对以下约定：
+版本号与依赖清单均来自包元数据（distribution metadata），无需在清单中重复声明。生成后请核对以下约定：
 
 - 代码一律使用 `from akaribot.core.api import ...`，避免引用 `akaribot.core.builtins.*` 这类内部路径。
 - 本地化文件**仅提交 `locales/zh_cn.json`**，其余语言交由 Weblate 自动提交。键名前缀必须与模块名称一致。
-- 对 core 的约束统一填写 `akari-bot-core>=0.1.0,<1.0`，全部官方包的这一版本约束必须**完全一致**，由 `uv run python .agents/scripts/lint_versions.py` 检查。
-- 官方模块包之间**不得存在任何依赖**（`.agents/scripts/lint_boundaries.py` 的 B10）。
-- 若模块需要创建数据表，迁移文件应放在 `migrations/` 中并保证可重复执行。某条迁移记录（revision）是否已应用，仅通过查询 `schema_migrations` 表判断。
-- 包内不得包含 `akaribot/__init__.py`，因为 `akaribot` 是命名空间包（B7）。
+- 对 `akari-bot-core` 的依赖版本约束必须与仓库中其余官方成员包**完全一致**（具体区间参见现有官方成员包的 `pyproject.toml`），由 `uv run python .agents/scripts/lint_versions.py` 检查。
+- 官方模块包之间**不得存在相互依赖**（对应 `.agents/scripts/lint_boundaries.py` 的规则 B10）。
+- 若模块需要创建数据表，迁移文件应放在 `migrations/` 中并保证可重复执行。某条迁移记录（revision）是否已应用，仅通过查询 `schema_migrations` 数据表判断。
+- 包内不得包含 `akaribot/__init__.py`，因为 `akaribot` 是命名空间包（对应规则 B7）。
 
-提交前运行全部检查：
+提交前依次运行以下检查：
 
 ```sh
 uv run ruff check . && uv run ruff format --check .
-uv run python .agents/scripts/lint_comments.py      # 注释书面语与块长
-uv run python .agents/scripts/lint_boundaries.py    # 分层、命名空间、依赖声明
-uv run python .agents/scripts/lint_versions.py      # 内部版本约束一致性
+uv run python .agents/scripts/lint_comments.py      # 检查注释书面语与块长
+uv run python .agents/scripts/lint_boundaries.py    # 检查分层边界、命名空间与依赖声明
+uv run python .agents/scripts/lint_versions.py      # 检查内部版本约束一致性
 ```
 
 ## 文字排版
@@ -246,7 +247,7 @@ uv run python .agents/scripts/lint_versions.py      # 内部版本约束一致�
 
 以下情况例外：
 - 简体中文使用弯引号
-- 链接之间不额外增加空格
+- 链接前后不额外增加空格
 
 补充约定：
 - 称呼用户统一使用“你”

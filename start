@@ -1,4 +1,4 @@
 #!/usr/bin/env sh
-# 源码树下可导入的包在 packages/* 与 packages/*/*（源码根即分发根）；已按 workspace 安装时无副作用。
+# 将 packages/* 与 packages/*/* 中的成员包根目录加入 PYTHONPATH。已按 workspace 安装时无副作用。
 export PYTHONPATH="$PYTHONPATH:$(ls -d "$PWD"/packages/* "$PWD"/packages/*/* 2>/dev/null | grep -v -E '^.*/(tests|fixtures)$' | tr '\n' ':')"
 uv run python -m akaribot.core.entrypoints.run

@@ -1,11 +1,11 @@
-"""pytest 的根目录 conftest，负责初始化测试环境并注册 akari 的 pytest 插件。
+"""pytest 根目录配置模块，负责初始化测试环境并注册 AkariBot 的 pytest 插件。
 
-测试框架要求 `AKARI_CONFIG_PATH`、`AKARI_UNION_MERGE_LOGS_PATH` 与语言快照缓存目录在任何
-`akaribot.core.*` 导入之前生效（参见 `akaribot/testing/runner.py` 的引导函数）。
+测试框架要求在导入任何 `akaribot.core.*` 之前，使 `AKARI_CONFIG_PATH`、`AKARI_UNION_MERGE_LOGS_PATH`
+与语言快照缓存目录生效（参见 `akaribot/testing/runner.py` 的引导函数）。
 
 `akaribot.core.constants` 在导入阶段即由 `akaribot.core.paths` 固定配置目录与合并日志目录，
-`akaribot.core.config` 在导入阶段还会执行配置版本迁移。引导逻辑不能放入 pytest 插件模块，
-因为 `-p` 与 entry-point 插件会先于 conftest 导入。
+`akaribot.core.config` 在导入阶段还会执行配置版本迁移。
+由于 `-p` 与 entry-point 插件会先于 `conftest.py` 导入，引导逻辑必须保留在此处而非放入 pytest 插件模块。
 
 用例的收集与执行参见 `akaribot/testing/pytest_plugin.py`，pytest 仅作为该框架的第二个前端。
 """
@@ -17,7 +17,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-# 导入 tester 并初始化测试环境，必须早于任何 akaribot.core.* 导入（原因参见模块说明）。
+# 在导入任何 akaribot.core.* 前初始化测试环境，确保路径常量与配置迁移读取测试目录。
 from tester import prepare_test_environment  # noqa: E402
 
 prepare_test_environment()
@@ -35,7 +35,7 @@ pytest_plugins = ["akaribot.testing.pytest_plugin"]
 
 @pytest.fixture
 def tester():
-    """纯 pytest 风格用例的运行器，子测试失败直接判定为用例失败。"""
+    """提供纯 pytest 风格用例的运行器，子测试失败时直接判定为用例失败。"""
     yield PytestTester("pytest")
 
 

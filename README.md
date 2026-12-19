@@ -60,7 +60,7 @@ QQ 公共实例反馈群：[738829671](https://qm.qq.com/q/Rmuo5ORYgq)
 
 ### 自搭建
 
-机器人使用独立实例目录，通过 CLI 管理实例虚拟环境（venv）、适配器、模块、配置和运行状态。运行环境需要 Python 3.12 或更高版本与 [uv](https://docs.astral.sh/uv/)。基本安装与初始化命令如下：
+机器人使用独立实例目录，通过 CLI 管理实例虚拟环境（venv）、适配器、模块、配置和运行状态。运行环境需要 Python（版本要求参见页首徽章或各成员包的 `pyproject.toml`）与 [uv](https://docs.astral.sh/uv/)。基本安装与初始化命令如下：
 
 ```sh
 uv tool install akari-bot-cli
@@ -72,19 +72,19 @@ akaribot doctor
 akaribot run
 ```
 
-填写适配器登录信息并启用对应适配器后，再启动实例。`akaribot config set <字段> <值> --table <表名>` 按模板类型转换并写入配置值。
+填写适配器登录信息并启用对应适配器后，再启动实例。使用 `akaribot config set <字段> <值> --table <表名>` 可按模板类型转换并写入配置值。
 
-CLI 独立安装，机器人与模块安装在实例环境内。默认安装的 core 包含品牌、表情和常规可选依赖，使用 `init --minimal` 则仅安装核心最小依赖。
+CLI 独立安装，机器人与模块安装在实例环境内。默认安装的 core 包含品牌资源、表情资源和常规可选依赖，执行 `akaribot init --minimal` 时仅安装核心最小依赖。
 
 源码开发与包安装的工作区约定参见 [CONTRIBUTING.md](CONTRIBUTING.md)。历史部署的备份、试运行和迁移参见[迁移指南](docs/migrating-to-packages.md)。
 
 完整的搭建步骤参见[自搭建指南](https://bot.teahouse.team/wiki/%E8%87%AA%E6%90%AD%E5%BB%BA)（[镜像](https://github.com/Teahouse-Studios/akari-bot/wiki/%E8%87%AA%E6%90%AD%E5%BB%BA%E6%8C%87%E5%8D%97)）。
 
-问题反馈参见 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues/new)。
+反馈问题请提交 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues/new)。
 
 ### 本地化
 
-本地化内容由 Weblate 托管，翻译改进请前往 [Weblate](https://hosted.weblate.org/engage/akaribot)。
+本地化内容由 Weblate 托管，参与翻译或改进文案请前往 [Weblate](https://hosted.weblate.org/engage/akaribot)。
 
 ### 贡献
 
@@ -98,7 +98,7 @@ CLI 独立安装，机器人与模块安装在实例环境内。默认安装的 
 
 ## 鸣谢
 
-- [`Graia`](https://github.com/GraiaProject/Application) — 小可曾基于此项目开发
+- [`Graia`](https://github.com/GraiaProject/Application)：小可早期基于该项目开发。
 
 ## 许可
 

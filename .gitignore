@@ -11,7 +11,7 @@
 *.db
 *.db-shm
 *.db-wal
-# 旧库升级用例的样本库：二进制且不可由当前代码生成，须随仓库分发
+# 旧数据库升级用例使用的样本数据库为二进制文件，无法由当前代码生成，必须纳入仓库跟踪。
 !packages/akari-bot-core/fixtures/db/*.db
 
 # AkariBot I18N
@@ -20,7 +20,7 @@ akari_bot_i18n/*
 # Python
 __pycache__/
 
-# 本地环境：venv 与 uv 缓存都落在工作区内自持，不入库
+# 本机环境的 venv 与 uv 缓存放在工作区内，由 git 忽略。
 .venv/
 .uvcache/
 
@@ -146,10 +146,10 @@ assets/schedulers_list.json
 
 matrix_store
 
-# registry.json 由 tools/build_registry.py 生成，发布流程推送到 gh-pages，不入库
+# registry.json 由 tools/build_registry.py 生成并在发布流程中推送到 gh-pages，由 git 忽略。
 registry.json
 
-# Nuitka 打包用的数据目录，由 .github/workflows/binary-build.yml 在构建时生成
+# Nuitka 打包使用的数据目录，由 .github/workflows/binary-build.yml 在构建时生成。
 /bundle/
 /.dsh-tmp
 /generated-images
