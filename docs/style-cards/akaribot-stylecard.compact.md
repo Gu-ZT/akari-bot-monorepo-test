@@ -77,7 +77,7 @@
 例 原句保留:安装前先检查依赖是否齐全。／新配置仅写进这个实例自己的表。／命令执行完后，把结果返回给用户。
 
 ## S8.1 缩写
-首次出现=中文全称+括号原文或释义:拉取请求（PR）/往返读写（round-trip）/跨源资源共享（CORS）/实例虚拟环境（venv）/预写日志（WAL）/旧版控制台（conhost）/可选依赖组（extra）/迁移记录（revision）/子模块（submodule）/子模块指针（gitlink）/Material 3 Expressive（M3E）/单聊（C2C）/用户唯一标识（UID）/多用途互联网邮件扩展（MIME）/终端转义序列（OSC）/循环冗余校验（CRC）/消息认证码（HMAC）及用户页 `AT 码`/`KE 码`·后文用缩写或中文简称
+首次出现=中文全称+括号原文或释义:拉取请求（PR）/往返读写（round-trip）/跨源资源共享（CORS）/实例虚拟环境（venv）/预写日志（WAL）/旧版控制台（conhost）/可选依赖组（extra）/迁移记录（revision）/子模块（submodule）/子模块指针（gitlink）/Material 3 Expressive（M3E）/单聊（C2C）/用户唯一标识（UID）/多用途互联网邮件扩展（MIME）/终端转义序列（OSC）/循环冗余校验（CRC）/消息认证码（HMAC）/Android 安装包（APK）及用户页 `AT 码`/`KE 码`·后文用缩写或中文简称
 通用缩写直接用不展开:CLI、TUI、API、JSON、YAML、HTTP、URL、ID、RPC、AST、TLS、SMTP、SQL 及常见图像与前端格式 PNG、GIF、WebP、RGBA、WASM
 代码注释不展开缩写(维护者语境 AST/RPC/ORM 清楚)·无既有用法的缩写必须展开(如服务条款（ToS）)
 禁英文动词拼进中文句⇒避免导入 core/推送到 gh-pages/将字符串转为小写/替换 tester 模块的属性(禁 不 import core/push 到 gh-pages/把字符串 lower 掉/patch tester 模块的属性)
@@ -142,7 +142,7 @@ Markdown 链接空格:中文紧邻首字为中文的`[链接文本]`不加空格
 代码块与行内代码(示例命令/输出/配置片段与可执行代码冻结，须可原样执行；文档示例中纯中文 `# ...` 说明注释允许在绝不改变可执行语句的前提下清理黑话与口语)
 字符串字面量(受测试检查/协议约定/外部接口约束的日志模板/错误代码/内嵌脚本/正则样本冻结)·**面向最终用户的自然语言文案禁硬编码**，须迁入所属包 `locales/{zh_cn,en_us}.json` 并经 i18n 渲染且双语键与 `${var}` 占位符成对一致(仅 `tools/*.py`/`.agents/scripts/*.py`/`.github/scripts/*.py`、上游数据表、品牌水印、选语言前首次引导及外部前端协议错误代码例外)·仓库工具与脚本的帮助、报错与输出文案在不影响测试检查与工作流前提下同样纳入文风整理
 表格表头与行列结构·仅改单元格说明文字·不增删行列
-front matter/H1/标题层级/站内链接/图片地址(图注 `alt` 过时术语按规范修正，保持图片路径不变)
+front matter(整体冻结，含 `hero.tagline` 等 YAML 字段，仅事实错误或断链时修正)/H1/标题层级/站内链接/图片地址(图注 `alt` 过时术语按规范修正，保持图片路径不变)
 `<CommandUsage>`/`<NoticeBox>` 组件标签与属性·`<ChatExample>` 对应 i18n 文案的机器人回复与按钮统一用编译期 `:messages`/`:buttons` 的 `key`+真实情景 `params`(含 `scope`/`parts`/`lines`，禁敷衍占位如 `QQ|123456`/`example.com`)·纯动态结果/百科正文/图片/教学虚构示例保留 `:log` 或纯文本 `{ role, text }`
 上游副本与数据文件:`packages/akari-bot-html2text/` 的上游源码（`html2text/*.py`、`py.typed`）与上游许可证（`LICENCE`）（自有的 `README.md`/`pyproject.toml`/`CHANGELOG.md`/`docs/`/`tests/` 纳入整理）/测试录制 HTTP 响应/曲目数据/许可证头
 `docs/style-cards/` 自身词表与示例
