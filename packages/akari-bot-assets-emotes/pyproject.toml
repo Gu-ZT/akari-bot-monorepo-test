@@ -10,7 +10,8 @@ description = "AkariBot 表情资源包，包含按钮验证码、输入状态�
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
-# 纯资源包，包内仅包含 GIF、README 与定位函数，无外部依赖（定位函数参见 akaribot/assets/emotes/__init__.py）。
+# 该包为纯资源包，仅包含 GIF、README 与定位函数，无外部依赖。
+# 定位函数参见 `akaribot/assets/emotes/__init__.py`。
 dependencies = []
 
 [project.entry-points."akaribot.docs"]
