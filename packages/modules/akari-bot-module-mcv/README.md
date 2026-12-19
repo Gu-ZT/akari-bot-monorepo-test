@@ -1,10 +1,12 @@
 # akari-bot-module-mcv
 
-查询 Minecraft：Java 版与基岩版的最新版本。
+`akari-bot-module-mcv` 是 AkariBot 的模块，用于查询 Minecraft：Java 版与基岩版的最新版本。
 
 ## 安装
 
 Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+
+使用以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-mcv
