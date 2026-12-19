@@ -28,5 +28,5 @@ class SatoriApp(App):
         await super().post(event, conn)
 
 
-# SDK 的 App 在每个进程内仅允许存在一个实例，连接参数由 bot_satori 配置确定。
+# SDK 的 App 在每个进程内仅允许存在 1 个实例，连接参数由 bot_satori 与 bot_satori_secret 配置表确定。
 satori_app = SatoriApp(websockets_info)

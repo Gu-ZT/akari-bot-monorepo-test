@@ -1,4 +1,4 @@
-"""Satori 适配器消息转换单元测试。"""
+"""Satori 适配器消息转换与事件处理单元测试。"""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -179,7 +179,7 @@ async def test_satori_inbound(tester: Tester):
 @func_case
 async def test_satori_ids(tester: Tester):
     """akaribot.adapters.satori.utils 场景与用户 ID 编解码测试。"""
-    await tester.test(_test_target_id_roundtrip, "群聊、私聊与用户 ID 往返")
+    await tester.test(_test_target_id_roundtrip, "群聊、私聊与用户 ID 往返解析")
     return tester
 
 
@@ -238,5 +238,7 @@ async def _test_guild_member_removed_uses_server_rpc():
 @func_case
 async def test_satori_events(tester: Tester):
     """akaribot.adapters.satori.bot Satori 事件策略 RPC 测试。"""
-    await tester.test(_test_guild_member_removed_uses_server_rpc, "退群违规事件通过服务端 RPC 记录并触发报告")
+    await tester.test(
+        _test_guild_member_removed_uses_server_rpc, "机器人被移出服务器时通过服务端 RPC 记录违规并触发报告"
+    )
     return tester
