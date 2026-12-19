@@ -1,5 +1,5 @@
 {
-    "server.help": "获取 Minecraft：Java 版与基岩版服务器 MOTD。",
+    "server.help": "查询 Minecraft：Java 版与基岩版服务器的简介（MOTD）。",
     "server.help.option.p": "显示玩家列表。",
     "server.help.option.r": "显示原始信息。",
     "server.message.local_address": "无效的域名或 IP 地址。",

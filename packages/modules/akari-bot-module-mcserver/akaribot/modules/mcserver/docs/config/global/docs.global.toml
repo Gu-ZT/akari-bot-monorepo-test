@@ -1,6 +1,6 @@
 schema = 1
 title = "mcserver"
-summary = "查询 Minecraft：Java 版与基岩版服务器的 MOTD 与在线状态。"
+summary = "查询 Minecraft：Java 版与基岩版服务器的简介（MOTD）与在线状态。"
 order = 500
 category = "Minecraft"
 category_order = 200

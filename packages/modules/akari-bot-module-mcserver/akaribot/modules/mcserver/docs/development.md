@@ -8,11 +8,13 @@ title: 安装与开发
 
 ## 安装
 
+请执行以下命令安装此模块：
+
 ```bash
 akaribot module add akari-bot-module-mcserver
 ```
 
-安装完成后，管理员可以在会话中执行 `module enable mcserver` 启用模块。
+安装完成后，管理员可以在会话中执行 `~module enable mcserver` 启用模块。
 
 ## 配置项
 
@@ -22,9 +24,12 @@ akaribot module add akari-bot-module-mcserver
 
 此模块的命令对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。
 
-模块查询时会直接连接目标服务器，运行环境的网络需要允许访问对应端口。Java 版查询会解析 SRV 记录。Java 版与基岩版查询在超时后，均会自动改用 `motd.wd-api.com` 的 HTTP 接口。
+运行说明：
 
-2 个版本的结果在发送前都会经过 core 的内容安全检查。
+- 此模块在查询时会直接连接目标服务器，运行环境的网络需要允许访问对应端口。
+- Java 版查询会解析域名的服务记录（SRV）。
+- Java 版与基岩版查询超时后，均会自动改用 `motd.wd-api.com` 的 HTTP 接口。
+- 2 个版本的查询结果在发送前均会经过 core 的内容安全检查。
 
 ## 数据表
 
