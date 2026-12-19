@@ -9,12 +9,12 @@ readme = "README.md"
 authors = [
     { name = "Dianliang233" },
 ]
-description = "获取颜色信息。"
+description = "解析颜色代码与颜色名称，返回色值、最接近的颜色名称与色卡图片。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    # 色卡中的文字使用字体资源包中的 Noto Sans CJK DemiLight，缺失该字体将导致卡片渲染失败。
+    # 色卡中的文本使用该字体资源包提供的 Noto Sans CJK DemiLight，缺少该字体会导致色卡渲染失败。
     "akari-bot-assets-fonts>=0.1.0,<1.0",
     "akari-bot-core>=0.1.0,<1.0",
     "Pillow>=13.0.0,<13.1.0",
