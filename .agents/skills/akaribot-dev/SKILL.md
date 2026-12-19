@@ -5,11 +5,11 @@ description: AkariBot 开发指南。用于修改核心框架、消息与会话�
 
 # AkariBot 开发
 
-完整手册是随源码维护的文档页（`packages/*/akaribot/**/docs/`），也是文档站点的内容来源。本技能仅提供入口与必须遵守的规则。
+完整手册是随源码维护的文档页（`packages/*/akaribot/**/docs/`），也是文档站点的内容来源。此技能仅提供入口与必须遵守的规则。
 
 ## 开始工作
 
-1. 阅读仓库根目录 `AGENTS.md`（流程大纲与文档索引），按需查阅 `docs/agents/` 下的架构、文档与注释、测试、陷阱、提交与版本约定。
+1. 阅读仓库根目录 `AGENTS.md`（流程大纲与文档索引）。按需查阅 `docs/agents/` 下的架构、文档与注释、测试、陷阱、提交与版本约定。
 2. 按照下表查找对应的文档页。涉及多个领域时请查阅对应页面。
 3. 修改代码前先检查 `tests/` 与包内 `tests/` 是否已覆盖该行为。
 4. 提交前运行 5 道检查，参见下方“高频命令”与开发流程页。
@@ -47,6 +47,8 @@ description: AkariBot 开发指南。用于修改核心框架、消息与会话�
 
 ## 高频命令
 
+以下为环境准备、静态检查与测试的高频命令：
+
 ```bash
 export UV_CACHE_DIR="$PWD/.uvcache"
 uv sync --all-extras --dev
@@ -60,7 +62,7 @@ uv run python tests/run_one.py packages/akari-bot-core/tests/test_registry.py
 
 ## 维护
 
-文档页是唯一来源。修改代码行为后应先更新对应页面，再核对本页路由表是否仍然准确，避免在本技能内重复页面内容。修改该文件后运行：
+文档页是唯一来源。修改代码行为后应先更新对应页面，再核对本页路由表是否仍然准确，避免在此技能内重复页面内容。修改该文件后，运行以下命令校验：
 
 ```bash
 uv run python .agents/skills/akaribot-dev/scripts/validate_skill.py

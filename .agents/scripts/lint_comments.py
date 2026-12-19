@@ -64,8 +64,8 @@ COLLOQUIAL_PATTERN = re.compile(
 PERSON_PATTERN = re.compile(r"(我们|咱们|你们|您)")
 PERSON_EXEMPT_PATTERN = re.compile(r"关于我们")
 
-# 规则 3 检查语气词与情绪标点。省略号仅识别中文双省略号、4 个以上英文点与行尾 3 点，
-# 避免将代码占位符（`<...>`、`[...]`）与引用文本中的标点误判定为情绪标点。
+# 规则 3 检查语气词与情绪标点。
+# 省略号仅识别中文双省略号、4 个以上英文点与行尾 3 点，避免将代码占位符（`<...>`、`[...]`）与引用文本中的标点误判定为情绪标点。
 TONE_PATTERN = re.compile(
     r"("
     r"吧[。！!，,、；;）)]?$|呢[。！!，,、；;）)]?$|嘛|呗|啦|咯|喽"
@@ -76,17 +76,17 @@ TONE_PATTERN = re.compile(
 )
 # 条件连词后的省略号表示省略含义，豁免情绪标点判定。
 ELLIPSIS_EXEMPT_PATTERN = re.compile(r"(如果|若|否则|比如|例如|如|诸如|等)[^。]{0,20}(…|\.{3,})")
-# 引号内是面向用户的原文（如“正在输入……”），其中的省略号属于该文案本身。
+# 引号内是面向用户的原文（例如“正在输入……”），其中的省略号属于该文案本身。
 QUOTED_ELLIPSIS_PATTERN = re.compile(r"[“「][^”」]*(?:…|\.{3,})[^”」]*[”」]")
-# 省略号作为占位符标记（整行仅包含省略号，或它单独占一段）时不判定为情绪标点。列举后的“……”
-# 表示列举未尽（例如 `fc`、`fs`……），同样豁免情绪标点判定。
+# 省略号作为占位符标记（整行仅包含省略号，或单独占一段）时不判定为情绪标点。
+# 列举后的“……”表示列举未尽（例如 `fc`、`fs`……），同样豁免情绪标点判定。
 ELLIPSIS_MARKER_PATTERN = re.compile(r"^\s*\.{3,}\s*$|^\s*\.{3,}\s|\.{3,}\s*$|、[^、。]{0,20}(?:…|\.{3,})")
 
 # 规则 6 检查时间性表述。
 TEMPORAL_PATTERN = re.compile(r"(暂时|先这样|以后再改|回头再|待补|先放着|后面再说|临时性|暂定)")
 
-# 规则 8 检查变更叙述。仅收录无歧义地指向“已经不存在的那种写法”的词。
-# “旧版本号”“旧库”“旧数据”指迁移历史数据，属于规范明确保留的兼容说明，未包含在检查规则中。
+# 规则 8 检查变更叙述，仅收录无歧义地指向已废除写法或历史对照的词语。
+# “旧版本号”“旧配置”“旧格式”属于规范明确保留的迁移兼容说明，未包含在检查规则中。
 NARRATION_PATTERN = re.compile(
     r"(旧实现|旧写法|旧布局|旧行为|旧方案|从前|原先|曾经|此前(?!缀)|迁移前|上一版|之前是(?!否)|以前是|一度是|已迁移|迁移到了)"
 )
@@ -231,8 +231,7 @@ def is_checkable(comment: str) -> bool:
 def prose_for_spacing(text: str) -> str:
     """移除代码记号，仅保留需要按中文排版检查的散文部分。
 
-    行内代码、URL 与模板占位符不是句子成分。`` `config/` `` 前后不加空格是既有排版，
-    `${name}` 与链接规则相同。
+    行内代码、URL 与模板占位符属于代码记号，均替换为空格后再执行中文排版检查，以免误报。
 
     :param text: 注释或 docstring 正文。
     :return: 剔除代码记号后的文本。
@@ -292,8 +291,7 @@ def check_comment(path: str, line: int, comment: str) -> list[Violation]:
 def is_private_symbol(name: str) -> bool:
     """判断符号是否属于非公开 API。
 
-    双下划线方法实现的是语言协议（`__init__`、`__str__`、`__getattr__`），属于公开接口，
-    与模块内部的 `_helper` 不同。
+    双下划线方法实现语言协议（`__init__`、`__str__`、`__getattr__`），属于公开接口，与模块内部的 `_helper` 不同。
 
     :param name: 符号名称。
     :return: 非公开时返回 `True`。
@@ -458,7 +456,10 @@ def generate_baseline(violations: list[Violation]) -> None:
 
 
 def main() -> int:
-    """主入口函数，返回进程退出码，0 表示不存在基准外的 error 级违规项。"""
+    """命令行主入口。
+
+    :return: 进程退出码。0 表示不存在基准外的 error 级违规项，1 表示存在 error 级违规项。
+    """
     parser = argparse.ArgumentParser(description="注释书面语检查")
     parser.add_argument("--diff", metavar="BASE_REF", help="仅检查该基准之后新增或修改的行")
     parser.add_argument("--generate-baseline", action="store_true", help="重建基准豁免文件")

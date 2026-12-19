@@ -1,19 +1,23 @@
-"""版本检查，当包内源码有改动但未更新 [project].version 时判定失败。
+"""版本检查，当包内源码有改动但未更新 `[project].version` 时判定失败。
 
-通过 `git diff --name-only <base>..<head>` 获取改动路径，根据路径所在目录识别受影响的成员包，
-再对比提交前后的 [project].version。若包内源码有改动但未升级版本，则判定违规并返回退出码 1。
+通过 `git diff --name-only <base>..<head>` 获取改动路径，识别受影响的成员包并对比提交前后的 `[project].version`。若包内源码有改动但未升级版本，则判定违规并返回退出码 1。
 
-包内的 tests/ 与缓存目录未打包进 wheel，改动这些目录默认无需升级版本。指定 --strict 时，包内任意文件改动均
-需要升级版本。pyproject.toml 的改动同样按源码改动处理，因为依赖与入口点会写入 wheel 元数据。
+包内的 `tests/` 与缓存目录未打包进 wheel，改动这些目录默认无需升级版本。指定 `--strict` 时，包内任意文件改动均需要升级版本。
 
-若 `base..head` 区间内有提交在末尾包含独立的 `Skip-Version` trailer，则按声明范围豁免检查。
-`Skip-Version: true` 豁免全部成员，`Skip-Version: <包名>[, <包名>]` 仅豁免列出的成员。
+`pyproject.toml` 的依赖与入口点会写入 wheel 元数据，因此修改该文件同样按源码改动处理。
 
-正文中提及该标记不视为豁免声明，有效声明必须是在行首书写的独立整行。未提供基准或无法将基准解析为提交时，
-工具会跳过比对，输出提示信息后直接返回 0。工具自身运行出错时返回退出码 2。
+若 `base..head` 区间内有提交在末尾包含独立的 `Skip-Version` 提交尾注（trailer），则按声明范围豁免检查：
 
-成员清单与包名的判定标准与 .agents/scripts/lint_versions.py 一致。成员列表根据根目录 pyproject.toml 的
-[tool.uv.workspace].members 匹配展开，包名与版本从各成员的 [project].name 与 [project].version 读取。
+- `Skip-Version: true`：豁免全部成员。
+- `Skip-Version: <包名>[, <包名>]`：仅豁免列出的成员。
+
+有效声明必须是在行首书写的独立整行，正文中提及该标记不视为豁免声明。
+
+未提供基准或无法将基准解析为提交时，工具会跳过检查，输出提示信息后返回退出码 0。工具自身运行出错时返回退出码 2。
+
+成员清单按根目录 `pyproject.toml` 的 `[tool.uv.workspace].members` 展开，判定标准与 `.agents/scripts/lint_versions.py` 一致。
+
+各成员的包名与版本分别读取自其 `[project].name` 与 `[project].version`。
 
 用法：
     uv run python .agents/scripts/check_versions.py --base <sha>            # PR base / push before
@@ -149,8 +153,7 @@ def resolve_commit(ref: str) -> str | None:
 def resolve_base(base: str, head: str) -> str:
     """获取 base 与 head 的共同祖先，无法获取时使用 base 本身。
 
-    拉取请求（PR）事件传入的是目标分支的最新提交，直接双点比对会将目标分支自身的改动视为 head 的改动，
-    并在无关包上误报未升级版本，因此先获取共同祖先。
+    拉取请求（PR）事件传入的是目标分支的最新提交，直接双点比对会将目标分支自身的改动视为 head 的改动，并在无关包上误报未升级版本，因此先获取共同祖先。
 
     当 base 为 head 的祖先时，结果与双点比对等价。
     """
@@ -171,10 +174,9 @@ def changed_files(base: str, head: str) -> list[str]:
 
 
 def skip_commits(base: str, head: str, trailer: str) -> list[tuple[str, str, tuple[str, ...]]]:
-    """返回区间内声明了跳过 trailer 的提交。
+    """返回区间内包含豁免 trailer 的提交。
 
-    仅识别位于行首的独立 trailer 行（`Token: 值` 或 `Token #值`），
-    避免正文中提及该标记时误关闭整段区间的检查。取值含义参见 `parse_exemption`。
+    仅识别位于行首的独立 trailer 行（`Token: 值` 或 `Token #值`），避免正文中提及该标记时误关闭整段区间的检查。取值含义参见 `parse_exemption`。
 
     :param base: 区间起点（不包含）。
     :param head: 区间终点（包含）。
@@ -210,18 +212,16 @@ def trailer_block(message: str) -> list[str]:
 
 
 def parse_exemption(message: str, trailer: str) -> tuple[str, ...] | None:
-    """从提交信息的 trailer 段中解析跳过声明。
+    """从提交信息的 trailer 段中解析豁免声明。
 
-    `Token: true` 豁免全部成员，`Token: <包名>[, <包名>]` 仅豁免列出的成员。
-    全局标记会豁免整个区间的全部成员，绑定至具体包可将豁免范围限定于目标成员。
+    填写 `Token: true` 时豁免全部成员，填写 `Token: <包名>[, <包名>]` 时仅豁免列出的成员。全局标记会豁免整个区间的全部成员，绑定至具体包可将豁免范围限定于目标成员。
 
-    仅识别位于行首的独立整行（`Token: 值` 或 `Token #值`），
-    避免正文或缩进内容中提及该字样时误关闭整段区间的检查。
+    仅识别位于行首的独立整行（`Token: 值` 或 `Token #值`），避免正文或缩进内容中提及该字样时误关闭整段区间的检查。
 
     :param message: 提交信息全文。
     :param trailer: trailer 的 token。
     :return: 豁免的包名元组，空元组表示全部，未包含该 trailer 时返回 `None`。
-    :raises ConfigError: 出现了 trailer 但取值为空，避免静默忽略导致豁免无提示地失效。
+    :raises ConfigError: trailer 存在但取值为空。
     """
     pattern = re.compile(rf"{re.escape(trailer)}\s*[:#]\s*(.*)$", re.IGNORECASE)
     for line in trailer_block(message):
@@ -380,7 +380,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    """主入口函数，返回进程退出码，0 表示通过或跳过，1 表示存在违规项，2 表示工具运行出错。"""
+    """命令行主入口。
+
+    :return: 进程退出码。0 表示通过或跳过，1 表示存在违规项，2 表示工具运行出错。
+    """
     args = build_parser().parse_args()
 
     try:

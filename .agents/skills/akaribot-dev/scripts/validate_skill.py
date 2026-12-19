@@ -2,13 +2,14 @@
 """校验 akaribot-dev 技能与文档页的映射。
 
 检查项：
-1. SKILL.md 行数少于 500。
-2. SKILL.md 引用的文档页都存在于仓库内。
+1. `SKILL.md` 行数少于 500 行。
+2. `SKILL.md` 引用的文档页均存在于仓库中。
 3. 路由表覆盖各领域的主要文档页。
-4. SKILL.md 不包含已失效的旧路径。
-5. SKILL.md 保留全部必须包含的规则。
+4. `SKILL.md` 不包含已失效的旧路径。
+5. `SKILL.md` 保留全部必须包含的规则。
 
-用法：uv run python .agents/skills/akaribot-dev/scripts/validate_skill.py
+用法：
+    uv run python .agents/skills/akaribot-dev/scripts/validate_skill.py
 """
 
 import re
@@ -58,6 +59,10 @@ REQUIRED_GUARDS = [
 
 
 def main() -> int:
+    """执行技能文档校验。
+
+    :return: 进程退出码。0 表示校验通过，1 表示存在校验错误。
+    """
     skill_root = Path(__file__).resolve().parent.parent
     repo_root = skill_root.parents[2]
     root_path = skill_root / "SKILL.md"
