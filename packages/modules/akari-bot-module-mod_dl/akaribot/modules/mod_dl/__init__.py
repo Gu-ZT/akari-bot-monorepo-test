@@ -12,7 +12,7 @@ mod_dl = module(
 )
 
 x_api_key = ModDlConfig.curseforge_api_key
-enable_mirror = bool(not x_api_key)  # 未配置 CurseForge API Key 时，改用镜像服务 https://mcim.z0z0r4.top。
+enable_mirror = bool(not x_api_key)  # 未配置 CurseForge API 密钥时，改用镜像服务 https://mcim.z0z0r4.top
 
 
 @mod_dl.command("<mod_name> [<version>] {{I18N:mod_dl.help}}")
@@ -60,7 +60,7 @@ async def _(msg: Bot.MessageSession, mod_name: str, version: str | None = None):
         results = []
         resp = await get_url(url, 200, fmt="json", timeout=5, attempt=3, headers=headers)
         if resp:
-            if not enable_mirror:  # 镜像接口不返回 pagination 字段，仅官方接口检查结果总数。
+            if not enable_mirror:  # 仅官方接口的响应包含 pagination 字段。
                 if resp.get("pagination", {}).get("resultCount", 0) == 0:
                     return None
             for mod in resp.get("data", []):
