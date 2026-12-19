@@ -59,6 +59,7 @@ CLI 命令自省 ──────┘
 | 支持语言 | `<SupportedLanguages />` | core 语言清单 |
 | 公开接口清单 | `<ApiCatalog />` | `__all__` |
 | 机器人对话示例（构建阶段 i18n） | `<ChatExample scope="qq.group" :messages="[...]" />` | `docs_engine/chat_i18n.py` 按各成员包与 core 的 `locales/*.json` 及 `locales/terms/*.json` 在构建阶段展开 |
+| 行内会话命令前缀（构建阶段展开） | `<CommandInline command="module enable <模块名称>" />` | `docs_engine/command_inline.py` 读取 `site.command_prefix` 或核心配置 `[config].command_prefix` 首项，无可用前缀时回退至 `~` |
 | 跨页固定说明块 | `<!-- @include: @/_snippets/adapter-proxy.md -->` | `docs_engine/snippets/*.md` |
 
 `<FactList>` 与 `<DocMetric>` 共用的固定 `source_id` 如下：
@@ -86,8 +87,9 @@ Vue 组件仅适用于 VitePress 构建的包文档（`packages/**/docs/**/*.md`
 
 - **采集模块**：`packages/akari-bot-core/akaribot/core/entrypoints/doc_facts.py` 与 `packages/akari-bot-cli/akaribot/cli/docs_engine/facts.py`。
 - **构建阶段 `<ChatExample>` i18n**：`packages/akari-bot-cli/akaribot/cli/docs_engine/chat_i18n.py`（由 `generator.py` 在 `_copy_package()` 中调用，`builder.py` 与 `dev.py` 同步纳入 `locales/` 校验与热监听）。
+- **构建阶段 `<CommandInline>` 前缀替换**：`packages/akari-bot-cli/akaribot/cli/docs_engine/command_inline.py`（由 `generator.py` 在 `_copy_package()` 中调用，`builder.py` 与 `dev.py` 同步纳入 `command_prefix` 校验与核心配置监听）。
 - **写入点**：`generator.py` 的 `_generated_facts` 与 `_attach_generated`。
-- **测试**：`packages/akari-bot-core/tests/test_doc_facts.py`、`packages/akari-bot-cli/tests/test_docs_chat_i18n.py`、`packages/akari-bot-cli/tests/test_docs_facts.py` 与 `packages/akari-bot-cli/tests/test_docs_generator.py`。
+- **测试**：`packages/akari-bot-core/tests/test_doc_facts.py`、`packages/akari-bot-cli/tests/test_docs_chat_i18n.py`、`packages/akari-bot-cli/tests/test_docs_command_inline.py`、`packages/akari-bot-cli/tests/test_docs_facts.py` 与 `packages/akari-bot-cli/tests/test_docs_generator.py`。
 
 ## 新增一类生成内容
 
