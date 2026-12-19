@@ -10,13 +10,13 @@ authors = [
     { name = "OasisAkari" },
     { name = "kurisu" },
 ]
-description = "解析任天堂系列主机的错误代码并提供原因分析。"
+description = "AkariBot 的 nintendo-err 模块用于解析任天堂系列主机的错误代码与结果代码并提供原因分析。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 dependencies = [
     "akari-bot-core>=0.1.0,<1.0",
-    # nintendo_err 在模块顶层导入了 discord，因此依赖 py-cord。
+    # nintendo_err 在模块顶层导入 discord，因此依赖 py-cord。
     "py-cord>=2.7.2",
 ]
 
