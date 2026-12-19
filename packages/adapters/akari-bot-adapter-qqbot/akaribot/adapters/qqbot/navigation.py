@@ -107,7 +107,7 @@ def build_navigation(locale: Locale | None = None) -> tuple[Menu, tuple[Panel, .
     )
     panels = tuple(
         Panel(
-            f"akari-static-{scope}" + (f"-{group_key}" if group_key else ""),
+            f"akari-static-{scope}-{group_key}",
             scope=scope,
             items=[
                 Panel.command(command, desc=_resolve_text(resolved_locale, desc_key)) for command, desc_key in commands

@@ -197,7 +197,7 @@ def scan_package_dependencies(package_name: str, import_roots: set[str]) -> set[
                         ),
                         None,
                     )
-                if argument is not None:
+                if argument is not None and isinstance(argument.value, str):
                     imported_names = (argument.value,)
             for imported_name in imported_names:
                 dependency = normalize_package_name(imported_name, import_roots)

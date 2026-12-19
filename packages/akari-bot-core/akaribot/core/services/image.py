@@ -4,7 +4,7 @@ import asyncio
 import base64
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 from PIL import Image as PILImage
 from jinja2 import FileSystemLoader, Environment
@@ -47,7 +47,7 @@ def cb64imglst(b64imglst: list[str], bot_img: bool = False) -> list[PILImage.Ima
     :param bot_img: 是否将图片转换为机器人 ImageElement 对象。
     :return: PIL Image 或机器人 Image 对象列表。
     """
-    img_lst = []
+    img_lst: list[Any] = []
     for x in b64imglst:
         b = base64.b64decode(x)
         bio = BytesIO(b)
@@ -74,7 +74,7 @@ async def msgnode2image(
 
 async def msgchain2image(
     message_chain: list | MessageChain, session: MessageSession | SessionInfo | FetchedSessionInfo | None = None
-) -> list[ImageElement] | bool:
+) -> list[ImageElement] | None:
     """使用 WebRender 将消息链转换为图片。
 
     :param message_chain: 消息链或消息链列表。
@@ -87,7 +87,7 @@ async def msgchain2image(
 
     # MessageSession 本身不持有 locale，需要先读取其 session_info。
     # SessionInfo 未包含该属性，原样返回。
-    session = getattr(session, "session_info", session)
+    resolved_session = cast("SessionInfo", getattr(session, "session_info", session)) if session is not None else None
 
     # 图片不支持可点击的行内交互元素，关闭 Markdown 渲染可将操作文本等元素转为纯文本，避免模板无法识别而丢失内容。
     message_list = message_chain.as_sendable(session, enable_markdown=False)
@@ -107,7 +107,7 @@ async def msgchain2image(
                     Logger.exception(f"Unable to get embed image {m.image.path}, skipping the image: ")
                     m.image = None
         renderable_list.append(m)
-    locale = session.locale if session and session.locale else get_core_locale()
+    locale = resolved_session.locale if resolved_session and resolved_session.locale else get_core_locale()
     title = locale.t("message.list")
     embed_link_text = locale.t("message.embed.link")
     embed_inline_text = locale.t("message.embed.inline")
@@ -136,16 +136,16 @@ async def msgchain2image(
     )
     if not pic_list:
         Logger.exception("[WebRender] Generation Failed.")
-        return False
+        return None
 
     return cb64imglst(pic_list, bot_img=True)
 
 
-async def svg_render(file_path: str | Path) -> list[ImageElement] | bool:
+async def svg_render(file_path: str | Path) -> list[ImageElement] | None:
     """使用 WebRender 渲染 SVG 文件。
 
     :param file_path: SVG 文件路径。
-    :return: 机器人 Image 对象列表，渲染失败时返回 ``False``。
+    :return: 机器人 Image 对象列表，渲染失败时返回 ``None``。
     """
 
     svg_content = await asyncio.to_thread(Path(file_path).read_text, encoding="utf-8")
@@ -162,6 +162,6 @@ async def svg_render(file_path: str | Path) -> list[ImageElement] | bool:
     )
     if not pic_list:
         Logger.exception("[WebRender] Generation Failed.")
-        return False
+        return None
 
     return cb64imglst(pic_list, bot_img=True)

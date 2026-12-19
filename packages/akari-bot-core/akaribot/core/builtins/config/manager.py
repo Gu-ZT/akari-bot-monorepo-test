@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, overload
 
 import orjson
 from loguru import logger
@@ -15,11 +15,24 @@ from tomlkit.items import Table
 from akaribot.core.builtins.config.generator import repair_i18n_comments, resolve_generated_value, write_missing_key
 from akaribot.core.builtins.config.interface import ALLOWED_TYPES, register_default_source
 from akaribot.core.builtins.config.store import TomlStore
+from akaribot.core.builtins.config.toml_access import as_table
 from akaribot.core.constants.exceptions import ConfigNotInitializedError, ConfigOperationError
 from akaribot.core.constants.path import CONFIG_READONLY_ENV, config_path as default_config_path
 
 # 守护进程在启动（spawn）子进程之前设置，子进程会继承环境变量。
 CONFIG_READONLY = bool(os.environ.get(CONFIG_READONLY_ENV))
+
+
+@overload
+def normalize_table(table_name: str, secret: bool) -> tuple[str, bool]: ...
+
+
+@overload
+def normalize_table(table_name: None, secret: bool) -> tuple[None, bool]: ...
+
+
+@overload
+def normalize_table(table_name: str | None, secret: bool) -> tuple[str | None, bool]: ...
 
 
 def normalize_table(table_name: str | None, secret: bool) -> tuple[str | None, bool]:
@@ -253,12 +266,12 @@ class ConfigManager:
                     if isinstance(values["config"][t], Table):
                         if secret:
                             if "secret" in values["config"]:
-                                value = values["config"]["secret"].get(q)
+                                value = as_table(values["config"]["secret"]).get(q)
                                 if value is not None:
                                     break
                         else:
                             if "config" in values["config"]:
-                                value = values["config"]["config"].get(q)
+                                value = as_table(values["config"]["config"]).get(q)
                                 if value is not None:
                                     break
                     else:
@@ -270,7 +283,7 @@ class ConfigManager:
                 for t in values:
                     for tt in values[t].keys():
                         if isinstance(values[t][tt], Table):
-                            value = values[t][tt].get(q)
+                            value = as_table(values[t][tt]).get(q)
                             if value is not None:
                                 found = True
                                 break
@@ -293,7 +306,7 @@ class ConfigManager:
             else:
                 target = "secret" if secret else "config"
             try:
-                value = values[table_name].get(target).get(q)
+                value = as_table(values[table_name].get(target)).get(q)
             except (AttributeError, KeyError):
                 pass
 
@@ -358,13 +371,15 @@ class ConfigManager:
                 if isinstance(values["config"][t], Table):
                     if secret:
                         if "secret" in values["config"]:
-                            if q in values["config"]["secret"]:
-                                values["config"]["secret"][q] = value
+                            secret_table = as_table(values["config"]["secret"])
+                            if q in secret_table:
+                                secret_table[q] = value
                                 return True
                     else:
                         if "config" in values["config"]:
-                            if q in values["config"]["config"]:
-                                values["config"]["config"][q] = value
+                            config_table = as_table(values["config"]["config"])
+                            if q in config_table:
+                                config_table[q] = value
                                 return True
                 else:
                     if t == q:
@@ -377,8 +392,9 @@ class ConfigManager:
         else:
             target = "secret" if secret else "config"
         try:
-            if values[table_name][target][q]:
-                values[table_name][target][q] = value
+            table = as_table(values[table_name][target])
+            if table[q]:
+                table[q] = value
                 return True
         except (AttributeError, KeyError):
             pass
@@ -466,8 +482,9 @@ class ConfigManager:
         try:
             for t in cls._store.user_values[table_name].keys():
                 if isinstance(cls._store.user_values[table_name][t], Table):
-                    if q in cls._store.user_values[table_name][t]:
-                        del cls._store.user_values[table_name][t][q]
+                    table = as_table(cls._store.user_values[table_name][t])
+                    if q in table:
+                        del table[q]
                         found = True
         except (AttributeError, KeyError):
             pass

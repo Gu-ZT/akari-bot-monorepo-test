@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from deprecated import deprecated
 
@@ -114,7 +114,7 @@ class SessionModerationMixin:
         :param emoji: 反应内容（如表情符号、Unicode 字符等）。
         :return: 平台返回的反应结果。
         """
-        return await PlatformAPI.add_reaction(self.session_info, self.session_info.message_id, emoji)
+        return await PlatformAPI.add_reaction(self.session_info, cast(str, self.session_info.message_id), emoji)
 
     async def remove_reaction(self: MessageSession, emoji: str) -> Any:
         """删除当前消息上的指定反应。
@@ -122,7 +122,7 @@ class SessionModerationMixin:
         :param emoji: 反应内容（如表情符号、Unicode 字符等）。
         :return: 平台返回的删除结果。
         """
-        return await PlatformAPI.remove_reaction(self.session_info, self.session_info.message_id, emoji)
+        return await PlatformAPI.remove_reaction(self.session_info, cast(str, self.session_info.message_id), emoji)
 
     async def check_native_permission(self: MessageSession, user_id: str | None = None) -> bool:
         """检查消息用户在聊天平台中是否具有管理员权限。

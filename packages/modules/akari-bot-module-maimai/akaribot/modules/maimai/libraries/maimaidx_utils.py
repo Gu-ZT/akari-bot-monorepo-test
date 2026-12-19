@@ -20,7 +20,7 @@ async def get_diving_prober_bind_info(msg: Bot.MessageSession, **kwargs):
     bind_info = await DivingProberBindInfo.get_by_sender_id(msg, create=False)
     # 记录存在但无可用的授权信息时（例如配置为机密客户端但记录中仅包含 refresh token），
     # 同样按照未绑定状态处理。QQ 用户可使用 `qq` 直接查询，其他平台则需要重新绑定。
-    if not diving_fish_bind_usable(bind_info):
+    if bind_info is None or not diving_fish_bind_usable(bind_info):
         if msg.session_info.sender_from == "QQ":
             return {"qq": msg.session_info.get_common_sender_id()} | kwargs
         await msg.finish(
@@ -127,7 +127,7 @@ async def get_rank(msg: Bot.MessageSession, payload: dict, use_cache: bool = Tru
     rank_data = await get_url(url, 200, fmt="json")
     rank_data = sorted(rank_data, key=lambda x: x.get("ra", 0), reverse=True)
 
-    player_data: dict = await get_record(msg, payload, use_cache=use_cache)
+    player_data: dict = await get_record(msg, payload, use_cache=use_cache) or {}
     username = player_data.get("username", "")
 
     rating = 0
@@ -179,7 +179,7 @@ async def get_player_score(
     level_scores = {level: [] for level in range(len(music["level"]))}
 
     try:
-        res: dict = await get_song_record(msg, input_id, use_cache)
+        res: dict = await get_song_record(msg, input_id, use_cache) or {}
         for sid, records in res.items():
             if str(sid) == input_id:
                 for entry in records:
@@ -268,7 +268,7 @@ async def get_score_list(
     res: dict = await get_total_record(msg, use_cache=use_cache)
     records = res["records"]
 
-    player_data: dict = await get_record(msg, payload, use_cache=use_cache)
+    player_data: dict = await get_record(msg, payload, use_cache=use_cache) or {}
     song_list = []
     for song in records:
         if song["level"] == level:
@@ -386,13 +386,13 @@ async def get_level_process(
 async def get_plate_process(
     msg: Bot.MessageSession, payload: dict, plate: str, use_cache: bool = True
 ) -> tuple[MessageChain, bool]:
-    song_played = []
-    song_remain_basic = []
-    song_remain_advanced = []
-    song_remain_expert = []
-    song_remain_master = []
-    song_remain_remaster = []
-    song_remain_difficult = []
+    song_played: list[tuple] = []
+    song_remain_basic: list[tuple] = []
+    song_remain_advanced: list[tuple] = []
+    song_remain_expert: list[tuple] = []
+    song_remain_master: list[tuple] = []
+    song_remain_remaster: list[tuple] = []
+    song_remain_difficult: list[tuple] = []
 
     version = plate[0]
     goal = plate[1:]
@@ -413,7 +413,7 @@ async def get_plate_process(
     else:
         await msg.finish(I18NContext("maimai.message.plate.plate_not_found"))
 
-    res: dict = await get_plate(msg, payload, version, use_cache)
+    res: dict = await get_plate(msg, payload, version, use_cache) or {}
     verlist = res["verlist"]
 
     if goal in ["将", "者"]:

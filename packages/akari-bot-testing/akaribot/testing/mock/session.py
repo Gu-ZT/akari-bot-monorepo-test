@@ -20,10 +20,17 @@ from akaribot.core.utils.button import bind_callback_reply_ids
 from akaribot.testing.mock.environment import MockEnvironment
 
 
+def _require_message_chain(session_info, message_chain) -> MessageChain:
+    message = get_message_chain(session_info, chain=message_chain)
+    if not isinstance(message, MessageChain):
+        raise TypeError("MockMessageSession only supports MessageChain")
+    return message
+
+
 class MockMessageSession(MessageSession):
     def __init__(
         self,
-        trigger_msg=None,
+        trigger_msg: str | list[str] | tuple[str, ...] | None = None,
         parent_session=None,
         is_ci=False,
         environment: MockEnvironment | None = None,
@@ -33,7 +40,7 @@ class MockMessageSession(MessageSession):
             self.trigger_msg = self._script.pop(0) if self._script else ""
         else:
             self._script = []
-            self.trigger_msg = trigger_msg
+            self.trigger_msg = trigger_msg or ""
         self.is_ci = is_ci
         self.parsed_msg = {}
         self.matched_msg = None
@@ -67,7 +74,7 @@ class MockMessageSession(MessageSession):
         callback_timeout=1800,
         callback_once=False,
     ):
-        message = get_message_chain(self.session_info, chain=message_chain)
+        message = _require_message_chain(self.session_info, message_chain)
         if callback:
             bind_callback_reply_ids(message, callback_id)
         for x in message.as_sendable(self.session_info):
@@ -253,7 +260,7 @@ class MockMessageSession(MessageSession):
         token = normalize_confirm_token(self.session_info, confirm_token) if strict_mode else None
 
         if message_chain:
-            message_chain = get_message_chain(self.session_info, message_chain)
+            message_chain = _require_message_chain(self.session_info, message_chain)
         else:
             message_chain = MessageChain.assign(I18NContext("core.message.confirm"))
 
@@ -305,7 +312,7 @@ class MockMessageSession(MessageSession):
     ):
         confirm_prompt = None
         if message_chain:
-            message_chain = get_message_chain(self.session_info, message_chain)
+            message_chain = _require_message_chain(self.session_info, message_chain)
             if append_instruction:
                 message_chain.append(I18NContext("message.wait.next_message.prompt"))
             await self.send_message(message_chain, quote)
@@ -348,7 +355,7 @@ class MockMessageSession(MessageSession):
     ):
         confirm_prompt = None
         if message_chain:
-            message_chain = get_message_chain(self.session_info, message_chain)
+            message_chain = _require_message_chain(self.session_info, message_chain)
             await self.send_message(message_chain, quote)
             confirm_prompt = "\n".join(
                 [x.text if isinstance(x, PlainElement) else str(x) for x in message_chain.as_sendable()]
@@ -392,7 +399,7 @@ class MockMessageSession(MessageSession):
     ):
         confirm_prompt = None
         if message_chain:
-            message_chain = get_message_chain(self.session_info, message_chain)
+            message_chain = _require_message_chain(self.session_info, message_chain)
             if append_instruction:
                 message_chain.append(I18NContext("message.wait.reply.prompt"))
             await self.send_message(message_chain, quote)

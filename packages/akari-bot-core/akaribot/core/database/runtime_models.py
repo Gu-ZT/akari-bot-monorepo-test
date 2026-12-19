@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import UTC, datetime
+from typing import cast
 
 from tortoise import fields
 from tortoise.functions import Count
@@ -23,7 +24,8 @@ class StoredData(DBModel):
     stored_key = fields.CharField(max_length=512, primary_key=True)
     value = fields.JSONField(default=[])
 
-    class Meta:
+    class Meta(DBModel.Meta):
+        abstract = False
         table = "stored_data"
 
 
@@ -51,7 +53,8 @@ class AnalyticsData(DBModel):
     # 统计命令按时间区间频繁聚合，缺少索引时每次均会全表扫描。
     timestamp = fields.DatetimeField(auto_now_add=True, db_index=True)
 
-    class Meta:
+    class Meta(DBModel.Meta):
+        abstract = False
         table = "analytics_data"
 
     @classmethod
@@ -112,7 +115,8 @@ class ModuleStatus(DBModel):
     module_name = fields.CharField(primary_key=True, max_length=255, unique=True)
     load = fields.BooleanField(default=False)
 
-    class Meta:
+    class Meta(DBModel.Meta):
+        abstract = False
         table = "module_status"
 
     @classmethod
@@ -151,17 +155,17 @@ class ModuleStatus(DBModel):
     @classmethod
     async def get_all_modules(cls) -> list[str]:
         """获取全部模块状态。"""
-        return await cls.all().values_list("module_name", flat=True)
+        return cast(list[str], await cls.all().values_list("module_name", flat=True))
 
     @classmethod
     async def get_loaded_modules(cls) -> list[str]:
         """获取已加载的模块列表。"""
-        return await cls.filter(load=True).values_list("module_name", flat=True)
+        return cast(list[str], await cls.filter(load=True).values_list("module_name", flat=True))
 
     @classmethod
     async def get_unloaded_modules(cls) -> list[str]:
         """获取未加载的模块列表。"""
-        return await cls.filter(load=False).values_list("module_name", flat=True)
+        return cast(list[str], await cls.filter(load=False).values_list("module_name", flat=True))
 
 
 class DBVersion(DBModel):
@@ -172,7 +176,8 @@ class DBVersion(DBModel):
 
     version = fields.IntField(primary_key=True)
 
-    class Meta:
+    class Meta(DBModel.Meta):
+        abstract = False
         table = "database_version"
 
 
@@ -197,7 +202,8 @@ class UnfriendlyActionRecords(DBModel):
     detail = fields.CharField(max_length=512)
     timestamp = fields.DatetimeField(auto_now_add=True)
 
-    class Meta:
+    class Meta(DBModel.Meta):
+        abstract = False
         table = "unfriendly_actions"
 
     @classmethod
@@ -250,7 +256,8 @@ class MaliciousLoginRecords(DBModel):
     blocked_until = fields.DatetimeField()
     created_date = fields.DatetimeField(auto_now_add=True)
 
-    class Meta:
+    class Meta(DBModel.Meta):
+        abstract = False
         table = "malicious_login"
 
     @classmethod
@@ -278,6 +285,7 @@ class SchemaMigration(DBModel):
     applied_at = fields.DatetimeField(auto_now_add=True)
     checksum = fields.CharField(max_length=64, null=True)
 
-    class Meta:
+    class Meta(DBModel.Meta):
+        abstract = False
         table = "schema_migrations"
         unique_together = (("package", "revision"),)

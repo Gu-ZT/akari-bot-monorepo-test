@@ -89,6 +89,7 @@ if TYPE_CHECKING:
         Mention as Mention,
         MentionElement as MentionElement,
         MessageChain as MessageChain,
+        MessageElement as MessageElement,
         MessageNodes as MessageNodes,
         MessageSession as MessageSession,
         MigrationContext as MigrationContext,

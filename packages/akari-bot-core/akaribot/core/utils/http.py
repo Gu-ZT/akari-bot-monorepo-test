@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from functools import lru_cache
 from http.cookies import SimpleCookie
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import filetype as ft
 import httpcore
@@ -128,7 +128,7 @@ def _is_hostname_allowlisted(hostname: str, allowed_hosts: tuple[str, ...], allo
 async def _resolve_hostname(hostname: str, port: int) -> list[str]:
     loop = asyncio.get_running_loop()
     addr_info = await loop.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
-    return list(dict.fromkeys(entry[4][0] for entry in addr_info))
+    return list(dict.fromkeys(cast(str, entry[4][0]) for entry in addr_info))
 
 
 def _unwrap_ipv4(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:

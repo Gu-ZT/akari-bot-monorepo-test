@@ -7,8 +7,9 @@ import html
 import random
 import re
 from attrs import define
+from collections.abc import Sequence
 from copy import deepcopy
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, cast
 from urllib.parse import unquote, urlparse
 
 import orjson
@@ -76,7 +77,7 @@ class MessageChain:
     @classmethod
     def assign(
         cls,
-        elements: str | list[MessageElement] | tuple[MessageElement, ...] | MessageElement | MessageChain | None = None,
+        elements: str | Sequence[MessageElement] | MessageElement | MessageChain | None = None,
     ):
         """创建消息链的工厂方法。
 
@@ -86,36 +87,37 @@ class MessageChain:
         if isinstance(elements, MessageChain):
             return elements
 
-        values = []
+        values: list[MessageElement] = []
+        # 入参需接受单个元素、元素列表与序列化字典等多种形态并逐步归一化，故以 Any 承接
+        incoming: Any = elements
 
-        if isinstance(elements, str):
-            elements = PlainElement.assign(elements)
+        if isinstance(incoming, str):
+            incoming = PlainElement.assign(incoming)
 
-        if isinstance(elements, BaseElement):
-            elements = [elements]
+        if isinstance(incoming, BaseElement):
+            incoming = [incoming]
 
         # 单个字典即 to_list() 生成的一个元素（包含 _type 判别键），整体还原为消息元素。
-        if isinstance(elements, dict):
-            elements = [converter.structure(elements, MessageElement)]
+        if isinstance(incoming, dict):
+            incoming = [_structure_element(incoming)]
 
-        if isinstance(elements, (list, tuple)):
-            for e in elements:
+        if isinstance(incoming, (list, tuple)):
+            for e in incoming:
                 if e is None:
                     continue
                 if isinstance(e, str) and e:
                     values.append(PlainElement.assign(e))
                 elif isinstance(e, dict):
                     for key in e:
-                        tmp_e = converter.structure(e[key], MessageElement)
-                        values.append(tmp_e)
+                        values.append(_structure_element(e[key]))
                 elif isinstance(e, BaseElement):
-                    values.append(e)
+                    values.append(cast(MessageElement, e))
                 else:
                     Logger.error(f"Unexpected message type: {e}")
-        elif not elements:
+        elif not incoming:
             pass
         else:
-            Logger.error(f"Unexpected message type: {elements}")
+            Logger.error(f"Unexpected message type: {incoming}")
 
         return deepcopy(cls(values))
 
@@ -219,29 +221,30 @@ class MessageChain:
         value = []
         support_embed = True
         support_card = True
+        session: SessionInfo | None = None
         default_locale = _default_locale()
 
         if session_info:
             # 传入 MessageSession 时提取其 session_info，SessionInfo 自身无该属性则原样返回。
             # 直接按属性检测，避免通过 exports 判断类型而受注册时机影响。
-            session_info = getattr(session_info, "session_info", session_info)
+            session = cast("SessionInfo", getattr(session_info, "session_info", session_info))
 
-            support_embed = session_info.support_embed
-            support_card = getattr(session_info, "support_card", False)
+            support_embed = session.support_embed
+            support_card = getattr(session, "support_card", False)
 
         def append_parsed_elements(element_chain: MessageChain) -> None:
             inline_pending = False
             for elem in element_chain.values:
                 elem_ = (
                     MessageChain.assign(elem)
-                    .as_sendable(session_info, parse_message=False, enable_markdown=enable_markdown)
+                    .as_sendable(session, parse_message=False, enable_markdown=enable_markdown)
                     .values
                 )
                 is_action_text = isinstance(elem, ActionTextElement)
                 for el in elem_:
                     # elem 与 elem_ 均可能包含纯文本，若不先判定会将元素误改写为字符串。
-                    if isinstance(el, PlainElement) and isinstance(elem, PlainElement) and session_info:
-                        elem.text = session_info.locale.t_str(el.text)
+                    if isinstance(el, PlainElement) and isinstance(elem, PlainElement) and session:
+                        elem.text = session.locale.t_str(el.text)
                 for el in elem_:
                     if (is_action_text or inline_pending) and isinstance(el, PlainElement):
                         _append_inline(value, el)
@@ -255,14 +258,15 @@ class MessageChain:
 
             if isinstance(x, EmbedElement) and GlobalURLBlocklist.rules():
                 x = deepcopy(x)
-                locale = session_info.locale if session_info else Locale(default_locale)
+                locale = session.locale if session else Locale(default_locale)
                 replacement = locale.t("message.url.blocked")
                 for attribute in ("title", "description", "author", "footer"):
                     text = getattr(x, attribute)
                     if text:
                         translated = locale.t_str(text)
                         setattr(x, attribute, redact_blocklisted_urls(translated, replacement))
-                fields = x.fields if isinstance(x.fields, list) else [x.fields] if x.fields else []
+                embed_fields: Any = x.fields
+                fields = embed_fields if isinstance(embed_fields, list) else [embed_fields] if embed_fields else []
                 for field in fields:
                     field.name = redact_blocklisted_urls(locale.t_str(field.name), replacement)
                     field.value = redact_blocklisted_urls(locale.t_str(field.value), replacement)
@@ -271,7 +275,7 @@ class MessageChain:
 
             if isinstance(x, CardElement):
                 x = deepcopy(x)
-                locale = session_info.locale if session_info else Locale(default_locale)
+                locale = session.locale if session else Locale(default_locale)
                 replacement = locale.t("message.url.blocked")
                 for attribute in ("title", "description"):
                     text = getattr(x, attribute)
@@ -284,20 +288,20 @@ class MessageChain:
                     x.pic_url = None
 
             if isinstance(x, EmbedElement) and not support_embed:
-                value += x.to_message_chain(session_info)
+                value += x.to_message_chain(session)
 
             elif isinstance(x, CardElement) and not support_card:
                 value += (
                     MessageChain.assign(x.to_message_chain())
-                    .as_sendable(session_info, parse_message=parse_message, enable_markdown=enable_markdown)
+                    .as_sendable(session, parse_message=parse_message, enable_markdown=enable_markdown)
                     .values
                 )
 
             elif isinstance(x, MarkdownElement):
-                markdown_enabled = enable_markdown and (session_info is None or session_info.support_markdown)
+                markdown_enabled = enable_markdown and (session is None or session.support_markdown)
                 source = PlainElement.assign(x.text, disable_joke=x.disable_joke, allow_parse=x.allow_parse)
                 converted = MessageChain.assign(source).as_sendable(
-                    session_info,
+                    session,
                     parse_message=parse_message,
                     enable_markdown=enable_markdown,
                 )
@@ -320,23 +324,23 @@ class MessageChain:
                         value.append(element)
 
             elif isinstance(x, PlainElement):
-                if session_info:
+                if session:
                     if x.text != "":
                         if parse_message and x.allow_parse:
-                            x.text = session_info.locale.t_str(x.text)
+                            x.text = session.locale.t_str(x.text)
                             element_chain = match_kecode(x.text, x.disable_joke)
                             # 操作文本属于行内元素，其生成内容与紧随的纯文本均必须合并至前一个文本元素，避免平台按换行拆分。
                             # 其余元素各自独立追加，以保持 KE 码往返转换的元素数量一致。
                             append_parsed_elements(element_chain)
                             continue
                     else:
-                        x = PlainElement.assign(session_info.locale.t("error.message.chain.empty"))
-                locale = session_info.locale if session_info else Locale(default_locale)
+                        x = PlainElement.assign(session.locale.t("error.message.chain.empty"))
+                locale = session.locale if session else Locale(default_locale)
                 x.text = redact_blocklisted_urls(x.text, locale.t("message.url.blocked"))
                 value.append(x)
 
             elif isinstance(x, FormattedTimeElement):
-                x = x.to_str(session_info)
+                x = x.to_str(session)
                 if value and isinstance(value[-1], PlainElement):
                     if not value[-1].text.endswith("\n"):
                         value[-1].text += "\n"
@@ -345,10 +349,10 @@ class MessageChain:
                     value.append(PlainElement.assign(x))
 
             elif isinstance(x, I18NContextElement):
-                if not session_info:
+                if not session:
                     locale = Locale(default_locale)
                 else:
-                    locale = session_info.locale
+                    locale = session.locale
 
                 for k, v in x.kwargs.items():
                     if isinstance(v, str):
@@ -358,7 +362,7 @@ class MessageChain:
                         x.kwargs[k] = _serialize_i18n_message(v)
                     if isinstance(v, ActionTextElement):
                         # 操作文本同样需要保留元素类型。先解析内层多语言元素再序列化。
-                        x.kwargs[k] = _serialize_i18n_message(v.resolve(session_info))
+                        x.kwargs[k] = _serialize_i18n_message(v.resolve(session))
 
                 t_value = locale.t(x.key, x.fallback, x.locale_failed_prompt, **x.kwargs)
                 append_parsed_elements(_deserialize_i18n_messages(t_value, x.disable_joke))
@@ -385,12 +389,16 @@ class MessageChain:
                     value.append(PlainElement.assign(f"```{title}\n{x.original_url}\n```", disable_joke=True))
                     continue
 
+                # 上方的屏蔽分支可能给其他元素的 url 赋过 None，此处按元素实际类型收窄。
+                url = cast(str, x.url)
                 if session_info and x.trusted is None and not globally_trusted and session_info.use_url_manager:
-                    x = URLElement.assign(x.url, trusted=False, md_format_name=x.md_format_name)
+                    x = URLElement.assign(url, trusted=False, md_format_name=x.md_format_name)
+                    url = x.url
                 if session_info and (session_info.use_url_md_format and not x.applied_md_format) and enable_markdown:
-                    x = URLElement.assign(x.url, md_format=True, md_format_name=x.md_format_name)
+                    x = URLElement.assign(url, md_format=True, md_format_name=x.md_format_name)
+                    url = x.url
 
-                value.append(PlainElement.assign(x.url, disable_joke=True))
+                value.append(PlainElement.assign(url, disable_joke=True))
 
             elif isinstance(x, ActionTextElement):
                 # 内层的多语言元素仅在此处才能确定会话语言，因此转换阶段一次性解析。
@@ -428,8 +436,8 @@ class MessageChain:
             value.append(ButtonFrameElement.assign(rows))
 
         if not value:
-            if session_info:
-                value.append(PlainElement.assign(session_info.locale.t("error.message.chain.empty")))
+            if session:
+                value.append(PlainElement.assign(session.locale.t("error.message.chain.empty")))
 
         for x in value:
             if isinstance(x, PlainElement) and not x.disable_joke:
@@ -438,7 +446,7 @@ class MessageChain:
         return MessageChain.assign(value)
 
     def to_str(
-        self, text_only=True, element_filter: tuple[MessageElement, ...] | None = None, connector: str = "\n"
+        self, text_only=True, element_filter: tuple[type[MessageElement], ...] | None = None, connector: str = "\n"
     ) -> str:
         """将消息链转换为字符串。
 
@@ -484,7 +492,7 @@ class MessageChain:
         """
         # 列表中每一项都是一个完整的元素字典，需要整体交由 converter 还原，
         # 逐键遍历仅会将键名作为元素传入。
-        converted = [converter.structure(x, MessageElement) for x in lst]
+        converted = [_structure_element(x) for x in lst]
         return deepcopy(cls(converted))
 
     @staticmethod
@@ -531,11 +539,11 @@ class MessageChain:
         """
         return MessageChain.assign(self.values.copy())
 
-    def contains(self, types: type[MessageElement] | tuple[MessageElement]) -> bool:
+    def contains(self, types: type[MessageElement] | tuple[type[MessageElement], ...]) -> bool:
         """判断消息链是否包含指定类型的元素。"""
         return any(isinstance(x, types) for x in self.values)
 
-    def only(self, types: type[MessageElement] | tuple[MessageElement]) -> bool:
+    def only(self, types: type[MessageElement] | tuple[type[MessageElement], ...]) -> bool:
         """判断消息链是否仅包含指定类型的元素。"""
         return all(isinstance(x, types) for x in self.values)
 
@@ -722,7 +730,7 @@ Chainable = (
     | PlatformMessageChain
     | str
     | list[str]
-    | list[MessageElement]
+    | Sequence[MessageElement]
     | MessageElement
     | MessageNodes
 )
@@ -805,6 +813,11 @@ def _append_inline(value: list, element: PlainElement) -> None:
         value[-1].text += element.text
     else:
         value.append(element)
+
+
+def _structure_element(value: Any) -> MessageElement:
+    # cattrs 要求传入类型对象，而消息元素联合体本身不是 type；运行期可正常按联合体分发
+    return converter.structure(value, cast(type[MessageElement], MessageElement))
 
 
 def _serialize_i18n_message(value: MessageChain | MessageElement) -> str:

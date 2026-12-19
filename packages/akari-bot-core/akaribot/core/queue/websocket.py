@@ -12,7 +12,7 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -24,6 +24,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from .errors import RpcProtocolError, RpcTimeoutError, RpcUnavailableError
 from .peer import PeerIdentity, PeerRecord, PeerRegistryBase, PeerSelector, PeerState, ServiceRoute
 from .transport import (
+    JsonValue,
     MAX_RPC_TRACEBACK_LENGTH,
     BatchSendResult,
     PROTOCOL_VERSION,
@@ -135,9 +136,7 @@ class WebSocketSettings:
 
     @property
     def bind_host(self) -> str:
-        host = urlparse(self.url).hostname
-        assert host is not None
-        return host
+        return cast(str, urlparse(self.url).hostname)
 
     @property
     def bind_port(self) -> int:
@@ -484,9 +483,11 @@ def _fit_error_response(
     if not skip_initial_check and _response_frame_fits(response, max_bytes):
         return response
     envelope = response.envelope
-    if not isinstance(envelope, dict) or not isinstance(envelope.get("error"), dict):
+    if not isinstance(envelope, dict):
         return response
-    error = envelope["error"]
+    error = envelope.get("error")
+    if not isinstance(error, dict):
+        return response
     diagnostic_keys = {"traceback", "caller_traceback", "remote_traceback"}
     compact_error = {key: value for key, value in error.items() if key not in diagnostic_keys}
     compact_envelope = {**envelope, "error": compact_error}
@@ -749,7 +750,7 @@ class WebSocketHub:
         return expired
 
     def _expire_deliveries_locked(self, now: float) -> None:
-        envelope = {
+        envelope: JsonValue = {
             "rpc": PROTOCOL_VERSION,
             "error": {
                 "code": "timeout",
@@ -814,7 +815,7 @@ class WebSocketHub:
         asyncio.create_task(close(), name=f"jobqueue-websocket-overload:{connection.peer_id}")
 
     def _fail_target_deliveries_locked(self, peer_id: str, message: str) -> None:
-        envelope = {
+        envelope: JsonValue = {
             "rpc": PROTOCOL_VERSION,
             "error": {"code": "unavailable", "type": "RpcUnavailableError", "message": message},
         }

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-adapter-qqbot"
-version = "0.1.2"
+version = "0.1.0"
 readme = "README.md"
 description = "QQ 平台适配器"
 license = "AGPL-3.0-only"

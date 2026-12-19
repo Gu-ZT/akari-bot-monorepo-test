@@ -52,7 +52,7 @@ class RegexMeta(ModuleMeta):
     logging: bool = True
     show_typing: bool = True
     text_only: bool = True
-    element_filter: tuple[MessageElement, ...] | None = None
+    element_filter: tuple[type[MessageElement], ...] | None = None
     trigger_once_startup: bool = False
     skip_long_message_confirm: bool = False
     # 在注册阶段预编译正则模式，避免每条消息都在 re 模块的全局缓存中重复查询。

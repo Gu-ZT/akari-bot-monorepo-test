@@ -68,9 +68,8 @@ class Secret:
     @classmethod
     def update(cls, secret: Iterable):
         """替换敏感值。"""
-        if secret:
-            # set.union() 返回新集合并保持原集合不变，此处必须使用 update 才能记录批量密钥。
-            cls.data.update({s.upper() for s in secret})
+        # set.union() 返回新集合并保持原集合不变，此处必须使用 update 才能记录批量密钥。
+        cls.data.update({s.upper() for s in secret})
 
 
 class Info(metaclass=_InfoMeta):

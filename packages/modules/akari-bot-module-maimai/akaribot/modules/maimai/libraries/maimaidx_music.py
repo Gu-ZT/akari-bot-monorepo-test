@@ -94,7 +94,7 @@ class Music(dict):
     type: str | None = None
     bpm: float | None = None
     version: str | None = None
-    charts: Chart | None = None
+    charts: list[Chart] | None = None
     release_date: str | None = None
     artist: str | None = None
     is_new: bool | None = False
@@ -118,8 +118,9 @@ class MusicList(list[Music]):
         return None
 
     def by_title(self, music_title: str) -> Music | None:
+        target = music_title.lower()
         for music in self:
-            if music.title.lower() == music_title.lower():
+            if music.title and music.title.lower() == target:
                 return music
         return None
 
@@ -151,10 +152,10 @@ class MusicList(list[Music]):
         for music in self:
             diff2 = diff
             music = deepcopy(music)
-            ret, diff2 = cross(music.level, level, diff2)
+            ret, diff2 = cross(music.level or [], level, diff2)
             if not ret:
                 continue
-            ret, diff2 = cross(music.ds, ds, diff2)
+            ret, diff2 = cross(music.ds or [], ds, diff2)
             if not ret:
                 continue
             if not in_or_equal(music.genre, genre):
@@ -163,9 +164,10 @@ class MusicList(list[Music]):
                 continue
             if not in_or_equal(music.bpm, bpm):
                 continue
-            if title and not in_or_equal(music.title.lower(), title.lower()):
+            music_title_text = (music.title or "").lower()
+            if title and not in_or_equal(music_title_text, title.lower()):
                 continue
-            if title_search and title_search.lower() not in music.title.lower():
+            if title_search and title_search.lower() not in music_title_text:
                 continue
             music.diff = diff2
             new_list.append(music)
@@ -187,8 +189,10 @@ class TotalList:
             total_list: MusicList = MusicList(obj)
             for __i in range(len(total_list)):
                 total_list[__i] = Music(total_list[__i])
-                for __j in range(len(total_list[__i].charts)):
-                    total_list[__i].charts[__j] = Chart(total_list[__i].charts[__j])
+                charts = total_list[__i].charts
+                if charts is not None:
+                    for __j in range(len(charts)):
+                        charts[__j] = Chart(charts[__j])
             self.total_list = total_list
             return True
         except Exception:

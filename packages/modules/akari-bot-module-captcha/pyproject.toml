@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-captcha"
-version = "0.1.1"
+version = "0.1.0"
 readme = "README.md"
 description = "为新加入 QQ 群聊的成员提供按钮验证码验证。"
 license = "AGPL-3.0-only"

@@ -77,7 +77,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 `module(name, ...)` 声明模块并返回 `Bind.Module`，常用装饰器如下：
 
-- `command(template, ...)`：绑定命令模板与处理函数，支持 `Choice(T)` 选项类型标注与 `parallel=True` 并行执行。
+- `command(template, ...)`：绑定命令模板与处理函数，支持 `Annotated[T, Choice()]` 选项类型标注与 `parallel=True` 并行执行。
 - `regex(pattern, mode="M", ...)`：绑定正则（`mode="M"` 开头匹配，`mode="A"` 全文查找）。
 - `schedule(trigger)`：绑定定时任务，支持 `CronTrigger`、`IntervalTrigger`、`DateTrigger`、`AndTrigger`、`OrTrigger`。
 - `hook(point=..., priority=..., name=...)`：绑定 Hook，`priority` 越小越优先。

@@ -30,6 +30,7 @@ import traceback
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -215,7 +216,7 @@ def _child_logger():
 
 failed_to_start_attempts = {}
 disabled_bots = []
-processes: list[multiprocessing.Process] = []
+processes: list[BaseProcess] = []
 server_stop_event = None
 jobqueue_hub_stop_event = None
 adapters_host_stop_event = None
@@ -1000,7 +1001,7 @@ async def run_bot():
 
 
 def terminate_process(
-    process: multiprocessing.Process,
+    process: BaseProcess,
     graceful_event=None,
     graceful_timeout: float = 10,
 ):

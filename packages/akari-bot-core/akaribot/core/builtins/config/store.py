@@ -9,7 +9,7 @@
 import json
 import os
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
@@ -47,7 +47,7 @@ class TomlStore:
         self._lock_depth = 0
 
     @contextmanager
-    def exclusive(self) -> Iterator[None]:
+    def exclusive(self) -> Generator[None, None, None]:
         if self._lock_depth:
             self._lock_depth += 1
             try:

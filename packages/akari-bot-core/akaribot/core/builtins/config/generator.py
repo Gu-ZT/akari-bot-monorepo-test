@@ -11,6 +11,7 @@ from tomlkit import TOMLDocument, comment as toml_comment, document as toml_docu
 from tomlkit.exceptions import KeyAlreadyPresent
 from tomlkit.items import AoT, Table
 
+from akaribot.core.builtins.config.toml_access import add_table, as_table
 from akaribot.core.constants.default import default_locale
 from akaribot.core.i18n import Locale
 
@@ -74,28 +75,29 @@ def write_missing_key(
 
             table_comment_key = f"config.table.{'secret' if is_secret else 'config'}_{prefix}"
         values[cfg_name].add(nl())
-        values[cfg_name].add(target, toml_document())
+        add_table(values[cfg_name], target)
         if table_comment := localized_config_text(get_locale, table_comment_key):
-            values[cfg_name][target].add(toml_comment(table_comment))
+            as_table(values[cfg_name][target]).add(toml_comment(table_comment))
 
+    target_table = as_table(values[cfg_name][target])
     try:
         standalone_comments = [
             text for key in standalone_comment_keys if (text := localized_config_text(get_locale, key)) is not None
         ]
         if standalone_comments:
-            values[cfg_name][target].add(nl())
+            target_table.add(nl())
             for standalone_comment in standalone_comments:
-                values[cfg_name][target].add(toml_comment(standalone_comment))
-        values[cfg_name][target].add(q, value)
+                target_table.add(toml_comment(standalone_comment))
+        target_table.add(q, value)
     except KeyAlreadyPresent:
-        values[cfg_name][target][q] = value
+        target_table[q] = value
     finally:
         if target.startswith("bot_") and not target.endswith("_secret") and q == "enable":
             qc = "config.comments.bot.enable"
         else:
             qc = f"config.comments.{target}.{q}"
         if localed_comment := localized_config_text(get_locale, qc):
-            values[cfg_name][target].value.item(q).comment(localed_comment)
+            target_table.value.item(q).comment(localed_comment)
 
 
 def resolve_generated_value(value: Any, cfg_type: type | tuple | None) -> Any:

@@ -3,10 +3,11 @@ import smtplib
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.utils import format_datetime
-from typing import TYPE_CHECKING, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, cast
 
 from akaribot.core.builtins.bot.accessor import get_bot
 from akaribot.core.builtins.message.chain import Chainable, MessageChain
+from akaribot.core.builtins.types import MessageElement
 from akaribot.core.config.base import BaseConfig, CoreConfig, SMTPConfig, SMTPSecretConfig
 from akaribot.core.i18n import Locale, safe_strftime
 from akaribot.core.logger import Logger
@@ -81,10 +82,11 @@ def send_email(subject: str, body: str, timeout: float | None = None) -> None:
         with LOGO_PATH.open("rb") as fp:
             logo_data = fp.read()
 
-        html_part = emailmsg.get_payload()[-1]
+        parts = cast(list[EmailMessage], emailmsg.get_payload())
+        html_part = parts[-1]
         html_part.add_related(logo_data, maintype="image", subtype="png", cid="<akaribot_logo>")
 
-    smtp_kwargs = {} if timeout is None else {"timeout": timeout}
+    smtp_kwargs: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
     if SMTPConfig.smtp_ssl:
         with smtplib.SMTP_SSL(SMTPConfig.smtp_host, int(SMTPConfig.smtp_port), **smtp_kwargs) as server:
             if SMTPConfig.smtp_username:
@@ -103,7 +105,7 @@ def send_email(subject: str, body: str, timeout: float | None = None) -> None:
 
 
 async def send_report(
-    message: Chainable,
+    message: str | list[MessageElement] | MessageElement | MessageChain,
     subject: str,
     body: str | None = None,
     direct_sender: DirectSender | None = None,

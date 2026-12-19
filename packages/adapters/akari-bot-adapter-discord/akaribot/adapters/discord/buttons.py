@@ -1,10 +1,11 @@
 """Discord 按钮组件构建。"""
 
 from collections.abc import Awaitable, Callable
+from typing import cast
 
 import discord
 
-from akaribot.core.api import ActionTextElement, ButtonRows, Logger, Random
+from akaribot.core.api import ActionTextElement, ButtonRows, Logger, PlainElement, Random
 from akaribot.core.api.adapters import register_button_rows
 
 ButtonClickHandler = Callable[[discord.Interaction, discord.ui.Button], Awaitable[None]]
@@ -38,7 +39,7 @@ def _truncate_label(value: str, limit: int) -> str:
 
 
 def _action_label(action_text: ActionTextElement, limit: int = DISCORD_BUTTON_LABEL_MAX_LENGTH) -> str:
-    return _truncate_label(action_text.text.text, limit)
+    return _truncate_label(cast(PlainElement, action_text.text).text, limit)
 
 
 class DiscordActionTextModal(discord.ui.Modal):
@@ -53,7 +54,7 @@ class DiscordActionTextModal(discord.ui.Modal):
         self.reference = action_text.reference
         self.command_input = discord.ui.InputText(
             label=_truncate_label(input_label, 45),
-            value=action_text.text.text,
+            value=cast(PlainElement, action_text.text).text,
             min_length=1,
             max_length=DISCORD_ACTION_TEXT_MAX_LENGTH,
             required=True,
@@ -68,7 +69,7 @@ class DiscordActionTextModal(discord.ui.Modal):
         if _action_text_submit_handler:
             await _action_text_submit_handler(
                 interaction,
-                self.command_input.value,
+                self.command_input.value or "",
                 self.reference,
                 self.origin_message,
             )
@@ -158,7 +159,7 @@ def set_action_text_submit_handler(handler: ActionTextSubmitHandler) -> None:
 
 def build_discord_button_view(
     button_rows: list[ButtonRows],
-    allowed_sender_id: str,
+    allowed_sender_id: str | None,
     action_texts: list[ActionTextElement] | None = None,
     modal_title: str = "Edit command",
     input_label: str = "Command",
@@ -186,7 +187,9 @@ def build_discord_button_view(
                 discord_button.disabled = False
             view.add_item(discord_button)
 
-    action_texts = [x for x in (action_texts or []) if 0 < len(x.text.text) <= DISCORD_ACTION_TEXT_MAX_LENGTH]
+    action_texts = [
+        x for x in (action_texts or []) if 0 < len(cast(PlainElement, x.text).text) <= DISCORD_ACTION_TEXT_MAX_LENGTH
+    ]
     available_rows = 5 - len(registered_rows)
     if action_texts and available_rows:
         if len(action_texts) <= 5:

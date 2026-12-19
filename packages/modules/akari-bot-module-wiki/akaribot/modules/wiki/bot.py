@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Annotated
 
 from akaribot.core.api import Bot, Choice, I18NContext, Plain, module, Logger, ServerAPI, DateTrigger, IntervalTrigger
 from akaribot.core.utils.timezone import core_now
@@ -45,7 +46,7 @@ async def _(msg: Bot.MessageSession, apilink: str):
 
 
 @wb.command("toggle (true|false)")
-async def _(msg: Bot.MessageSession, status: Choice(bool)):
+async def _(msg: Bot.MessageSession, status: Annotated[bool, Choice()]):
     await msg.session_info.target_union_info.edit_target_data("use_bot_account", status)
     await msg.finish(
         I18NContext("wiki.message.wiki-bot.toggle.enable" if status else "wiki.message.wiki-bot.toggle.disable")

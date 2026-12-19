@@ -151,6 +151,8 @@ class MaintenanceMixin:
     async def maintenance_window(cls, *, exclusive: bool = True):
         """等待正在执行的处理函数完成，并按需在维护期间暂停队列轮询。"""
         current = asyncio.current_task()
+        if current is None:
+            raise RuntimeError("maintenance_window must be used within a running event loop")
         if cls._maintenance_owner is current:
             if exclusive and cls._maintenance_exclusive_owner is not current:
                 poll_lock_acquired = await cls._acquire_poll_lock(

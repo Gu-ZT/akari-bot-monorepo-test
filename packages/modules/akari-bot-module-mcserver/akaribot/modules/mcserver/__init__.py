@@ -1,5 +1,6 @@
 import asyncio
 import re
+from typing import Annotated
 
 from akaribot.core.api import Bot, I18NContext, module, Param, check
 from .server import query_java_server, query_bedrock_server
@@ -16,9 +17,9 @@ s = module(
 )
 async def _(
     msg: Bot.MessageSession,
-    server_address: Param("<address:port>", str),
-    raw: Param("-r", bool) = False,
-    showplayer: Param("-p", bool) = False,
+    server_address: Annotated[str, Param("<address:port>")],
+    raw: Annotated[bool, Param("-r")] = False,
+    showplayer: Annotated[bool, Param("-p")] = False,
 ):
     if check_local_address(server_address):
         await msg.finish(I18NContext("server.message.local_address"))

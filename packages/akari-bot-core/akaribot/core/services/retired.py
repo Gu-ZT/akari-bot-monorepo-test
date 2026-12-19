@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, UTC
 from pathlib import Path
+from typing import cast
 from typing import TYPE_CHECKING
 
 from akaribot.core.builtins.message.internal import ActionText, I18NContext, Plain
@@ -255,7 +256,7 @@ async def mark_notified(target_id: str) -> None:
             if previous is _MISSING_NOTIFIED:
                 notified.pop(target_id, None)
             else:
-                notified[target_id] = previous
+                notified[target_id] = cast(str, previous)
             raise
 
 

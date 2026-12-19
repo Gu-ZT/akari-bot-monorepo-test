@@ -3,6 +3,9 @@
 import re
 import traceback
 
+from collections.abc import Sequence
+from typing import cast
+
 from akaribot.core.constants.exceptions import InvalidTemplatePattern, InvalidCommandFormatError
 
 # 命令模板解析允许的最大嵌套深度，用于防止无限递归。
@@ -11,6 +14,8 @@ MAX_NEST_DEPTH = 10
 
 class CommandToken(str):
     # 保留 token 之间的原始空白，末尾值参数才能还原换行。
+    gap: str
+
     def __new__(cls, value: str, gap: str = " "):
         token = super().__new__(cls, value)
         token.gap = gap
@@ -84,7 +89,7 @@ class OptionalPattern:
     :param args: 该选项下的模板列表（支持多个可选变体）
     """
 
-    def __init__(self, flag: str, args: list[Template]):
+    def __init__(self, flag: str | None, args: list[Template]):
         self.flag = flag
         self.args = args
 
@@ -418,13 +423,13 @@ def templates_to_str(templates: list[Template], with_desc=False, simplify=True) 
 OPTION_TERMINATOR = "--"
 
 
-def _split_option_terminator(argv: list[str]) -> tuple[list[str], list[str]]:
+def _split_option_terminator(argv: Sequence[str]) -> tuple[list[str], list[str]]:
     # 按 POSIX 约定（Utility Syntax Guideline 10），首个 `--` 之后的 token 均作为操作数处理，
     # 因此选项匹配仅在 `--` 之前执行，`--` 本身不进入参数值。
     if OPTION_TERMINATOR in argv:
         index = argv.index(OPTION_TERMINATOR)
-        return argv[:index], argv[index + 1 :]
-    return argv[:], []
+        return list(argv[:index]), list(argv[index + 1 :])
+    return list(argv), []
 
 
 def _find_option(argv: list[str], flag: str, allow_inline: bool = True) -> tuple[int, str | None] | None:
@@ -456,7 +461,7 @@ def _join_tokens(tokens: list[str], leading_gap: bool = False) -> str:
     return "".join(parts)
 
 
-def parse_argv(argv: list[str], templates: list["Template"]) -> MatchedResult:
+def parse_argv(argv: Sequence[str], templates: list["Template"]) -> MatchedResult:
     """根据给定的模板列表解析命令行参数。
 
     采用贪心匹配算法逐个尝试模板，筛选出所有必需参数均满足的结果，再按优先级选择最佳匹配。
@@ -608,9 +613,10 @@ def parse_argv(argv: list[str], templates: list["Template"]) -> MatchedResult:
                         if isinstance(template_arguments[-1], ArgumentPattern):
                             if template_arguments[-1].name.startswith("<"):
                                 argv_keys = list(parsed_argv.keys())
-                                parsed_argv[
-                                    argv_keys[argv_keys.index(template_arguments[-1].name)]
-                                ].value += _join_tokens(argv_copy, leading_gap=True)
+                                last_value = cast(
+                                    Argument, parsed_argv[argv_keys[argv_keys.index(template_arguments[-1].name)]]
+                                )
+                                last_value.value += _join_tokens(argv_copy, leading_gap=True)
                                 argv_copy.clear()
 
             matched_result.append(MatchedResult(parsed_argv, original_template, template.priority, choices))

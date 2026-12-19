@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from .DataType import GameKey, Bits, Byte
 
 
@@ -13,7 +15,7 @@ class gameKey03:
     - flag：与收藏品碎片收集有关的标记，长度与 type 中 1 的数量一致，每位值相同且默认为 1。
     """
 
-    lanotaReadKeys: Bits[6]
+    lanotaReadKeys: Annotated[str, Bits[6]]
     """Lanota 收藏品阅读进度（解锁倒霉蛋与船的 AT）。"""
 
     camelliaReadKey: Bits
@@ -33,7 +35,7 @@ class gameKey02:
 
     keyList: GameKey
 
-    lanotaReadKeys: Bits[6]
+    lanotaReadKeys: Annotated[str, Bits[6]]
     """Lanota 收藏品阅读进度（解锁倒霉蛋与船的 AT）。"""
 
     camelliaReadKey: Bits

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 import sys
 from typing import TYPE_CHECKING, Any, Coroutine, NoReturn, cast
@@ -134,13 +134,15 @@ class FinishedSession:
         :param message_id: 消息 ID，传入单个值时转换为列表。
         :return: FinishedSession 实例。
         """
-        if isinstance(message_id, (int, str)):
+        if isinstance(message_id, int):
+            message_id = [message_id]
+        elif isinstance(message_id, str):
             message_id = [message_id]
         return cls(session, message_id)
 
     async def delete(self):
         """删除该消息。"""
-        await PlatformAPI.delete_message.submit(self.session, self.message_id)
+        await PlatformAPI.delete_message.submit(self.session, cast(str | list[str], self.message_id))
 
     def __str__(self):
         """返回字符串表示。"""
@@ -200,7 +202,7 @@ class SessionMessagingMixin:
         before_fingerprint = _outgoing_chain_fingerprint(chain)
         stop_send = await hooks.dispatch_outgoing_before_send(self, outgoing_payload)
         if isinstance(stop_send, hooks.Stop):
-            return cast(FinishedSession, FinishedSession(self.session_info, []))
+            return FinishedSession(self.session_info, [])
         chain = outgoing_payload.chain
         quote = outgoing_payload.quote
 
@@ -429,7 +431,7 @@ class SessionMessagingMixin:
     def as_display(
         self: MessageSession,
         text_only: bool = False,
-        element_filter: tuple[MessageElement, ...] | None = None,
+        element_filter: tuple[type[MessageElement], ...] | None = None,
         connector: str = "\n",
     ) -> str:
         """将消息转换为一般文本格式。
@@ -439,14 +441,17 @@ class SessionMessagingMixin:
         :param connector: 元素之间的连接符，默认为换行符。
         :return: 转换后的字符串。
         """
-        return self.session_info.messages.to_str(text_only, element_filter=element_filter, connector=connector)
+        messages = self.session_info.messages
+        if messages is None:
+            return ""
+        return messages.to_str(text_only, element_filter=element_filter, connector=connector)
 
     async def delete(self: MessageSession, reason: str | None = None):
         """删除该消息。
 
         :param reason: 删除原因（可选）。
         """
-        await PlatformAPI.delete_message.submit(self.session_info, self.session_info.message_id, reason)
+        await PlatformAPI.delete_message.submit(self.session_info, cast(str, self.session_info.message_id), reason)
 
     async def handle_error_signal(self: MessageSession):
         """处理错误信号。"""
@@ -478,7 +483,7 @@ class SessionMessagingMixin:
         await PlatformAPI.end_typing(owner.session_info)
 
     @asynccontextmanager
-    async def _typing_paused(self: MessageSession) -> AsyncIterator[None]:
+    async def _typing_paused(self: MessageSession) -> AsyncGenerator[None, None]:
         # 恢复执行时必须沿用最初展示提示的会话。等待获取的回复会话不包含对应的平台提示。
         owner = ExecutionLockList.state(self).typing_owner
         if owner is not None:

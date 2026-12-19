@@ -3,6 +3,7 @@ from datetime import datetime, UTC
 from pathlib import Path
 
 import orjson
+from tortoise.models import Model
 
 from akaribot.core.api import (
     UNION_SCOPE_SENDER,
@@ -178,7 +179,7 @@ def write_merge_log(new_union: str, scope: str, snapshot: dict, directory: Path 
 
 async def choose_conflicts(
     msg: Bot.MessageSession,
-    conflicts: list[type],
+    conflicts: list[type[Model]],
     *,
     preserve_execution_lock: bool = False,
 ) -> set[str]:
@@ -198,7 +199,7 @@ async def choose_conflicts(
     return keep_other_tables
 
 
-def conflict_lines(conflicts: list[type]) -> list:
+def conflict_lines(conflicts: list[type[Model]]) -> list:
     if not conflicts:
         return []
     return [
