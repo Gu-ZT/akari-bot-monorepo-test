@@ -1,6 +1,6 @@
 # 陷阱
 
-以下均为当前必须遵守的约束，改动相关代码时请勿回退。
+本文记录开发与维护过程中必须遵守的已知陷阱与约束，修改相关代码时请勿回退。
 
 ## 测试框架
 
@@ -16,11 +16,11 @@
 ## CLI 与打包
 
 - Nuitka 打包后 `sys.executable` 指向二进制文件自身，CLI 包内禁止使用它启动实例进程（B11 检查），解释器一律通过 `akaribot.cli.instance.system_python()` 获取。
-- 使用 `--include-data-dir` 扫描目录时会跳过 `.exe`、`.dll` 等后缀，打包内置的可执行文件必须改用 `--include-data-files` 明确声明。构建不会因此失败，仅在日志中记录一行告警。
+- 使用 `--include-data-dir` 扫描目录时会跳过 `.exe`、`.dll` 等后缀，打包内置的可执行文件必须改用 `--include-data-files` 明确声明。遗漏声明时构建仍会继续，仅在日志中记录告警。
 
 ## TUI
 
-- 在 Textual 界面中，页面自有方法与属性不得与基类成员同名（如 `_render`、`offset`）。例如覆盖 `Widget._render()` 会导致容器视图（visual）变为 `None`。
+- 在 Textual 界面中，页面自有方法与属性不得与基类成员同名（例如 `_render`、`offset`）。覆盖 `Widget._render()` 会导致容器视图（visual）变为 `None`。
 - 切换页面后必须将焦点切换至该页，否则该页的快捷键不会生效。
 - 隐藏页面应跳过定时轮询。
 
@@ -31,4 +31,4 @@
 ## 资产与依赖
 
 - 品牌资产（立绘、标志、制作人员名单）是画师提供的原件，禁止为压缩体积重新编码。它们随 `akari-bot-assets-brand` 安装，该包属于 core 的 `full` 可选依赖组（extra）。该包未安装时由使用方平稳回退处理。
-- `uv.lock` 是唯一来源。workspace 覆盖会忽略内部版本约束，仅在从 wheel 安装时才会由依赖解析器校验该约束（通过 `.agents/scripts/clean_room_check.py` 执行）。
+- `uv.lock` 是唯一来源。工作区覆盖会忽略内部版本约束，仅在从 wheel 安装时才会由依赖解析器校验该约束（通过 `.agents/scripts/clean_room_check.py` 执行）。
