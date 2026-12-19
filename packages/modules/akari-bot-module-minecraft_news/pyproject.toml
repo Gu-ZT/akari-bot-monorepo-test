@@ -11,7 +11,7 @@ authors = [
     { name = "OasisAkari" },
     { name = "Dianliang233" },
 ]
-description = "推送 Minecraft 官网新闻与 Feedback 更新记录。"
+description = "定时推送 Minecraft 官网新闻与 Minecraft Feedback 更新记录。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

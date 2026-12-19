@@ -1,6 +1,6 @@
 schema = 1
 title = "minecraft-news"
-summary = "推送 Minecraft 官网新闻与 Feedback 更新记录。"
+summary = "定时推送 Minecraft 官网新闻与 Minecraft Feedback 更新记录。"
 order = 500
 category = "Minecraft"
 category_order = 200

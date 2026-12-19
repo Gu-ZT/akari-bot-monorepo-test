@@ -1,10 +1,10 @@
 # akari-bot-module-minecraft_news
 
-推送 Minecraft 官网新闻与 Feedback 更新记录。
+`akari-bot-module-minecraft_news` 是 AkariBot 的模块包，用于定时推送 Minecraft 官网新闻与 Minecraft Feedback 更新记录。该包提供 `minecraft-news` 与 `feedback-news` 2 个推送模块。
 
 ## 安装
 
-Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。请执行以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-minecraft_news
