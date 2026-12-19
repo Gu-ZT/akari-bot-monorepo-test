@@ -219,6 +219,10 @@ async def _test_fingerprint_tracks_site_assets_and_icons():
             branded,
             DocsConfig(root=root, site=DocsSiteConfig(pyodide_url="https://mirror.example.test/pyodide/")),
         )
+        eleventh = builder.fingerprint_catalog(
+            branded,
+            DocsConfig(root=root, site=DocsSiteConfig(command_prefix="/")),
+        )
     return (
         first != second
         and second != third
@@ -228,6 +232,7 @@ async def _test_fingerprint_tracks_site_assets_and_icons():
         and seventh != eighth
         and eighth != ninth
         and ninth != tenth
+        and ninth != eleventh
     )
 
 

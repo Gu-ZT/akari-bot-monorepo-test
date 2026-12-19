@@ -109,10 +109,14 @@ def _test_targets_include_package_locales():
         pkg_dir = root / "pkg-demo"
         doc_dir = pkg_dir / "docs"
         locales_dir = pkg_dir / "locales"
+        config_dir = root / "config"
         doc_dir.mkdir(parents=True)
         locales_dir.mkdir(parents=True)
+        config_dir.mkdir(parents=True)
         (doc_dir / "index.md").write_text("# Demo\n", encoding="utf-8")
         (locales_dir / "zh_cn.json").write_text('{"demo.ok": "v1"}', encoding="utf-8")
+        core_config = config_dir / "config.toml"
+        core_config.write_text('[config]\ncommand_prefix = ["/"]\n', encoding="utf-8")
         package = DocPackage(
             key="demo",
             group="module",
@@ -129,7 +133,9 @@ def _test_targets_include_package_locales():
         session._theme = bundled_theme()
         session._catalog = DocCatalog(packages=(package,))
         targets = session._targets()
-    return any(target.path == locales_dir and target.kind == DOCS for target in targets)
+    return any(target.path == locales_dir and target.kind == DOCS for target in targets) and any(
+        target.path == core_config and target.kind == CONFIG for target in targets
+    )
 
 
 @func_case
@@ -138,5 +144,5 @@ async def test_docs_dev(tester: Tester):
     await tester.test(_test_sync_tree_mirrors_changes_and_keeps_node_modules, "增量同步变更文件并保留运行时目录")
     await tester.test(_test_classify_orders_manifest_config_theme_structure, "变更归类按清单、配置、主题、结构排序")
     await tester.test(_test_lock_roundtrip_and_pid_check, "运行锁读写与进程存活判断")
-    await tester.test(_test_targets_include_package_locales, "开发监听目标包含各成员包 locales 目录")
+    await tester.test(_test_targets_include_package_locales, "开发监听目标包含各成员包 locales 目录与实例核心配置")
     return tester

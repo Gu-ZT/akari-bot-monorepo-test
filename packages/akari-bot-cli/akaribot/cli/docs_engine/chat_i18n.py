@@ -891,7 +891,7 @@ def _rewrite_chat_tag(
     return f"<ChatExample {joined}{closing}" if joined else f"<ChatExample{closing}"
 
 
-_VUE_TAG_START_PATTERN = re.compile(r"<(?:ChatExample|ModuleData|ModuleAlias)(?=\s|/?>)")
+_VUE_TAG_START_PATTERN = re.compile(r"<(?:ChatExample|ModuleData|ModuleAlias|CommandInline)(?=\s|/?>)")
 
 
 def _find_inline_code_end(chunk: str, start: int, tick_count: int) -> int:
@@ -921,7 +921,15 @@ def _non_code_spans(text: str) -> Iterable[tuple[int, int, bool]]:
             segments.append(("".join(buffer), is_code))
             buffer.clear()
 
-    for line in lines:
+    start_index = 0
+    if lines and lines[0].strip() == "---":
+        for index in range(1, len(lines)):
+            if lines[index].strip() == "---":
+                segments.append(("".join(lines[: index + 1]), True))
+                start_index = index + 1
+                break
+
+    for line in lines[start_index:]:
         if _FENCE_PATTERN.match(line):
             if not fenced:
                 flush(False)

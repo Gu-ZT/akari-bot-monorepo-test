@@ -240,6 +240,8 @@
   "cli.docs.clean.confirm": "删除 ${path}？下次构建会重新生成全部内容。",
   "cli.docs.clean.done": "已清理 ${path}。",
   "cli.docs.clean.help": "删除实例的文档构建缓存",
+  "cli.docs.command_inline.missing_command": "${source}：CommandInline 缺少有效的 command 属性",
+  "cli.docs.command_inline.unclosed_tag": "${source}：CommandInline 标签未闭合",
   "cli.docs.deploy.confirm": "即将发布站点至 ${label}（${detail}），继续？",
   "cli.docs.deploy.confirm_delete": "即将发布站点至 ${label}（${detail}），并删除远程目标前缀下多余的文件。此操作不可撤销，继续？",
   "cli.docs.deploy.done": "已部署至 ${provider}：${url}",

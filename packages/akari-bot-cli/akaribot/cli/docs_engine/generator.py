@@ -21,6 +21,7 @@ from pathlib import Path
 from akaribot.cli import i18n
 
 from .chat_i18n import LocaleBundle, compile_chat_examples, inject_module_fact_props, locale_dirs_for_packages
+from .command_inline import compile_command_inlines
 from .config import DEFAULT_ASSETS_DIR, DocsConfig, DocsLocaleConfig, site_asset_path
 from .facts import collect_cli_commands, collect_cli_facts, collect_cli_groups
 from .model import DocCatalog, DocPackage, DocPage, DocsError, page_url, read_doc_meta
@@ -118,6 +119,7 @@ def generate(
                 locale,
                 tags,
                 locale_dirs=locale_dirs,
+                command_prefix=config.site.command_prefix,
                 warnings=warnings,
             )
         views.append(_LocaleView(locale=locale, prefix=prefix, packages=packages, groups=groups, target=target))
@@ -785,6 +787,7 @@ def _copy_package(
     tags: Sequence[str],
     *,
     locale_dirs: Mapping[str, Path] | None = None,
+    command_prefix: str = "",
     warnings: list[str] | None = None,
 ) -> None:
     key = _checked_key(package.key)
@@ -823,6 +826,12 @@ def _copy_package(
                 text = _inject_module_meta(text, package.doc_path)
             if package.key == "core" and relative != "api-reference.md":
                 text = _link_api_references(text, package.api_catalog)
+            text = compile_command_inlines(
+                text,
+                command_prefix,
+                source=f"{package.key}/{relative}",
+                warnings=warnings,
+            )
             page.write_text(text, encoding="utf-8")
         else:
             shutil.copy2(path, page)
@@ -844,6 +853,12 @@ def _copy_package(
                 text = _escape_inline_includes(text)
                 text = inject_module_fact_props(text, package.facts)
                 text = compile_chat_examples(text, bundle, source=f"{package.key}/{relative}", warnings=warnings)
+                text = compile_command_inlines(
+                    text,
+                    command_prefix,
+                    source=f"{package.key}/{relative}",
+                    warnings=warnings,
+                )
                 page.write_text(text, encoding="utf-8")
             else:
                 shutil.copy2(path, page)

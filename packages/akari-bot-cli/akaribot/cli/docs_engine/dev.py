@@ -32,7 +32,7 @@ import psutil
 from akaribot.cli import i18n
 
 from .catalog import load_catalog
-from .config import CONFIG_FILENAME, DocsConfig, load_config, site_asset_path
+from .config import CONFIG_FILENAME, CORE_CONFIG_FILENAME, DocsConfig, load_config, site_asset_path
 from .generator import FOOTER_DIR, HOME_DIR, SNIPPETS_DIR, TEMPLATE_COMPONENTS_DIR, generate
 from .model import DocCatalog, DocsError
 from .theme import THEME_FILENAME, ThemeSpec, resolve_theme
@@ -330,6 +330,12 @@ class DevSession:
         targets.append(WatchTarget(path=theme.theme_dir, kind=THEME))
         targets.append(WatchTarget(path=theme.root / THEME_FILENAME, kind=MANIFEST, recursive=False))
         targets.append(WatchTarget(path=config.root / CONFIG_FILENAME, kind=CONFIG, recursive=False))
+        for core_config in (
+            config.root / CORE_CONFIG_FILENAME,
+            config.root / "config" / "global" / "config.global.toml",
+            config.root / "config" / "global" / "config.global.json",
+        ):
+            targets.append(WatchTarget(path=core_config, kind=CONFIG, recursive=False))
         targets.append(WatchTarget(path=HOME_DIR, kind=CONFIG))
         targets.append(WatchTarget(path=FOOTER_DIR, kind=THEME))
         targets.append(WatchTarget(path=TEMPLATE_COMPONENTS_DIR, kind=THEME))

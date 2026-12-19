@@ -956,7 +956,11 @@ async def _test_labels_come_from_config():
 async def _test_command_prefix_reaches_theme_config():
     with TemporaryDirectory(prefix="akari-docs-gen-") as raw:
         root = Path(raw)
-        package = _package(root, {"index.md": "# 用法\n"}, pages=(DocPage("index.md", "用法", 0),))
+        package = _package(
+            root,
+            {"index.md": '# 用法\n\n执行 <CommandInline command="module enable <模块名称>" />。\n'},
+            pages=(DocPage("index.md", "用法", 0),),
+        )
         source = root / "cache" / "docs" / "src"
         theme_dir = root / "theme"
         theme_dir.mkdir()
@@ -977,12 +981,19 @@ async def _test_command_prefix_reaches_theme_config():
         start = raw.index('"themeConfig": {')
         theme_config, _ = json.JSONDecoder().raw_decode(raw[raw.index("{", start) :])
         prefix = theme_config["akari"]["commandPrefix"]
+        custom_page = (source / "demo" / "index.md").read_text(encoding="utf-8")
         plain = DocsConfig(root=root)
         generate(DocCatalog(packages=(package,)), source, plain, theme=theme)
         raw = (source / ".vitepress" / "config.mts").read_text(encoding="utf-8")
         start = raw.index('"themeConfig": {')
         absent, _ = json.JSONDecoder().raw_decode(raw[raw.index("{", start) :])
-    return prefix == "!" and "commandPrefix" not in absent["akari"]
+        fallback_page = (source / "demo" / "index.md").read_text(encoding="utf-8")
+    return (
+        prefix == "!"
+        and "commandPrefix" not in absent["akari"]
+        and "`!module enable <模块名称>`" in custom_page
+        and "`~module enable <模块名称>`" in fallback_page
+    )
 
 
 async def _test_locales_generate_translated_tree_and_links():

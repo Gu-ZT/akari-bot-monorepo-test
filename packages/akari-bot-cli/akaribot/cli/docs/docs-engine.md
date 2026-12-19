@@ -119,7 +119,7 @@ color = "#d69cdd"
 
 - **站点基础（`[site]`）**：
   - `title`、`lang` 与 `base`：分别表示站点标题、语言标签与部署基础路径。环境变量 `AKARIBOT_DOCS_BASE` 的优先级高于 `site.base`，引擎会自动将基础路径规范化为 `/.../` 形式。
-  - `command_prefix`：命令用法前缀，为空时读取核心配置 `[config].command_prefix` 首项。
+  - `command_prefix`：命令前缀，同时用于 `CommandUsage` 与构建阶段展开的 `CommandInline`。为空时读取核心配置 `[config].command_prefix` 首项，无可用前缀时 `CommandInline` 回退至默认前缀 `~`。
   - `pyodide_url`：像素动画预览组件使用的 Pyodide 镜像基础地址，为空时使用内置公共镜像列表。环境变量 `AKARIBOT_DOCS_PYODIDE_URL` 的优先级高于配置文件。
   - `locales` 与 `[locales.<标签>]`：多语言清单，首项必须与 `site.lang` 一致。非默认语言读取 `docs/<标签>/`，缺失页面自动复制默认语言版本。
 - **品牌插槽与页脚**：
@@ -211,6 +211,7 @@ cache_control = ""        # 为空时 HTML 使用 no-cache，assets/ 使用 immu
 - **可用组件与片段**：
   - 外部模板与内置 `bundled` 主题各自注册 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CommandUsage`、`ChatExample`、`NoticeBox`、`ApiCatalog`、`SupportedLanguages`、`PackageDependencies` 与 `PixelPreview`。
   - 文档引擎还会为 2 套主题统一注册 `DocMetric`、`PackageCatalog`、`CliCommandList` 与 `FactList`，用于自动渲染动态计数、包目录、CLI 命令清单与源码静态枚举。`ModuleData` 与 `ModuleAlias` 在省略 `tables` 或 `names` 时由引擎在构建阶段自动补齐属性。
+  - 正文行内会话命令使用 `<CommandInline command="module enable <模块名称>" />`（可通过 `prefix` 属性覆盖前缀）。文档引擎在构建阶段按 `site.command_prefix` 或核心配置 `[config].command_prefix` 首项将其展开为行内代码，无可用前缀时回退至 `~`。
   - 其中 `PackageDependencies` 按包元数据 `Requires-Dist` 过滤可选依赖组（`extra`）后自动渲染。外部模板的 `PixelPreview` 基于 `@m3e/web` 组件实现，内置 `bundled` 主题提供原始样式回退。
   - `akaribot/cli/docs_engine/snippets/` 下的公共 Markdown 片段在生成阶段复制至 `_snippets/`，页面通过 `<!-- @include: @/_snippets/<文件名>.md -->` 复用。
 - **`ChatExample` 构建阶段 i18n 与扩展**：

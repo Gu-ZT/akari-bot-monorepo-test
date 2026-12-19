@@ -131,6 +131,7 @@ def fingerprint_catalog(catalog: DocCatalog, config: DocsConfig, theme: ThemeSpe
         "generated_components_digest": generated_components_digest(),
         "vitepress": spec.vitepress_version,
         "base": config.base,
+        "command_prefix": config.site.command_prefix,
         "pyodide_url": config.pyodide_url,
         "title": config.site.title,
         "lang": config.site.lang,
