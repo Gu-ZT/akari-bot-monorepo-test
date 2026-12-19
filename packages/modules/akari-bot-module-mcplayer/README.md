@@ -1,10 +1,12 @@
 # akari-bot-module-mcplayer
 
-从 Mojang API 获取 Minecraft：Java 版玩家的个人资料与皮肤信息。
+`akari-bot-module-mcplayer` 是 AkariBot 的 Minecraft：Java 版玩家查询模块。此模块用于按玩家名称或 UUID 获取玩家信息，返回名称、UUID、NameMC 链接，以及皮肤、渲染图与披风图片。
 
 ## 安装
 
 Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+
+请运行以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-mcplayer
