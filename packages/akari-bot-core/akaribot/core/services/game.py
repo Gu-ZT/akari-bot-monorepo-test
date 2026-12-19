@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -62,7 +62,7 @@ class PlayState:
             Logger.info(f"[{self.channel_key}]: Disabled {self.game} by {self.sender_union_id}.")
 
     @contextmanager
-    def running(self) -> Iterator["PlayState"]:
+    def running(self) -> Generator["PlayState", None, None]:
         """在当前调用执行期间维护游戏状态，并且仅清理当前调用启动的对局。"""
         self.enable()
         try:

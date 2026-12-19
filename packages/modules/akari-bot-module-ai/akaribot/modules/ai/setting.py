@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from datetime import datetime, time
 from decimal import Decimal, InvalidOperation
@@ -14,8 +15,14 @@ ai_data_path = PackageRegistry.package_data("ai")
 
 
 class _InstructionsTemplate(Template):
-    # 系统提示词模板包含 LaTeX 的 $$，标准 Template 会将其折叠为 $。该模式仅识别 ${name}，其余 $ 原样保留。
-    pattern = r"\$\{(?P<braced>[_a-z][_a-z0-9]*)\}|(?P<named>(?!))|(?P<escaped>(?!))|(?P<invalid>(?!))"
+    pass
+
+
+# 系统提示词模板包含 LaTeX 的 $$，标准 Template 会将其折叠为 $。该模式仅识别 ${name}，其余 $ 原样保留。
+_InstructionsTemplate.pattern = re.compile(
+    r"\$\{(?P<braced>[_a-z][_a-z0-9]*)\}|(?P<named>(?!))|(?P<escaped>(?!))|(?P<invalid>(?!))",
+    re.IGNORECASE | re.VERBOSE,
+)
 
 
 instructions_path = ai_data_path / "instructions.txt"
@@ -78,7 +85,8 @@ llm_api_list = _llm_api_list
 
 
 def get_llm_billing(llm: dict, context_tokens: int = 0, now: datetime | None = None) -> dict:
-    billing = llm.get("billing") if isinstance(llm.get("billing"), dict) else {}
+    billing_raw = llm.get("billing")
+    billing = billing_raw if isinstance(billing_raw, dict) else {}
     billing_type = billing.get("type", "token")
     if billing_type not in {"token", "per_call", "hybrid"}:
         billing_type = "token"

@@ -72,6 +72,8 @@ async def _unify_channel(initiator_target_id: str, current_target_id: str) -> in
 @b.command("merge {{I18N:core.help.bind.merge}}", available_for=RETIRED_SOURCES)
 async def _(msg: Bot.MessageSession):
     session_info = msg.session_info
+    sender_union_info = session_info.require_sender_union_info()
+    target_union_info = session_info.target_union_info
     # 迁移码需要记录签发方的客户端与场景，前者用于核销时校验迁移目标，
     # 后者用于迁移完成后统一双方的消息通道编号。
     origin = {"source_client": session_info.client_name, "holder_target_id": session_info.target_id}
@@ -82,11 +84,11 @@ async def _(msg: Bot.MessageSession):
         await issue_code(
             msg,
             _sender_merge_codes,
-            session_info.sender_union_info.union_id,
-            session_info.sender_id,
+            sender_union_info.union_id,
+            session_info.sender_id or "",
             "core.message.bind.merge.start.private.prompt",
             extra={
-                "target_union_id": session_info.target_union_info.union_id,
+                "target_union_id": target_union_info.union_id,
                 "is_private": True,
                 **origin,
             },
@@ -99,7 +101,7 @@ async def _(msg: Bot.MessageSession):
     await issue_code(
         msg,
         _target_merge_codes,
-        session_info.target_union_info.union_id,
+        target_union_info.union_id,
         session_info.target_id,
         "core.message.bind.merge.start.prompt",
         extra={"is_private": False, **origin},
@@ -113,7 +115,7 @@ async def _merge_private(msg: Bot.MessageSession, entry: dict) -> None:
     # 私聊中“该账号”与“该私聊场景”在表现上一致，仅合并其中一项会导致另一部分数据残留在退役实例中。
     # 两者共用一次确认后统一执行，避免在第二次确认时取消而处于部分迁移的不一致状态。
     session_info = msg.session_info
-    sender_current = session_info.sender_union_info
+    sender_current = session_info.require_sender_union_info()
     target_current = session_info.target_union_info
 
     # 签发迁移码的一方为发起方，冲突数据默认以发起方为准。

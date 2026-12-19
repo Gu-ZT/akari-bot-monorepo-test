@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 import inspect
 from types import UnionType
-from typing import Any, Literal, TypeVar, get_args
+from typing import Any, Literal, TypeVar, cast, get_args
 
 from akaribot.core.builtins.config.interface import ALLOWED_TYPES, get_source
 
@@ -104,7 +104,7 @@ def process_config_class(
     }
     namespace.update({"__config_fields__": config_fields, "__init__": __init__, "__repr__": __repr__})
 
-    new_cls = ConfigMeta(cls.__name__, cls.__bases__, namespace)
+    new_cls = cast(type[T], ConfigMeta(cls.__name__, cls.__bases__, namespace))
     new_cls.__module__ = cls.__module__
     new_cls.__qualname__ = cls.__qualname__
     # 缺失键在类声明阶段即刻补充。若推迟到扫描阶段，先行的属性读取会写入默认值并阻止占位符生成。

@@ -4,7 +4,7 @@ from typing import Any
 
 import orjson
 
-from akaribot.core.api import Bot, ActionText, I18NContext, ConfigValueError, Logger
+from akaribot.core.api import Bot, ActionText, ActionTextElement, I18NContext, ConfigValueError, Logger
 from akaribot.core.constants.path import cache_path
 from .lxns_oauth import (
     LXNS_API_BASE,
@@ -155,14 +155,14 @@ def plate_versions(version: str) -> list[str]:
     return []
 
 
-def _rebind_cmd(msg: Bot.MessageSession) -> ActionText:
+def _rebind_cmd(msg: Bot.MessageSession) -> ActionTextElement:
     return ActionText(f"{msg.session_info.prefixes[0]}maimai bind lx")
 
 
 def _cache_file(msg: Bot.MessageSession, name: str):
     cache_dir = cache_path / "maimai-record"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    return cache_dir / f"{msg.session_info.sender_id.replace('|', '_')}_{name}.json"
+    return cache_dir / f"{(msg.session_info.sender_id or '').replace('|', '_')}_{name}.json"
 
 
 async def get_bind_info(msg: Bot.MessageSession) -> LxnsProberBindInfo:

@@ -1,4 +1,5 @@
 import re
+from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 
 import matplotlib.pyplot as plt
@@ -7,13 +8,13 @@ import orjson
 from akaribot.core.api import Bot, random_cache_path, post_url, ImageTable, image_table_render
 
 
-def parse_markdown(md: str) -> list[dict[str, str]]:
+def parse_markdown(md: str) -> list[dict[str, Any]]:
     code_block_pattern = r"```(\w*)\n([\s\S]*?)\n```"
     latex_pattern = r"\$\$([\s\S]*?)\$\$"
     table_pattern = r"(?:\|.*\|\n)+\|(?:[-:| ]+)\|\n(?:\|.*\|\n)+"
     text_split_pattern = r"(```[\s\S]*?```|\$\$[\s\S]*?\$\$|(?:\|.*\|\n)+\|(?:[-:| ]+)\|\n(?:\|.*\|\n)+)"
 
-    blocks = []
+    blocks: list[dict[str, Any]] = []
     last_end = 0
 
     for match in re.finditer(text_split_pattern, md):
@@ -90,7 +91,7 @@ def generate_latex(formula: str):
     ax.set_axis_off()
 
     fig.canvas.draw()
-    bbox = text.get_window_extent(renderer=fig.canvas.get_renderer())
+    bbox = text.get_window_extent(renderer=getattr(fig.canvas, "get_renderer")())
 
     width, height = bbox.width / fig.dpi, bbox.height / fig.dpi
     plt.close(fig)

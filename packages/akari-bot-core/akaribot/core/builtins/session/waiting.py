@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Callable, cast
 
 from akaribot.core.builtins.message.chain import Chainable, MessageChain, get_message_chain
 from akaribot.core.builtins.message.internal import Button, I18NContext, I18NContextElement
@@ -136,7 +136,7 @@ class SessionWaitingMixin:
                 chain.append(Button(self.session_info.locale.t("message.button.yes"), "confirm_yes"))
                 chain.append(Button(self.session_info.locale.t("message.button.no"), "confirm_no"))
 
-            if strict_mode:
+            if token is not None:
                 matcher = _is_confirm_token(token)
             else:
                 matcher = None if consume_any_message else _is_confirmation_message
@@ -154,7 +154,7 @@ class SessionWaitingMixin:
                 # 而发送操作的结果尚未返回至 Server 端。
                 send = await self.send_message(chain, quote)
                 if _quick_confirm() and not strict_mode and not self.session_info.support_button:
-                    await self._add_confirm_reaction(send.message_id)
+                    await self._add_confirm_reaction(cast(str | list[str], send.message_id))
                 await asyncio.wait_for(flag.wait(), timeout=timeout)
             except asyncio.TimeoutError:
                 if send and delete:

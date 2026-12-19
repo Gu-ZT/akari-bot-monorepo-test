@@ -3,6 +3,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Mapping
 from functools import wraps
+from typing import Any
 
 import botpy
 from botpy.interaction import Interaction
@@ -549,8 +550,8 @@ def _build_client() -> MyClient:
     if QQBotConfig.qq_private_bot:
         intents.guild_messages = True
 
-    # Webhook 模式通过平台回调接收事件，必须在本机监听。SDK 仅提供 HTTP 服务，由反向代理处理公网 HTTPS 加密。
-    transport_options: dict[str, object] = {"transport": "websocket"}
+    # Webhook 模式由平台回调驱动，必须在本机监听。SDK 仅提供 HTTP，由反向代理处理公网 HTTPS 加密。
+    transport_options: dict[str, Any] = {"transport": "websocket"}
     if QQBotConfig.qq_use_webhook:
         transport_options = {
             "transport": "webhook",

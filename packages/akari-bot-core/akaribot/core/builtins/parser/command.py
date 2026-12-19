@@ -83,7 +83,7 @@ def _build_template_table(matches) -> tuple[dict, dict, list]:
             seen_values.add(v)
 
     # 预计算过滤后的 args 列表（排除空字符串占位符），避免每次 parse 重建。
-    filtered_args = [a for a in command_templates if a != ""]
+    filtered_args: list[Template] = [a for a in command_templates if isinstance(a, Template)]
     return command_templates, deduped_options_desc, filtered_args
 
 
@@ -257,7 +257,7 @@ class CommandParser:
             show_required_base_superuser = is_base_superuser
             show_required_admin = True if is_admin is None else (is_admin or is_superuser)
 
-        self.args: dict[Template, dict]
+        self.args: dict[Template | str, dict]
         self.args, self.options_desc, self._filtered_args = _resolve_template_table(
             args,
             has_msg=bool(self.msg),
@@ -397,7 +397,7 @@ class CommandParser:
                     if "" in self.args:
                         return self.args[""]["meta"], None
 
-                    for arg in self.args:
+                    for arg in (key for key in self.args if isinstance(key, Template)):
                         if len(arg.args) == 1 and isinstance(arg.args[0], DescPattern):
                             return self.args[arg]["meta"], None
 

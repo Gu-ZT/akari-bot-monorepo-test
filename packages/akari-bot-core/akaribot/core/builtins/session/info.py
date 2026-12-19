@@ -35,6 +35,7 @@ from akaribot.core.utils.timezone import core_offset, format_offset, parse_offse
 
 if TYPE_CHECKING:
     default_locale: str
+    from akaribot.core.database.models import SenderUnionInfo
 
 
 def _orm_union_runtime():
@@ -89,7 +90,7 @@ def _default_locale() -> str:
     return BaseConfig.default_locale
 
 
-async def _none():
+async def _none() -> None:
     # 并发解析时用于占位的空协程，使 gather 的 2 路返回值位置保持固定。
     return None
 
@@ -255,7 +256,8 @@ class SessionInfo:
     support_button: bool = False
     support_markdown_toggle: bool = False
     timestamp: float | None = None
-    session_id: str | None = None
+    # 会话一律经 assign() 建立并分配 session_id；默认值仅用于反序列化等缺省情形。
+    session_id: str = ""
     # 场景 Union 由 assign() 解析，无法解析时即抛出异常，因此此后必定有值。
     # 用户 Union 则不同，缺少 sender_id 的会话（例如主动推送场景）不存在该对象。
     target_union_info: TargetUnionSnapshot | None = field(default=None)
@@ -286,7 +288,7 @@ class SessionInfo:
     platform_prefixes: list[str] = field(factory=list)
     # 主动推送的备用场景 ID 列表。本次发送失败时由客户端回调服务端，改用列表中的下一场景重新发送。
     next_hops: list[str] = field(factory=list)
-    ctx_slot: int | None = 0
+    ctx_slot: int = 0
     fetch: bool = False
     # 是否为私聊场景，由平台适配器在构造会话时判定。
     # 各平台对私聊的表示各异，例如 QQ 的 Private、Discord 的 DM 频道与 QQ 官方的单聊（C2C），核心直接使用传入值。
@@ -590,7 +592,7 @@ class SessionInfo:
         # 并可能绕过原 Union 上的封禁、禁止发言或模块配置。
         if include_sender and self.sender_id and sender_union_info is None:
             raise ValueError(f"SenderUnionInfo not found for sender_id: {self.sender_id}")
-        if self.target_id and target_union_info is None:
+        if target_union_info is None:
             raise ValueError(f"TargetUnionInfo not found for target_id: {self.target_id}")
         if include_sender:
             self._apply_sender_union(sender_union_info)
@@ -620,6 +622,12 @@ class SessionInfo:
         if self.sender_id:
             return self.sender_id.split("|")[-1]
         return ""
+
+    def require_sender_union_info(self) -> SenderUnionInfo:
+        """获取当前会话的用户 union 信息；没有用户身份的会话抛出 ValueError。"""
+        if self.sender_union_info is None:
+            raise ValueError("SenderUnionInfo is not available for this session")
+        return self.sender_union_info
 
     @property
     def channel_key(self) -> str:

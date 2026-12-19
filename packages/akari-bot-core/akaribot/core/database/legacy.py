@@ -355,8 +355,6 @@ async def legacy_upgrade_to_v6(conn=None) -> int | None:
     if query_dbver:
         db_version = query_dbver.version
         if db_version < 2:
-            query_dbver = await DBVersion.first()
-
             if db_type == "sqlite":
                 await conn.execute_script("""
                     PRAGMA foreign_keys=off;
@@ -416,35 +414,27 @@ async def legacy_upgrade_to_v6(conn=None) -> int | None:
                                          """)
 
             await query_dbver.delete()
-            await DBVersion.create(version=2)
+            query_dbver = await DBVersion.create(version=2)
         if db_version < 3:
-            query_dbver = await DBVersion.first()
-
             await update_database_to_v3(conn)
 
             await query_dbver.delete()
-            await DBVersion.create(version=3)
+            query_dbver = await DBVersion.create(version=3)
         if db_version < 4:
-            query_dbver = await DBVersion.first()
-
             await update_database_to_v4(conn)
 
             await query_dbver.delete()
-            await DBVersion.create(version=4)
+            query_dbver = await DBVersion.create(version=4)
         if db_version < 5:
-            query_dbver = await DBVersion.first()
-
             await update_database_to_v5(conn)
 
             await query_dbver.delete()
-            await DBVersion.create(version=5)
+            query_dbver = await DBVersion.create(version=5)
         if db_version < 6:
-            query_dbver = await DBVersion.first()
-
             await update_database_to_v6(conn)
 
             await query_dbver.delete()
-            await DBVersion.create(version=6)
+            query_dbver = await DBVersion.create(version=6)
         return db_version
     return None
 

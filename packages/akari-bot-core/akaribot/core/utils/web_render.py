@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal, cast
 from typing import TYPE_CHECKING
 
 from akari_bot_webrender.functions.main import WebRender
@@ -41,7 +42,7 @@ def _remote_web_render_url() -> str:
 def _web_render_browser() -> str:
     if "web_render_browser" in globals():
         return str(globals()["web_render_browser"])
-    return WebRenderConfig.browser_type
+    return cast(Literal["chrome", "chromium", "firefox"], WebRenderConfig.browser_type)
 
 
 def _browser_executable_path() -> str:

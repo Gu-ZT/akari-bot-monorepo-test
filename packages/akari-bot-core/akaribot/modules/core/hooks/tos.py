@@ -357,9 +357,9 @@ async def _(ctx: "Bot.ModuleHookContext"):
     # 客户端通过 `ServerAPI.trigger_hook("tos.report", ...)` 调用，
     # 上报（SMTP 邮件或上报场景）与场景组展开在 Server 进程完成。
     await tos_report(
-        ctx.args.get("sender"),
-        ctx.args.get("target"),
-        ctx.args.get("reason"),
+        ctx.args.get("sender") or "",
+        ctx.args.get("target") or "",
+        ctx.args.get("reason") or "",
         banned=bool(ctx.args.get("banned", False)),
     )
     return None

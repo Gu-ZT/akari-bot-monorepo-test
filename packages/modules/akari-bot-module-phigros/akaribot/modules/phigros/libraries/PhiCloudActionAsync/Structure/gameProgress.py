@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from .DataType import Bit, String, VarInt, ShortInt, Money, Bits
 
 
@@ -29,20 +31,20 @@ class gameProgress04:
     money: Money
     """Data 值。"""
 
-    unlockFlagOfSpasmodic: Bits[4]
-    """Spasmodic 解锁状态。"""
+    unlockFlagOfSpasmodic: Annotated[str, Bits[4]]
+    """Spasmodic 解锁"""
 
-    unlockFlagOfIgallta: Bits[4]
-    """Igallta 解锁状态。"""
+    unlockFlagOfIgallta: Annotated[str, Bits[4]]
+    """Igallta 解锁"""
 
-    unlockFlagOfRrharil: Bits[4]
-    """Rrhar'il 解锁状态。"""
+    unlockFlagOfRrharil: Annotated[str, Bits[4]]
+    """Rrhar'il 解锁"""
 
     flagOfSongRecordKey: Bits
     """部分歌曲 IN 达到 S 解锁 AT（倒霉蛋、船、Shadow、心之所向、inferior、DESTRUCTION 3,2,1、Distorted Fate、Cuvism）。"""
 
-    randomVersionUnlocked: Bits[6]
-    """Random 切片解锁状态。"""
+    randomVersionUnlocked: Annotated[str, Bits[6]]
+    """Random 切片解锁"""
 
     chapter8UnlockBegin: Bit
     """第八章入场状态。"""
@@ -53,11 +55,11 @@ class gameProgress04:
     chapter8Passed: Bit
     """第八章通过状态。"""
 
-    chapter8SongUnlocked: Bits[6]
-    """第八章各曲目解锁状态。"""
+    chapter8SongUnlocked: Annotated[str, Bits[6]]
+    """第八章各曲目解锁"""
 
-    flagOfSongRecordKeyTakumi: Bits[3]
-    """第四章 Takumi AT 解锁状态。"""
+    flagOfSongRecordKeyTakumi: Annotated[str, Bits[3]]
+    """第四章 Takumi AT 解锁"""
 
 
 class gameProgress03:
@@ -88,20 +90,20 @@ class gameProgress03:
     money: Money
     """Data 值。"""
 
-    unlockFlagOfSpasmodic: Bits[4]
-    """Spasmodic 解锁状态。"""
+    unlockFlagOfSpasmodic: Annotated[str, Bits[4]]
+    """Spasmodic 解锁"""
 
-    unlockFlagOfIgallta: Bits[4]
-    """Igallta 解锁状态。"""
+    unlockFlagOfIgallta: Annotated[str, Bits[4]]
+    """Igallta 解锁"""
 
-    unlockFlagOfRrharil: Bits[4]
-    """Rrhar'il 解锁状态。"""
+    unlockFlagOfRrharil: Annotated[str, Bits[4]]
+    """Rrhar'il 解锁"""
 
     flagOfSongRecordKey: Bits
     """部分歌曲 IN 达到 S 解锁 AT（倒霉蛋、船、Shadow、心之所向、inferior、DESTRUCTION 3,2,1、Distorted Fate、Cuvism）。"""
 
-    randomVersionUnlocked: Bits[6]
-    """Random 切片解锁状态。"""
+    randomVersionUnlocked: Annotated[str, Bits[6]]
+    """Random 切片解锁"""
 
     chapter8UnlockBegin: Bit
     """第八章入场状态。"""
@@ -112,5 +114,5 @@ class gameProgress03:
     chapter8Passed: Bit
     """第八章通过状态。"""
 
-    chapter8SongUnlocked: Bits[6]
-    """第八章各曲目解锁状态。"""
+    chapter8SongUnlocked: Annotated[str, Bits[6]]
+    """第八章各曲目解锁"""

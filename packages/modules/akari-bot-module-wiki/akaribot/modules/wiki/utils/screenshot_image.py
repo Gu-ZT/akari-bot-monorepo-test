@@ -1,6 +1,7 @@
 import asyncio
 import re
 import uuid
+from typing import Any, cast
 from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 from PIL import Image as PILImage
@@ -14,6 +15,15 @@ from .mapping import generate_screenshot_v2_blocklist, infobox_elements
 from .wikilib import WikiInfo, WikiLib
 
 _PAGE_RENDER_TIMEOUT = 15
+
+
+def _class_values(tag) -> list[str]:
+    classes_attr = tag.get("class")
+    if classes_attr is None:
+        return []
+    if isinstance(classes_attr, str):
+        return classes_attr.split()
+    return list(classes_attr)
 
 
 def _styled_document(parsed: dict, page_link: str) -> str | None:
@@ -37,7 +47,8 @@ def _styled_document(parsed: dict, page_link: str) -> str | None:
         for attr in list(tag.attrs):
             if attr.lower().startswith("on"):
                 del tag[attr]
-        if tag.name == "meta" and tag.get("http-equiv", "").lower() == "refresh":
+        http_equiv = tag.get("http-equiv")
+        if tag.name == "meta" and isinstance(http_equiv, str) and http_equiv.lower() == "refresh":
             tag.decompose()
     for noscript in soup.find_all("noscript"):
         for style in noscript.find_all(["style", "link"]):
@@ -46,10 +57,12 @@ def _styled_document(parsed: dict, page_link: str) -> str | None:
     soup.head.insert(0, base)
     for image in soup.find_all("img"):
         image.attrs.pop("loading", None)
-        if image.get("data-src"):
-            image["src"] = urljoin(page_link, image["data-src"])
-        if image.get("data-srcset"):
-            image["srcset"] = image["data-srcset"]
+        data_src = image.get("data-src")
+        if isinstance(data_src, str):
+            image["src"] = urljoin(page_link, data_src)
+        data_srcset = image.get("data-srcset")
+        if data_srcset:
+            image["srcset"] = data_srcset
     return str(soup)
 
 
@@ -84,14 +97,14 @@ async def generate_screenshot(
     content_mode=False,
     locale: str = "zh_cn",
     diff_data: dict | None = None,
-) -> list[PILImage.Image] | bool:
+) -> list[PILImage.Image] | None:
     try:
         diff_target = parse_diff_target(page_link, wiki_info)
     except DiffError:
-        return False
+        return None
     if diff_target is not None:
         if not allow_special_page:
-            return False
+            return None
         try:
             if diff_data is None:
                 wiki = WikiLib(wiki_info.api, headers=headers, locale=locale)
@@ -108,10 +121,10 @@ async def generate_screenshot(
                     stealth=False,
                 )
             )
-            return cb64imglst(images) if images else False
+            return cb64imglst(images) if images else None
         except Exception:
             Logger.exception("Failed to render Wiki comparison from API: ")
-            return False
+            return None
 
     async def render_page():
         if wiki_info.realurl in generate_screenshot_v2_blocklist:
@@ -180,10 +193,10 @@ async def _generate_styled_api_screenshot(
     allow_special_page: bool,
     content_mode: bool,
     locale: str,
-) -> list[PILImage.Image] | bool:
+) -> list[PILImage.Image] | None:
     target = _parse_target(page_link, wiki_info, title)
     if not wiki_info.api or not target:
-        return False
+        return None
     try:
         wiki = WikiLib(wiki_info.api, headers=headers, locale=locale)
         wiki.wiki_info = wiki_info
@@ -198,7 +211,7 @@ async def _generate_styled_api_screenshot(
         if not response.get("error"):
             content = _styled_document(response.get("parse", {}), page_link)
         if not content:
-            return False
+            return None
         return await generate_screenshot_v2(
             page_link,
             section=section,
@@ -211,7 +224,7 @@ async def _generate_styled_api_screenshot(
         raise
     except Exception:
         Logger.exception("Failed to render styled Wiki API HTML fallback: ")
-        return False
+        return None
 
 
 async def generate_screenshot_v2(
@@ -222,7 +235,7 @@ async def generate_screenshot_v2(
     element=None,
     locale: str = "zh_cn",
     content: str | None = None,
-) -> list[PILImage.Image] | bool:
+) -> list[PILImage.Image] | None:
     elements_ = infobox_elements.copy()
     if element and isinstance(element, list):
         elements_ += element
@@ -246,7 +259,7 @@ async def generate_screenshot_v2(
         )
         if not imgs:
             Logger.error("[WebRender] Generation Failed.")
-            return False
+            return None
     else:
         Logger.info("[WebRender] Generating section screenshot...")
         imgs = await web_render.section_screenshot(
@@ -261,13 +274,13 @@ async def generate_screenshot_v2(
         )
         if not imgs:
             Logger.error("[WebRender] Generation Failed.")
-            return False
+            return None
     return cb64imglst(imgs)
 
 
 async def generate_screenshot_v1(
     link, page_link, headers, section=None, allow_special_page=False
-) -> list[PILImage.Image] | bool:
+) -> list[PILImage.Image] | None:
     try:
         Logger.info("Starting find infobox/section..")
         if link[-1] != "/":
@@ -276,7 +289,7 @@ async def generate_screenshot_v1(
             html = await get_url(page_link, 200, headers=headers, timeout=20)
         except Exception:
             Logger.exception()
-            return False
+            return None
         soup = BeautifulSoup(html, "html.parser")
         pagename = uuid.uuid4()
         url = cache_path / f"{pagename}.html"
@@ -311,12 +324,15 @@ async def generate_screenshot_v1(
             for x in soup.find_all(rel="stylesheet"):
                 if x.has_attr("href"):
                     get_href = x.get("href")
-                    x.attrs["href"] = re.sub(";", "&", urljoin(link, get_href))
+                    if isinstance(get_href, str):
+                        x.attrs["href"] = re.sub(";", "&", urljoin(link, get_href))
                 open_file.write(str(x))
 
             for x in soup.find_all():
                 if x.has_attr("href"):
-                    x.attrs["href"] = re.sub(";", "&", urljoin(link, x.get("href")))
+                    href = x.get("href")
+                    if isinstance(href, str):
+                        x.attrs["href"] = re.sub(";", "&", urljoin(link, href))
             open_file.write("</head>")
 
             for x in soup.find_all("style"):
@@ -330,7 +346,7 @@ async def generate_screenshot_v1(
                         Logger.info("Found diff...")
                         for x in soup.find_all("body"):
                             if x.has_attr("class"):
-                                open_file.write(f'<body class="{" ".join(x.get("class"))}">')
+                                open_file.write(f'<body class="{" ".join(_class_values(x))}">')
 
                         for x in soup.find_all("div"):
                             if x.get("id") in ["content", "mw-content-text"]:
@@ -361,7 +377,7 @@ async def generate_screenshot_v1(
                             break
                     if not find_infobox:
                         Logger.info("Found nothing...")
-                        return False
+                        return None
                     Logger.info("Found infobox...")
 
                     for x in find_infobox.find_all(["a", "img", "span"]):
@@ -371,8 +387,9 @@ async def generate_screenshot_v1(
                             x.attrs["src"] = join_url(link, x.get("src"))
                         if x.has_attr("srcset"):
                             x.attrs["srcset"] = join_url(link, x.get("srcset"))
-                        if x.has_attr("style"):
-                            x.attrs["style"] = re.sub(r"url\(/(.*)\)", "url(" + link + "\\1)", x.get("style"))
+                        style_attr = x.get("style")
+                        if isinstance(style_attr, str):
+                            x.attrs["style"] = re.sub(r"url\(/(.*)\)", "url(" + link + "\\1)", style_attr)
 
                     for x in find_infobox.find_all(class_="lazyload"):
                         if x.has_attr("class") and x.has_attr("data-src"):
@@ -386,7 +403,7 @@ async def generate_screenshot_v1(
             else:
                 for x in soup.find_all("body"):
                     if x.has_attr("class"):
-                        open_file.write(f'<body class="{" ".join(x.get("class"))}">')
+                        open_file.write(f'<body class="{" ".join(_class_values(x))}">')
 
                 for x in soup.find_all("div"):
                     if x.get("id") in ["content", "mw-content-text"]:
@@ -432,19 +449,20 @@ async def generate_screenshot_v1(
                             break
                 if not selected:
                     Logger.info("Nothing found.")
-                    return False
+                    return None
                 Logger.info("Found section...")
                 open_file.write(str(x))
                 b = x
                 bl = []
                 while True:
-                    b = b.next_sibling
+                    b = cast(Any, b).next_sibling
                     if not b:
                         break
 
-                    if b.name == selected_hx:
+                    b_name = getattr(b, "name", None)
+                    if b_name == selected_hx:
                         break
-                    if b.name in hx and hx.index(selected_hx) >= hx.index(b.name):
+                    if b_name in hx and selected_hx is not None and hx.index(selected_hx) >= hx.index(b_name):
                         break
                     if b not in bl:
                         bl.append(str(b))
@@ -460,8 +478,9 @@ async def generate_screenshot_v1(
                 x.attrs["src"] = join_url(link, x.get("src"))
             if x.has_attr("srcset"):
                 x.attrs["srcset"] = join_url(link, x.get("srcset"))
-            if x.has_attr("style"):
-                x.attrs["style"] = re.sub(r"url\(/(.*)\)", "url(" + link + "\\1)", x.get("style"))
+            style_attr = x.get("style")
+            if isinstance(style_attr, str):
+                x.attrs["style"] = re.sub(r"url\(/(.*)\)", "url(" + link + "\\1)", style_attr)
 
         for x in soup.find_all(class_="lazyload"):
             if x.has_attr("class") and x.has_attr("data-src"):
@@ -474,11 +493,11 @@ async def generate_screenshot_v1(
             open_file.write("</div></body>")
 
         with open(url, "r", encoding="utf-8") as read_file:
-            html = {"content": read_file.read(), "width": w, "mw": True}
+            html: dict[str, Any] = {"content": read_file.read(), "width": w, "mw": True}
 
         Logger.info("Start rendering...")
         imgs_data = await web_render.legacy_screenshot(LegacyScreenshotOptions(**html))
         return cb64imglst(imgs_data)
     except Exception:
         Logger.exception()
-        return False
+        return None

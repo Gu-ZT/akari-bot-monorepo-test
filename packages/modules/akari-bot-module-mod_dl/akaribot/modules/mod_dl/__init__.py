@@ -17,12 +17,12 @@ enable_mirror = bool(not x_api_key)  # 未配置 CurseForge API 密钥时，改�
 
 @mod_dl.command("<mod_name> [<version>] {{I18N:mod_dl.help}}")
 async def _(msg: Bot.MessageSession, mod_name: str, version: str | None = None):
-    ver = version
+    ver: str = version or ""
     if version:
         match_ver = re.match(r"^\d+\.\d+\.\d+$|^\d+\.\d+$|\d+w\d+[abcd]", version)
         if not match_ver:
             mod_name += " " + version
-            ver = False
+            ver = ""
 
     async def search_modrinth(name: str, ver: str):
         url = f"https://api.modrinth.com/v2/search?query={name}&limit=10"

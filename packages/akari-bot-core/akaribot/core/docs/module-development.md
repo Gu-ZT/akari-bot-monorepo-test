@@ -194,8 +194,8 @@ async def _(msg: Bot.MessageSession, name: str, loud: bool = False):
 
 - `<name>`：位置参数，映射至同名函数参数，未传入时使用默认值或 `None`。
 - `[flag]`：标志选项，标注为 `bool` 时解析为布尔值。
-- `[-b]`、`[--foo <bar>]`：以连字符开头的选项，`-l` 与 `--l` 等价，选项名称中的下划线自动按连字符匹配。仅包含单个子参数时可直接以子参数名接收，无法作为标识符的元素使用 `Param` 标注。
-- `(a|b)` 与 `[a|b]`：互斥字面量选项，圆括号表示必选，方括号表示可省略。处理函数使用 `Choice(T)` 标注参数类型（例如 `status: Choice(bool)`），解析后自动按类型 `T` 转换。
+- `[-b]`、`[--foo <bar>]`：以连字符开头的选项，`-l` 与 `--l` 等价，选项名称中的下划线自动按连字符匹配。仅包含单个子参数时可直接以子参数名接收，无法作为标识符的元素使用 `Annotated[类型, Param("<名字>")]` 标注。
+- `(a|b)` 与 `[a|b]`：互斥字面量选项，圆括号表示必选，方括号表示可省略。处理函数使用 `Annotated[T, Choice()]` 标注参数类型（例如 `status: Annotated[bool, Choice()]`），解析后自动按类型 `T` 转换。解析器仍兼容旧的 `Choice(T)` 与 `Param("<名字>", 类型)` 标注，新代码使用上述 `Annotated` 写法。
 - `{{I18N:key}}`：置于模板末尾的帮助文案键，仅由帮助系统读取。
 - `int`、`float`、`bool` 按函数类型标注自动转换，失败时抛出 `InvalidCommandFormatError`。
 - 单个命令可注册多个模板，通过 `priority` 控制匹配优先级（数值越大越优先）。标注为 `Bot.MessageSession` 的参数由框架自动注入，解析结果同时保存在 `msg.parsed_msg`。

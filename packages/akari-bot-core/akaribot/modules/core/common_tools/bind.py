@@ -147,7 +147,7 @@ b = module(
 
 @b.command("{{I18N:core.help.bind}}")
 async def _(msg: Bot.MessageSession):
-    sender_union_info = msg.session_info.sender_union_info
+    sender_union_info = msg.session_info.require_sender_union_info()
     target_union_info = msg.session_info.target_union_info
     sender_ids = await sender_union_info.list_bound_ids()
     target_ids = await target_union_info.list_bound_ids()
@@ -167,7 +167,7 @@ async def _(msg: Bot.MessageSession):
 
 @b.command("self {{I18N:core.help.bind.self}}")
 async def _(msg: Bot.MessageSession):
-    sender_union_info = msg.session_info.sender_union_info
+    sender_union_info = msg.session_info.require_sender_union_info()
     bound_ids = await sender_union_info.list_bound_ids()
     await msg.finish(
         [
@@ -181,16 +181,18 @@ async def _(msg: Bot.MessageSession):
 @b.command("start {{I18N:core.help.bind.start}}")
 async def _(msg: Bot.MessageSession):
     session_info = msg.session_info
+    sender_union_info = session_info.require_sender_union_info()
+    target_union_info = session_info.target_union_info
     if session_info.is_private:
         # 私聊中的发送者身份与私聊场景属于同一数据边界，应当一并绑定，
         # 否则切换至其他平台私聊机器人时数据仍保留为 2 份独立记录。
         await issue_code(
             msg,
             _sender_bind_codes,
-            session_info.sender_union_info.union_id,
-            session_info.sender_id,
+            sender_union_info.union_id,
+            session_info.sender_id or "",
             "core.message.bind.start.private.prompt",
-            extra={"target_union_id": session_info.target_union_info.union_id, "is_private": True},
+            extra={"target_union_id": target_union_info.union_id, "is_private": True},
         )
     # 场景组绑定会修改整个场景的数据，需要管理员权限。私聊场景无此限制，校验在此处执行。
     if not await msg.check_permission():
@@ -198,7 +200,7 @@ async def _(msg: Bot.MessageSession):
     await issue_code(
         msg,
         _target_bind_codes,
-        session_info.target_union_info.union_id,
+        target_union_info.union_id,
         session_info.target_id,
         "core.message.bind.target.code.prompt",
         extra={"is_private": False},
@@ -207,7 +209,7 @@ async def _(msg: Bot.MessageSession):
 
 @b.command("self remove <user> {{I18N:core.help.bind.self.remove}}")
 async def _(msg: Bot.MessageSession, user: str):
-    sender_union_info = msg.session_info.sender_union_info
+    sender_union_info = msg.session_info.require_sender_union_info()
     bound_ids = await sender_union_info.list_bound_ids()
     if user not in bound_ids:
         await msg.finish(I18NContext("core.message.bind.self.remove.not_bound"))
@@ -255,7 +257,7 @@ async def _bind_private(msg: Bot.MessageSession, entry: dict) -> None:
     # 私聊中“该账号”与“该私聊场景”在表现上一致，仅合并其中一项会导致另一部分数据残留在原处。
     # 两者共用一次确认，确认后统一执行，避免在第二次确认时取消而处于部分绑定的不一致状态。
     session_info = msg.session_info
-    sender_current = session_info.sender_union_info
+    sender_current = session_info.require_sender_union_info()
     target_current = session_info.target_union_info
 
     # 生成绑定码的一方为发起方，冲突数据默认以发起方为准。
@@ -608,8 +610,8 @@ async def _run_channel_handshake(entry: dict, initiator: Bot.MessageSession, res
     responder_id = responder.session_info.target_id
     await merged.link_peer_bots(
         {
-            initiator_id: {responder_id: entry.get("responder_bot_id")},
-            responder_id: {initiator_id: entry.get("initiator_bot_id")},
+            initiator_id: {responder_id: str(entry.get("responder_bot_id") or "")},
+            responder_id: {initiator_id: str(entry.get("initiator_bot_id") or "")},
         }
     )
 

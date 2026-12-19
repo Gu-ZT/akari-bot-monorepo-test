@@ -5,6 +5,7 @@ from akaribot.core.api import platform_name_of
 from akaribot.core.api import (
     Bot,
     MessageChain,
+    MessageElement,
     Button,
     ButtonFrame,
     ButtonRows,
@@ -49,6 +50,8 @@ wiki_inline = module(
 
 @wiki_inline.regex(r"\[\[(.*?)\]\]", flags=re.I, mode="A", desc="{I18N:wiki.help.wiki-inline.page}")
 async def _(msg: Bot.MessageSession):
+    if not isinstance(msg.matched_msg, tuple):
+        return
     query_list = []
     for x in msg.matched_msg:
         if x != "" and x not in query_list and x[0] != "#":
@@ -70,6 +73,8 @@ async def inline_templates(msg: Bot.MessageSession):
     r"≺(.*?)≻|⧼(.*?)⧽", flags=re.I, mode="A", show_typing=False, desc="{I18N:wiki.help.wiki-inline.mediawiki}"
 )
 async def _(msg: Bot.MessageSession):
+    if not isinstance(msg.matched_msg, tuple):
+        return
     query_list = []
     for x in msg.matched_msg:
         for y in x:
@@ -99,7 +104,9 @@ async def _read_url_page(wiki: WikiLib, url: str, msg: Bot.MessageSession, *, ch
         page = await wiki.parse_page_info(pageid=int(pageid), session=msg, check_render=check_render)
         if page.status and parts.fragment:
             return await wiki.parse_page_info(
-                page.title + "#" + urllib.parse.unquote(parts.fragment), session=msg, check_render=check_render
+                (page.title or "") + "#" + urllib.parse.unquote(parts.fragment),
+                session=msg,
+                check_render=check_render,
             )
         return page
     return None
@@ -118,7 +125,7 @@ async def _send_url_preview(msg: Bot.MessageSession, page: PageInfo, headers: di
         "content_mode": page.has_template_doc
         or page.is_disambiguation
         or page.is_forum_topic
-        or page.title.split(":")[0] == "User",
+        or (page.title or "").split(":")[0] == "User",
         "diff_data": page.diff_data,
     }
     tracker = _WikiMessageTracker(msg)
@@ -166,6 +173,8 @@ async def _send_url_preview(msg: Bot.MessageSession, page: PageInfo, headers: di
 )
 async def _parse_wiki_urls(msg: Bot.MessageSession):
     match_msg = msg.matched_msg
+    if not isinstance(match_msg, tuple):
+        return
     render_mode = _wiki_render_mode(msg)
 
     async def _run_bgtask(query_list):
@@ -248,7 +257,7 @@ async def _parse_wiki_urls(msg: Bot.MessageSession):
                             or (get_page.is_talk_page and not get_page.selected_section)
                             and Bot.Info.web_render_status
                         ):
-                            i_msg_lst = []
+                            i_msg_lst: list[MessageElement] = []
                             if get_page.sections:
                                 button_data_ = []
                                 if msg.session_info.support_button:
@@ -288,25 +297,26 @@ async def _parse_wiki_urls(msg: Bot.MessageSession):
                                 if use_markdown_section:
                                     i_msg_lst.extend(
                                         build_section_markdown_table(
-                                            get_page.sections, get_page.title, msg.session_info.prefixes[0]
+                                            get_page.sections or [],
+                                            get_page.title or "",
+                                            msg.session_info.prefixes[0],
                                         )
                                     )
                                 else:
                                     session_data = [
                                         [str(i + 1), get_page.sections[i]] for i in range(len(get_page.sections))
                                     ]
-                                    i_msg_lst += [
-                                        Image(ii)
-                                        for ii in await image_table_render(
-                                            ImageTable(
-                                                session_data,
-                                                [
-                                                    msg.t("wiki.message.table.header.id"),
-                                                    msg.t("wiki.message.table.header.section"),
-                                                ],
-                                            )
+                                    table_images = await image_table_render(
+                                        ImageTable(
+                                            session_data,
+                                            [
+                                                msg.t("wiki.message.table.header.id"),
+                                                msg.t("wiki.message.table.header.section"),
+                                            ],
                                         )
-                                    ]
+                                    )
+                                    if table_images:
+                                        i_msg_lst += [Image(ii) for ii in table_images]
                                     if not msg.session_info.support_button:
                                         i_msg_lst.append(I18NContext("wiki.message.invalid_section.select"))
                                         i_msg_lst.append(I18NContext("message.wait.reply.prompt"))
@@ -360,7 +370,9 @@ async def _parse_wiki_urls(msg: Bot.MessageSession):
                                 i_msg_lst.extend(build_forum_markdown_table(forum_data, msg.session_info.prefixes[0]))
                             else:
                                 img_table = ImageTable(img_table_data, img_table_headers)
-                                i_msg_lst += [Image(ii) for ii in await image_table_render(img_table)]
+                                table_images = await image_table_render(img_table)
+                                if table_images:
+                                    i_msg_lst += [Image(ii) for ii in table_images]
                                 if not msg.session_info.support_button:
                                     i_msg_lst.append(I18NContext("wiki.message.invalid_section.select"))
                                     i_msg_lst.append(I18NContext("message.wait.reply.prompt"))

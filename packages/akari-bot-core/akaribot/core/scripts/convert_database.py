@@ -44,7 +44,7 @@ class SenderInfoL(Model):
     disableTyping = fields.BooleanField(default=False)
     petal = fields.IntField(default=0)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_SenderInfo"
 
 
@@ -56,14 +56,14 @@ class TargetInfoL(Model):
     muted = fields.BooleanField(default=False)
     locale = fields.CharField(max_length=512)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_TargetInfo"
 
 
 class GroupBlockList(Model):
     targetId = fields.CharField(max_length=512, primary_key=True)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_GroupBlockList"
 
 
@@ -71,7 +71,7 @@ class StoredDataL(Model):
     name = fields.CharField(max_length=512, primary_key=True)
     value = fields.CharField(max_length=512)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_StoredData"
 
 
@@ -84,7 +84,7 @@ class Analytics(Model):
     command = fields.CharField(max_length=512)
     timestamp = fields.DatetimeField()
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_Analytics"
 
 
@@ -96,7 +96,7 @@ class UnfriendlyActionsTable(Model):
     detail = fields.CharField(max_length=512)
     timestamp = fields.DatetimeField()
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_unfriendly_action"
 
 
@@ -104,7 +104,7 @@ class CytoidBindInfoL(Model):
     targetId = fields.CharField(max_length=512, primary_key=True)
     username = fields.CharField(max_length=512)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_module_cytoid_CytoidBindInfo"
 
 
@@ -112,7 +112,7 @@ class DivingProberBindInfoL(Model):
     targetId = fields.CharField(max_length=512, primary_key=True)
     username = fields.CharField(max_length=512)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_module_maimai_DivingProberBindInfo"
 
 
@@ -121,7 +121,7 @@ class PhigrosBindInfoL(Model):
     sessiontoken = fields.CharField(max_length=512)
     username = fields.CharField(max_length=512)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_module_phigros_PgrBindInfo"
 
 
@@ -132,7 +132,7 @@ class WikiTargetInfoL(Model):
     headers = fields.JSONField(default={"accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6"})
     prefix = fields.CharField(max_length=512, null=True)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_module_wiki_TargetSetInfo"
 
 
@@ -141,7 +141,7 @@ class WikiSiteInfoL(Model):
     siteInfo = fields.JSONField(default={})
     timestamp = fields.DatetimeField()
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_module_wiki_WikiInfo"
 
 
@@ -149,7 +149,7 @@ class WikiAllowListL(Model):
     apiLink = fields.CharField(max_length=512, primary_key=True)
     timestamp = fields.DatetimeField(auto_now_add=True)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_module_wiki_WikiAllowList"
 
 
@@ -157,7 +157,7 @@ class WikiBlockListL(Model):
     apiLink = fields.CharField(max_length=512, primary_key=True)
     timestamp = fields.DatetimeField(auto_now_add=True)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_module_wiki_WikiBlockList"
 
 
@@ -166,7 +166,7 @@ class WikiBotAccountListL(Model):
     botAccount = fields.CharField(max_length=512)
     botPassword = fields.CharField(max_length=512)
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_module_wiki_WikiBotAccountList"
 
 
@@ -174,7 +174,7 @@ class WikiLogTargetSetInfoL(Model):
     targetId = fields.CharField(max_length=512, primary_key=True)
     infos = fields.TextField()
 
-    class Meta:
+    class Meta(Model.Meta):
         table = "_old_module_wikilog_WikiLogTargetSetInfo"
 
 

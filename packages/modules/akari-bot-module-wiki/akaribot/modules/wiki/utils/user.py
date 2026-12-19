@@ -1,5 +1,6 @@
 import re
 import urllib.parse
+from typing import Any
 
 from akaribot.core.api import Bot, MessageChain, I18NContext, Plain, Url, check_bool, rickroll, Logger
 from akaribot.modules.wiki.utils.utils import strptime2ts
@@ -22,7 +23,7 @@ async def get_user_info(msg: Bot.MessageSession, username, wikiurl, headers=None
                 msg, match_interwiki.group(2), wiki.wiki_info.interwiki[match_interwiki.group(1)], headers
             )
 
-    data = {}
+    data: dict[str, Any] = {}
     base_user_info = (
         await wiki.get_json(
             action="query",

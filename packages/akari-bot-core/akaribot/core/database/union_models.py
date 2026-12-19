@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from decimal import Decimal
 import sys
-from typing import Any, Literal, Self, overload
+from typing import Any, Literal, Self, cast, overload
 import uuid
 
 from tortoise import Tortoise, fields
@@ -308,7 +308,7 @@ class UnionBind(DBModel):
     union_id = fields.CharField(max_length=512, db_index=True)
     bound_at = fields.DatetimeField(auto_now_add=True)
 
-    class Meta:
+    class Meta(DBModel.Meta):
         abstract = True
 
     async def save(self, *args, **kwargs) -> None:
@@ -350,7 +350,8 @@ class UnionBind(DBModel):
             cached = _get_cached_bound_ids(cls.union_scope, union_ids[0])
             if cached is not None:
                 return cached
-        result = list(await cls.filter(union_id__in=union_ids).values_list(cls.id_field, flat=True))
+        values = await cls.filter(union_id__in=union_ids).values_list(cls.id_field, flat=True)
+        result = cast(list[str], list(values))
         if len(union_ids) == 1 and not in_tx:
             _store_cached_bound_ids(cls.union_scope, union_ids[0], result)
         return result
@@ -367,7 +368,8 @@ class SenderUnionBind(UnionBind):
 
     sender_id = fields.CharField(max_length=512, primary_key=True)
 
-    class Meta:
+    class Meta(UnionBind.Meta):
+        abstract = False
         table = "sender_union_bind"
         manager = _UnionCacheManager()
 
@@ -387,7 +389,8 @@ class TargetUnionBind(UnionBind):
     channel_id = fields.IntField(default=1)
     push_priority = fields.IntField(default=0)
 
-    class Meta:
+    class Meta(UnionBind.Meta):
+        abstract = False
         table = "target_union_bind"
         manager = _UnionCacheManager()
 
@@ -397,7 +400,7 @@ class TargetUnionBind(UnionBind):
 
         :param union_id: 场景 Union ID。
         """
-        channels = await cls.filter(union_id=union_id).values_list("channel_id", flat=True)
+        channels = cast(list[int], await cls.filter(union_id=union_id).values_list("channel_id", flat=True))
         return max(channels) + 1 if channels else 1
 
     @classmethod
@@ -457,7 +460,7 @@ class UnionInfo(DBModel):
     # 映射行无需重复保存标记，避免组状态与单个 ID 状态不一致。
     blocked = fields.BooleanField(default=False)
 
-    class Meta:
+    class Meta(DBModel.Meta):
         abstract = True
 
     async def save(self, *args, **kwargs) -> None:
@@ -498,7 +501,8 @@ class UnionInfo(DBModel):
                 return cached
 
         bind_model = cls.bind_model
-        bind = await bind_model.get_or_none(**{bind_model.id_field: platform_id})
+        lookup: dict[str, Any] = {bind_model.id_field: platform_id}
+        bind = await bind_model.get_or_none(**lookup)
         if bind:
             union = await cls.get_or_none(union_id=bind.union_id)
             if union:
@@ -513,14 +517,14 @@ class UnionInfo(DBModel):
 
         # 仅当映射路径缺失或损坏时才进入变更锁。常规消息解析仍保持无锁查询。
         async with union_mutation(scope=cls.union_scope):
-            bind = await bind_model.get_or_none(**{bind_model.id_field: platform_id})
+            bind = await bind_model.get_or_none(**lookup)
             if not bind:
                 # 自动兼容处理，允许存在 union_id 与平台 ID 相同但缺少映射行的历史数据。
                 exist = await cls.get_or_none(union_id=platform_id)
                 union_id = platform_id if exist else new_union_id(cls.union_scope)
                 bind, _ = await bind_model.get_or_create(
                     defaults={"union_id": union_id},
-                    **{bind_model.id_field: platform_id},
+                    **lookup,
                 )
 
             union, _ = await cls.get_or_create(union_id=bind.union_id)
@@ -610,7 +614,8 @@ class SenderUnionInfo(UnionInfo):
     petal = fields.IntField(default=0)
     sender_data = fields.JSONField(default={})
 
-    class Meta:
+    class Meta(UnionInfo.Meta):
+        abstract = False
         table = "sender_union_info"
         manager = _UnionCacheManager()
 
@@ -890,7 +895,8 @@ class TargetUnionInfo(UnionInfo):
     banned_users = fields.JSONField(default=[])
     target_data = fields.JSONField(default={})
 
-    class Meta:
+    class Meta(UnionInfo.Meta):
+        abstract = False
         table = "target_union_info"
         manager = _UnionCacheManager()
 
@@ -1010,10 +1016,11 @@ class TargetUnionInfo(UnionInfo):
                         else:
                             assigned_channel = channel_id
                             if assigned_channel is None:
-                                channels = await (
-                                    TargetUnionBind.filter(union_id=bind.union_id)
+                                channels = cast(
+                                    list[int],
+                                    await TargetUnionBind.filter(union_id=bind.union_id)
                                     .using_db(connection)
-                                    .values_list("channel_id", flat=True)
+                                    .values_list("channel_id", flat=True),
                                 )
                                 assigned_channel = max(channels) + 1 if channels else 1
                             assigned_channel = int(assigned_channel)
@@ -1086,10 +1093,11 @@ class TargetUnionInfo(UnionInfo):
                 if bind:
                     return bind.union_id == self.union_id
 
-                channels = await (
-                    TargetUnionBind.filter(union_id=self.union_id)
+                channels = cast(
+                    list[int],
+                    await TargetUnionBind.filter(union_id=self.union_id)
                     .using_db(connection)
-                    .values_list("channel_id", flat=True)
+                    .values_list("channel_id", flat=True),
                 )
                 channel_id = max(channels) + 1 if channels else 1
                 bind, _ = await TargetUnionBind.get_or_create(
@@ -1407,4 +1415,4 @@ class TargetUnionInfo(UnionInfo):
         query = TargetUnionBind.filter(union_id__in=[t.union_id for t in unions])
         if id_prefix:
             query = query.filter(target_id__startswith=id_prefix)
-        return list(await query.values_list("target_id", flat=True))
+        return cast(list[str], list(await query.values_list("target_id", flat=True)))

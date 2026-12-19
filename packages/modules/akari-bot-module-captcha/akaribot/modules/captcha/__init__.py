@@ -1,4 +1,5 @@
 import asyncio
+from typing import Annotated
 
 from tortoise.transactions import in_transaction
 
@@ -120,9 +121,11 @@ async def _release_restriction_after_delivery_failure(
 async def member_left(event: EventInfo):
     async with union_mutation():
         async with in_transaction("default") as connection:
-            # 解绑与事件可能并发，锁内按平台 ID 重新解析，确保清理成员当前所属的 Union。
-            # CaptchaChallenge 与 CaptchaTrust 必须同时删除，因为退出群聊事件仅触发 1 次，中途失败会残留记录。
-            # 事务内仅有 1 条连接，因此顺序查询，避免 EventInfo.refresh_info() 并发占用连接。
+            # 解绑与事件可能并发。锁内按平台 ID 重新解析，确保清理的是成员当前所属的 Union。
+            # Challenge 与 Trust 必须同时删除。若中途异常，退出群聊事件不会再次触发，残留记录将无法清理。
+            # 事务内仅有一条连接，避免 EventInfo.refresh_info() 通过 gather 并发占用该连接。
+            if event.target_id is None or event.sender_id is None:
+                return
             target = await TargetUnionInfo.resolve_union(event.target_id, create=False)
             sender = await SenderUnionInfo.resolve_union(event.sender_id, create=False)
             if not target:
@@ -157,18 +160,29 @@ async def member_joined(event: EventInfo):
     # 禁止发言与发送消息等平台网络操作放在锁外执行，避免阻塞其他 Union 管理操作。
     async with union_mutation():
         await event.refresh_info()
-        challenge_id = verification_id(event.target_union_id, event.sender_union_id)
+        if (
+            event.target_id is None
+            or event.sender_id is None
+            or event.target_union_id is None
+            or event.sender_union_id is None
+        ):
+            return
+        target_id = event.target_id
+        sender_id = event.sender_id
+        target_union_id = event.target_union_id
+        sender_union_id = event.sender_union_id
+        challenge_id = verification_id(target_union_id, sender_union_id)
 
         if await CaptchaTrust.exists(
-            target_union_id=event.target_union_id,
-            sender_union_id=event.sender_union_id,
+            target_union_id=target_union_id,
+            sender_union_id=sender_union_id,
         ):
             return
 
         existing = await (
             CaptchaChallenge.filter(
-                target_union_id=event.target_union_id,
-                sender_union_id=event.sender_union_id,
+                target_union_id=target_union_id,
+                sender_union_id=sender_union_id,
             )
             .order_by("-updated_at")
             .first()
@@ -189,10 +203,10 @@ async def member_joined(event: EventInfo):
             answer = SecureRandom.randint(1, 100)
             choices = make_choices(answer)
         defaults = {
-            "target_union_id": event.target_union_id,
-            "sender_union_id": event.sender_union_id,
-            "target_id": event.target_id,
-            "sender_id": event.sender_id,
+            "target_union_id": target_union_id,
+            "sender_union_id": sender_union_id,
+            "target_id": target_id,
+            "sender_id": sender_id,
             "token": new_token(),
             "answer": answer,
             "choices": choices,
@@ -228,7 +242,7 @@ async def member_joined(event: EventInfo):
             if not created:
                 return
 
-    fetched = await Bot.fetch_target(event.target_id, sender_id=event.sender_id, create=False)
+    fetched = await Bot.fetch_target(target_id, sender_id=sender_id, create=False)
     if not fetched:
         challenge.status = "error"
         await challenge.save(update_fields=["status"])
@@ -236,7 +250,7 @@ async def member_joined(event: EventInfo):
 
     session = await Bot.FetchedMessageSession.from_session_info(fetched)
     try:
-        await session.restrict_member(event.sender_id, CAPTCHA_MUTE_SECONDS, wait=True)
+        await session.restrict_member(sender_id, CAPTCHA_MUTE_SECONDS, wait=True)
     except Exception:
         # 平台异常会按原始异常类型抛出至当前进程（例如机器人不是群管理员），因此捕获全部 Exception。
         # 超时同样无法证明禁止发言未生效，保留 failed 状态以便后续清理。
@@ -266,11 +280,11 @@ async def member_joined(event: EventInfo):
         finally:
             session.session_info.support_markdown = support_markdown
         if not image_sent.message_id:
-            Logger.warning(f"Failed to send verification emote in {event.target_id}.")
+            Logger.warning(f"Failed to send verification emote in {target_id}.")
             await _release_restriction_after_delivery_failure(session, challenge)
             return
         message = [
-            Mention(event.sender_id),
+            Mention(sender_id),
             I18NContext("captcha.message.emote_welcome"),
             I18NContext(
                 "captcha.message.emote_challenge",
@@ -283,7 +297,7 @@ async def member_joined(event: EventInfo):
     else:
         buttons = [(str(choice), f"{command} {choice}") for choice in challenge.choices]
         message = [
-            Mention(event.sender_id),
+            Mention(sender_id),
             I18NContext(
                 "captcha.message.challenge",
                 answer=challenge.answer,
@@ -298,7 +312,7 @@ async def member_joined(event: EventInfo):
         await challenge.save(update_fields=["status"])
         return
 
-    Logger.warning(f"Failed to send verification challenge in {event.target_id}.")
+    Logger.warning(f"Failed to send verification challenge in {target_id}.")
     await _release_restriction_after_delivery_failure(session, challenge)
 
 
@@ -382,7 +396,7 @@ async def token(msg: Bot.MessageSession, token: str, answer: int | None = None):
     required_admin=True,
     available_for="QQBot|Group",
 )
-async def kick(msg: Bot.MessageSession, status: Choice(bool)):
+async def kick(msg: Bot.MessageSession, status: Annotated[bool, Choice()]):
     await msg.session_info.target_union_info.edit_target_data(CAPTCHA_KICK_KEY, status)
     await msg.finish(I18NContext("captcha.message.kick.enable" if status else "captcha.message.kick.disable"))
 

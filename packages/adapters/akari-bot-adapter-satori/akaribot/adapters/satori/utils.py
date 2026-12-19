@@ -15,12 +15,12 @@ from akaribot.adapters.satori.info import (
 )
 from akaribot.core.api import (
     AudioElement,
-    BaseElement,
     EmbedElement,
     ImageElement,
     InlineMention,
     MentionElement,
     MessageChain,
+    MessageElement,
     PlainElement,
     RawElement,
     URLElement,
@@ -139,7 +139,7 @@ def parse_inbound(content: str | None, bot_id: str | None) -> InboundMessage:
     at_bot = isinstance(first, sat.At) and bot_id is not None and first.id == bot_id
     addressed_other = isinstance(first, sat.At) and not at_bot and first.id is not None
 
-    values: list[BaseElement] = []
+    values: list[MessageElement] = []
     text_buffer: list[str] = []
     reply_id: str | None = None
 
@@ -258,7 +258,8 @@ def _embed_text(element: EmbedElement) -> str:
     for value in (element.title, element.description, element.author):
         if value:
             lines.append(value)
-    fields = element.fields if isinstance(element.fields, list) else [element.fields] if element.fields else []
+    raw_fields: Any = element.fields
+    fields = raw_fields if isinstance(raw_fields, list) else [raw_fields] if raw_fields else []
     for field in fields:
         lines.append(f"{field.name}: {field.value}")
     if element.footer:

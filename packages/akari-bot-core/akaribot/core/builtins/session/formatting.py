@@ -28,16 +28,19 @@ class SessionFormattingMixin:
 
         :return: 若发送者为超级用户则返回 True，否则返回 False。
         """
-        return bool(self.session_info.sender_union_info.superuser)
+        sender_union_info = self.session_info.sender_union_info
+        return bool(sender_union_info and sender_union_info.superuser)
 
     async def check_permission(self: MessageSession) -> bool:
         """检查消息用户在场景内的权限。
 
         :return: 若发送者具有管理员权限则返回 True，否则返回 False。
         """
-        if (
-            self.session_info.sender_union_id in self.session_info.custom_admins
-            or self.session_info.sender_union_info.superuser
+        sender_union_id = self.session_info.sender_union_id
+        sender_union_info = self.session_info.sender_union_info
+        custom_admins = self.session_info.custom_admins or []
+        if (sender_union_id is not None and sender_union_id in custom_admins) or (
+            sender_union_info is not None and sender_union_info.superuser
         ):
             return True
         return await self.check_native_permission()

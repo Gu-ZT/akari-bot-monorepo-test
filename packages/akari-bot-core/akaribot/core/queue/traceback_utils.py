@@ -304,7 +304,7 @@ class TracebackMixin:
         remote_type: str = "",
         traceback_details: str = "",
     ) -> None:
-        error_payload = {
+        error_payload: dict[str, JsonValue] = {
             "code": error.code,
             "type": remote_type or type(error).__name__,
             "message": str(error),

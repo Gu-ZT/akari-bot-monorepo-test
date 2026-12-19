@@ -1,7 +1,7 @@
 import re
 import time
 
-from akaribot.core.api import Bot, MessageChain, I18NContext, Image, Plain, module, get_url
+from akaribot.core.api import Bot, MessageChain, MessageElement, I18NContext, Image, Plain, module, get_url
 
 API = "https://bd.bangbang93.com/openbmclapi"
 TOP_LIMIT = 10
@@ -116,7 +116,7 @@ async def _(msg: Bot.MessageSession, rank: int = 1):
     rank_list = await get_url(f"{API}/metric/rank", fmt="json")
     rank = 1 if rank <= 0 else rank
 
-    node_list = []
+    node_list: list[MessageElement] = []
     for i in range(rank - 1, min(rank - 1 + TOP_LIMIT, len(rank_list))):
         node = rank_list[i]
         sponsor = node.get("sponsor")
@@ -162,7 +162,7 @@ async def _(msg: Bot.MessageSession, keyword: str):
 
     match_list = search_cluster(rank_list, "name", keyword)
 
-    node_list = []
+    node_list: list[MessageElement] = []
     for rank, node in match_list:
         sponsor = node.get("sponsor")
         try:

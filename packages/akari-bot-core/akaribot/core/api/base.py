@@ -88,6 +88,7 @@ __all__ = [
     "Mention",
     "MentionElement",
     "MessageChain",
+    "MessageElement",
     "MessageNodes",
     "MessageSession",
     "MigrationContext",
@@ -293,6 +294,7 @@ if TYPE_CHECKING:
         get_message_chain,
         match_kecode,
     )
+    from akaribot.core.builtins.types import MessageElement
     from akaribot.core.builtins.message.elements import (
         ActionTextElement,
         AudioElement,
@@ -443,6 +445,7 @@ LAZY_MODULES: dict[str, tuple[str, ...]] = {
     "akaribot.core.alive": ("Alive",),
     "akaribot.core.builtins.bot": ("Bot",),
     "akaribot.core.builtins.converter": ("converter",),
+    "akaribot.core.builtins.types": ("MessageElement",),
     "akaribot.core.builtins.message.chain": (
         "Chainable",
         "I18NMessageChain",

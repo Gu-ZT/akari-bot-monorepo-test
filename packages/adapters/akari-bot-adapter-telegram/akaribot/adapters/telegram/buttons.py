@@ -1,8 +1,10 @@
 """Telegram 按钮组件构建。"""
 
+from typing import cast
+
 from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 
-from akaribot.core.api import ActionTextElement, ButtonRows, Logger
+from akaribot.core.api import ActionTextElement, ButtonRows, Logger, PlainElement
 from akaribot.core.api.adapters import register_button_rows
 
 TELEGRAM_ACTION_TEXT_MAX_LENGTH = 256
@@ -18,7 +20,7 @@ def _truncate_label(value: str) -> str:
 
 def build_telegram_button_markup(
     button_rows: list[ButtonRows],
-    allowed_sender_id: str,
+    allowed_sender_id: str | None,
     action_texts: list[ActionTextElement] | None = None,
     supports_inline_queries: bool = True,
 ) -> InlineKeyboardMarkup | None:
@@ -36,7 +38,7 @@ def build_telegram_button_markup(
 
     action_buttons = []
     for action_text in action_texts or []:
-        text = action_text.text.text
+        text = cast(PlainElement, action_text.text).text
         if not text:
             continue
         if len(text) > TELEGRAM_ACTION_TEXT_MAX_LENGTH:

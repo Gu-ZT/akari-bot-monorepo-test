@@ -42,7 +42,8 @@ class JobQueuesTable(DBModel):
     result = fields.JSONField(default={})
     timestamp = fields.DatetimeField(auto_now_add=True)
 
-    class Meta:
+    class Meta(DBModel.Meta):
+        abstract = False
         table = "job_queues"
         # 每个进程每 100 ms 依据这 2 列轮询一次，缺少索引时开销会随表内行数线性增长。
         # status 与 timestamp 索引用于低成本回收调用方异常退出后遗留的已结束任务记录。
@@ -196,7 +197,8 @@ class JobQueuePeersTable(DBModel):
     heartbeat_at = fields.DatetimeField(auto_now=True)
     lease_until = fields.DatetimeField(index=True)
 
-    class Meta:
+    class Meta(DBModel.Meta):
+        abstract = False
         table = "job_queue_peers"
         indexes = (("role", "service", "state"), ("state", "lease_until"))
 

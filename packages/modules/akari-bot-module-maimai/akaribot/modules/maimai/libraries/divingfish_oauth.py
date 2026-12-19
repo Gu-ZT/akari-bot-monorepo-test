@@ -1,7 +1,7 @@
 import asyncio
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 import orjson
@@ -9,6 +9,9 @@ import orjson
 from akaribot.core.api import MessageChain, I18NContext, Url, Logger, get_url, post_url
 from akaribot.modules.maimai.config import MaimaiConfig, MaimaiSecretConfig
 from ..database.models import DivingProberBindInfo
+
+if TYPE_CHECKING:
+    from akaribot.core.api import Bot
 
 # 授权服务器基础地址。各端点路径直接在代码中静态定义。
 DF_AUTH_SERVER = "https://auth.diving-fish.com"
@@ -457,8 +460,8 @@ async def store_binding(union_id: str, token: dict) -> bool:
     )
 
 
-async def bind_account(msg) -> None:
-    """通过设备码流程引导用户完成水鱼账号绑定。
+async def bind_account(msg: "Bot.MessageSession") -> None:
+    """以设备码流程引导用户完成一次水鱼账号绑定。
 
     :param msg: 消息会话。
     """
@@ -503,7 +506,7 @@ async def bind_account(msg) -> None:
         Logger.exception()
         await msg.finish(I18NContext("maimai.message.oauth.failed"))
 
-    union_id = msg.session_info.sender_union_id
+    union_id = msg.session_info.require_sender_union_info().union_id
     # 同一设备码无法再次兑换令牌，必须先写入数据库再继续后续操作。
     if not await store_binding(union_id, token):
         await msg.finish(I18NContext("maimai.message.oauth.failed"))

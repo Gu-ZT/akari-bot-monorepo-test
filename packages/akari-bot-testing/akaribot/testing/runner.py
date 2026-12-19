@@ -801,8 +801,8 @@ async def main(inspect_module=inspect):
                 func_result = await _run_func_test(fn, path)
             except Exception as e:
                 Logger.error(f"main() EXCEPTION running func test {fn.__name__}: {e}")
-                func_result = {"fn": fn, "path": path, "res": {"error": repr(e)}}
-            # 每个 @func_case 执行完毕后立即输出结果。
+                func_result = FuncTestResult(fn=fn, path=path, res={"error": repr(e)})
+            # 单元测试用例逐条返回结果。
             _report_func_test(func_result, len(registry) + idx, func_stats)
             Logger.trace(f"main() finished func test: {fn.__name__}")
             if func_result["res"].get("cleanup_pending"):

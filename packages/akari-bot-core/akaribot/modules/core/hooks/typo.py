@@ -219,7 +219,9 @@ def suggest_correction(msg, modules, command_first_word) -> RecoveryProposal | N
 async def _(ctx: "Bot.ParserHookContext"):
     if ctx.data.get("unmatched_kind") != "module" or ctx.data.get("recovery_stale"):
         return None
-    if not ctx.msg.session_info.sender_union_info.sender_data.get("typo_check", True):
+    sender_union_info = ctx.msg.session_info.sender_union_info
+    sender_data = sender_union_info.sender_data if sender_union_info is not None else {}
+    if not sender_data.get("typo_check", True):
         return None
     modules = ModulesManager.return_modules_list(*platform_fields(ctx.msg.session_info), use_cache=False)
     command_first_word = ctx.command_first_word or (

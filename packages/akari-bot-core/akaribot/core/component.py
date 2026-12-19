@@ -1,4 +1,3 @@
-import inspect
 import re
 import sys
 from pathlib import Path
@@ -75,16 +74,15 @@ class Bind:
             """
 
             def decorator(function):
-                nonlocal command_template
+                templates: list[str] = []
                 if isinstance(command_template, str):
-                    command_template = [command_template]
-                if command_templates:
-                    command_template += command_templates
-                if not command_template:
-                    command_template = []
+                    templates.append(command_template)
+                elif isinstance(command_template, (list, tuple)):
+                    templates.extend(command_template)
+                templates.extend(command_templates)
 
                 try:
-                    command_template = parse_template(command_template)
+                    parsed_templates = parse_template(templates)
                 except InvalidTemplatePattern:
                     return
 
@@ -92,7 +90,7 @@ class Bind:
                     self.module_name,
                     CommandMeta(
                         function=function,
-                        command_template=command_template,
+                        command_template=parsed_templates,
                         options_desc=options_desc,
                         required_admin=required_admin,
                         required_superuser=required_superuser,
@@ -124,7 +122,7 @@ class Bind:
             logging: bool = True,
             show_typing: bool = True,
             text_only: bool = True,
-            element_filter: tuple[MessageElement, ...] | None = None,
+            element_filter: tuple[type[MessageElement], ...] | None = None,
             trigger_once_startup: bool = False,
             skip_long_message_confirm: bool = False,
         ):
@@ -147,7 +145,7 @@ class Bind:
                         logging=logging,
                         show_typing=show_typing,
                         text_only=text_only,
-                        element_filter=element_filter or [],
+                        element_filter=element_filter,
                         trigger_once_startup=trigger_once_startup,
                         skip_long_message_confirm=skip_long_message_confirm,
                     ),
@@ -338,7 +336,7 @@ class Bind:
             load: bool = True,
             show_typing: bool = True,
             logging: bool = True,
-            element_filter: tuple[MessageElement, ...] | None = None,
+            element_filter: tuple[type[MessageElement], ...] | None = None,
         ): ...
 
         @overload
@@ -441,8 +439,8 @@ def module(
     :param support_languages: 此命令支持的语言列表。
     """
 
-    # 调用方即定义模块本身，外层为 `importlib`，模块名称为 `importlib._bootstrap`。
-    frame = inspect.currentframe().f_back
+    # 调用方即定义模块本身，外层为 importlib，获取的值为 "importlib._bootstrap"。
+    frame = sys._getframe(1)
     caller_module = frame.f_globals["__name__"]
 
     # 包名由发现层解析，避免按文件路径推导在目录布局变化时返回空字符串。
@@ -475,6 +473,6 @@ def module(
         _py_module_name=py_module_name,
         _db_load=True,
     )
-    frame = inspect.currentframe()
-    ModulesManager.add_module(module, frame.f_back.f_globals["__name__"])
+    caller_frame = sys._getframe(1)
+    ModulesManager.add_module(module, caller_frame.f_globals["__name__"])
     return Bind.Module(module_name)
