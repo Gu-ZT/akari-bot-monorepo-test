@@ -24,8 +24,8 @@ def _test_parse_data_protects_at_code():
         from akaribot.core.services.dirty_check import parse_data
 
         dirty = {"RiskLevel": "high", "Result": [{"Confidence": 100, "RiskWords": "BADWORD", "Label": "mock"}]}
-        # AT 码的合法形式是 <AT:client|id>（参见 core/builtins/message/mention.py），
-        # 中间的额外字段为展示名称，与 client、id 一并豁免。
+        # AT 码的合法形式是 `<AT:client|id>`（参见 `core/builtins/message/mention.py`），
+        # 中间的额外字段为展示名称，与 `client`、`id` 一并豁免。
         code = "<AT:TEST|123|BADWORD>"
 
         inside_only = parse_data(f"hello {code} world", dirty)
@@ -305,8 +305,8 @@ async def test_dirty_check(tester: Tester):
     await tester.test(_test_parse_data_protects_at_code, "parse_data AT 码豁免测试")
     await tester.test(_test_parse_data_protects_ke_i18n_structure, "parse_data KE/I18N 结构与 value 过滤测试")
     await tester.test(_test_check_no_keys, "check 无密钥跳过测试")
-    await tester.test(_test_check_bool_clean_is_false, "check_bool 合规返回假测试")
-    await tester.test(_test_check_bool_dirty_is_true, "check_bool 不合规返回真测试")
+    await tester.test(_test_check_bool_clean_is_false, "check_bool 合规返回 False 测试")
+    await tester.test(_test_check_bool_dirty_is_true, "check_bool 不合规返回 True 测试")
     await tester.test(_test_aliyun_split_cache_preserves_result, "阿里云长文本分片缓存测试")
     await tester.test(_test_split_text_natural_break, "split_text 自然断点分片测试")
     await tester.test(_test_aliyun_v1_splits_long_text, "阿里云 v1 超长文本分片测试")

@@ -19,7 +19,7 @@ admin = module(
 
 
 async def _display_union_list(msg: Bot.MessageSession, union_ids: list[str]) -> list[str]:
-    # 将权限列表中的 Union ID 展开为其下绑定的平台账号 ID 用于展示，一行对应一个 Union。
+    # 将权限列表中的 Union ID 展开为已绑定的平台账号 ID 用于展示，每行对应 1 个 Union。
     delimiter = str(I18NContext("message.delimiter"))
     lines = []
     for union_id in union_ids:

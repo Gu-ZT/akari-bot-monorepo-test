@@ -97,8 +97,7 @@ _recent_reports: dict[str, float] = {}
 
 @ServerAPI.report_error.bind(JobQueueServer)
 async def report_error(method: str, details: str) -> None:
-    # Reporting itself may fail at the platform. Deduplicate before submitting
-    # another send, so identical SDK failures cannot create a reporting loop.
+    # 错误上报本身可能在平台端失败，提交前先按内容去重，避免相同的 SDK 异常触发循环上报。
     now = time.monotonic()
     expired = [key for key, timestamp in _recent_reports.items() if now - timestamp > 60]
     for key in expired:
@@ -133,7 +132,7 @@ async def report_error(method: str, details: str) -> None:
 
 @ServerAPI.post_next_hop.bind(JobQueueServer)
 async def post_next_hop(next_hops: list[str], message: MessageChain | MessageNodes, module_name: str = "") -> bool:
-    """解析备用会话并传递给对应平台。每次转发后候选项减少一项。"""
+    """解析备用会话并传递给对应平台，每次转发后候选项减少 1 项。"""
     bot = get_bot()
     remaining = list(next_hops)
     while remaining:
@@ -530,7 +529,7 @@ async def post_package_install(dist: str) -> bool:
 
 @ServerAPI.post_package_remove.bind(JobQueueServer)
 async def post_package_remove(dist: str) -> bool:
-    """在执行 uv pip uninstall 之前，从运行中的服务端热卸载该模块包。"""
+    """在执行 ``uv pip uninstall`` 之前，从运行中的服务端热卸载该模块包。"""
     entry = _module_package(dist)
     if entry is None:
         Logger.warning(f"Cannot hot remove {dist}: {_explain_missing_package(dist)}.")

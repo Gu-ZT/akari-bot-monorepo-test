@@ -110,9 +110,9 @@ async def test_merge_code(tester: Tester):
     """akaribot.modules.core.common_tools.merge 迁移码签发与核销测试"""
     await tester.test(_test_target_code_roundtrip, "场景码往返测试")
     await tester.test(_test_sender_code_roundtrip, "账号码往返测试")
-    await tester.test(_test_code_consumed_once, "一次性消费测试")
+    await tester.test(_test_code_consumed_once, "一次性核销测试")
     await tester.test(_test_bind_code_not_consumable, "与 bind 隔离测试")
     await tester.test(_test_unify_channel_merges_two_sessions, "通道统一测试")
-    await tester.test(_test_unify_channel_missing_initiator_reassigns_current, "缺发起方绑定时重分配当前通道测试")
+    await tester.test(_test_unify_channel_missing_initiator_reassigns_current, "缺少发起方绑定时重新分配当前通道测试")
 
     return tester

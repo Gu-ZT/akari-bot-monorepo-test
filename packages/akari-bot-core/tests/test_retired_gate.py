@@ -387,7 +387,7 @@ async def _test_union_push_skips_retired():
         _use_routes(["RPUSHR -> RPUSHA"])
         union = await TargetUnionInfo.resolve_union("RPUSHR|Group|p")
         await union.bind_id("RPUSHA|Group|p")
-        # 并入同一通道后，退役场景若未被过滤，将以组内首位身份排至队首。
+        # 并入同一通道后，退役场景若未被过滤，会以组内首位身份排至队首。
         await TargetUnionBind.filter(target_id__in=["RPUSHR|Group|p", "RPUSHA|Group|p"]).update(channel_id=1)
 
         sent = []
@@ -414,23 +414,23 @@ async def _test_union_push_skips_retired():
 async def test_retired_gate(tester: Tester):
     """akaribot.core.services.retired 迁移关系、退役判定与介入点测试"""
     await tester.test(_test_parse_basic_route, "关系解析基本测试")
-    await tester.test(_test_parse_source_only, "只写源测试")
+    await tester.test(_test_parse_source_only, "仅填写源平台测试")
     await tester.test(_test_parse_ignores_malformed, "格式错误忽略测试")
     await tester.test(_test_target_judgement, "场景 ID 判定测试")
     await tester.test(_test_route_allows_matching_pair, "同关系放行测试")
     await tester.test(_test_route_rejects_cross_pair, "跨关系拒绝测试")
-    await tester.test(_test_route_rejects_when_no_target, "无去处拒绝测试")
+    await tester.test(_test_route_rejects_when_no_target, "无迁移目标拒绝测试")
     await tester.test(_test_other_module_blocked, "非白名单拦截测试")
     await tester.test(_test_push_filters_retired_target, "推送过滤测试")
-    await tester.test(_test_retired_yields_to_alive, "退役让位测试")
-    await tester.test(_test_retired_alone_does_not_yield, "独占通道不让位测试")
-    await tester.test(_test_different_channel_does_not_yield, "跨通道不让位测试")
-    await tester.test(_test_alive_never_yields, "非退役不让位测试")
+    await tester.test(_test_retired_yields_to_alive, "退役避让测试")
+    await tester.test(_test_retired_alone_does_not_yield, "独占通道不避让测试")
+    await tester.test(_test_different_channel_does_not_yield, "跨通道不避让测试")
+    await tester.test(_test_alive_never_yields, "非退役不避让测试")
     await tester.test(_test_retired_yields_wait_task, "退役让出等待任务测试")
     await tester.test(_test_retired_keeps_wait_task_when_alone, "独占通道保留等待任务测试")
     await tester.test(_test_merge_start_routes_to_retired_source, "迁移发起命令路由测试")
     await tester.test(_test_merge_token_routes_to_alive_target, "迁移兑换命令路由测试")
     await tester.test(_test_invalid_command_keeps_alive_route, "混合通道普通模块语法错误路由测试")
-    await tester.test(_test_union_push_skips_retired, "组内推送滤除退役测试")
+    await tester.test(_test_union_push_skips_retired, "组内推送过滤退役场景测试")
 
     return tester

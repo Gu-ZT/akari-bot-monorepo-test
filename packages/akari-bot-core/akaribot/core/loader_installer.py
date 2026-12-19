@@ -35,8 +35,8 @@ async def load_modules_impl(manager_cls: Any) -> None:
 
     Logger.info("Attempting to load modules...")
 
-    # 不兼容 core API 或依赖不满足的包均在发现阶段统一剔除（core.registry.PackageRegistry.discover），
-    # 依赖这些已拒绝包的成员也会一并排除，避免在导入时向索引写入无效模块。
+    # 不兼容 core API 或依赖不满足的包均由 `akaribot.core.registry.PackageRegistry.discover` 剔除。
+    # 依赖这些包的成员也会一并排除，避免在导入时向索引写入无效模块。
 
     # 按声明依赖的拓扑序导入，使被依赖的包先完成注册，便于依赖方在导入阶段调用其公开接口。
     for entry in PackageRegistry.load_order():
@@ -57,15 +57,15 @@ async def load_modules_impl(manager_cls: Any) -> None:
                 loader_mod.importlib.import_module(config_module_name)
                 Logger.debug(f"Successfully loaded {module_py_name}'s config definition!")
             except ModuleNotFoundError as e:
-                # 仅忽略配置模块本身不存在的情况。配置文件内部缺少依赖同样会抛出 ModuleNotFoundError，
-                # 若一概忽略会导致模块在缺少必要配置时处于部分加载状态。
+                # 仅忽略配置模块本身不存在的情况。
+                # 配置文件内部缺少依赖同样会抛出 `ModuleNotFoundError`，必须向上抛出以避免模块处于部分加载状态。
                 if e.name != config_module_name:
                     raise
                 Logger.debug(f"Module {module_py_name}'s config definition not found, skipped.")
 
         except Exception:
-            # module() 与各组件装饰器均在导入阶段注册。若导入中途抛出异常，
-            # 必须撤销该包本轮产生的注册，避免异常模块仍接收命令。
+            # `module()` 与各组件装饰器均在导入阶段注册。
+            # 导入中途抛出异常时必须撤销该包本轮产生的注册，避免异常模块仍接收命令。
             manager_cls._restore_module_registrations(module_py_name, old_modules, old_origins)
             errmsg = f"Failed to load {module_py_name}: \n{traceback.format_exc()}"
             Logger.error(errmsg)
@@ -97,7 +97,7 @@ async def load_modules_impl(manager_cls: Any) -> None:
             open_loader_cache.write(cleaned)
         else:
             open_loader_cache.write("")
-        # 不兼容的包不参与加载，此处将其拒绝原因与加载失败记录一并写入，供启动提示与 ~module list 展示。
+        # 将不兼容包的拒绝原因与加载失败记录一并写入，供启动提示与 `~module list` 展示。
         for line in PackageRegistry.report_lines():
             open_loader_cache.write(f"\n{line}")
 
@@ -110,8 +110,8 @@ async def load_modules_impl(manager_cls: Any) -> None:
 
 def snapshot_package_index() -> dict[str, object]:
     """保存发现层缓存的当前快照，供热安装失败时恢复。"""
-    # PackageRegistry 仅提供重建缓存（discover）的入口，无回退点。安装失败后 CLI 会卸载该包，
-    # 索引若停留在包含该包的状态，下一次重新挂载数据库会尝试导入已不存在的模型模块。
+    # `PackageRegistry` 仅提供重建缓存的入口，因此需要先保存快照以便失败回滚。
+    # 若安装失败后索引仍残留该包，下次重新挂载数据库会尝试导入已卸载的模型模块。
     return {
         "_entries": dict(PackageRegistry._entries),
         "_by_import_path": dict(PackageRegistry._by_import_path),
@@ -129,7 +129,7 @@ def restore_package_index(snapshot: dict[str, object]) -> None:
 
 def forget_package(entry: PackageEntry) -> None:
     """将指定模块包条目直接移出发现层缓存。"""
-    # 卸载 RPC 先于 uv pip uninstall 执行，重新运行 discover() 仍会发现该包，因此直接更新索引缓存。
+    # 卸载 RPC 先于 `uv pip uninstall` 执行，重新运行 `discover()` 仍会发现该包，因此直接更新索引缓存。
     PackageRegistry._entries.pop(f"{entry.kind}:{entry.name}", None)
     indexed = PackageRegistry._by_import_path.get(entry.import_path)
     if indexed is not None and indexed.kind == entry.kind and indexed.name == entry.name:
@@ -138,8 +138,8 @@ def forget_package(entry: PackageEntry) -> None:
 
 def reload_config_view() -> None:
     """重新枚举配置目录以发现新增模块包的配置文件。"""
-    # 只读进程仅识别启动时列出的文件，新配置表必须通过 load() 重新枚举才会出现。此处失败不阻断安装，
-    # 导入阶段读取新配置项时会触发只读检查并抛出异常。
+    # 只读进程仅识别启动时列出的文件，新配置表必须通过 `load()` 重新枚举才会出现。
+    # 此处失败仅记录日志，导入阶段读取新配置项时会触发只读检查并抛出异常。
     try:
         CFGManager.load()
     except Exception:
@@ -163,7 +163,7 @@ def rebuild_locale_snapshot(py_module: str) -> None:
 async def swap_package_database(py_module: str, note: str) -> PreparedDatabaseReload | None:
     """在排他队列窗口中切换数据库上下文并关闭旧上下文。"""
     # 旧连接关闭期间不得允许轮询器发出查询，因此与 reload 的切换路径一致地嵌套排他窗口。
-    # note 仅用于日志措辞，标识新上下文纳入还是移除该包的模型。
+    # `note` 仅用于日志措辞，标识新上下文纳入还是移除该包的模型。
     loader_mod = _loader_module()
     prepared_db = await loader_mod.prepare_db_reload()
     if prepared_db is None:
@@ -192,7 +192,7 @@ async def install_package_entry(manager_cls: Any, entry: PackageEntry) -> bool:
     if manager_cls._module_names_for_py_module(py_module):
         Logger.warning(f"{py_module} is already registered; use the module reload action to replace its code.")
         return False
-    # 采用与 reload_module 相同的策略，忙碌时直接返回失败，避免等待锁的时间计入 RPC 超时。
+    # 采用与 `reload_module` 相同的策略，忙碌时直接返回 `False`，避免等待锁的时间计入 RPC 超时。
     if manager_cls._reload_lock.locked():
         Logger.warning(f"Another module reload or package change is in progress, skipped installing {py_module}.")
         return False
@@ -216,7 +216,7 @@ async def install_package_impl(manager_cls: Any, entry: PackageEntry) -> bool:
     new_names: list[str] = []
     statuses_created = False
 
-    # 撤销本次导入的写入与索引，已切换的数据库上下文不回退。
+    # 撤销本次导入的写入与索引，已切换的数据库上下文保持现状。
     async def rollback():
         for name in list(sys.modules):
             if manager_cls._origin_belongs_to(name, py_module):
@@ -234,12 +234,12 @@ async def install_package_impl(manager_cls: Any, entry: PackageEntry) -> bool:
             for name in new_names:
                 await ModuleRuntimeManager.suspend(name)
         if prepared_db is not None:
-            # 已激活的上下文不会被关闭，数据库切换是本次安装不可逆的一步。
+            # 数据库切换是本次安装不可逆的一步，此处仅清理未激活的上下文。
             await loader_mod.close_prepared_db_reload(prepared_db)
         manager_cls.refresh()
 
-    # 新安装的 entry point 仅在重新发现后才会出现。requires_core_api 与声明依赖的校验已内建于
-    # discover()，被剔除的包在此按拒绝原因返回。
+    # 新安装的 entry point 仅在重新发现后才会出现。
+    # `requires_core_api` 与声明依赖的校验由 `discover()` 完成，被剔除的包在此按拒绝原因返回。
     loader_mod.importlib.invalidate_caches()
     PackageRegistry.discover(force=True)
     fresh = PackageRegistry.by_import_path(py_module)
@@ -259,12 +259,12 @@ async def install_package_impl(manager_cls: Any, entry: PackageEntry) -> bool:
         if not new_names:
             raise RuntimeError(f"{py_module} imported but registered no module.")
 
-        # discover() 已将新包并入索引，因此新上下文覆盖“现有 + 新包”的模型。
+        # `discover()` 已将新包并入索引，因此新上下文覆盖“现有 + 新包”的模型。
         prepared_db = await manager_cls._swap_package_database(py_module, "including")
         if prepared_db is None:
             raise RuntimeError(f"Failed to prepare a database context including {py_module}.")
 
-        # init_modules 会按传入清单清理缺失记录，因此需要传入全部已注册模块名称。
+        # `init_modules` 会按传入清单清理缺失记录，因此需要传入全部已注册模块名称。
         aliases = {name: manager_cls.get_module_and_alias_first_words(name) for name in new_names}
         await ModuleStatus.init_modules(list(manager_cls.modules), aliases)
         statuses_created = True
@@ -294,7 +294,7 @@ async def install_package_impl(manager_cls: Any, entry: PackageEntry) -> bool:
 async def remove_package_impl(manager_cls: Any, entry: PackageEntry) -> bool:
     """从运行中进程按单向流程卸载模块包并清理注册表、索引与数据库上下文。"""
     py_module = entry.import_path
-    # 采用与 reload_module 相同的策略，忙碌时直接返回失败，避免等待锁的时间计入 RPC 超时。
+    # 采用与 `reload_module` 相同的策略，忙碌时直接返回 `False`，避免等待锁的时间计入 RPC 超时。
     if manager_cls._reload_lock.locked():
         Logger.warning(f"Another module reload or package change is in progress, skipped removing {py_module}.")
         return False
@@ -312,8 +312,8 @@ async def remove_package_impl(manager_cls: Any, entry: PackageEntry) -> bool:
                         # 卸载为单向操作，单个模块停用失败不应残留不完整状态，继续完成索引与上下文清理。
                         Logger.exception(f"Failed to unload {module_name} while removing {py_module}:")
                 manager_cls.remove_modules(module_names)
-                # 卸载 RPC 先于 uv pip uninstall 执行，重新运行 discover() 仍会发现该包，
-                # 因此直接将该包移出发现层索引，确保重新挂载数据库时不包含其模型。
+                # 卸载 RPC 先于 `uv pip uninstall` 执行，重新运行 `discover()` 仍会发现该包。
+                # 此处直接将该包移出发现层索引，确保重新挂载数据库时排除其模型。
                 manager_cls._forget_package(entry)
                 swapped_db = await manager_cls._swap_package_database(py_module, "without")
                 for name in list(sys.modules):
@@ -324,7 +324,7 @@ async def remove_package_impl(manager_cls: Any, entry: PackageEntry) -> bool:
                 manager_cls._rebuild_locale_snapshot(py_module)
                 if module_names:
                     try:
-                        # 与启动阶段 init_modules 对缺失模块的清理一致，残留的 load=False 会误停用重新安装后的模块。
+                        # 与启动阶段 `init_modules` 对缺失模块的清理一致，残留的 `load=False` 会误停用重新安装后的模块。
                         await ModuleStatus.filter(module_name__in=module_names).delete()
                     except Exception:
                         Logger.exception(f"Failed to delete ModuleStatus rows of the removed package {py_module}.")

@@ -26,14 +26,14 @@ class SessionFormattingMixin:
     def check_super_user(self: MessageSession) -> bool:
         """检查消息用户是否为超级用户。
 
-        :return: 如果用户是超级用户返回 True，否则返回 False。
+        :return: 若发送者为超级用户则返回 True，否则返回 False。
         """
         return bool(self.session_info.sender_union_info.superuser)
 
     async def check_permission(self: MessageSession) -> bool:
-        """用于检查消息用户在场景内的权限。
+        """检查消息用户在场景内的权限。
 
-        :return: 如果用户拥有管理员权限返回 True，否则返回 False。
+        :return: 若发送者具有管理员权限则返回 True，否则返回 False。
         """
         if (
             self.session_info.sender_union_id in self.session_info.custom_admins
@@ -51,14 +51,14 @@ class SessionFormattingMixin:
         seconds: bool = True,
         timezone: bool = True,
     ) -> str:
-        """用于将时间戳转换为可读的时间格式。
+        """将时间戳转换为可读的时间格式。
 
         :param timestamp: UTC 时间戳。
-        :param date: 是否显示日期（默认为 True）。
-        :param simple: 是否以简单格式显示日期（默认为 False）。
-        :param time: 是否显示时间（默认为 True）。
-        :param seconds: 是否显示秒（默认为 True）。
-        :param timezone: 是否显示时区（默认为 True）。
+        :param date: 是否显示日期，默认为 True。
+        :param simple: 是否以简单格式显示日期，默认为 False。
+        :param time: 是否显示时间，默认为 True。
+        :param seconds: 是否显示秒，默认为 True。
+        :param timezone: 是否显示时区，默认为 True。
         :return: 格式化后的时间字符串。
         """
         ftime_template = []
@@ -84,21 +84,22 @@ class SessionFormattingMixin:
         """格式化数字为本地化的表示。
 
         根据地区设置本地化数字格式，包括数字分隔符和单位符号的翻译。
-        支持自动缩放大数字（如 100 万 -> 1 百万 或 1M）。
+        支持按量级自动缩写大数字（例如将 1000000 格式化为 100 万或 1M）。
 
         :param number: 要格式化的数字。
-        :param precision: 保留小数点位数（默认为 0）。
+        :param precision: 保留的小数位数，默认为 0。
         :return: 本地化格式的数字字符串。
 
         示例：
-        ```
+
+        ```python
             > session.format_num(1000000, precision=1)  # 中文：'100.0 万'
             > session.format_num(1000000, precision=1)  # 英文：'1.0M'
         ```
         """
 
         def _get_cjk_unit(value: Decimal) -> tuple[int, Decimal] | None:
-            # 中日韩文字数单位，万（10^4）、亿（10^8）、兆（10^12）。
+            # 中日韩数字单位，包括万（10^4）、亿（10^8）与兆（10^12）。
             if value >= Decimal("1e12"):
                 return 3, Decimal("1e12")
             if value >= Decimal("1e8"):
@@ -108,7 +109,7 @@ class SessionFormattingMixin:
             return None
 
         def _get_unit(value: Decimal) -> tuple[int, Decimal] | None:
-            # 英文单位，k（10^3）、M（10^6）、G（10^9）。
+            # 英文数字单位，包括 k（10^3）、M（10^6）与 G（10^9）。
             if value >= Decimal("1e9"):
                 return 3, Decimal("1e9")
             if value >= Decimal("1e6"):

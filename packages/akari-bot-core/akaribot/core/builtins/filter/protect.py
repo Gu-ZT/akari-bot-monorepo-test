@@ -69,7 +69,7 @@ def get_protected_intervals(content: str) -> list[tuple[int, int]]:
         body_start = prefix_end
         body_end = end - 1
 
-        # 第一个字段（如 message.example）属于占位符主体，加入受保护区间以跳过过滤。
+        # 第一个字段（例如 message.example）属于占位符主体，加入受保护区间以跳过过滤。
         first_comma = content.find(",", body_start, body_end)
 
         if first_comma == -1:
@@ -98,7 +98,7 @@ def get_protected_intervals(content: str) -> list[tuple[int, int]]:
                     protected.append((equal, equal + 1))
 
                 else:
-                    # 没有 "=" 的部分作为结构处理。
+                    # 不包含 "=" 的部分作为结构处理。
                     protected.append((cursor, field_end))
 
                 if comma == -1:

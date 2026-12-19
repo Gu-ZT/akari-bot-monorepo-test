@@ -1,7 +1,6 @@
 """配置项的生成与注释维护。
 
-缺失配置项的补充、i18n 注释解析与 ``{I18N:}`` 标记修复集中在此模块，
-存取层与模板层均不直接依赖 i18n。
+集中处理缺失配置项的补充、i18n 注释解析与 ``{I18N:}`` 标记修复。
 """
 
 import re
@@ -36,7 +35,7 @@ def write_missing_key(
     """将缺失的配置项写入内存中的文档，并附带文件头、表头与键注释。
 
     :param values: 配置文件名到文档的映射。
-    :param q: 配置项键名，必须已转小写。
+    :param q: 配置项键名，必须已转为小写。
     :param value: 写入值。
     :param secret: 是否写入密钥表。
     :param table_name: 配置项表名，必须已规范化。
@@ -115,7 +114,7 @@ def resolve_generated_value(value: Any, cfg_type: type | tuple | None) -> Any:
             # 联合类型等对象不具有 __name__，无法获取时回退至通用占位符，避免生成注释的过程中断。
             cfg_type_str = getattr(cfg_type, "__name__", None)
     # 生成模式下无论类型是否可用均需要写入占位符。
-    # 若保留 None，写入操作不会创建该配置项，随后读取其注释将抛出 NonExistentKey。
+    # 若保留 None，写入操作会跳过创建该配置项，随后读取其注释会抛出 NonExistentKey。
     if cfg_type_str == "list":
         return []
     if cfg_type_str:
@@ -130,8 +129,7 @@ def repair_i18n_comments(values: dict[str, TOMLDocument]) -> int:
     :return: 被替换或清空的注释数量。
     """
     locale = Locale(values.get("config", {}).get("default_locale") or default_locale)
-    # 该函数也可能被独立脚本调用。若调用方尚未连接 i18n 快照，所有键均会表现为未翻译。
-    # 此时不得将已有标记误判定为过时内容并批量清空。
+    # 该函数也可能被独立脚本调用。调用方尚未加载 i18n 快照时，所有键均显示为未翻译，此时直接跳过以保留已有标记。
     if localized_config_text(locale, "config.header.line.1") is None:
         return 0
     repaired = 0

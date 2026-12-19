@@ -139,15 +139,15 @@ async def _test_concurrent_consumers_claim_once():
     original_get_all = JobQueuesTable.get_all
 
     async def _get_same_pending_snapshot(target_clients, limit=None):
-        # 补丁作用于进程级的 JobQueuesTable，同一事件循环中其他节点的轮询器也会命中。
-        # 非该测试目标的调用必须原样放行，否则外部轮询器会占用会合名额，使该测试的协程永久等待。
+        # 补丁作用于进程级的 JobQueuesTable，同一事件循环中其他节点的轮询器也会触发该补丁。
+        # 非该测试目标的调用必须原样放行，否则外部轮询器会占用等待计数，使该测试的协程永久等待。
         if "QUEUE-AUDIT-CLAIM" not in target_clients:
             return await original_get_all(target_clients, limit=limit)
         nonlocal readers
         try:
             row = await JobQueuesTable.get(task_id=task_id)
         finally:
-            # 读取失败也必须放行对等节点，否则异常将表现为持续阻塞，掩盖真实原因。
+            # 读取失败也必须放行对等节点，否则异常会表现为持续阻塞，掩盖真实原因。
             readers += 1
             if readers >= 2:
                 both_read.set()
@@ -221,8 +221,8 @@ async def test_queue_lifecycle(tester: Tester):
     await tester.test(_test_cleanup_keeps_active_tasks, "定时清理保留活动任务测试")
     await tester.test(_test_cleanup_marks_stale_active_timeout, "超时活动任务进入 timeout 测试")
     await tester.test(_test_cancelled_fire_and_forget_task_is_deleted, "取消的免响应任务及时删除测试")
-    await tester.test(_test_completed_task_is_deleted_after_response_consumption, "等待型结果消费后删除测试")
-    await tester.test(_test_concurrent_consumers_claim_once, "并发消费者只认领一次任务")
+    await tester.test(_test_completed_task_is_deleted_after_response_consumption, "等待型结果读取后删除测试")
+    await tester.test(_test_concurrent_consumers_claim_once, "并发接收节点仅认领 1 次任务")
     await tester.test(_test_trigger_hook_result_is_not_overwritten, "trigger_hook 返回值不被覆盖测试")
     await tester.test(_test_fire_and_forget_finish_only_deletes_claimed_task, "免响应完成仅删除已认领任务")
     return tester

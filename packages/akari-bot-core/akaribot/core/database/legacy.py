@@ -1,13 +1,11 @@
 """数据库升级的旧路径与版本号转换。
 
-v1→v6 的升级步骤已通过生产环境验证，该模块原样保留这套逻辑。用新代码重新推导
-历史结构的风险高于直接沿用，因此不拆分为 revision 重新执行。
+v1 至 v6 的升级步骤已通过生产环境验证，该模块保留这套逻辑以降低重建历史结构的风险。
 
-新建数据库与已记录版本的数据库使用 :mod:`core.database.migration` 的按包 revision。
-既有旧数据库先由该模块升级至 v6，再将结果记录至 ``schema_migrations``，之后不再进入该模块。
+新建数据库与已记录版本的数据库使用 :mod:`akaribot.core.database.migration` 的按包迁移记录（revision）。
+既有旧数据库先由该模块升级至 v6，并将对应迁移记录写入 ``schema_migrations``，后续迁移交由按包迁移机制处理。
 
-模块表结构在此仍有记录，这是兼容实现的必要代价。既有旧数据库的升级必须先于版本记录完成，而模块包可能
-未安装。该兼容实现至少保留 2 个大版本周期，之后连同 :data:`LEGACY_MAP` 一并删除。
+该模块保留部分模块数据表结构，即使未安装对应模块包也能完成既有旧数据库升级。
 """
 
 from tortoise import Tortoise
@@ -24,11 +22,11 @@ from akaribot.core.database.models import (
 from akaribot.core.logger import Logger
 from akaribot.core.utils.url_audit import GlobalURLAllowlist, GlobalURLBlocklist
 
-# 旧版本号的终点。到达该版本后旧数据库不再需要逐级升级，仅需记录 revision。
+# 旧版数字版本号的最高值，升级至该版本后转为在 schema_migrations 中维护迁移记录。
 LATEST_LEGACY_VERSION = 6
 
-# 旧版本号到 (包名, revision) 的对照表。使用包名以与 PackageRegistry.migration_dirs()
-# 的键保持一致。旧数据库升级至指定版本后，该版本及之前的所有 revision 均标记为已应用，避免重复执行。
+# 旧版本号与 (包名, revision) 的对照表，包名与 PackageRegistry.migration_dirs() 的键保持一致。
+# 旧数据库升级至指定版本后，该版本及之前的所有迁移记录均标记为已应用，避免重复执行。
 LEGACY_MAP: dict[int, list[tuple[str, str]]] = {
     1: [("core", "0001_initial")],
     2: [("core", "0002_banned_users_and_nullable_sender")],
@@ -76,15 +74,15 @@ WIKI_URL_RULE_TABLES = (
     ("module_wiki_block_list", GlobalURLBlocklist),
 )
 
-# v6 中，绑定表补充 OAuth 授权所需的列，水鱼与落雪 2 个平台的数据获取方式均通过 OAuth 令牌完成。
+# v6 中，绑定表补充 OAuth 授权所需的列，水鱼与落雪 2 个平台均通过 OAuth 令牌获取数据。
 OAUTH_BIND_COLUMNS = (
     ("module_maimai_diving_prober_bind_info", "refresh_token", "VARCHAR(1024)"),
     ("module_maimai_diving_prober_bind_info", "subject", "VARCHAR(512)"),
     ("module_maimai_lxns_prober_bind_info", "refresh_token", "VARCHAR(1024)"),
 )
 
-# v6 中不再读写的历史列。落雪绑定采用上传 OAuth 令牌方式，模型不再声明好友码列。
-# 保留该列会导致数据库结构与模型长期不一致（旧列带 NOT NULL 且无默认值，新写入会直接失败）。
+# 升级至 v6 时需要删除的历史列。落雪绑定通过 OAuth 令牌保存授权信息，模型中无好友码列，
+# 保留带 NOT NULL 且无默认值的旧列会导致新绑定写入失败。
 OBSOLETE_BIND_COLUMNS = (("module_maimai_lxns_prober_bind_info", "friend_code"),)
 
 
@@ -174,27 +172,25 @@ async def update_database_to_v3(conn):
                     f"ALTER TABLE {quote_ident(table)} CHANGE COLUMN {quote_ident(old_column)} {quote_ident('union_id')} VARCHAR(512) NOT NULL;"
                 )
 
-    # 补充创建映射记录。历史数据的 Union ID 与原始 ID 一致，按原值对应写入即可。
-    # 账号级封禁保持关闭状态，原封禁状态已记录于 Union 中。
+    # 补充创建映射记录。历史数据的 Union ID 与原始 ID 一致，按原始值对应写入即可。
     await backfill_union_binds()
 
-    # 消息通道编号维护。target_union_bind 由 generate_schemas() 新建时已包含该列，标准升级流程不执行该逻辑。
+    # 兼容未包含 channel_id 列的旧版 target_union_bind 表，按需补充消息通道编号列。
     if not await has_column(conn, "target_union_bind", "channel_id"):
         if db_type == "sqlite":
             await conn.execute_query('ALTER TABLE "target_union_bind" ADD COLUMN "channel_id" INT NOT NULL DEFAULT 1;')
         else:
             await conn.execute_query("ALTER TABLE `target_union_bind` ADD COLUMN `channel_id` INT NOT NULL DEFAULT 1;")
 
-    # 通道编号必须在组内逐个顺延。若一律保留默认值 1，同一组下的全部场景会被判定为同一条消息通道，
-    # 命令与推送将相互去重，导致场景无法收到消息。
+    # 通道编号必须在组内顺延。若均保留默认值 1，同组场景会被视为同一消息通道，命令与推送会相互去重。
     for union_id in set(await TargetUnionBind.all().values_list("union_id", flat=True)):
         binds = await TargetUnionBind.filter(union_id=union_id).order_by("bound_at")
         for channel_id, bind in enumerate(binds, start=1):
             bind.channel_id = channel_id
             await bind.save()
 
-    # 旧版 connect 将机器人互认记录存为扁平列表，无法反向查询某条记录属于哪个场景，解绑时无法删除。
-    # 该结构已调整为 2 级字典，清除旧值后重新执行一次 bind auto 即可。
+    # 旧版 connect 将机器人互认记录保存为扁平列表，无法按场景反向定位删除。
+    # 当前版本使用 2 级字典，此处清除旧格式数据，重新执行 bind auto 即可重建。
     for target in await TargetUnionInfo.all():
         if isinstance(target.target_data.get("bots_id"), list):
             target.target_data.pop("bots_id")
@@ -217,8 +213,7 @@ async def update_database_to_v3(conn):
                 f"UPDATE {quote_ident(table)} SET {quote_ident(column)} = {quote_ident(source)} WHERE {quote_ident(column)} IS NULL;"
             )
 
-    # 为轮询与区间统计创建索引。job_queues 每 100 ms 轮询一次，analytics_data 需要按区间聚合，
-    # 缺少索引会随行数增长转为全表扫描。开发阶段已升至 v3 的数据库可将版本号退回 2 后重新执行以补充创建索引。
+    # job_queues 每 100 ms 轮询一次，analytics_data 需要按时间区间聚合，创建索引以避免全表扫描。
     for table, column, index_name in (
         ("job_queues", "target_client", "idx_job_queues_client_status"),
         ("analytics_data", "timestamp", "idx_analytics_data_timestamp"),
@@ -271,12 +266,10 @@ async def update_database_to_v5(conn):
 async def update_database_to_v6(conn):
     """将数据库升级至 v6，为绑定表调整 OAuth 授权所需的列。
 
-    水鱼的应用属于公开客户端，令牌交换接口不可用，仅能逐用户保存 refresh token。落雪平台直接保存授权令牌。
-    由 ``generate_schemas()`` 新建的表已有这些列，跳过即可。历史记录缺少 refresh token，在用户重新
-    绑定前不可用。
-
-    同时删除落雪的原有好友码列。该字段已移出模型，但原有数据表仍带有 NOT NULL 且无默认值约束，保留该列会导致新绑定
-    直接写入失败。2 段变更均先检查再执行，可重复运行。
+    - 水鱼应用属于公开客户端，令牌交换接口不可用，仅能逐用户保存 refresh token，落雪平台则直接保存授权令牌。
+    - 由 ``generate_schemas()`` 新建的表已有这些列时直接跳过，缺少 refresh token 的历史记录在用户重新绑定前不可用。
+    - 同步删除落雪原有好友码列（带 ``NOT NULL`` 且无默认值约束），避免新绑定写入失败。
+    - 2 段变更均先检查再执行，具备幂等性。
 
     :param conn: 数据库连接。
     """
@@ -459,8 +452,8 @@ async def legacy_upgrade_to_v6(conn=None) -> int | None:
 async def update_database():
     """既有兼容入口，自行建立连接并将已有数据库升级至 v6。
 
-    仅为既有的 ``core.database.update.update_database`` 导入点保留，当前标准升级流程由
-    :func:`core.database.migration.run_startup_migrations` 统一触发。
+    仅为既有的 ``akaribot.core.database.update.update_database`` 导入点保留，当前标准升级流程由
+    :func:`akaribot.core.database.migration.run_startup_migrations` 统一触发。
     """
     database_list = fetch_module_db()
     await Tortoise.init(db_url=get_db_link(), modules={"models": ["akaribot.core.database.models"] + database_list})

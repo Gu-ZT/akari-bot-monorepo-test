@@ -1,4 +1,4 @@
-"""Parser / 出站入口 Hook 执行器。"""
+"""Parser 与出站入口 Hook 执行器。"""
 
 from __future__ import annotations
 
@@ -316,9 +316,7 @@ class ParserHookExecutor(HookExecutor):
                         continue
 
                 if isinstance(result, Continue):
-                    # Continue carries optional stage metadata (for example, whether
-                    # the wait-task router should be skipped). Preserve contributions
-                    # from every subscriber instead of letting the last one overwrite them.
+                    # Continue 可携带阶段元数据（例如是否跳过等待任务路由），合并全部订阅写入的键值以避免被最后一个订阅覆盖。
                     if result.data:
                         shared_data.update(result.data)
                         outcome.result = Continue(data=dict(shared_data))

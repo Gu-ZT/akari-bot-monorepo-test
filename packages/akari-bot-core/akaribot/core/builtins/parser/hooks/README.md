@@ -1,6 +1,6 @@
 # Parser 入口 Hook API
 
-Hook 允许模块在消息解析与出站发送的固定阶段介入处理，适用于权限拦截、别名改写、异常处理与统计观察。
+本文介绍 Parser 入口 Hook 的使用方式、执行规则与故障边界。Hook 允许模块在消息解析与出站发送的固定阶段介入处理，适用于权限拦截、别名改写、异常处理与统计观察。
 
 模块既可以通过 `@module.hook(point=...)` 订阅解析器阶段，也可以通过 `@module.hook("name")` 注册带名称的 Hook 供其他模块触发。
 
@@ -9,7 +9,7 @@ Hook 允许模块在消息解析与出站发送的固定阶段介入处理，适
 带名称的 Hook 通过 `Bot.Hook.trigger("module.name", session_info=..., args=...)` 调用。它与解析器 Hook 共享模块启用状态、平台过滤、运行时版本（runtime generation）、超时控制及取消清理流程：
 
 - `module.name`：执行指定名称的 Hook，返回最后一个成功回调的返回值。异常直接传播给调用方。
-- `module`：按优先级执行该模块全部未指定 `point` 的带名称 Hook。单个回调执行失败时，框架会记录异常日志并继续执行后续回调，各回调的返回值不向广播调用方汇总。
+- `module`：按优先级执行该模块全部未指定 `point` 的带名称 Hook。单个回调执行失败时，框架会记录异常日志并继续执行后续回调，广播调用固定返回 `None`。
 - 带名称的 Hook 默认最长执行时间为 5 秒，可通过 `@module.hook(..., timeout=...)` 覆盖。传入 `timeout<=0` 时表示不限制执行时间。
 - 带名称的 Hook 根据传入的 `session_info` 检查 `available_for` 与 `exclude_from` 平台范围。未传入会话时，仅执行面向全平台的订阅。
 
@@ -41,7 +41,13 @@ async def _(ctx: "Bot.ParserHookContext"):
 
 ## 入口一览
 
-解析器按消息生命周期分为 5 个阶段：会话与消息（`SESSION_*`、`MESSAGE_NORMALIZED`）、命令处理（`COMMAND_*`）、正则匹配与通道认领（`REGEX_*`、`CHANNEL_CLAIM`）、执行结果（`EXECUTION_*`、`FINISHED`）以及出站发送（`OUTGOING_*`）。
+解析器按消息生命周期分为以下 5 个阶段：
+
+- 会话与消息：`SESSION_*`、`MESSAGE_NORMALIZED`
+- 命令处理：`COMMAND_*`
+- 正则匹配与通道认领：`REGEX_*`、`CHANNEL_CLAIM`
+- 执行结果：`EXECUTION_*`、`FINISHED`
+- 出站发送：`OUTGOING_*`
 
 完整的 `HookPoint` 枚举定义位于同目录的 [points.py](points.py)，面向模块开发者的阶段速查表参见[模块开发](../../../docs/module-development.md)。
 
@@ -65,7 +71,7 @@ async def _(ctx: "Bot.ParserHookContext"):
 
 未修改语言且原会话未设定语言时，读取 `locale_lang` 仍返回 `None`。
 
-读取 `ctx.session_info` 中的容器字段时会返回独立副本。Union 对象关系映射（ORM）实例及关联对象仅允许读取属性，禁止调用其方法。
+读取 `ctx.session_info` 中的容器字段时会返回独立副本。Union 的对象关系映射（ORM）实例及关联对象仅允许读取属性，禁止调用其方法。
 
 以下示例在 `COMMAND_PREPARE` 阶段向草稿写入临时数据：
 
@@ -76,7 +82,7 @@ async def _(ctx: "Bot.ParserHookContext"):
     return ctx.Continue()
 ```
 
-会话身份、权限、ORM 对象与执行锁不包含在 `SessionDraft` 中。
+会话身份、权限、ORM 对象与执行锁均为只读字段，由框架维护。
 
 ## 出站
 
@@ -86,12 +92,12 @@ async def _(ctx: "Bot.ParserHookContext"):
 
 构建快照或执行观察 Hook 失败时，框架仅记录错误日志，并保留已发送消息的返回结果或原始发送异常。外部取消与进程退出异常仍然向上传播。
 
-`send_direct_message()` 仅将消息提交至任务队列，提交成功仅表示队列已接收投递，因此该方法不触发 `OUTGOING_SENT`。提交至队列本身失败时，该方法触发 `OUTGOING_FAILED`。
+`send_direct_message()` 仅将消息提交至任务队列，提交成功仅表示队列已接收投递，仅在提交失败时触发 `OUTGOING_FAILED`。
 
 ## 执行规则
 
 - 同一入口的 Hook 按优先级升序、模块名称与订阅 ID 依次串行执行。
-- 单个 Hook 抛出异常、执行超时或触发 `SessionFinished` 等控制流异常时，框架忽略该回调结果并继续执行后续 Hook。
+- 单个 Hook 抛出常规异常、`SessionFinished` 等控制流异常或执行超时时，框架忽略该回调结果并继续执行后续 Hook。
 - 外部传入的 `CancelledError`、`SystemExit` 与 `KeyboardInterrupt` 继续向上传播。
 - 模块的 `_db_load` 或 `load` 为 `False` 时，跳过该模块的 Hook。
 - 订阅绑定至构建时的模块版本（module generation），热重载后自动跳过旧版本回调。
@@ -114,6 +120,6 @@ async def _(ctx: "Bot.ParserHookContext"):
 - `akaribot/modules/core/hooks/retired.py`：负责退役客户端路由与通道避让。
 - `akaribot/modules/core/admin_tools/alias.py`：负责自定义别名改写。
 - `akaribot/modules/core/hooks/routing.py`：负责同通道消息认领。
-- `akaribot/modules/core/hooks/tos.py`：负责服务条款临时封禁、令牌桶频率限制与违规上报，并注册带名称的 Hook `tos.check_temp_ban`、`tos.remove_temp_ban` 与 `tos.report`。4 项强制检查不限制执行时间，故障时返回消息级 `Stop` 拦截消息。
+- `akaribot/modules/core/hooks/tos.py`：负责服务条款临时封禁、频率限制与违规上报，并注册带名称的 Hook `tos.check_temp_ban`、`tos.remove_temp_ban` 与 `tos.report`（强制检查不限制执行时间，故障时返回消息级 `Stop`）。
 - `akaribot/modules/core/hooks/telemetry.py`：负责 `AnalyticsData` 与 `Info` 统计计数。
 - `akaribot/modules/core/hooks/typo.py`：负责生成命令纠错建议 `RecoveryProposal`。

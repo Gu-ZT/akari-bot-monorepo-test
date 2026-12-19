@@ -13,7 +13,7 @@ from weakref import WeakKeyDictionary
 
 
 class LoopLocalLock:
-    """按当前运行事件循环按需绑定 asyncio.Lock，避免跨事件循环复用时抛出异常。"""
+    """按当前运行事件循环按需绑定 ``asyncio.Lock``，避免跨事件循环复用时抛出异常。"""
 
     def __init__(self) -> None:
         self._locks: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakKeyDictionary()
@@ -51,7 +51,7 @@ class LoopLocalLock:
 
 
 class LoopLocalEvent:
-    """按当前运行事件循环按需绑定 asyncio.Event，并同步跨循环触发状态。"""
+    """按当前运行事件循环按需绑定 ``asyncio.Event``，并同步跨循环触发状态。"""
 
     def __init__(self) -> None:
         self._events: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Event] = WeakKeyDictionary()
@@ -72,7 +72,7 @@ class LoopLocalEvent:
         return self._flag
 
     def set(self) -> None:
-        """触发事件，并唤醒全部已绑定事件循环上的等待者。"""
+        """触发事件，并唤醒全部已绑定事件循环上的等待任务。"""
         self._flag = True
         for event in tuple(self._events.values()):
             event.set()

@@ -36,9 +36,10 @@ def arrange_buttons(
 ) -> list[ButtonRows]:
     """将 ``(展示文本, 点击数据)`` 序列整理为 ``ButtonFrame`` 所需的按钮行。
 
-    行数通过 ``per_row`` 计算后固定，再将按钮均分至各行，使各行的数量至多相差一个。
-    若直接按 ``per_row`` 切片，末行可能出现类似 ``[3, 3, 3, 1]`` 的不均分布。行数超出平台上限时
-    压缩至上限，此时每行的数量将突破 ``per_row``，至多达到 ``MAX_BUTTONS_PER_ROW``。
+    行数通过 ``per_row`` 计算后固定，再将按钮均分至各行，使各行数量至多相差 1 个，避免末行出现 ``[3, 3, 3, 1]``
+    一类的不均分布。
+
+    行数超出平台上限时会压缩至上限，此时每行数量会超过 ``per_row``，至多达到 ``MAX_BUTTONS_PER_ROW``。
 
     :param buttons: ``(标签, 命令)`` 序列。标签表示按钮展示文本，命令表示点击后发送的内容。
     :param per_row: 每行按钮数量的可读性上限。
@@ -62,7 +63,7 @@ def arrange_buttons(
     rows = []
     start = 0
     for index in range(rows_count):
-        # 余数分配至靠前的若干行，使各行数量至多相差一个。
+        # 余数分配至靠前的若干行，使各行数量至多相差 1 个。
         size = base + 1 if index < extra else base
         row = buttons[start : start + size]
         start += size

@@ -1,10 +1,9 @@
 """面向模块作者的公开 API 模块。
 
-模块包仅依赖该模块。core 内部模块在重构中可以自由移动，模块端的导入路径保持不变。
-平台适配器另有 :mod:`core.api.adapters` 收录仅适配器使用的工具。
+模块包仅依赖该模块。core 内部模块在重构中可以自由移动，模块的导入路径保持不变。
+平台适配器另有 :mod:`akaribot.core.api.adapters` 收录仅适配器使用的工具。
 
-全部公开导出由 ``__getattr__`` 按需解析并缓存，导入该模块时不触发配置加载或重型子系统初始化，
-CLI 与发现层可在配置就绪前读取 ``__api_version__``。
+全部公开导出由 ``__getattr__`` 按需解析并缓存，CLI 与发现层可在配置就绪前读取 ``__api_version__``。
 """
 
 from __future__ import annotations
@@ -246,7 +245,7 @@ def __getattr__(name: str) -> Any:
     :raises AttributeError: 该名称不在公开接口导出的清单中。
     """
     if name == "__api_version__":
-        # 与发现层共用同一常量，依赖方向保持为 core.api 指向 core.registry。
+        # 与发现层共用同一常量，依赖方向保持为 `akaribot.core.api` 指向 `akaribot.core.registry`。
         from akaribot.core.registry import CORE_API_VERSION
 
         globals()["__api_version__"] = CORE_API_VERSION

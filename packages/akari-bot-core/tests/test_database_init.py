@@ -469,8 +469,7 @@ async def _test_cancelled_reload_does_not_publish_partial_context():
 
 
 def _test_module_database_discovery_follows_file_existence():
-    # 清单为空仅表示该包未声明数据库模型。包内缺少依赖导致的异常由 `init_db()` 在实际导入
-    # 模型时抛出（参见下一条用例），发现阶段不触发导入。
+    # 清单为空仅表示该包未声明数据库模型。发现阶段仅检查文件是否存在，包内缺少依赖导致的异常在 `init_db()` 实际导入模型时抛出。
     with TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
         with_models = root / "with_models"
@@ -561,10 +560,10 @@ async def _test_reload_without_registered_windows_runs_directly():
 
 @func_case
 async def test_database_init(tester: Tester):
-    """SQLite 参数自动补全，且仅 ``pre-init`` 模式创建数据表。"""
+    """SQLite 参数自动补全与 `pre-init` 模式创建数据表测试。"""
     await tester.test(_test_sqlite_defaults_are_added, "SQLite 缺失参数自动补全")
-    await tester.test(_test_sqlite_explicit_fields_are_preserved, "SQLite 显式参数保持不变")
-    await tester.test(_test_runtime_init_does_not_generate_schemas, "运行期初始化不创建数据表")
+    await tester.test(_test_sqlite_explicit_fields_are_preserved, "SQLite 明确指定的参数保持不变")
+    await tester.test(_test_runtime_init_does_not_generate_schemas, "运行时初始化不创建数据表")
     await tester.test(_test_pre_init_mode_generates_all_schemas, "pre-init 建立核心、local 与模块表")
     await tester.test(_test_cancelled_init_closes_partial_connections, "数据库初始化取消清理部分连接")
     await tester.test(_test_init_db_clears_task_local_tortoise_context, "数据库初始化清理任务级 context")
@@ -577,14 +576,14 @@ async def test_database_init(tester: Tester):
         "热重载先准备新 context 再原子切换",
     )
     await tester.test(_test_reload_without_registered_windows_runs_directly, "未注册维护窗口时热重载直接执行")
-    await tester.test(_test_reload_failure_does_not_activate_partial_context, "热重载失败不发布半成品 context")
-    await tester.test(_test_reload_waits_for_other_queue_handlers, "热重载等待其它队列处理器")
-    await tester.test(_test_reload_cancels_scheduler_jobs_before_closing_connections, "热重载先排空计划任务")
+    await tester.test(_test_reload_failure_does_not_activate_partial_context, "热重载失败不发布不完整的 context")
+    await tester.test(_test_reload_waits_for_other_queue_handlers, "热重载等待其他队列处理器")
+    await tester.test(_test_reload_cancels_scheduler_jobs_before_closing_connections, "热重载先停止计划任务")
     await tester.test(_test_reload_keeps_pumping_remote_results, "热重载暂停时继续回收远端结果")
     await tester.test(
         _test_cancelled_reload_does_not_publish_partial_context,
-        "数据库热重载取消不发布半成品 context",
+        "数据库热重载取消不发布不完整的 context",
     )
     await tester.test(_test_module_database_discovery_follows_file_existence, "模块数据库发现按 models.py 是否存在")
-    await tester.test(_test_missing_module_dependency_fails_initialization, "模块模型缺依赖时初始化失败")
+    await tester.test(_test_missing_module_dependency_fails_initialization, "模块模型缺少依赖时初始化失败")
     return tester

@@ -494,9 +494,11 @@ async def test_http(tester: Tester):
     await tester.test(_test_private_ip_check_blocks_empty_dns_results, "private_ip_check 拒绝空 DNS 结果测试")
     await tester.test(
         _test_public_network_backend_pins_resolved_ip_and_blocks_rebinding,
-        "建连层单次 DNS 解析与目标 IP 绑定防重绑定测试",
+        "建立连接层单次 DNS 解析与目标 IP 绑定防重绑定测试",
     )
-    await tester.test(_test_attach_public_ip_guard_direct_vs_proxy, "attach_public_ip_guard 区分直连与代理连接池测试")
+    await tester.test(
+        _test_attach_public_ip_guard_direct_vs_proxy, "attach_public_ip_guard 区分直接连接与代理连接池测试"
+    )
     await tester.test(_test_request_url_checks_redirect_before_sending, "request_url 重定向逐跳检查测试")
     await tester.test(_test_request_url_private_ip_opt_outs, "request_url 私网放行开关测试")
     await tester.test(

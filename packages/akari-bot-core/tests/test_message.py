@@ -301,7 +301,7 @@ async def test_message_elements(tester: Tester):
     """akaribot.core.builtins.message.elements 消息元素测试"""
     await tester.test(_test_plain_element_multiple_args, "PlainElement.assign() 多参数")
     await tester.test(_test_markdown_element_and_plain_conversion, "MarkdownElement 普通文本转换")
-    await tester.test(_test_markdown_sendable_respects_session_capability, "MarkdownElement 平台能力降级")
+    await tester.test(_test_markdown_sendable_respects_session_capability, "MarkdownElement 按平台能力回退")
 
     return tester
 
@@ -309,12 +309,12 @@ async def test_message_elements(tester: Tester):
 @func_case
 async def test_kecode_roundtrip(tester: Tester):
     """akaribot.core.builtins.message 模块 KE 码转义往返测试"""
-    await tester.test(_test_plain_kecode_roundtrip_separators, "纯文本含分隔符往返测试")
-    await tester.test(_test_plain_kecode_roundtrip_disable_joke, "含分隔符时 disable_joke 往返测试")
+    await tester.test(_test_plain_kecode_roundtrip_separators, "纯文本包含分隔符往返测试")
+    await tester.test(_test_plain_kecode_roundtrip_disable_joke, "包含分隔符时 disable_joke 往返测试")
     await tester.test(_test_plain_allow_parse_roundtrip_and_behavior, "PlainElement.allow_parse 往返与解析控制")
     await tester.test(_test_markdown_roundtrip, "MarkdownElement KE 码与结构化往返测试")
     await tester.test(_test_formatted_time_kecode_roundtrip, "格式化时间往返测试")
-    await tester.test(_test_url_kecode_roundtrip, "URL 含逗号往返测试")
+    await tester.test(_test_url_kecode_roundtrip, "URL 包含逗号往返测试")
     await tester.test(_test_url_kecode_missing_text, "url 缺少 text 参数测试")
 
     return tester
@@ -641,7 +641,7 @@ async def test_message_chain_operations(tester: Tester):
 
 @func_case
 async def test_message_elements_extended(tester: Tester):
-    """Image、Audio、Mention 和 Embed 消息元素扩展测试"""
+    """Image、Button、Card 等消息元素扩展测试"""
     await tester.test(_test_image_element_url, "ImageElement.assign URL")
     await tester.test(_test_image_element_max_h_roundtrip, "ImageElement.max_h 序列化往返")
     await tester.test(_test_image_element_allow_split_roundtrip, "ImageElement.allow_split 序列化往返")
@@ -650,7 +650,7 @@ async def test_message_elements_extended(tester: Tester):
     await tester.test(_test_button_element_roundtrip, "Button 与 ButtonFrame 构造及序列化往返")
     await tester.test(_test_button_element_follows_platform_capability, "ButtonFrame 按平台能力保留或忽略")
     await tester.test(_test_card_element_roundtrip, "Card 构造及序列化往返")
-    await tester.test(_test_card_element_follows_platform_capability, "Card 按平台能力保留或降级")
+    await tester.test(_test_card_element_follows_platform_capability, "Card 按平台能力保留或回退")
     await tester.test(_test_standalone_buttons_are_auto_arranged, "单个 Button 自动按 10 × 5 规整")
     await tester.test(
         _test_elements_import_skips_heavy_media_deps, "elements 冷导入不加载 httpx、PIL、filetype 与 tenacity"

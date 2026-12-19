@@ -22,7 +22,7 @@ PLACEHOLDER_PATTERN = re.compile(r"^<Replace me.*?>$")
 # 标记 i18n 快照是否已关联，子进程仅在需要读取注释时初始化一次。
 _LOCALE_READY = False
 
-# 配置注释的键前缀，与配置模板写入阶段使用的 i18n 键一致（core/config/__init__.py 的注释生成路径）。
+# 配置注释的键前缀，与配置模板写入阶段使用的 i18n 键保持一致。
 COMMENT_KEY = "config.comments.{table}.{key}"
 
 
@@ -100,7 +100,7 @@ def _localized_comment(table: str, key: str, secret: bool) -> str | None:
     secret_table = "secret" if table == "config" else f"{table}_secret"
     candidates = [COMMENT_KEY.format(table=secret_table if secret else table, key=key)]
     candidates.append(COMMENT_KEY.format(table=table, key=key))
-    # 各适配器的 enable 共用一条注释，与配置写入路径的键查找规则一致。
+    # 各适配器的 `enable` 共用一条注释，与配置写入路径的键查找规则一致。
     if table.startswith("bot_") and key == "enable" and not secret:
         candidates.append(COMMENT_KEY.format(table="bot", key=key))
     for candidate in candidates:
@@ -126,7 +126,7 @@ def _connect_locale() -> None:
 
 
 def _table_values(table: str, document: Mapping[str, Any]) -> list[dict[str, Any]]:
-    # 键清单以配置文件为准（模板在生成阶段已将声明字段全部写入磁盘）。占位符判定逻辑由 schema 与 placeholders 共用。
+    # 键清单以配置文件为准（模板在生成阶段已将声明字段全部写入磁盘），占位符判定逻辑由 `schema` 与 `placeholders` 共用。
     table, only_secret = _base_table(table)
     plain = {} if only_secret else document.get(table) or {}
     secret_table = "secret" if table == "config" else f"{table}_secret"
@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
 
-    # placeholders 仅按文件统计，配置加载失败时仍需要报告损坏的表。其余命令均通过配置管理器处理。
+    # `placeholders` 仅按文件统计，配置加载失败时仍需要报告损坏的配置表，其余命令均通过配置管理器处理。
     if args.command != "placeholders":
         _bootstrap()
 

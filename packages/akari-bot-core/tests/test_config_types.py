@@ -48,7 +48,7 @@ def _run(root, *args):
 
 @contextmanager
 def _in_process_config(root: Path):
-    # 仅首条写入与最小配置用例使用真实子进程验证 CLI 接口约定，其余断言在进程内复用入口主函数。
+    # 仅首条写入与最小配置用例使用真实子进程验证 CLI 接口约定，其余检查在进程内复用入口主函数。
     original_path = CFGManager.config_path
     original_readonly = CFGManager.readonly
     CFGManager.switch_config_path(root / "config")
@@ -147,7 +147,7 @@ def _test_invalid_input_does_not_generate_missing_defaults():
 @func_case
 async def test_config_types(tester: Tester):
     await tester.test(_test_core_types_and_top_level_keys, "核心布尔数值列表与顶层字段按声明写入")
-    await tester.test(_test_secret_and_instance_fields_keep_schema_types, "密钥和实例表类型保持且不改基表")
-    await tester.test(_test_invalid_values_leave_config_unchanged, "非法输入与未知字段拒绝且不改配置")
-    await tester.test(_test_invalid_input_does_not_generate_missing_defaults, "最小配置拒绝非法输入时不补写其他默认值")
+    await tester.test(_test_secret_and_instance_fields_keep_schema_types, "密钥和实例表类型保持且不修改基础配置表")
+    await tester.test(_test_invalid_values_leave_config_unchanged, "无效输入与未知字段被拒绝且配置保持不变")
+    await tester.test(_test_invalid_input_does_not_generate_missing_defaults, "最小配置拒绝无效输入时不补充其他默认值")
     return tester

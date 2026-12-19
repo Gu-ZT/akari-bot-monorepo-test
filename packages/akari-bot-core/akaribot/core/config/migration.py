@@ -1,16 +1,12 @@
 """按包管理的配置版本与配置迁移。
 
-core 仅维护 ``config.toml`` 的版本（参见 akaribot/core/builtins/config/update.py）。
-其余配置文件的版本由各成员包自行管理。迁移脚本放在 ``config_migrations/`` 下，
-文件名以 4 位迁移编号开头，负责将文件从 ``N-1`` 升级至 ``N``。当前已应用的迁移编号记录在
-文件自身的 ``config_version`` 中。
+core 仅维护 ``config.toml`` 的版本（参见 ``akaribot/core/builtins/config/update.py``），其余配置文件的版本由各成员包自行管理。
 
-版本号直接记录在各成员包配置文件中。模块可能独立升级、回退版本或移出部署，core 无法追踪单个包的
-表结构变更历史，写入数据库会导致文件与记录不一致。
+迁移脚本位于 ``config_migrations/`` 下，文件名以 4 位迁移编号开头，负责将文件从 ``N-1`` 升级至 ``N``。当前已应用的迁移编号记录在文件自身的 ``config_version`` 中。
 
-迁移编号约定为 ``config_version = N`` 表示已应用至第 N 号迁移。新生成的配置由
-:func:`stamp_config_versions` 写入 ``manifest.config_schema_version``，因此首个迁移脚本必须从
-``config_schema_version + 1`` 起编号。迁移编号发布后不得复用、重新排列或跳号。
+由于模块可能独立升级、回退版本或移出部署，版本号直接记录在各成员包配置文件中，避免写入数据库后与配置文件不一致。
+
+迁移编号约定为 ``config_version = N`` 表示已应用至第 N 号迁移。新生成的配置由 :func:`stamp_config_versions` 写入 ``manifest.config_schema_version``，因此首个迁移脚本必须从 ``config_schema_version + 1`` 起编号，且发布后不得复用、重新排列或跳号。
 """
 
 import asyncio
@@ -56,7 +52,7 @@ class ConfigRevision:
 
 
 def _config_root() -> Path:
-    # 配置管理器已加载时以它为准，因为测试与脚本可能已切换过配置路径。
+    # 已加载配置管理器时以 `CFGManager.config_path` 为准，因为测试与脚本可能已切换配置路径。
     module = sys.modules.get("akaribot.core.config")
     if module is not None:
         return module.CFGManager.config_path
@@ -64,12 +60,12 @@ def _config_root() -> Path:
 
 
 def _config_file(table: str) -> Path:
-    # 扁平布局下每个非核心配置表对应独立文件，由 ConfigLayout.file_for() 提供统一映射。
+    # 扁平布局下每个非核心配置表对应独立文件，由 `ConfigLayout.file_for()` 提供统一映射。
     return _config_root() / f"{table}.toml"
 
 
 def _config_table(entry: "PackageEntry") -> str:
-    # 清单未声明 config_table 时按装饰器的命名规则推导，适配器为 bot_<包名>，模块为 module_<包名>。
+    # 清单未声明 `config_table` 时按装饰器的命名规则推导，适配器为 `bot_<包名>`，模块为 `module_<包名>`。
     if entry.manifest.config_table:
         return entry.manifest.config_table
     prefix = "bot" if entry.kind == "adapter" else "module"
@@ -79,10 +75,9 @@ def _config_table(entry: "PackageEntry") -> str:
 def iter_config_tables() -> list[tuple["PackageEntry", str]]:
     """列出声明了配置模板的包及其配置表名。
 
-    核心配置不出现在结果中，其版本由 akaribot/core/builtins/config/update.py 单独维护。清单的判定与
-    ``PackageRegistry.config_template_paths()`` 同源，均以 ``config.py`` 是否存在为准。
+    结果仅包含非核心配置表，核心配置版本由 ``akaribot/core/builtins/config/update.py`` 单独维护。清单判定与 ``PackageRegistry.config_template_paths()`` 同源，均以 ``config.py`` 是否存在为准。
 
-    :return: (包条目, 配置表名) 列表，按包名排序。
+    :return: ``(包条目, 配置表名)`` 列表，按包名排序。
     """
     from akaribot.core.registry import PackageRegistry
 
@@ -121,7 +116,7 @@ def iter_config_revisions() -> dict[str, list[ConfigRevision]]:
 
     仅识别清单 ``config_migrations`` 字段明确声明的目录，``None`` 表示该包不提供配置迁移。
 
-    :return: 包名到迁移脚本列表的映射，无迁移的包不出现在结果中。
+    :return: 包名到迁移脚本列表的映射，仅包含存在迁移脚本的包。
     """
     from akaribot.core.registry import PackageRegistry
 
@@ -162,8 +157,8 @@ def _file_version(path: Path, entry: "PackageEntry", revisions: list[ConfigRevis
 
 
 def _load_revision_hook(revision: ConfigRevision):
-    # 以文件路径直接加载脚本，因为以迁移编号开头的模块名称不是有效标识符，且可避免在 sys.modules 中残留同名模块。
-    # 脚本声明的 REVISION 与文件名不一致时立即抛出异常。
+    # 以文件路径直接加载脚本，因为以迁移编号开头的模块名称不是有效标识符，且可避免在 `sys.modules` 中残留同名模块。
+    # 脚本声明的 `REVISION` 与文件名不一致时立即抛出异常。
     spec = importlib.util.spec_from_file_location(f"akari_config_migration_{revision.revision}", revision.path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot load config migration {revision.path}")
@@ -181,7 +176,7 @@ def _load_revision_hook(revision: ConfigRevision):
 
 def _run_awaitable(awaitable) -> None:
     # 调用方可能处于同步启动流程或正在运行的事件循环中。
-    # 处于事件循环中时无法直接调用 asyncio.run，因此创建独立线程执行。
+    # 处于事件循环中时无法直接调用 `asyncio.run`，因此创建独立线程执行。
     async def _drive():
         return await awaitable
 
@@ -238,8 +233,7 @@ def _upgrade_package(
 class ConfigMigrationRunner:
     """按包应用配置迁移。
 
-    迁移脚本的 ``upgrade(doc, table)`` 可以是同步函数或协程。整包的全部迁移应用成功后才写回
-    文件，单条脚本失败不会残留部分迁移的文件，下一次调用从同一迁移编号重试。
+    迁移脚本的 ``upgrade(doc, table)`` 可以是同步函数或协程。整包的全部迁移应用成功后才写回文件，单条脚本失败时保留原文件，下一次调用从同一迁移编号重试。
     """
 
     @classmethod
@@ -265,8 +259,7 @@ class ConfigMigrationRunner:
     def upgrade(cls, package: str | None = None) -> list[tuple[str, str]]:
         """应用待办的配置迁移。
 
-        单个包失败时记录异常并跳过该包，其余包继续处理。失败包的文件保持原样，
-        ``pending()`` 会在下一次调用时重新列出它。
+        单个包失败时记录异常并跳过该包，其余包继续处理。失败包的文件保持原样，``pending()`` 会在下一次调用时重新列出该包。
 
         :param package: 限定包名，``None`` 表示全部包。
         :return: 实际写入磁盘的 ``(包名, 修订标识)`` 列表。
@@ -292,8 +285,8 @@ class ConfigMigrationRunner:
 def stamp_config_versions() -> list[str]:
     """将包清单声明的表结构版本写入各自的配置文件。
 
-    生成阶段在模板扫描之后调用，先由扫描创建缺失的配置文件，再写入版本号，迁移运行器才能
-    判断文件当前对应的迁移编号。核心配置不出现在结果中，其版本由 akaribot/core/builtins/config/update.py 维护。
+    生成阶段在模板扫描之后调用，先由扫描创建缺失的配置文件，再写入版本号，使迁移运行器能够判断文件当前对应的迁移编号。
+    结果仅包含非核心配置表，核心配置版本由 ``akaribot/core/builtins/config/update.py`` 维护。
 
     :return: 被写入或更新的配置表名列表。
     """

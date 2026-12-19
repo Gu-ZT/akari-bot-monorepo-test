@@ -34,7 +34,7 @@ _SCHEMA_TEMPLATE: tuple[bytes, bytes] | None = None
 
 @contextmanager
 def _temp_instance():
-    # 数据库连接在 init_db() 时读取模块级变量，因此将 2 处连接均指向临时目录，
+    # 数据库连接在 `init_db()` 时读取模块级变量，因此将 2 处连接均指向临时目录，
     # 确保用例绝不访问仓库实例的数据库。
     with TemporaryDirectory(prefix="akari-data-") as raw:
         root = Path(raw)
@@ -55,12 +55,12 @@ def _run(args: list[str]) -> tuple[int, object]:
 
 
 async def _call(*args: str) -> tuple[int, object]:
-    # 入口内部使用 asyncio.run()，而用例运行在事件循环中，因此交由无事件循环的线程执行。
+    # 入口内部使用 `asyncio.run()`，而用例运行在事件循环中，因此交由无事件循环的线程执行。
     return await asyncio.to_thread(_run, list(args))
 
 
 async def _create_schema() -> None:
-    # 缓存首次生成的空库模板字节，后续用例直接写入文件，避免反复建表。
+    # 缓存首次生成的空数据库模板字节，后续用例直接写入文件，避免反复创建数据表。
     global _SCHEMA_TEMPLATE
     save_path = Path(db_link_module.db_link.removeprefix("sqlite://"))
     local_path = Path(db_local_module.DB_LINK.removeprefix("sqlite://"))
@@ -241,7 +241,7 @@ async def _seed_rows(names: list[str]) -> None:
 
 
 async def _test_filters_narrow_and_page():
-    # 条件与分页均在 core 中统一处理，界面仅传递条件，条数按筛选后计算，offset 仅影响当前页。
+    # 条件与分页均在 core 中统一处理，界面仅传递条件，条数按筛选后计算，`offset` 仅影响当前页。
     with _temp_instance():
         await _create_schema()
         await _seed_rows([f"mod-{index:03d}" for index in range(120)])
@@ -267,7 +267,7 @@ async def _test_filters_narrow_and_page():
 
 
 async def _test_no_count_skips_total():
-    # 在大型数据表上 COUNT 会触发全表扫描，因此翻页可以仅获取当前页，total 返回 null，由调用方沿用上一次的条数。
+    # 在大型数据表上 COUNT 会触发全表扫描，因此翻页可以仅获取当前页，`total` 返回 `null`，由调用方沿用上一次的条数。
     with _temp_instance():
         await _create_schema()
         await _seed_rows([f"mod-{index:03d}" for index in range(30)])
@@ -304,7 +304,7 @@ async def _test_condition_operators():
         and negated["total"] == 0
         and empty["total"] == 0
         and not_empty["total"] == 20
-        # 构造测试数据时仅名称以 0 结尾的记录将 load 设为 true，因此同时满足 load=true 且名称包含 mod-01 的记录仅有 mod-010。
+        # 测试数据中仅以 0 结尾的记录 `load` 为 `true`，因此同时满足 `load=true` 与包含 `mod-01` 的记录仅有 `mod-010`。
         and combined["total"] == 1
     )
 
@@ -317,7 +317,7 @@ async def _test_search_scans_text_columns():
         _, case_insensitive = await _call("rows", TABLE, "--search", "DICE")
         _, mixed = await _call("rows", TABLE, "--search", "wiki", "--filter", "load=false")
     names = sorted(row["module_name"] for row in found["rows"])
-    # 被搜索的 3 行 load 均为 false，因此与 load=false 取交集的条数保持不变。
+    # 被搜索的 3 行 `load` 均为 `false`，因此与 `load=false` 取交集的条数保持不变。
     return (
         found["total"] == 2 and names == ["wiki", "wikilog"] and case_insensitive["total"] == 1 and mixed["total"] == 2
     )
@@ -345,7 +345,7 @@ async def _test_bad_conditions_are_rejected():
 
 async def _test_tables_payload_shape():
     with _temp_instance():
-        # 尚未创建数据表时同样返回清单。条数返回未知状态，清单则正常返回。
+        # 尚未创建数据表时同样返回清单，其中行数为 `None`。
         empty_code, empty_payload = await _call("tables", "--json")
         await _create_schema()
         code, payload = await _call("tables", "--json")
@@ -546,25 +546,25 @@ async def _test_worker_exits_on_eof_and_idle_timeout():
 @func_case
 async def test_data_entrypoint(tester: Tester):
     """core.entrypoints.data 数据浏览与写入入口测试"""
-    await tester.test(_test_unknown_table_is_rejected, "未知表名被拒")
-    await tester.test(_test_unknown_column_is_rejected, "未知列名被拒")
-    await tester.test(_test_missing_required_field_is_rejected, "缺必填字段被拒")
-    await tester.test(_test_primary_key_cannot_be_changed, "主键列不可改写")
-    await tester.test(_test_unparsable_value_is_rejected, "值无法按列类型解析被拒")
-    await tester.test(_test_negative_paging_is_rejected, "负分页参数被拒")
-    await tester.test(_test_missing_key_is_rejected, "主键不存在被拒")
-    await tester.test(_test_multi_column_set_is_one_update, "一次改写多列并回读")
-    await tester.test(_test_multi_column_set_rejects_before_writing, "一处取值非法则整行不动")
-    await tester.test(_test_set_without_assignment_is_rejected, "缺少列赋值被拒")
-    await tester.test(_test_sqlite_round_trip, "sqlite 上的最小读写闭环")
-    await tester.test(_test_filters_narrow_and_page, "筛选与分页：条数按条件重算")
-    await tester.test(_test_no_count_skips_total, "--no-count 时总数回 null")
-    await tester.test(_test_condition_operators, "筛选运算符：等值、前后缀、包含、取反与判空")
-    await tester.test(_test_search_scans_text_columns, "全表搜索扫文本列且不区分大小写")
-    await tester.test(_test_bad_conditions_are_rejected, "非法条件在入口层被拒")
-    await tester.test(_test_tables_payload_shape, "表清单载荷形状")
-    await tester.test(_test_values_are_json_safe, "时间值以 ISO 文本回传")
+    await tester.test(_test_unknown_table_is_rejected, "未知表名被拒绝")
+    await tester.test(_test_unknown_column_is_rejected, "未知列名被拒绝")
+    await tester.test(_test_missing_required_field_is_rejected, "缺少必填字段被拒绝")
+    await tester.test(_test_primary_key_cannot_be_changed, "主键列不可修改")
+    await tester.test(_test_unparsable_value_is_rejected, "值无法按列类型解析时被拒绝")
+    await tester.test(_test_negative_paging_is_rejected, "负分页参数被拒绝")
+    await tester.test(_test_missing_key_is_rejected, "主键不存在时被拒绝")
+    await tester.test(_test_multi_column_set_is_one_update, "单次修改多列并读取校验")
+    await tester.test(_test_multi_column_set_rejects_before_writing, "任一取值无效时整行保持原样")
+    await tester.test(_test_set_without_assignment_is_rejected, "缺少列赋值被拒绝")
+    await tester.test(_test_sqlite_round_trip, "SQLite 基本读写流程")
+    await tester.test(_test_filters_narrow_and_page, "筛选与分页按条件重新统计总数")
+    await tester.test(_test_no_count_skips_total, "指定 --no-count 时总数返回 null")
+    await tester.test(_test_condition_operators, "筛选运算符覆盖等值、前后缀、包含、取反与空值检查")
+    await tester.test(_test_search_scans_text_columns, "全表搜索扫描文本列且不区分大小写")
+    await tester.test(_test_bad_conditions_are_rejected, "无效条件在入口层被拒绝")
+    await tester.test(_test_tables_payload_shape, "表清单返回数据结构")
+    await tester.test(_test_values_are_json_safe, "时间值以 ISO 文本返回")
     await tester.test(_test_plain_output_is_json, "默认输出与 --json 一致")
-    await tester.test(_test_worker_multi_round_crud_and_error_recovery, "worker 多轮读写复用与异常恢复")
-    await tester.test(_test_worker_exits_on_eof_and_idle_timeout, "worker 遇 EOF 与闲置超时优雅退出")
+    await tester.test(_test_worker_multi_round_crud_and_error_recovery, "工作进程多轮读写复用与异常恢复")
+    await tester.test(_test_worker_exits_on_eof_and_idle_timeout, "工作进程遇 EOF 与闲置超时正常退出")
     return tester

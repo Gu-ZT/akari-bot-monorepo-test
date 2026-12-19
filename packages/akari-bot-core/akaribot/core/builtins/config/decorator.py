@@ -58,7 +58,7 @@ def process_config_class(
     def __init__(self, **kwargs):
         """自动生成的初始化方法。
 
-        :param **kwargs: `<字段名称>=<值>` 的键值对，用于初始化对象属性。
+        :param **kwargs: ``<字段名称>=<值>`` 的键值对，用于初始化对象属性。
         """
         for field_name, field in config_fields.items():
             # cls_annotations 仅保存类型标注，默认值必须从字段记录表读取，避免实例属性变成类型对象。
@@ -67,7 +67,7 @@ def process_config_class(
     def __repr__(self):
         """自动生成的字符串表示方法，形如 ``ClassName(field1=value1, ...)``。
 
-        :return: 对象的字符串表示
+        :return: 对象的字符串表示。
         """
         fields_str = ", ".join(f"{name}={getattr(self, name)!r}" for name in cls_annotations)
         return f"{cls.__name__}({fields_str})"
@@ -79,7 +79,7 @@ def process_config_class(
             __attr = getattr(cls, attr_name, None)
             __attr_type = attr_type
 
-            # 包含不受支持成员的联合类型（如 str | None）均设为 None，下游据此填入通用占位符。
+            # 包含不受支持成员的联合类型（例如 str | None）均设为 None，下游据此填入通用占位符。
             if __attr_type not in ALLOWED_TYPES and (
                 isinstance(__attr_type, UnionType) and any(k not in ALLOWED_TYPES for k in get_args(__attr_type))
             ):
@@ -122,7 +122,7 @@ def on_config(
 ):
     """配置装饰器工厂函数。
 
-    :param table_name: 配置表的基本名称，最终表名为 `<table_type>_<table_name>`。
+    :param table_name: 配置表的基本名称，最终表名为 ``<table_type>_<table_name>``。
     :param table_type: 配置表的类型，用于分类和命名空间隔离，默认为空字符串。
                    - "module"：模块配置。
                    - "bot"：机器人配置。
@@ -142,7 +142,7 @@ def on_config(
 def on_base_config():
     """非表内顶层配置项的装饰器工厂函数。
 
-    :return: 装饰器函数，接收一个类并返回处理后的类
+    :return: 装饰器函数，接收一个类并返回处理后的类。
     """
 
     def wrap(cls: type[T]):
@@ -159,8 +159,8 @@ def on_bot_config(
 ):
     """平台配置装饰器工厂函数。
 
-    :param bot_name: 平台名称，必须与 `bots/` 下的目录名一致，守护进程以 ``bot_<目录名>``
-                 的表名查找该平台的 `enable` 配置，最终的表名为 "bot_<平台名称>"。
+    :param bot_name: 适配器名称，必须与适配器包在发现层注册的名称一致，守护进程以 ``bot_<适配器名称>``
+        为表名查找该适配器的 ``enable`` 配置，最终表名为 ``bot_<适配器名称>``。
     :param secret: 是否将此配置中的所有值视为敏感信息并加密存储，默认为 False。
     :param standalone_comments: 配置字段名称前的独立注释块，键为字段名称，值为 i18n 键元组。
     :return: 装饰器函数，接收一个类并返回处理后的类。
@@ -175,7 +175,7 @@ def on_module_config(
 ):
     """模块配置装饰器工厂函数。
 
-    :param module_name: 模块名称，必须与 `module()` 声明的名称一致，最终的表名为 "module_<模块名称>"。
+    :param module_name: 模块名称，必须与 ``module()`` 声明的名称一致，最终表名为 ``module_<模块名称>``。
     :param secret: 是否将此配置中的所有值视为敏感信息并加密存储，默认为 False。
     :param standalone_comments: 配置字段名称前的独立注释块，键为字段名称，值为 i18n 键元组。
     :return: 装饰器函数，接收一个类并返回处理后的类。

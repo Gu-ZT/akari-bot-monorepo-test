@@ -20,8 +20,8 @@ from akaribot.core.scheduler import IntervalTrigger, SchedulerLifecycle
 from akaribot.core.utils.bash import run_sys_command
 from .background_tasks import hourly_background_task, start_background_task
 
-# 等待发起重启的客户端重新注册为 ready 的秒数上限。Server 与各客户端子进程一同重启，
-# 提示投递时客户端通常尚未就绪，但重启提示不属于关键路径，客户端确已离线时不应无限等待。
+# 等待发起重启的客户端重新注册为 `ready` 的秒数上限。
+# 重启提示属于非关键路径，避免客户端确已离线时无限等待。
 RESTART_PROMPT_TIMEOUT = 60
 
 
@@ -29,8 +29,7 @@ async def init_async(start_scheduler=True, send_prompt=True) -> None:
     """初始化服务器。
 
     :param start_scheduler: 是否启动定时任务，默认为 ``True``。
-    :param send_prompt: 是否发送重启提示，默认为 ``True``。提示必须等待目标客户端重新注册为
-        ``ready`` 后才能投递，因此由调用方在数据库和队列启动后调用 ``load_prompt``。
+    :param send_prompt: 是否发送重启提示，默认为 ``True``。提示需要等待目标客户端重新注册为 ``ready`` 后才能投递，由调用方在数据库和队列启动后调用 ``load_prompt``。
     """
     Info.client_name = "Server"
     JobQueueServer.configure_backend(create_jobqueue_backend())
@@ -60,8 +59,8 @@ async def init_async(start_scheduler=True, send_prompt=True) -> None:
     await load_modules()
     modules = ModulesManager.return_modules_list()
 
-    # 模块与核心 Job 均通过统一包装函数注册，以便热重载、全局启动与停止以及 Server
-    # 关闭时能够按固定 ID 替换，并等待运行中的业务协程退出。
+    # 模块与核心 Job 均通过统一包装函数注册，支持按固定 ID 替换。
+    # 热重载、全局启动与停止或 Server 关闭时，可等待运行中的业务协程退出。
     SchedulerLifecycle.prepare()
     SchedulerLifecycle.reconcile_all_modules(modules)
     SchedulerLifecycle.register_core_job(
@@ -130,8 +129,8 @@ async def load_prompt(locale_load_error, timeout: float | None = None) -> None:
             Logger.exception("Failed to read restart prompt author cache, skipped restart prompt.")
             return
         finally:
-            # 缓存必须无条件清理。内容损坏、客户端不上线或投递失败时若保留该缓存，
-            # 下次启动会再次解析同一文件，严重时形成持续的重启循环。
+            # 缓存文件必须无条件清理。
+            # 若在内容损坏、客户端未上线或投递失败时保留，下次启动会再次读取，严重时形成持续重启循环。
             author_cache.unlink(missing_ok=True)
 
         try:

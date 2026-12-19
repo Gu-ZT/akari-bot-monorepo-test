@@ -80,8 +80,8 @@ class MessageChain:
     ):
         """创建消息链的工厂方法。
 
-        :param elements: 消息元素或其集合
-        :return: 消息链实例（会执行深拷贝）
+        :param elements: 消息元素或其集合。
+        :return: 消息链实例（会执行深拷贝）。
         """
         if isinstance(elements, MessageChain):
             return elements
@@ -121,10 +121,9 @@ class MessageChain:
 
     @property
     def is_safe(self) -> bool:
-        """
-        检查消息链是否包含密钥、私密数据等敏感信息，供发送前调用。
+        """检查消息链是否包含密钥、私密数据等敏感信息，供发送前调用。
 
-        :return: 未检出敏感信息时返回 True，否则返回 False
+        :return: 未检出敏感信息时返回 True，否则返回 False。
         """
 
         def unsafeprompt(name, secret, text):
@@ -212,7 +211,7 @@ class MessageChain:
         """将消息链转换为可发送的格式。
 
         :param session_info: 会话信息，用于本地化和平台特定的处理。
-        :param parse_message: 是否解析消息中的特殊格式（如 KE 码、多语言标记等）。
+        :param parse_message: 是否解析消息中的特殊格式（例如 KE 码、多语言标记）。
         :param enable_markdown: 是否启用 Markdown 格式转换。
         :return: 可发送的消息链。
         """
@@ -464,12 +463,12 @@ class MessageChain:
     def to_list(self) -> list[dict[str, Any]]:
         """将消息链序列化为列表。
 
-        :return: 字典列表，每个字典代表一个消息元素
+        :return: 字典列表，每个字典代表一个消息元素。
         """
         return [converter.unstructure(x, MessageElement) for x in self.values if x is not None]
 
     def to_kecode(self) -> str:
-        """转换为 KECode 文本。"""
+        """转换为 KE 码文本。"""
         _t = ""
         for x in self.values:
             _t += x.kecode()
@@ -479,8 +478,8 @@ class MessageChain:
     def from_list(cls, lst: list) -> MessageChain:
         """从列表构造消息链。
 
-        :param lst: 消息元素的字典列表
-        :return: 新的消息链实例
+        :param lst: 消息元素的字典列表。
+        :return: 新的消息链实例。
         """
         # 列表中每一项都是一个完整的元素字典，需要整体交由 converter 还原，
         # 逐键遍历仅会将键名作为元素传入。
@@ -499,26 +498,26 @@ class MessageChain:
         return None
 
     def append(self, element):
-        """添加一个消息元素到消息链末尾。
+        """将消息元素添加至消息链末尾。
 
-        :param element: 要添加的消息元素
+        :param element: 要添加的消息元素。
         """
         normalized = self._normalize(element)
         if normalized is not None:
             self.values.append(normalized)
 
     def remove(self, element):
-        """从消息链中删除一个消息元素。
+        """从消息链中删除指定消息元素。
 
-        :param element: 要删除的消息元素
+        :param element: 要删除的消息元素。
         """
         self.values.remove(element)
 
     def insert(self, index, element):
-        """在指定位置插入一个消息元素。
+        """在指定位置插入消息元素。
 
-        :param index: 插入位置的索引
-        :param element: 要插入的消息元素
+        :param index: 插入位置的索引。
+        :param element: 要插入的消息元素。
         """
         normalized = self._normalize(element)
         if normalized is not None:
@@ -527,7 +526,7 @@ class MessageChain:
     def copy(self):
         """复制消息链。
 
-        :return: 新的消息链实例
+        :return: 新的消息链实例。
         """
         return MessageChain.assign(self.values.copy())
 
@@ -622,8 +621,8 @@ class I18NMessageChain:
 
         :param values: 多语言消息链字典，键为语言代码，值为消息链，必须包含 `default` 键作为默认回退项。
         :return: I18NMessageChain 实例。
-        :raises TypeError: 如果 values 不是字典。
-        :raises ValueError: 如果缺少 "default" 键。
+        :raises TypeError: 若 values 不是字典。
+        :raises ValueError: 若缺少 "default" 键。
         """
         if not isinstance(values, dict):
             raise TypeError("I18NMessageChain values must be a dictionary.")
@@ -644,7 +643,8 @@ class PlatformMessageChain:
     - 字典的值可以是常规 MessageChain 或 I18NMessageChain，并通过 "default" 键提供默认回退项。
 
     示例：
-    ```
+
+    ```python
         > platform_chain = PlatformMessageChain.assign({
         ...     "QQ": MessageChain.assign("[QQ 专属消息]"),
         ...     "Discord": MessageChain.assign("[Discord 专属消息]"),
@@ -661,10 +661,11 @@ class PlatformMessageChain:
 
         :param values: 平台消息链字典，键为平台名称，值为消息链，通过 `default` 键提供默认回退项。
         :return: PlatformMessageChain 实例。
-        :raises TypeError: 如果 values 不是字典。
+        :raises TypeError: 若 values 不是字典。
 
         示例：
-        ```
+
+        ```python
             > chains = {
             ...     "QQ": MessageChain.assign("QQ 消息"),
             ...     "default": MessageChain.assign("默认消息")
@@ -688,12 +689,13 @@ class MessageNodes:
     def assign(cls, values: list[MessageChain], name: str | None = None):
         """创建消息节点列表的工厂方法。
 
-        :param values: 消息链列表，每个消息链作为一个节点
-        :param name: 节点列表的名称，默认为随机生成的字符串
-        :return: MessageNodes 实例
+        :param values: 消息链列表，每个消息链作为一个节点。
+        :param name: 节点列表的名称，默认为随机生成的字符串。
+        :return: MessageNodes 实例。
 
         示例：
-        ```
+
+        ```python
             > chains = [
             ...     MessageChain.assign("消息 1"),
             ...     MessageChain.assign("消息 2")
@@ -710,7 +712,7 @@ class MessageNodes:
     def is_safe(self) -> bool:
         """检查消息节点列表是否安全。
 
-        :return: 所有节点都安全时返回 True，否则返回 False
+        :return: 所有节点均安全时返回 True，否则返回 False。
         """
         return all(chain.is_safe for chain in self.values)
 
@@ -734,10 +736,11 @@ def get_message_chain(session: SessionInfo, chain: Chainable) -> MessageChain | 
     :param session: 会话信息，包含平台、语言等配置。
     :param chain: 可转换为消息链的对象。
     :return: 处理后的 MessageChain 实例，传入合并转发消息时原样返回 MessageNodes。
-    :raises TypeError: 如果传入不支持的消息链类型。
+    :raises TypeError: 若传入不支持的消息链类型。
 
     示例：
-    ```
+
+    ```python
         > platform_chain = PlatformMessageChain.assign({
         ...     "QQ": MessageChain.assign("QQ 消息"),
         ...     "default": MessageChain.assign("默认消息")
@@ -839,9 +842,9 @@ def _deserialize_i18n_messages(text: str, disable_joke: bool = False) -> Message
 def match_kecode(text: str, disable_joke: bool = False) -> MessageChain:
     """解析 KE 码格式的文本并转换为消息链。
 
-    :param text: 包含 KE 码的文本字符串
-    :param disable_joke: 是否禁用玩笑功能（默认为 False）
-    :return: 解析后的消息链
+    :param text: 包含 KE 码的文本字符串。
+    :param disable_joke: 是否禁用玩笑功能，默认为 False。
+    :return: 解析后的消息链。
     """
     split_all = _extract_kecode_blocks(text)
     split_all = [x for x in split_all if x]
@@ -997,7 +1000,7 @@ def match_kecode(text: str, disable_joke: bool = False) -> MessageChain:
                 if userid:
                     elements.append(MentionElement.assign(userid))
             elif element_type == "url":
-                # 使用独立局部变量保存 URL 文本，避免覆盖形参 text 污染后续块的解析。
+                # 使用独立局部变量保存 URL 文本，避免覆盖形参 text 而影响后续块的解析。
                 url_value = parsed_params.get("text")
 
                 if url_value:
@@ -1079,8 +1082,7 @@ def match_kecode(text: str, disable_joke: bool = False) -> MessageChain:
 
 
 def escape_special_char(s: str, escape_comma: bool = True) -> str:
-    """
-    转义特殊占位符标记的特殊字符。
+    """转义特殊占位符标记的特殊字符。
 
     :param s: 要转义的字符串。
     :param escape_comma: 是否转义逗号（`,`）。

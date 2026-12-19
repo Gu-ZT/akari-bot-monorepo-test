@@ -1,12 +1,11 @@
 """路径常量。
 
-取值一律由 :class:`core.paths.Paths` 提供，作为实例目录的唯一来源。
-该模块保留模块级常量名称以兼容既有的 ``from core.constants.path import ...`` 导入，
-新增代码应直接使用 :class:`core.paths.Paths`。
+取值一律由 :class:`akaribot.core.paths.Paths` 提供，作为实例目录的唯一来源。
+该模块保留模块级常量名称以兼容既有导入，新增代码应直接使用 :class:`akaribot.core.paths.Paths`。
 
-取值在导入阶段完成，因此 ``AKARI_INSTANCE_DIR``、``AKARI_CONFIG_PATH`` 与
-``AKARI_UNION_MERGE_LOGS_PATH`` 必须在任何 ``core.*`` 导入之前设置，否则取值会固定为默认值且无提示。
-引导代码仅能以字面量重复这些名称，``tester.py``、``tests/run_one.py`` 与 ``conftest.py`` 均如此。
+取值在导入阶段完成，``AKARI_INSTANCE_DIR``、``AKARI_CONFIG_PATH`` 与 ``AKARI_UNION_MERGE_LOGS_PATH``
+必须在导入 ``akaribot.core`` 之前设置，否则取值会固定为默认值且无提示。
+引导代码仅能以字面量重复这些环境变量名。
 """
 
 import os
@@ -15,14 +14,13 @@ from pathlib import Path
 from akaribot.core.paths import CONFIG_PATH_ENV, INSTANCE_DIR_ENV, Paths  # noqa: F401
 
 # 配置只读模式的环境变量名，由守护进程在创建子进程前设置，`pre-init` 进程清除。
-# 该常量位于独立于 core.config 的模块中，以免提前触发导入阶段版本迁移。
+# 该常量位于独立于 `akaribot.core.config` 的模块中，以免提前触发导入阶段版本迁移。
 CONFIG_READONLY_ENV = "AKARI_CONFIG_READONLY"
 
 # Union 合并日志目录的环境变量名，测试引导据此写入临时目录。
 # 取值发生在导入阶段，引导代码必须以字面量重复该名称。
 UNION_MERGE_LOGS_PATH_ENV = "AKARI_UNION_MERGE_LOGS_PATH"
 
-# 基本路径。
 assets_path = Paths.assets
 bots_path = Paths.instance / "bots"
 cache_path = Paths.cache
@@ -34,24 +32,22 @@ logs_path = Paths.logs
 modules_path = Paths.instance / "modules"
 tests_path = Paths.tests
 
-# assets 仅存放随仓库分发的只读内容，运行时与部署者产生的内容一律写入 data。此处不创建
-# 目录，否则仅读取版本号的调用也会在当前目录产生副作用。使用方通过 Paths.ensure() 创建。
+# `assets` 仅存放随仓库分发的只读内容，运行时与部署者产生的内容一律写入 `data`。
+# 目录由使用方通过 `Paths.ensure()` 按需创建，避免仅读取版本号的调用在当前目录产生副作用。
 
-# assets 子路径（只读）。
 fonts_path = assets_path / "fonts"
-# 模板随 core wheel 分发（akaribot/core/assets/templates），实例的 assets/templates 存在时优先，
-# 便于部署者覆盖。以包形式安装后 __file__ 与包内资源均可用，因此直接由包位置推导。
+# 模板随 core wheel 分发，实例的 `assets/templates` 存在时优先采用，便于部署者覆盖。
+# 包安装后 `__file__` 与包内资源均可用，因此直接通过包位置推导默认模板路径。
 _PACKAGE_TEMPLATES_PATH = Path(__file__).resolve().parents[1] / "assets" / "templates"
 templates_path = assets_path / "templates" if (assets_path / "templates").is_dir() else _PACKAGE_TEMPLATES_PATH
 
-# data 子路径（可写）。
 filter_words_path = data_path / "filter_words"
 retired_path = data_path / "retired"
 union_merge_logs_path = Path(os.environ.get(UNION_MERGE_LOGS_PATH_ENV) or data_path / "union_merge_logs").resolve()
 url_audit_data_path = data_path / "url_audit"
 
-# 字体文件路径的 3 个常量已弃用，字体随 akari-bot-assets-fonts 分发，路径随安装位置而定，
-# 获取路径一律使用 akaribot.core.api.find_font()。下方映射仅为兼容既有导入保留，访问时按需查找，未找到时抛出异常。
+# 这 3 个字体路径常量已弃用，获取字体路径一律使用 `akaribot.core.api.find_font()`。
+# 下方映射仅为兼容既有导入保留，访问时按需查找并在未找到时抛出异常。
 _DEPRECATED_FONT_CONSTANTS = {
     "noto_sans_bold_path": "Noto Sans CJK Bold.otf",
     "noto_sans_demilight_path": "Noto Sans CJK DemiLight.otf",
@@ -79,8 +75,7 @@ def __getattr__(name: str) -> Path:
 class PrivateData:
     """客户端私有资源目录，存放需要跨重启保留的运行时文件。
 
-    ``path`` 为常规类属性，首次使用前必须调用 :meth:`ensure`。保持直接属性赋值便于静态检测工具
-    识别其目录类型。使用方包括 ``bot.py`` 的 ``pre_init()``（启动时创建）与 :meth:`set`。
+    ``path`` 为常规类属性，首次使用前必须调用 :meth:`ensure`。保持直接属性赋值便于静态检测工具识别其目录类型。
     """
 
     path = data_path / "private" / "default"
@@ -101,11 +96,10 @@ class PrivateData:
 def module_data_path(module_dir: str | Path) -> Path:
     """获取模块的可写数据目录路径（由写入方按需创建）。
 
-    已弃用。模块包的可写数据一律通过 :meth:`core.registry.PackageRegistry.package_data` 获取实例的
-    ``data`` 目录。包内 ``data`` 在只读部署与 wheel 安装下均不可写，该函数仅为兼容既有调用保留。
+    已弃用。模块包的可写数据一律通过 :meth:`akaribot.core.registry.PackageRegistry.package_data` 获取实例的 ``data`` 目录。
+    包内 ``data`` 在只读部署与 wheel 安装下均不可写，该函数仅为兼容既有调用保留。
 
-    目录由写入方在使用时创建。调用方常在导入阶段获取路径，若在导入阶段创建目录会导致只读安装
-    （``chmod a-w`` 或 wheel）下的导入过程抛出 ``PermissionError``。
+    目录由写入方在使用时创建，避免调用方在只读安装（``chmod a-w`` 或 wheel）的导入阶段抛出 ``PermissionError``。
 
     :param module_dir: 模块根目录，例如 ``Path(__file__).parent``。
     :return: 数据目录路径，可能尚不存在。

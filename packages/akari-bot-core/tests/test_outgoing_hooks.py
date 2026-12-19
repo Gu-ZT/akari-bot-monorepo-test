@@ -1,4 +1,4 @@
-"""真实发送路径的出站规范化、观察隔离与取消边界。"""
+"""真实发送路径的出站规范化、观察隔离与取消边界测试。"""
 
 import asyncio
 from contextlib import contextmanager
@@ -344,7 +344,7 @@ async def _test_inplace_mutation_triggers_second_normalization():
 
 @func_case
 async def test_outgoing_hooks(tester: Tester):
-    await tester.test(_test_observers_see_normalized_chain, "三条发送路径观察最终规范化内容")
+    await tester.test(_test_observers_see_normalized_chain, "3 条发送路径观察最终规范化内容")
     await tester.test(_test_observer_faults_preserve_platform_result, "出站观察故障保留平台真实结果")
     await tester.test(_test_outgoing_cancellation_and_exit_propagate, "出站取消与进程退出信号传播")
     await tester.test(_test_external_cancel_during_outgoing_observer, "慢出站观察者响应外部任务取消")

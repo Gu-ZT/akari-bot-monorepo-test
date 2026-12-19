@@ -1,10 +1,8 @@
 """包文档清单入口。
 
-CLI 以子进程调用该模块列出各个包的 ``docs/`` 目录与页面。包发现仅按 entry point 的导入路径定位目录，
-以免触发配置模板等导入阶段副作用。
+CLI 以子进程调用该模块列出各个包的 ``docs/`` 目录与页面。包发现仅按 entry point 的导入路径定位目录，以免触发配置模板等导入阶段副作用。
 
-生成 API 目录时需要导入 ``akaribot.core.api`` 以获取签名。实例尚未生成配置文件时，使用临时沙箱目录
-存放导入产生的配置与日志。
+生成 API 目录时需要导入 ``akaribot.core.api`` 以获取签名。实例尚未生成配置文件时，使用临时沙箱目录存放导入产生的配置与日志。
 """
 
 from __future__ import annotations
@@ -42,7 +40,7 @@ _CONFIG_READONLY_ENV = "AKARI_CONFIG_READONLY"
 
 
 def _instance_config_file() -> Path:
-    # 取值规则与 akaribot.core.paths 一致，环境变量优先，其次为实例目录下的 config。
+    # 取值规则与 `akaribot.core.paths` 一致，环境变量优先，其次为实例目录下的 `config`。
     # 此处直接读取环境变量，避免导入该模块导致路径在导入阶段固定而无法修改。
     instance = Path(os.environ.get(_INSTANCE_DIR_ENV) or ".").expanduser().resolve()
     directory = os.environ.get(_CONFIG_PATH_ENV)
@@ -69,7 +67,7 @@ _LANGUAGES_CACHE: dict[str, str] | None = None
 
 
 def _core_languages() -> dict[str, str]:
-    # 通过静态语法树读取语言表，避免导入 constants 包时触发路径常量固定。
+    # 通过静态语法树读取语言表，避免导入 `constants` 包时触发路径常量固定。
     global _LANGUAGES_CACHE
     if _LANGUAGES_CACHE is not None:
         return dict(_LANGUAGES_CACHE)
@@ -152,7 +150,7 @@ def _as_category(value: Any, label: str, warnings: list[str]) -> str:
 def _dist_from_path(import_path: str) -> str:
     parts = import_path.split(".")
     if parts[:2] == ["akaribot", "modules"] and len(parts) >= 3:
-        # 内置模块与核心运行时同属 akari-bot-core 成员包，单独映射包名。
+        # 内置模块与核心运行时同属 `akari-bot-core` 成员包，单独映射包名。
         return "akari-bot-core" if parts[2] == "core" else f"akari-bot-module-{parts[2]}"
     if parts[:2] == ["akaribot", "adapters"] and len(parts) >= 3:
         return f"akari-bot-adapter-{parts[2]}"
@@ -194,7 +192,7 @@ def _dist_summary(dist: Any) -> str:
     try:
         metadata = getattr(dist, "metadata", None)
         return str(metadata.get("Summary", "") or "") if metadata is not None else ""
-    except Exception:  # noqa: BLE001 - Summary 缺失不影响清单。
+    except Exception:  # noqa: BLE001 - Summary 缺失时返回空字符串。
         return ""
 
 
@@ -809,12 +807,12 @@ def _editable_source(dist: Any) -> Path | None:
 
 
 def _stale_docs_entries() -> Iterable[Any]:
-    # 可编辑安装的入口仅在安装时写入元数据，源码 pyproject 之后新增的 akaribot.docs 声明需要重新安装才能生效。
+    # 可编辑安装的入口仅在安装时写入元数据，源码 `pyproject.toml` 之后新增的 `akaribot.docs` 声明需要重新安装才能生效。
     for dist in importlib.metadata.distributions():
         try:
             if any(entry.group == DOCS_GROUP for entry in dist.entry_points):
                 continue
-        except Exception:  # noqa: BLE001 - 元数据残缺的包不参与补充。
+        except Exception:  # noqa: BLE001 - 跳过元数据残缺的包。
             continue
         source = _editable_source(dist)
         if source is None:
@@ -845,8 +843,7 @@ def collect(
 
     :param entry_points: 返回 ``akaribot.docs`` 条目的可调用对象。默认读取已安装元数据。
     :param find_spec: 按导入路径定位包的可调用对象。默认使用 :func:`importlib.util.find_spec`。
-    :param stale_entries: 返回“源码已声明、可编辑安装元数据未记录”条目的可调用对象。默认在读取
-        已安装元数据时扫描可编辑安装，注入 ``entry_points`` 时不扫描。
+    :param stale_entries: 返回“源码已声明、可编辑安装元数据未记录”条目的可调用对象。默认在读取已安装元数据时扫描可编辑安装，注入 ``entry_points`` 时跳过扫描。
     :param summary: 为 ``True`` 时仅收集包清单与页面元数据，跳过 API 目录与结构化数据采集。
     :return: ``{"schema": 1, "packages": [...], "warnings": [...]}``。
     """

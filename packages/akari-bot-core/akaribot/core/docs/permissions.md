@@ -14,7 +14,9 @@
 
 ### 模块级权限
 
-在 `module()` 中声明的权限对模块内全部命令生效：
+在 `module()` 中声明的权限对模块内全部命令生效。
+
+示例：
 
 ```python
 from akaribot.core.api import module
@@ -29,7 +31,9 @@ demo = module("demo", required_admin=True)
 
 ### 命令级权限
 
-`@<模块>.command()` 与 `@<模块>.regex()` 接受同名的 3 个布尔参数，用于为单个入口追加更严格的要求：
+`@<模块>.command()` 与 `@<模块>.regex()` 接受同名的 3 个布尔参数，用于为单个入口追加更严格的要求。
+
+示例：
 
 ```python
 @demo.command("export <target>", required_superuser=True)
@@ -43,7 +47,9 @@ async def _(msg, target: str):
 
 ### 机器人平台权限
 
-通过 `required_bot_permissions` 声明模块在启用前要求机器人具备的平台权限：
+通过 `required_bot_permissions` 声明模块在启用前要求机器人具备的平台权限。
+
+示例：
 
 ```python
 demo = module("demo", required_bot_permissions=["can_manage_messages"])
@@ -74,7 +80,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 ### 超级用户与基础超级用户
 
-超级用户由 `superuser` 模块（别名 `su`）管理，`<user>` 必须为形如 `QQ|284719305` 的完整用户 ID：
+超级用户由 `superuser` 模块（别名 `su`）管理，`<user>` 必须为形如 `QQ|284719305` 的完整用户 ID。常用命令如下：
 
 | 命令 | 说明 |
 | --- | --- |
@@ -95,7 +101,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 ### 单模块授权
 
-超级用户可通过 `auth` 模块将单个 `required_superuser` 模块的执行权授予普通用户：
+超级用户可通过 `auth` 模块将单个 `required_superuser` 模块的执行权授予普通用户。常用命令如下：
 
 | 命令 | 说明 |
 | --- | --- |

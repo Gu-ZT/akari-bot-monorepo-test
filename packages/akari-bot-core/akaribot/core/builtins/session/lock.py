@@ -22,7 +22,7 @@ class ExecutionState:
 
     def __init__(self) -> None:
         self.lock_token: str | None = None
-        # parser 的根 asyncio.Task 为租约的最终生命周期边界。
+        # parser 的顶层 asyncio.Task 为租约的最终生命周期边界。
         # 未覆盖的退出路径由任务完成回调回收残留租约。
         self.lock_owner_task: asyncio.Task | None = None
         self.held_contexts: list[MessageSession] = []
@@ -188,7 +188,7 @@ class ExecutionLockList:
         if task is None or state.lock_owner_task is task:
             return
         if state.lock_owner_task is not None and not state.lock_owner_task.done():
-            # wait_* 的内部辅助 Task 可能共享根执行状态。租约生命周期仍应由
+            # wait_* 的内部辅助 Task 可能共享外层执行状态。租约生命周期仍应由
             # 最初获取该对象的 parser Task 管理，防止被临时辅助 Task 提前回收。
             return
         state.lock_owner_task = task
@@ -241,7 +241,7 @@ class ExecutionLockList:
             cls._sweep()
             keys = await cls._current_keys(msg)
             # _current_keys() 的数据库查询会让出执行权，期间同一执行域的其他协程可能已写入令牌。
-            # 判定冲突前必须重新确认所有权，否则根命令会等待自己持有的租约而永久死锁。
+            # 判定冲突前必须重新确认所有权，否则外层命令会等待自己持有的租约而永久死锁。
             if cls._owns_active_lease(msg):
                 return False
             if not keys:
@@ -275,7 +275,7 @@ class ExecutionLockList:
         cls._reservations.intersection_update(cls._list)
         reservation = frozenset(set(cls._list[token]).union(keys))
         # 若 2 个合并命令的扩展域相交，后进入预留范围的命令必须避让。
-        # 仅检查“完整覆盖”无法防止 A+B 与 B+C 这类部分重叠，双方将相互等待。
+        # 仅检查“完整覆盖”无法防止 A+B 与 B+C 这类部分重叠，双方会相互等待。
         if any(
             other_token != token
             and other_token in cls._reservations
@@ -332,7 +332,7 @@ class ExecutionLockList:
         """仅释放当前会话自身持有的租约。
 
         :param msg: 消息会话。
-        :param force: 根解析器结束时可清理同一 ExecutionState 上由等待结果会话残留的租约。
+        :param force: 顶层解析流程结束时可清理同一 ExecutionState 上由等待结果会话残留的租约。
             常规调用仅释放该会话实际获取的令牌。
         :return: 成功释放租约时返回 True，否则返回 False。
         """
@@ -345,7 +345,7 @@ class ExecutionLockList:
         if not force and token != owned_token:
             return False
         if force and state.lock_owner_task is not None and state.lock_owner_task is not asyncio.current_task():
-            # 根解析器仅清理仍绑定在自身 Task 上的残留令牌，避免回收已由其他长生命周期 Task 接管的租约。
+            # 顶层解析流程仅清理仍绑定在自身 Task 上的残留令牌，避免回收已由其他长生命周期 Task 接管的租约。
             return False
         state.lock_token = None
         msg._execution_lock_token = None

@@ -101,8 +101,7 @@ def _test_modules_and_adapters_are_separated():
 
 
 def _test_directory_scan_finds_repository_packages():
-    # 已安装包的 entry point 会先于目录回退收录，因此必须主动屏蔽该路径。该用例检查的是
-    # 目录回退本身，结论不应取决于当前环境是否已安装该包。
+    # 已安装包的 entry point 会先于目录回退收录，此处屏蔽该路径以单独验证目录回退逻辑。
     try:
         with patch.object(PackageRegistry, "_from_entry_points", return_value=[]):
             PackageRegistry.discover(force=True)
@@ -338,8 +337,8 @@ def _test_import_index_is_order_independent():
                 PackageRegistry._rebuild_import_index(ordered)
                 winners.append(PackageRegistry._by_import_path["akaribot.modules.sample"])
         finally:
-            # 重建会修改全局索引，若未还原，同进程后续用例（如 test_rpc_contracts 依赖的
-            # by_import_path("…wiki")）会读取到残缺注册表并引发无关失败。
+            # 重建会修改全局索引，若未还原，
+            # 同进程后续用例（例如 test_rpc_contracts 依赖的 by_import_path）会读取到不完整的注册表并引发无关失败。
             PackageRegistry._by_import_path = original_index
     return winners == [installed, installed]
 
@@ -462,23 +461,25 @@ async def test_registry(tester: Tester):
     await tester.test(_test_modules_and_adapters_are_separated, "同名模块与适配器按种类区分")
     await tester.test(_test_directory_scan_finds_repository_packages, "目录扫描找出仓库内的包")
     await tester.test(_test_entry_points_take_precedence_over_directory_scan, "entry point 优先于目录扫描")
-    await tester.test(_test_manifest_defaults_when_missing, "无 manifest 时取默认清单")
+    await tester.test(_test_manifest_defaults_when_missing, "无 manifest 时使用默认清单")
     await tester.test(_test_manifest_is_read_from_package_root, "manifest 按字段读取")
     await tester.test(_test_manifest_ignores_unknown_keys, "manifest 未知键被忽略")
-    await tester.test(_test_manifest_with_unknown_schema_falls_back_to_defaults, "manifest 结构版本不认识时降级")
-    await tester.test(_test_locales_paths_skip_packages_without_locale_dir, "缺 locale 目录的包不收录路径")
+    await tester.test(
+        _test_manifest_with_unknown_schema_falls_back_to_defaults, "未知 manifest 结构版本时回退至默认清单"
+    )
+    await tester.test(_test_locales_paths_skip_packages_without_locale_dir, "缺少 locale 目录的包不收录路径")
     await tester.test(_test_config_template_paths_follow_file_existence, "配置模板按文件存在判断")
     await tester.test(_test_import_roots_cover_registered_packages, "顶层段覆盖已注册包")
-    await tester.test(_test_core_api_version_is_declared, "公共 API 版本已声明")
+    await tester.test(_test_core_api_version_is_declared, "公开 API 版本已声明")
     await tester.test(_test_frozen_registry_takes_precedence, "frozen registry 优先")
     await tester.test(_test_package_data_is_per_kind_and_name, "包数据目录按种类与包名分层")
-    await tester.test(_test_package_data_uses_instance_data_root, "包数据目录取实例 data")
-    await tester.test(_test_package_assets_follows_manifest, "包静态资源目录取 manifest.assets")
+    await tester.test(_test_package_data_uses_instance_data_root, "包数据目录使用实例 data")
+    await tester.test(_test_package_assets_follows_manifest, "包静态资源目录使用 manifest.assets")
     await tester.test(_test_incompatible_packages_are_rejected, "API 不兼容的包被拒绝注册")
     await tester.test(_test_unparsable_api_specifier_is_rejected, "描述符不可解析时拒绝注册")
     await tester.test(_test_compatible_packages_are_kept, "API 兼容的包保留注册")
     await tester.test(_test_import_index_is_order_independent, "导入路径索引与条目顺序无关")
-    await tester.test(_test_reject_incompatible_rebuilds_index_with_same_rule, "API 门槛补做后按同规则重建索引")
+    await tester.test(_test_reject_incompatible_rebuilds_index_with_same_rule, "API 门槛补充校验后按同规则重建索引")
     await tester.test(_test_locales_paths_are_order_independent, "locale 搜索路径与条目顺序无关")
     await tester.test(_test_has_package_docs, "has_package_docs 按 docs/index.md 文件判定")
     await tester.test(

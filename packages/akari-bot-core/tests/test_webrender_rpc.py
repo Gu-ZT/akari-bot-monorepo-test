@@ -149,15 +149,15 @@ async def _test_test_web_render_truncates_source():
 
 @func_case
 async def test_webrender_rpc(tester: Tester):
-    """core.queue.server 状态序列化清洗与渲染测试参数校验测试"""
-    await tester.test(_test_status_payload_is_serializable, "WebRender 状态净化测试")
-    await tester.test(_test_process_usage_reports_failures_as_data, "进程占用失败回报测试")
+    """core.queue.server 状态序列化清洗与 WebRender 处理器测试"""
+    await tester.test(_test_status_payload_is_serializable, "WebRender 状态序列化清洗测试")
+    await tester.test(_test_process_usage_reports_failures_as_data, "进程占用失败反馈测试")
     await tester.test(_test_active_session_count_reports_running_and_waiting, "活跃会话计数测试")
-    await tester.test(_test_control_web_render_rejects_unknown_action, "WebRender 控制非法 action 测试")
-    await tester.test(_test_control_web_render_updates_info_status, "WebRender 控制状态回写测试")
+    await tester.test(_test_control_web_render_rejects_unknown_action, "WebRender 控制无效 action 测试")
+    await tester.test(_test_control_web_render_updates_info_status, "WebRender 控制状态写回测试")
     await tester.test(_test_test_web_render_validates_before_rendering, "渲染测试参数校验测试")
-    await tester.test(_test_test_web_render_returns_base64_images, "渲染测试截图净化测试")
-    await tester.test(_test_test_web_render_forwards_dark_mode, "渲染测试透传深色模式测试")
+    await tester.test(_test_test_web_render_returns_base64_images, "渲染测试截图结果过滤测试")
+    await tester.test(_test_test_web_render_forwards_dark_mode, "渲染测试原样传递深色模式测试")
     await tester.test(_test_test_web_render_truncates_source, "渲染测试源码截断测试")
 
     return tester

@@ -48,10 +48,10 @@ class ModulesManager:
     _alias_index_len: int = -1
     modules_hooks: dict[str, Callable] = {}
     modules_hook_modules: dict[str, str] = {}
-    # 带名称的 Hook 与 parser Hook 统一建立订阅索引，复用共享的资格检查与版本控制机制。
+    # 带名称的 Hook 与解析器 Hook 统一建立订阅索引，复用共享的资格检查与版本控制机制。
     modules_hook_subscriptions: dict[str, list] = {}
     module_hook_subscriptions: dict[str, list] = {}
-    # parser 入口订阅按 HookPoint 映射至已排序订阅列表，与带名称的 Hook 分开索引。
+    # 解析器入口订阅按 `HookPoint` 映射至已排序订阅列表，与带名称的 Hook 分开索引。
     parser_hook_subscriptions: dict = {}
     modules_events: dict[str, list[tuple[str, EventMeta]]] = {}
     modules_origin: dict[str, str] = {}
@@ -140,7 +140,7 @@ class ModulesManager:
 
     @classmethod
     def _ensure_alias_index(cls) -> None:
-        # 测试可能直接替换或就地修改 modules_aliases，发现引用或长度变化时同步重建索引。
+        # 测试可能直接替换或就地修改 `modules_aliases`，发现引用或长度变化时同步重建索引。
         if cls._alias_index_ref is not cls.modules_aliases or cls._alias_index_len != len(cls.modules_aliases):
             cls._rebuild_alias_index()
 
@@ -392,8 +392,8 @@ class ModulesManager:
             elif isinstance(meta, EventMeta):
                 cls.modules[module_name].events_list.add(meta)
         elif cls._reload_package:
-            # 子模块按 sys.modules 顺序重载，扩展同级模块的装饰器可能先于目标模块执行。
-            # 等待目标 module() 重新注册后再绑定，避免命令、Hook 或 Event 静默丢失。
+            # 子模块按 `sys.modules` 顺序重载，扩展同级模块的装饰器可能先于目标模块执行。
+            # 等待目标 `module()` 重新注册后再绑定，避免命令、Hook 或 Event 静默丢失。
             cls._deferred_bindings.append((module_name, meta))
 
     @classmethod
@@ -414,8 +414,8 @@ class ModulesManager:
         :param use_cache: 是否复用按四元组缓存的结果。
         :return: 模块名称到模块的映射。
         """
-        # 过滤结果取决于 4 段判定条件，缓存键必须全部携带。若仅按 target_from 构造缓存键，
-        # 同一场景配置不同客户端名称时会获取旧结果，遗漏平台 2 段判定则会导致不同实例复用错误缓存。
+        # 过滤结果取决于 4 段判定条件，缓存键必须包含全部 4 项。
+        # 若省略客户端名称或平台判定字段，不同实例或配置会复用错误缓存。
         cache_key = (target_from, client_name, platform_from, platform_name)
         if target_from and use_cache and cache_key in cls._return_cache:
             return cls._return_cache[cache_key]
@@ -502,8 +502,7 @@ class ModulesManager:
     async def remove_package(cls, entry: PackageEntry) -> bool:
         """从运行中的进程卸载模块包，供 CLI 随后卸载对应包。
 
-        该方法按单向卸载流程依次停用全部注册名称、移出发现层索引、重新挂载不包含该包模型的
-        数据库上下文，并清理 ``sys.modules``。
+        该方法按单向卸载流程依次停用全部注册名称、移出发现层索引、重新挂载不包含该包模型的数据库上下文，并清理 ``sys.modules``。
 
         :param entry: 发现层提供的模块包条目。
         :return: 数据库上下文是否重新挂载成功。卸载流程按单向操作执行完成，失败时直接返回状态。

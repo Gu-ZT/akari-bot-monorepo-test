@@ -478,9 +478,7 @@ def _fit_error_response(
     *,
     skip_initial_check: bool = False,
 ) -> RpcResponse:
-    # The caller retains the original request (and therefore its local caller
-    # stack), so omitting the remote diagnostic is preferable to losing the
-    # response altogether.
+    # 调用方仍保留原始请求与进程内调用栈，超限时优先裁剪或移除远端诊断信息以保证响应送达。
     if not skip_initial_check and _response_frame_fits(response, max_bytes):
         return response
     envelope = response.envelope
@@ -513,7 +511,7 @@ def _fit_error_response(
         return compact_response
 
     # 极小上限可能无法容纳原始消息。
-    # 先以短消息返回，保持协议结构合法，再交由调用方处理无法满足的帧上限。
+    # 先以短消息返回，保持协议结构有效，再交由调用方处理无法满足的帧上限。
     minimal_error = {
         "code": error.get("code", "rpc_error"),
         "type": error.get("type", "RpcError"),
@@ -1571,7 +1569,7 @@ class WebSocketPeerRegistry(PeerRegistryBase):
         self.connection = connection
 
     def resolve_cached(self, selector: PeerSelector) -> list[PeerRecord] | None:
-        """从本地节点状态缓存解析就绪节点，缓存未命中或租约可能过期时返回 None。"""
+        """从进程内节点状态缓存解析就绪节点，缓存未命中或租约可能过期时返回 None。"""
         if not self.connection.connected:
             return None
         now = datetime.now(UTC)

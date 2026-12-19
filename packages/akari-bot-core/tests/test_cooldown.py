@@ -46,7 +46,7 @@ async def _test_cooldown_reset():
         if cd.check() != 0:
             return False
         cd.reset()
-        # 模块每次执行命令均会创建新的 CoolDown 实例，冷却限制必须跨实例生效。
+        # 模块每次执行命令均会创建新的 `CoolDown` 实例，冷却限制必须跨实例生效。
         remaining = CoolDown("reset_cmd_xyz", msg, delay=60).check()
         # 重置后应恰好保留完整冷却时长，模块正是通过此非 0 值实现对重复调用的拦截。
         return 0 < remaining <= 60
@@ -96,7 +96,7 @@ async def _test_command_cooldown_override():
         if CoolDown.for_command("ai", msg, 10).delay != 10:
             return False
 
-        # 存储层以 0 表示停用该命令冷却（由 setup cooldown off 写入）。
+        # 存储层以 0 表示停用该命令冷却（由 `setup cooldown off` 写入）。
         await target.edit_target_data(COMMAND_COOLDOWNS_KEY, {"wordle": 0})
         if get_command_cooldown(msg, "wordle") != 0 or CoolDown.for_command("wordle", msg, 180).delay != 0:
             return False

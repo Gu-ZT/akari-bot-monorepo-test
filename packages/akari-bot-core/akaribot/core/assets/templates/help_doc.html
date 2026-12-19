@@ -123,7 +123,7 @@
             mask: var(--dash) left center / 24px 6px round no-repeat;
         }
 
-        /* 不参与内容宽度计算，使长文本按命令列表的宽度换行 */
+        /* 避免撑大外层容器宽度，使长文本按命令列表的宽度换行。 */
         .wrap-to-width {
             width: 0;
             min-width: 100%;

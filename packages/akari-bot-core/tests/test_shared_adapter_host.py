@@ -512,7 +512,7 @@ async def test_shared_adapter_host(tester: Tester):
     await tester.test(_test_plan_adapter_processes_rules, "plan_adapter_processes 进程分组策略")
     await tester.test(
         _test_shared_host_runs_two_adapters_concurrently_and_stops_cleanly,
-        "双模拟适配器同进程并发运行与有序停机",
+        "双模拟适配器同进程并发运行与有序关闭",
     )
     await tester.test(
         _test_shared_host_restarts_flaky_adapter_without_disrupting_sibling,

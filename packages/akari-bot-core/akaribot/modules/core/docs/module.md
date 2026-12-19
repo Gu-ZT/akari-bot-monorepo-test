@@ -69,7 +69,7 @@ order: 12
 
 <CommandUsage usage="module disable <module>..." :params="['module=要停用的模块名，可给出多个']" permission="admin" :aliases="['disable']" />
 
-此命令在当前场景中停用指定模块。基础模块不可停用。指定基础模块时，命令返回提示并保留当前场景配置。
+此命令在当前场景中停用指定模块。基础模块不可停用，指定基础模块时命令会返回不可停用的提示，并保留当前场景配置。
 
 <ChatExample
   :messages="[

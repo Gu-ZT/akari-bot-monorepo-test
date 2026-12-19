@@ -180,12 +180,12 @@ def _test_scan_covers_all_directories_with_config_templates():
     listed = set(iter_config_template_modules())
     expected = set()
     for package in (_adapters, _modules):
-        # 命名空间包横跨多个包，必须遍历 __path__ 的每一项，仅检查首项会遗漏成员包。
+        # 命名空间包横跨多个包，必须遍历 `__path__` 的每一项，仅检查首项会遗漏成员包。
         for root in package.__path__:
             for entry in Path(root).iterdir():
                 if entry.is_dir() and not entry.name.startswith((".", "_")) and (entry / "config.py").is_file():
                     expected.add(f"{package.__name__}.{entry.name}.config")
-    # 按包枚举的代码依赖 __init__.py，缺少该文件的包会被跳过，其配置随之缺失（如 akaribot.adapters.milky）。
+    # 按包枚举的代码依赖 `__init__.py`，缺少该文件的包会被跳过，其配置随之缺失（例如 `akaribot.adapters.milky`）。
     return bool(expected) and expected <= listed and "akaribot.adapters.milky.config" in listed
 
 
@@ -235,7 +235,7 @@ def _test_jobqueue_bootstrap_persists_missing_values_once():
 def _test_scan_writes_template_fields():
     from akaribot.core.builtins.config.decorator import on_config
 
-    # 已由 tester 导入的配置模板不会再次执行 process_config_class，因此通过此处声明的模板验证补充行为。
+    # 已由 `tester` 导入的配置模板不会再次执行 `process_config_class`，因此通过此处声明的模板验证补充行为。
     with _temp_config() as tmp:
 
         @on_config("config")
@@ -402,7 +402,7 @@ def _test_legacy_allow_reload_base_is_removed():
 
 @func_case
 async def test_config_scan(tester: Tester):
-    """akaribot.core.config.scan 配置模板扫描测试"""
+    """akaribot.core.builtins.config.scan 配置模板扫描测试"""
     fresh_scan = _run_fresh_config_scan()
     await tester.test(_test_core_templates_are_grouped_into_domain_files, "核心配置模板独立文件与兼容导入测试")
     await tester.test(
@@ -414,8 +414,8 @@ async def test_config_scan(tester: Tester):
         lambda: _test_fresh_process_generates_bot_adapter_config(fresh_scan),
         "全新进程生成平台适配器配置测试",
     )
-    await tester.test(_test_jobqueue_bootstrap_persists_missing_values_once, "JobQueue 身份与密钥持久化自举测试")
-    await tester.test(_test_scan_writes_template_fields, "可写进程中模板补写字段测试")
+    await tester.test(_test_jobqueue_bootstrap_persists_missing_values_once, "JobQueue 身份与密钥持久化初始化测试")
+    await tester.test(_test_scan_writes_template_fields, "可写进程中模板补充字段测试")
     await tester.test(_test_standalone_comment_declaration_is_validated, "独立配置注释声明校验测试")
     await tester.test(_test_scan_repairs_raw_i18n_comments, "原始 i18n 配置注释修复测试")
     await tester.test(_test_importing_daemon_does_not_load_config, "守护进程延迟导入配置系统测试")

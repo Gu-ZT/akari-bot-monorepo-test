@@ -165,18 +165,17 @@ class SessionMessagingMixin:
         callback_timeout: float | None = SessionTaskManager.CALLBACK_TTL,
         callback_once: bool = False,
     ) -> FinishedSession:
-        """用于向消息用户返回消息。
+        """向会话发送消息。
 
-        :param message_chain: 消息链，若传入 str 则自动创建一条带有 PlainElement 的消息链
-        :param quote: 是否引用原始消息（默认为 True）
-        :param disable_secret_check: 是否禁用消息安全检查（默认为 False）
-        :param callback: 回调函数，在消息发送完成后执行（可选）
-        :param callback_id: 按钮交互使用的虚拟回复 ID，通常由框架自动生成（可选）
-        :param callback_timeout: 回调有效秒数，默认为 1800 秒（30 分钟），None 表示不自动过期
-        :param callback_once: 是否在首次触发后立即失效，默认为 False
-        :return: FinishedSession 对象，包含消息 ID，可用于后续操作
-
-        :raises SessionFinished: 如果发送过程中抛出异常
+        :param message_chain: 消息链，传入 str 时自动创建包含 PlainElement 的消息链。
+        :param quote: 是否引用原始消息，默认为 True。
+        :param disable_secret_check: 是否禁用消息安全检查，默认为 False。
+        :param callback: 可选的回调函数，在收到对应回复或按钮交互时执行。
+        :param callback_id: 按钮交互使用的虚拟回复 ID，通常由框架自动生成。
+        :param callback_timeout: 回调有效秒数，默认为 1800 秒（30 分钟），None 表示不自动过期。
+        :param callback_once: 是否在首次触发后立即失效，默认为 False。
+        :return: FinishedSession 对象，包含消息 ID，可用于后续操作。
+        :raises SessionContextUnavailable: 当平台会话上下文不可用时抛出。
         """
         chain = get_message_chain(self.session_info, chain=message_chain)
         chain = _filter_message_chain_badwords(chain, self.session_info)
@@ -296,10 +295,10 @@ class SessionMessagingMixin:
     ) -> NoReturn:
         """向会话返回消息并结束当前会话，模块后续代码跳过执行。
 
-        :param message_chain: 消息链，传入 str 时自动创建包含 PlainElement 的消息链，可不填。
+        :param message_chain: 消息链，传入 str 时自动创建包含 PlainElement 的消息链，可不填写。
         :param quote: 是否引用原始消息，默认为 True。
         :param disable_secret_check: 是否禁用消息安全检查，默认为 False。
-        :param callback: 可选的回调函数，在消息发送完成后注册。
+        :param callback: 可选的回调函数，在收到对应回复或按钮交互时执行。
         :param callback_id: 按钮交互使用的虚拟回复 ID，通常由框架自动生成。
         :param callback_timeout: 回调有效秒数，默认为 1800 秒（30 分钟），None 表示不自动过期。
         :param callback_once: 是否在首次触发后立即失效，默认为 False。
@@ -323,10 +322,10 @@ class SessionMessagingMixin:
         message_chain: Chainable,
         disable_secret_check: bool = False,
     ):
-        """用于直接向消息用户发送消息。
+        """直接向会话提交发送消息任务。
 
-        :param message_chain: 消息链，若传入 str 则自动创建一条带有 PlainElement 的消息链
-        :param disable_secret_check: 是否禁用消息安全检查（默认为 False）
+        :param message_chain: 消息链，传入 str 时自动创建包含 PlainElement 的消息链。
+        :param disable_secret_check: 是否禁用消息安全检查，默认为 False。
         """
         chain = get_message_chain(session=self.session_info, chain=message_chain)
         chain = _filter_message_chain_badwords(chain, self.session_info)
@@ -373,7 +372,7 @@ class SessionMessagingMixin:
         :param message_chain: 消息链，传入 str 时自动创建包含 PlainElement 的消息链。
         :param user_id: 带平台前缀的目标用户 ID，未传入时默认发送给触发当前会话的发送者。
         :param disable_secret_check: 是否禁用消息安全检查，默认为 False。
-        :return: 消息 ID 列表，为空表示发送失败（如平台不支持私聊、对方未与机器人建立私聊等）。
+        :return: 消息 ID 列表，为空表示发送失败（例如平台不支持私聊或对方未与机器人建立私聊）。
         """
         user_id = user_id or self.session_info.sender_id
         if not user_id:
@@ -444,7 +443,7 @@ class SessionMessagingMixin:
     async def delete(self: MessageSession, reason: str | None = None):
         """删除该消息。
 
-        :param reason: 删除原因（可选）。
+        :param reason: 可选的删除原因。
         """
         await PlatformAPI.delete_message.submit(self.session_info, self.session_info.message_id, reason)
 

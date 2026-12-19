@@ -18,7 +18,7 @@ async def upgrade(ctx: MigrationContext) -> None:
     """
     删除旧任务队列表并重新创建。
 
-    ``DROP TABLE IF EXISTS`` 与 safe 模式创建数据表均可安全重复执行，无需前置检查。
+    ``DROP TABLE IF EXISTS`` 与 safe 模式创建数据表均具备幂等性，无需前置检查。
 
     :param ctx: 迁移上下文。
     """

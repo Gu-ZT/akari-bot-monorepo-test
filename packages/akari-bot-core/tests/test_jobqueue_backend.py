@@ -233,7 +233,7 @@ async def _test_database_receive_concurrent_peers_disjoint_claims():
             if row.status != "processing" or row.claimed_by != expected_owner:
                 return False
 
-        # 验证混合批次仅认领 pending 状态任务，保持其他节点已持有记录不变。
+        # 验证混合批次仅认领 `pending` 状态任务，保持其他节点已持有记录不变。
         await transport.send_many(partial_requests)
         mixed_claimed = await JobQueuesTable.claim_batch(all_ids, peer_id="RACE-PEER-C")
         mixed_ids = {str(row.task_id) for row in mixed_claimed}
@@ -248,7 +248,7 @@ async def _test_database_receive_concurrent_peers_disjoint_claims():
 
 @func_case
 async def test_jobqueue_backend(tester: Tester):
-    await tester.test(_test_database_backend_is_a_complete_isolated_bundle, "数据库后端完整装配且实例隔离")
+    await tester.test(_test_database_backend_is_a_complete_isolated_bundle, "数据库后端完整初始化且实例隔离")
     await tester.test(_test_backend_factory_obeys_config_without_fallback, "后端配置严格选择且不静默回退")
     await tester.test(_test_partial_backend_start_is_closed_transactionally, "后端部分启动失败后执行关闭回滚")
     await tester.test(_test_batch_result_must_cover_every_request_once, "批量投递结果完整且互斥")

@@ -1,7 +1,6 @@
 """轻量化多适配器同进程宿主模块。
 
-在单个 Python 进程内以独立异步任务并发托管多个轻量化适配器实例，为每个实例提供独立的
-``Info`` 身份作用域、异常隔离与有界指数退避重启，并统一响应停机与取消信号。
+在单个 Python 进程内以独立异步任务并发托管多个轻量化适配器实例，为每个实例提供独立的 ``Info`` 身份作用域、异常隔离与有界指数退避重启，并统一响应停止与取消信号。
 """
 
 from __future__ import annotations
@@ -30,9 +29,9 @@ DEFAULT_RESTART_MAX_DELAY = 10.0
 DEFAULT_RESTART_BACKOFF_FACTOR = 2.0
 # 托管适配器退避等待时间的随机抖动比例。
 DEFAULT_RESTART_JITTER = 0.2
-# 轮询外部跨进程停机事件的间隔时间，单位为秒。
+# 轮询外部跨进程停止事件的间隔时间，单位为秒。
 DEFAULT_STOP_POLL_INTERVAL = 0.2
-# 宿主收到停机信号后等待各适配器清理完成的最长时间，单位为秒。
+# 宿主收到停止信号后等待各适配器清理完成的最长时间，单位为秒。
 DEFAULT_SHUTDOWN_TIMEOUT = 10.0
 
 
@@ -110,7 +109,7 @@ async def _default_adapter_runner(spec: HostedAdapterSpec) -> None:
     module_name = f"akaribot.adapters.{spec.platform}.bot"
     Logger.info(f"[{spec.resolved_client_name}] Here we go! (shared host)")
     try:
-        # 既有适配器入口模块在导入时启动自身事件循环，通过工作线程执行并由 asyncio.to_thread 自动传递上下文变量。
+        # 既有适配器入口模块在导入时启动自身事件循环，通过工作线程执行并由 `asyncio.to_thread` 自动传递上下文变量。
         await asyncio.to_thread(_load_or_reload_adapter, module_name)
     except ModuleNotFoundError as exc:
         if exc.name == module_name:
@@ -121,8 +120,7 @@ async def _default_adapter_runner(spec: HostedAdapterSpec) -> None:
 class SharedAdapterHost:
     """在单进程内并发托管多个轻量化适配器实例的宿主管理器。
 
-    每个实例拥有独立异步任务、独立的 ``scoped_client_identity`` 上下文与独立的异常重启计数，
-    单个适配器异常退出时仅触发自身退避重启，保持同进程其他适配器继续运行。
+    每个实例拥有独立异步任务、独立的 ``scoped_client_identity`` 上下文与独立的异常重启计数。单个适配器异常退出时仅触发自身退避重启，保持同进程其他适配器继续运行。
     """
 
     def __init__(
@@ -142,15 +140,15 @@ class SharedAdapterHost:
         """初始化共享适配器宿主。
 
         :param specs: 待托管的适配器规格序列。
-        :param stop_event: 可选的外部停机事件，支持 ``asyncio.Event`` 与 ``multiprocessing.Event``。
+        :param stop_event: 可选的外部停止事件，支持 ``asyncio.Event`` 与 ``multiprocessing.Event``。
         :param max_restarts: 单个适配器在统计窗口内允许自动重启的最大次数。
         :param restart_window_seconds: 失败统计窗口及稳定运行重置时长，单位为秒。
         :param restart_base_delay: 首次异常重启的基础退避等待时间，单位为秒。
         :param restart_max_delay: 异常重启的退避等待时间上限，单位为秒。
         :param restart_backoff_factor: 连续失败时的退避等待倍率。
         :param restart_jitter: 退避等待时间的随机抖动比例。
-        :param stop_poll_interval: 轮询跨进程停机事件的间隔时间，单位为秒。
-        :param shutdown_timeout: 停机时等待各适配器清理完成的最长时间，单位为秒。
+        :param stop_poll_interval: 轮询跨进程停止事件的间隔时间，单位为秒。
+        :param shutdown_timeout: 停止时等待各适配器清理完成的最长时间，单位为秒。
         """
         self._specs = tuple(specs)
         self._external_stop_event = stop_event
@@ -340,7 +338,7 @@ class SharedAdapterHost:
                 await asyncio.gather(all_adapters_task, return_exceptions=True)
 
     async def run(self) -> dict[str, AdapterRuntimeState]:
-        """并发运行全部托管适配器，直至所有任务结束或收到停机信号。
+        """并发运行全部托管适配器，直至所有任务结束或收到停止信号。
 
         :return: 以适配器标识键为索引的运行状态字典。
         """

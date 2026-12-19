@@ -9,7 +9,7 @@ from akaribot.core.builtins.config import CFGManager
 from akaribot.core.constants.exceptions import ConfigOperationError
 from akaribot.testing import func_case, Tester
 
-# 最小可用的配置文件内容，包含配置表之外的顶层键，以及常规配置表与密钥表各一项。
+# 最小可用的配置文件内容，包含配置表之外的顶层键，以及常规配置表与密钥表各 1 项。
 MINIMAL_CONFIG = """default_locale = "zh_cn"
 config_version = 3
 

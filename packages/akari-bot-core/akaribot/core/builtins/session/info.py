@@ -219,8 +219,8 @@ class SessionInfo:
     target_id: str
     target_from: str
     client_name: str
-    # 多实例的平台 2 段（纯字符串以便跨进程序列化），默认实例下分别等于 client_name 与
-    # target_from，四元组条件回退为 2 段。缺失时按同一规则补齐。
+    # 多实例场景的平台标识字段（纯字符串以便跨进程序列化），默认实例下分别等于 client_name 与
+    # target_from，缺失时按同一规则补齐。
     platform_name: str = ""
     platform_from: str = ""
     # 与平台 SDK 上下文绑定的入站会话必须路由回原始 Client 实例。
@@ -257,7 +257,7 @@ class SessionInfo:
     timestamp: float | None = None
     session_id: str | None = None
     # 场景 Union 由 assign() 解析，无法解析时即抛出异常，因此此后必定有值。
-    # 用户 Union 则不同，缺少 sender_id 的会话（如主动推送场景）不存在该对象。
+    # 用户 Union 则不同，缺少 sender_id 的会话（例如主动推送场景）不存在该对象。
     target_union_info: TargetUnionSnapshot | None = field(default=None)
     sender_union_info: SenderUnionSnapshot | None = None
     target_union_id: str = ""
@@ -281,7 +281,7 @@ class SessionInfo:
     enabled_modules: list | None = None
     petal: int | None = None
     prefixes: list[str] = field(factory=list)
-    # 平台消息入口额外声明的前缀（如 Discord Slash、QQ 官方的 `/`）。
+    # 平台消息入口额外声明的前缀（例如 Discord 斜杠命令、QQ 官方的 `/`）。
     # refresh_info() 会刷新数据库中的自定义前缀，但必须保留这一组入口能力。
     platform_prefixes: list[str] = field(factory=list)
     # 主动推送的备用场景 ID 列表。本次发送失败时由客户端回调服务端，改用列表中的下一场景重新发送。
@@ -289,7 +289,7 @@ class SessionInfo:
     ctx_slot: int | None = 0
     fetch: bool = False
     # 是否为私聊场景，由平台适配器在构造会话时判定。
-    # 各平台对私聊的表达不同（如 QQ 的 Private、Discord 的 DM 频道、QQ 官方的 C2C 与频道私聊），核心不作推断。
+    # 各平台对私聊的表示各异，例如 QQ 的 Private、Discord 的 DM 频道与 QQ 官方的单聊（C2C），核心直接使用传入值。
     is_private: bool = False
     require_enable_modules: bool = True
     read_all_messages: bool = True
@@ -468,8 +468,8 @@ class SessionInfo:
 
     def sync_derived_fields(self) -> None:
         """按当前已加载的 Union 对象同步平台标识与展开后的启用模块列表。"""
-        # 跨进程反序列化的会话（包含升级前入队的旧消息）可能缺少平台 2 段。此处按当前已知的
-        # client_name / target_from 补齐，缺少字段时回退为 2 段判定条件，避免误判定为其他实例。
+        # 跨进程反序列化的会话（包含旧格式消息）可能缺少 platform_name 与 platform_from。此处按当前已知的
+        # client_name 与 target_from 补齐，避免在多实例场景下误判定为其他实例。
         self.platform_name, self.platform_from = resolve_platform_identity(
             self.target_from, self.client_name, self.platform_name, self.platform_from
         )

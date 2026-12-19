@@ -302,8 +302,8 @@ async def _test_global_blocklist_fails_closed_on_regex_budget_exhaustion():
 
 
 async def _test_markdown_toggle_keeps_url_manager():
-    # 关闭 markdown 仅应使呈现回退至跳转中转页。若连 use_url_manager 一并关闭，未认证链接便
-    # 完全不再被标记，等同于取消保护。
+    # 停用 Markdown 仅应使呈现回退至跳转中转页。
+    # 若连带停用 use_url_manager，未认证链接会失去标记，等同于取消保护。
     try:
         # 平台能力集在导入阶段即确定，此处新建基准并模拟该开关，仅测试覆盖逻辑并与本机配置隔离。
         session_info = _session(
@@ -325,8 +325,8 @@ async def _test_markdown_toggle_keeps_url_manager():
 
 
 async def _test_trusted_survives_kecode_roundtrip():
-    # I18N 参数中的 MessageChain 会转换为 KE 码再解析还原。trusted 标记若在
-    # 往返转换过程中丢失，已认证链接会变为未标记状态，进而由会话的 URLManager 包装为跳转中转链接。
+    # I18N 参数中的 MessageChain 会转换为 KE 码再解析还原。
+    # trusted 标记若在往返转换过程中丢失，已认证链接会变为未标记状态，进而由会话的 URLManager 包装为跳转中转链接。
     try:
         session_info = _session(use_url_manager=True, support_markdown=False)
         code = MessageChain.assign([Url(_URL, trusted=True)]).to_kecode()
@@ -341,7 +341,7 @@ async def _test_trusted_survives_kecode_roundtrip():
 
 
 async def _test_untrusted_not_double_wrapped_by_kecode():
-    # trusted 为 False 时 url 字段已是跳转中转地址，因此 kecode 必须编码 original_url。
+    # trusted 为 False 时 url 字段已是跳转中转地址，因此 KE 码必须编码 original_url。
     # 若直接使用 url，还原时会在跳转中转地址之上再次嵌套中转页。
     try:
         session_info = _session(use_url_manager=True, support_markdown=False)
@@ -371,13 +371,13 @@ async def _test_unmarked_url_still_follows_session_after_roundtrip():
 @func_case
 async def test_url_guard(tester: Tester):
     """未认证链接的代码块呈现与回退测试"""
-    await tester.test(_test_markdown_session_gets_code_block, "支持 markdown 时给出代码块测试")
-    await tester.test(_test_explicit_untrusted_is_guarded, "显式不可信者走代码块测试")
+    await tester.test(_test_markdown_session_gets_code_block, "支持 Markdown 时输出代码块测试")
+    await tester.test(_test_explicit_untrusted_is_guarded, "明确标记不可信时使用代码块测试")
     await tester.test(_test_trusted_url_is_never_guarded, "已认证链接不受保护测试")
-    await tester.test(_test_markdown_off_falls_back_to_springboard, "不支持 markdown 时回退跳板测试")
+    await tester.test(_test_markdown_off_falls_back_to_springboard, "不支持 Markdown 时回退至跳转中转页测试")
     await tester.test(_test_manager_off_leaves_url_untouched, "未启用 URLManager 时原样输出测试")
     await tester.test(_test_global_allowlist_bypasses_guard, "全局 URL 允许列表放行测试")
-    await tester.test(_test_explicit_untrusted_overrides_global_allowlist, "显式不可信优先级测试")
+    await tester.test(_test_explicit_untrusted_overrides_global_allowlist, "明确标记不可信优先级测试")
     await tester.test(_test_global_blocklist_blocks_trusted_url, "全局 URL 阻止列表覆盖可信标记测试")
     await tester.test(_test_global_blocklist_overrides_allowlist, "全局 URL 阻止列表覆盖允许列表测试")
     await tester.test(_test_global_blocklist_removes_embed_url, "全局 URL 阻止列表移除 Embed 链接测试")
@@ -387,9 +387,9 @@ async def test_url_guard(tester: Tester):
         _test_global_blocklist_fails_closed_on_regex_budget_exhaustion,
         "全局 URL 阻止列表正则预算耗尽时拒绝发送测试",
     )
-    await tester.test(_test_trusted_survives_kecode_roundtrip, "认证标记经 KE 码往返保留测试")
-    await tester.test(_test_untrusted_not_double_wrapped_by_kecode, "KE 码往返不重复套跳板测试")
-    await tester.test(_test_unmarked_url_still_follows_session_after_roundtrip, "未表态者往返后随会话测试")
-    await tester.test(_test_markdown_toggle_keeps_url_manager, "关闭 markdown 保留 URLManager 测试")
+    await tester.test(_test_trusted_survives_kecode_roundtrip, "认证标记通过 KE 码往返保留测试")
+    await tester.test(_test_untrusted_not_double_wrapped_by_kecode, "KE 码往返不重复嵌套跳转中转页测试")
+    await tester.test(_test_unmarked_url_still_follows_session_after_roundtrip, "未标记状态往返后遵循会话测试")
+    await tester.test(_test_markdown_toggle_keeps_url_manager, "停用 Markdown 保留 URLManager 测试")
 
     return tester

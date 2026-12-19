@@ -91,7 +91,7 @@ async def _test_sign_petal_once_per_day():
         with mock_config(CoreConfig, enable_petal=True, petal_sign_min=5, petal_sign_max=5, petal_sign_rate=1.0):
             first = await sign_get_petal(msg)
             second = await sign_get_petal(msg)
-            # 若今日已签到则返回 0，余额不再增加。
+            # 今日已签到时返回 0，余额保持不变。
             if first != 5 or second != 0:
                 return False
             # 将签到记录的过期时间调整为过去，模拟跨越每日边界。
@@ -238,7 +238,7 @@ async def _test_petal_reset_runs_once_per_cycle():
         with mock_config(CoreConfig, enable_petal=True, petal_keep_rate=0.2, petal_reset_crontab="0 0 1 * *"):
             first = await reset_petals_if_due()
             second = await reset_petals_if_due()
-            # 模拟停机跨过周期边界，当标记停留在历史周期时补充结算一次。
+            # 模拟服务停止期间跨过周期边界，标记停留在上一周期时补充结算 1 次。
             stored = await StoredData.get(stored_key=PETAL_CYCLE_STORE_KEY)
             stored.value = [(core_now() - timedelta(days=1)).isoformat()]
             await stored.save(update_fields=["value"])
@@ -253,12 +253,12 @@ async def _test_petal_reset_runs_once_per_cycle():
 @func_case
 async def test_petal(tester: Tester):
     """akaribot.core.services.petal 花瓣系统测试"""
-    await tester.test(_test_cost_petal_insufficient_with_mock, "cost_petal 花瓣不足 Mock 测试")
+    await tester.test(_test_cost_petal_insufficient_with_mock, "cost_petal 花瓣不足模拟测试")
     await tester.test(_test_petal_session_balance_stays_in_sync, "花瓣变更后会话余额同步测试")
-    await tester.test(_test_sign_petal_once_per_day, "签到每日仅一次且跨日重置测试")
+    await tester.test(_test_sign_petal_once_per_day, "签到每日仅 1 次且跨日重置测试")
     await tester.test(_test_sign_is_shared_across_scenes, "签到记录跨场景共享")
-    await tester.test(_test_sign_target_offset_change_rolls, "改场景时区后首个周期按 24 小时滚动")
+    await tester.test(_test_sign_target_offset_change_rolls, "修改场景时区后首个周期按 24 小时滚动")
     await tester.test(_test_gained_lost_limits_follow_target_offset, "获取与失去上限按场景时区刷新")
-    await tester.test(_test_petal_reset_runs_once_per_cycle, "花瓣周期结算每周期仅一次测试")
+    await tester.test(_test_petal_reset_runs_once_per_cycle, "花瓣周期结算每周期仅 1 次测试")
 
     return tester

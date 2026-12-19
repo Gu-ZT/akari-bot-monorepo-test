@@ -1,7 +1,7 @@
 """`docs` 入口的单元测试。
 
-发现过程不导入目标包，测试统一通过模拟 entry point 与模拟 find_spec 注入包目录。
-同时覆盖 docs.toml、front matter、隐藏页面、无文档告警、符号链接越界、目录扫描回退与命令行输出。
+发现过程仅静态扫描目录，无需加载目标包，测试统一通过模拟 entry point 与模拟 `find_spec` 注入包目录。
+同时覆盖 `docs.toml`、front matter、隐藏页面、无文档告警、符号链接越界、目录扫描回退与命令行输出。
 """
 
 import io
@@ -533,7 +533,7 @@ def _test_directory_scan_fallback():
 
 
 def _test_stale_editable_metadata_is_supplemented():
-    # 可编辑安装模式的元数据若缺失源码中的 akaribot.docs 声明，则按源码补充并发出告警。常规安装不按源码补充。
+    # 可编辑安装模式的元数据若缺失源码中的 `akaribot.docs` 声明，则按源码补充并发出告警。常规安装仅依据元数据。
     with TemporaryDirectory(prefix="akari-docs-") as raw:
         root = Path(raw)
         core_spec = _make_package(root / "src", "akaribot.core", {"docs/index.md": "# Core\n"})
@@ -773,19 +773,19 @@ async def test_docs_entrypoint(tester: Tester):
     await tester.test(_test_front_matter_overrides_titles, "front matter 覆盖标题与页面排序")
     await tester.test(_test_doc_meta_defaults_and_corruption, "元数据默认、全局/用户覆盖与损坏告警")
     await tester.test(_test_doc_logo_metadata, "docs.global.toml 声明的站点标志按包目录解析并拒绝越界")
-    await tester.test(_test_category_is_single_string, "分类只接受单个字符串")
+    await tester.test(_test_category_is_single_string, "分类仅接受单个字符串")
     await tester.test(_test_development_page_sorts_last, "开发页固定在页面列表末尾")
     await tester.test(_test_hidden_package_is_skipped, "hidden 包被跳过")
     await tester.test(_test_missing_documentation_is_reported, "无文档与无法定位的包产生告警")
     await tester.test(_test_symlink_escape_is_skipped, "符号链接逃逸被拒绝")
     await tester.test(_test_directory_scan_fallback, "entry point 为空时回退目录扫描")
     await tester.test(_test_stale_editable_metadata_is_supplemented, "可编辑安装元数据过期时按源码声明补入并告警")
-    await tester.test(_test_main_output_contract, "命令行 JSON、人类可读输出与参数错误")
+    await tester.test(_test_main_output_contract, "命令行 JSON、常规文本输出与参数错误")
     await tester.test(_test_api_catalog_covers_public_exports, "自动 API 目录覆盖全部公开导出")
     await tester.test(_test_api_catalog_without_instance_config, "实例缺少配置文件时 API 目录仍完整，且不写入实例")
     await tester.test(_test_summary_mode_skips_catalog_and_facts, "summary 模式跳过 API 目录与结构化数据采集")
     await tester.test(_test_import_and_summary_do_not_prepare_sandbox, "导入阶段与 summary 模式不创建沙箱且不加载 ORM")
     await tester.test(
-        _test_brand_catalog_degrades_gracefully_when_brand_package_missing, "缺少品牌包时品牌目录采集降级为空"
+        _test_brand_catalog_degrades_gracefully_when_brand_package_missing, "缺少品牌包时品牌目录采集回退为空"
     )
     return tester

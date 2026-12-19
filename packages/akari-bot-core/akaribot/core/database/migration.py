@@ -1,6 +1,6 @@
 """按包注册的数据库迁移。
 
-每个包在 ``migrations/`` 下声明 revision。执行顺序固定如下：
+每个包在 ``migrations/`` 下声明迁移记录（revision）。执行顺序固定如下：
 
 - 先执行 core 的全部待应用 revision。
 - 再按包名依次执行各模块包。
@@ -12,7 +12,7 @@ core 的表重命名与数据回填必须先完成，模块包的列重命名随
 
 - MySQL 的 DDL 会自动提交，无法将 DDL 与写入 ``schema_migrations`` 纳入同一事务。
   中途失败后重新运行时，非幂等迁移会重复施加变更，因此每一步均需要先检查再执行。
-- SQLite 支持事务性 DDL，Runner 会将单条 revision 连同版本记录包裹在同一事务中。
+- SQLite 支持事务性 DDL，迁移执行器会将单条 revision 连同版本记录包裹在同一事务中。
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ CORE_PACKAGE = "core"
 # 包内迁移目录的约定名称。包若在 manifest 中声明了 migrations，则以声明为准。
 MIGRATIONS_DIRNAME = "migrations"
 
-# 支持事务性 DDL 的方言。其余方言仅按先检查再执行的方式保证可重复执行。
+# 支持事务性 DDL 的数据库方言，其余方言通过先检查再执行保证幂等性。
 TRANSACTIONAL_DIALECTS = ("sqlite",)
 
 _LOADED: dict[tuple[str, str], "MigrationModule"] = {}
@@ -69,7 +69,7 @@ class MigrationContext:
 
     def quote(self, ident: str) -> str:
         """
-        按方言给标识符加引号。
+        按方言为标识符添加引号。
 
         :param ident: 表名或列名。
         :return: 加引号后的标识符。
@@ -284,7 +284,7 @@ class MigrationModule:
     :param package: 所属包名。
     :param revision: revision 标识符。
     :param path: 迁移文件路径。
-    :param checksum: 文件源码的 sha256。
+    :param checksum: 文件源码的 SHA-256 哈希值。
     :param depends_on: 同包内必须先执行的 revision。
     :param upgrade: 升级函数。
     :param downgrade: 回退函数，未声明时为 ``None``。
@@ -440,7 +440,7 @@ class MigrationRunner:
 
     @classmethod
     def _warn_checksum_drift(cls, discovered: dict[str, list[MigrationModule]], applied: dict) -> None:
-        # 开发阶段修改迁移文件属于常态，此处仅告警不阻断，
+        # 开发阶段修改迁移文件属于常态，此处仅输出告警并继续执行，
         # 生产环境发生静默修改时同样会保留该告警记录。
         for package, modules in discovered.items():
             for module in modules:
@@ -518,8 +518,8 @@ class MigrationRunner:
     async def stamp(cls, package: str, revisions: list[str]) -> None:
         """仅将 revision 标记为已应用并跳过执行。
 
-        供旧数据库版本号转换与手动跳过使用。包不存在时其 revision 不会被发现，此处仍正常写入记录，
-        以便后续安装该包时不再重复执行历史步骤。
+        供旧数据库版本号转换与手动跳过使用。即使目标包尚未安装而无法发现其 revision，此处仍正常写入记录，
+        避免后续安装该包时重复执行历史步骤。
 
         :param package: 包名。
         :param revisions: revision 列表。

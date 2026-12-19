@@ -11,7 +11,7 @@ def extract_session_id(value, attr: str) -> str | None:
     """从字符串或会话对象中提取平台 ID。
 
     :param value: ID 字符串或 MessageSession / FetchedMessageSession 实例。
-    :param attr: 要读取的 SessionInfo 属性名。
+    :param attr: 要读取的 SessionInfo 属性名称。
     """
     if isinstance(value, str):
         return value
@@ -65,7 +65,7 @@ class DBModel(Model):
             return None
         if create:
             # resolve_union 返回至模块记录创建之前，其他进程可能已删除对应 Union。
-            # 在 mutation 域内重新锁定核心记录，确保核心记录存在与模块记录创建归属于同一事务。
+            # 在 `union_mutation` 上下文中重新锁定核心记录，确保核心记录校验与模块记录创建位于同一事务。
             async with union_mutation():
                 async with in_transaction("default") as connection:
                     current = await (

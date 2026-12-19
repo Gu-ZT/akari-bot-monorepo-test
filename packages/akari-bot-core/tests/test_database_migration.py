@@ -26,7 +26,7 @@ from akaribot.core.registry import PackageRegistry
 from akaribot.testing import Tester, func_case
 from akaribot.core.utils.url_audit import GlobalURLAllowlist, GlobalURLBlocklist
 
-# 样本数据库随 core 包分发，与当前用例属于同一成员包，按照测试文件位置定位即可。
+# 样本数据库随 core 包提供，与当前用例属于同一成员包，按照测试文件位置定位即可。
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "db"
 
 MAIMAI_PACKAGE = "akari-bot-module-maimai"
@@ -89,7 +89,7 @@ async def _test_discovery_covers_legacy_map():
     expected = {(package, revision) for entries in LEGACY_MAP.values() for package, revision in entries}
     actual = {(package, module.revision) for package, modules in discovered.items() for module in modules}
     order = MigrationRunner._order(discovered, None)
-    # 历史版本号仅记录至 LATEST_LEGACY_VERSION，后续追加的 revision 通过常规升级流程执行，因此按包含关系检查。
+    # 历史版本号仅记录至 `LATEST_LEGACY_VERSION`，后续追加的迁移记录（revision）通过常规升级流程执行，因此按包含关系检查。
     return (
         expected <= actual
         and ("akari-bot-module-captcha", "0001_reminder_stage") in actual
@@ -476,13 +476,15 @@ async def _test_sqlite_rebuild_revisions_remain_atomic():
 @func_case
 async def test_database_migration(tester: Tester):
     await tester.test(_test_discovery_covers_legacy_map, "迁移发现结果与旧版本号对照表一致")
-    await tester.test(_test_revision_order_follows_dependencies, "迁移按依赖排序且拒绝重名、缺依赖与成环")
+    await tester.test(_test_revision_order_follows_dependencies, "迁移按依赖排序且拒绝重名、缺少依赖与成环")
     await tester.test(_test_migration_context_ddl_helpers, "迁移上下文的探测与 DDL 在 SQLite 上自洽")
-    await tester.test(_test_new_database_applies_all_revisions, "新库执行全部 revision 并留下完整版本记录")
+    await tester.test(_test_new_database_applies_all_revisions, "新数据库执行全部迁移记录并写入完整版本记录")
     await tester.test(_test_core_revisions_upgrade_v1_shaped_tables, "core revision 在 v2 之前的结构上实际生效")
-    await tester.test(_test_legacy_fixtures_reach_latest_schema, "六个旧版本样本库均升到最新结构且重跑为 no-op")
-    await tester.test(_test_missing_module_package_is_skipped, "模块包缺席时跳过其 revision 且不触碰其表")
-    await tester.test(_test_checksum_mismatch_only_warns, "已应用迁移的 checksum 变化只告警不阻断")
+    await tester.test(
+        _test_legacy_fixtures_reach_latest_schema, "6 个旧版本样本数据库均升级至最新结构且重新运行具备幂等性"
+    )
+    await tester.test(_test_missing_module_package_is_skipped, "模块包未安装时跳过其迁移记录且保持数据表不变")
+    await tester.test(_test_checksum_mismatch_only_warns, "已应用迁移的 checksum 变化仅告警不阻断")
     await tester.test(_test_stamp_is_idempotent, "stamp 可重复执行且允许记录未发现的 revision")
     await tester.test(_test_downgrade_requires_entry_and_known_target, "回退要求 revision 声明入口且目标存在")
     await tester.test(_test_sqlite_upgrade_and_stamp_roll_back_together, "SQLite 升级与版本记录失败同时回滚")

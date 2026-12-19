@@ -45,8 +45,8 @@ def resolve_table_columns(
 ) -> int:
     """按高度上限反算表格的列数。
 
-    :param sizes: 各节的条目数量，均大于零。
-    :param separators: 区隔行的数量，一并计入高度。
+    :param sizes: 各节的条目数量，均大于 0。
+    :param separators: 分隔行的数量，一并计入高度。
     :param minimum: 列数下限。
     :param max_rows: 高度上限。
     :return: 列数。

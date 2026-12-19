@@ -38,18 +38,18 @@ NOTICE_FALLBACK_LOCALE = "zh_cn"
 # 已发送公告的场景记录，以单个键存储，避免为每个场景创建记录行而污染存储表。
 NOTIFIED_STORED_KEY = "retired_notified"
 
-# 公告延迟推送的时间区间（秒）。通过随机取值实现错峰，因为多个场景常在同一时段活跃，
+# 公告延迟推送的时间区间（单位为秒）。通过随机取值实现错峰，因为多个场景常在同一时段活跃，
 # 固定延迟会导致公告在同一时间集中发送，进而触发平台的频率限制。
 RETIRED_NOTIFY_DELAY_MIN = 300
 RETIRED_NOTIFY_DELAY_MAX = 86400
 
 # 已排入延时队列但尚未推送的场景，避免等待期间收到连续消息时重复排队。
-# 仅保存在进程内存中，重启即清空。因为已发送记录仅在推送成功后写入数据库，重启后将自动重新排队。
+# 仅保存在进程内存中，重启即清空。因为已发送记录仅在推送成功后写入数据库，重启后会自动重新排队。
 pending_notices: set[str] = set()
 _notice_tasks: set[asyncio.Task] = globals().get("_notice_tasks", set())
 
 # `enqueue_notice` 的判断与 set 占位之间包含 await，需要通过互斥锁保护。
-# 锁仅覆盖判断与占位操作，实际的延时投递不在临界区内。
+# 锁仅覆盖判断与占位操作，实际的延时投递在释放锁后执行。
 _notice_enqueue_lock = asyncio.Lock()
 
 # 内存状态为唯一来源，写入数据库时全量覆盖。
@@ -61,7 +61,7 @@ _notified_lock = asyncio.Lock()
 _notified_write_lock = asyncio.Lock()
 _MISSING_NOTIFIED = object()
 
-# 迁移关系的分隔符，配置形如 "QQ -> QQBot"。
+# 迁移关系的分隔符，配置形如 `"QQ -> QQBot"`。
 RETIRED_ROUTE_SEPARATOR = "->"
 
 # 退役实例上仍可执行的模块，命令路径与正则路径共用该套判断规则。
@@ -182,7 +182,7 @@ def filter_retired_targets(target_ids: list[str]) -> list[str]:
 
 
 def should_yield_channel(target_id: str, channels: dict[str, int], channel_id: int) -> bool:
-    """判断退役场景是否应当将消息避让给同通道内的其他场景处理。
+    """判断退役场景是否应当将消息交由同通道内的其他场景处理。
 
     :param target_id: 当前场景 ID。
     :param channels: 同组内“场景 ID → 消息通道编号”的映射。
@@ -207,7 +207,7 @@ async def _load_notified() -> dict[str, str]:
         return _notified
 
     async with _notified_lock:
-        # 等待获取锁期间可能已通过其他协程完成加载，获取锁后需要重新确认。
+        # 等待获取锁期间可能已由其他协程完成加载，获取锁后需要重新确认。
         if _notified is not None:
             return _notified
 
@@ -324,8 +324,8 @@ def build_notice(client_name: str, locale: str, prefix: str) -> list:
 
 
 async def _deliver_notice(session_info, delay: int) -> None:
-    # 仅在推送成功后记录已发送状态。发送失败通常意味着场景已失效（如群聊解散或机器人被移出），
-    # 因此不重试，待进程重启后由该场景的下一条消息重新触发排队。
+    # 仅在推送成功后记录已发送状态。发送失败通常意味着场景已失效（例如群聊解散或机器人被移出），
+    # 因此放弃本次投递，待进程重启后由该场景的下一条消息重新触发排队。
     target_id = session_info.target_id
     try:
         await asyncio.sleep(delay)
@@ -338,7 +338,7 @@ async def _deliver_notice(session_info, delay: int) -> None:
             session_info.locale.locale,
             session_info.prefixes[0] if session_info.prefixes else "~",
         )
-        # 传入包含单个元素的会话列表，使按通道合并仅划分出一组，公告不会被转投至同通道的其他平台。
+        # 传入仅包含当前会话的列表，使按通道合并仅生成 1 组，确保公告仅投递至当前平台。
         await bot.post_message("*", message, session_list=[session_info])
         await mark_notified(target_id)
         Logger.info(f"Delivered retired notice to {target_id}.")

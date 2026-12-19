@@ -21,7 +21,7 @@ from akaribot.core.types.module.component_meta import *
 
 
 class Bind:
-    """平台消息元素与绑定键的映射表。"""
+    """模块组件绑定命名空间，提供命令、正则、定时任务、Hook 与事件等注册装饰器。"""
 
     class Module:
         def __init__(self, module_name: str):
@@ -42,22 +42,17 @@ class Bind:
             parallel: bool = False,
             priority: int = 1,
         ):
-            """
-            绑定模块命令。
+            """绑定模块命令。
 
-            命令模板语法参见 :func:`core.builtins.parser.args.parse_template`。
+            命令模板语法参见 :func:`akaribot.core.builtins.parser.args.parse_template`。
             模板中的参数与选项可直接映射为被装饰函数的参数：
 
             - ``<name>``：位置参数，对应同名函数参数。未提供时使用默认值或 ``None``。
             - ``[flag]``：标志选项，对应同名函数参数，标注为 ``bool`` 时直接解析为表示选项是否传入的布尔值。
-            - ``[-b]`` / ``[--foo <bar>]``：以连字符开头的选项，对应同名函数参数，参数名中的
-              下划线按连字符匹配（例如参数 ``no_cover`` 对应 ``--no-cover``）。
-              带子参数且仅包含单个子参数时，将该子参数的值直接传入。
+            - ``[-b]`` / ``[--foo <bar>]``：以连字符开头的选项，对应同名函数参数，参数名中的下划线按连字符匹配（例如参数 ``no_cover`` 对应 ``--no-cover``）。带单个子参数时，将该子参数的值直接传入。
             - 也可直接使用选项的子参数名，例如 ``[-p <page>]`` 对应函数参数 ``page``。
-            - ``-i``、``<address:port>`` 等无法作为函数参数名的模板元素，可用 ``Param``
-              标注指定对应的模板元素，例如 ``data: Param("-i", bool) = False``。
-            - ``(a|b)`` / ``[a|b]``：互斥字面量选项，可用 ``Choice`` 标注按顺序接收命中项，
-              例如 ``status: Choice(bool)``。
+            - ``-i``、``<address:port>`` 等无法作为函数参数名的模板元素，可用 ``Param`` 标注指定对应的模板元素，例如 ``data: Param("-i", bool) = False``。
+            - ``(a|b)`` / ``[a|b]``：互斥字面量选项，可用 ``Choice`` 标注按顺序接收匹配项，例如 ``status: Choice(bool)``。
 
             示例：
 
@@ -183,10 +178,10 @@ class Bind:
             timeout: float = 5.0,
             server_scope: bool = False,
         ):
-            """注册带名称的 Hook 或 parser 入口订阅。
+            """注册带名称的 Hook 或解析器入口订阅。
 
             :param name: 带名称的能力名称。入口订阅时可作为固定订阅 ID 后缀。
-            :param point: ``HookPoint`` 入口常量或其字符串值。与 name 同时提供时通过入口索引查找。
+            :param point: ``HookPoint`` 入口常量或其字符串值。与 ``name`` 同时提供时通过入口索引查找。
             :param priority: 入口订阅优先级，升序执行。
             :param available_for: 入口订阅的平台限制，语义与 ``command`` 相同。
             :param exclude_from: 入口订阅的平台排除，语义与 ``command`` 相同。
@@ -252,7 +247,7 @@ class Bind:
             version: int = 1,
             migrate=None,
         ):
-            """Declare module-owned in-memory state managed across reloads."""
+            """声明由框架跨热重载管理的模块内存状态。"""
             return ModuleRuntimeManager.state(
                 self.module_name,
                 name,
@@ -270,7 +265,7 @@ class Bind:
             default_factory=dict,
             version: int = 1,
         ):
-            """Declare an in-memory cache invalidated when its version changes."""
+            """声明版本变化时自动失效的模块内存缓存。"""
             return self.state(
                 name,
                 default_factory=default_factory,
@@ -286,7 +281,7 @@ class Bind:
             *,
             timeout: float = 10,
         ) -> RuntimeResource:
-            """Declare a lazy resource owned by the framework-managed runtime."""
+            """声明由框架运行时按需创建并托管的模块资源。"""
             return ModuleRuntimeManager.resource(
                 self.module_name,
                 name,
@@ -296,15 +291,15 @@ class Bind:
             )
 
         def cache_path(self, name: str, *, version: int = 1):
-            """Return a versioned module cache directory managed by the framework."""
+            """返回由框架管理的带版本号的模块缓存目录。"""
             return ModuleRuntimeManager.cache_path(self.module_name, name, version)
 
         def cleanup(self, callback, *, name: str | None = None, timeout: float = 10):
-            """Register an idempotent cleanup that runs when this generation stops."""
+            """注册当前模块版本停止时执行的幂等清理回调。"""
             return ModuleRuntimeManager.cleanup(self.module_name, callback, name=name, timeout=timeout)
 
         def spawn(self, awaitable, *, name: str | None = None, suppress_errors=()):
-            """Create a tracked background task owned by this module runtime."""
+            """创建归属当前模块运行时的受追踪后台任务。"""
             return ModuleRuntimeManager.spawn(
                 self.module_name,
                 awaitable,
@@ -367,11 +362,10 @@ class Bind:
             """声明模块的配置模板。
 
             .. deprecated::
-                请改用 :func:`akaribot.core.builtins.config.decorator.on_module_config`。
-                该方法要求配置模板反向导入模块对象（``from . import <模块变量>``），
-                同包内任何文件在顶层读取该模板都会与包的初始化互相等待而形成循环导入。
+                改用 :func:`akaribot.core.builtins.config.decorator.on_module_config`。
+                该方法要求配置模板反向导入模块对象（``from . import <模块变量>``），同包内任何文件在顶层读取该模板都会与包的初始化互相等待而形成循环导入。
 
-            :param cls: 要装饰的配置类，为 None 时返回装饰器。
+            :param cls: 要装饰的配置类，为 ``None`` 时返回装饰器。
             :param secret: 是否将该配置的值视为敏感信息并加密存储。
             """
 
@@ -390,7 +384,7 @@ def _caller_package_root(frame) -> Path | None:
         return entry.root
     caller_package = frame.f_globals.get("__package__") or ""
     if isinstance(caller_package, str) and caller_package:
-        # 沿包前缀由外向内查找首个包含 __file__ 的常规包目录，跳过无 __file__ 的命名空间包。
+        # 沿包前缀由外向内查找首个包含 `__file__` 的常规包目录，跳过无 `__file__` 的命名空间包。
         parts = [part for part in caller_package.split(".") if part]
         for depth in range(1, len(parts) + 1):
             pkg = sys.modules.get(".".join(parts[:depth]))
@@ -423,14 +417,12 @@ def module(
     exclude_from: str | list | tuple = "",
     support_languages: str | list | tuple | None = None,
 ):
-    """
-    绑定模块。
+    """绑定模块。
 
     模块是否存在在线文档由框架自动判断，依据为模块包根目录下是否存在 ``docs/index.md``。
 
     :param module_name: 绑定的命令前缀。
-    :param alias: 此命令的别名。
-    同时用于命令解析。此项不为空时会尝试解析其中的语法，并将结果存入 MessageSession.parsed_msg。
+    :param alias: 此命令的别名，同时用于命令解析。此项非空时会尝试解析其中的语法，并将结果存入 ``MessageSession.parsed_msg``。
     :param desc: 此命令的简介。
     :param recommend_modules: 推荐启用的其他模块。
     :param required_admin: 此命令是否需要场景管理员权限。
@@ -443,19 +435,18 @@ def module(
     :param required_superuser: 将此命令设为仅机器人的超级用户可执行，默认为 ``False``。
     :param required_base_superuser: 将此命令设为仅机器人的基础超级用户可执行，默认为 ``False``。
     :param required_bot_permissions: 启用模块前要求机器人具备的平台权限字段。
-    :param suppress_invalid_prompt: 命令未能匹配任何模板时是否抑制语法错误提示。
-        适用于按平台分流且未匹配模板属于预期结果的模块，默认为 ``False``。
+    :param suppress_invalid_prompt: 命令未能匹配任何模板时是否抑制语法错误提示，适用于按平台分流且未匹配模板属于预期结果的模块，默认为 ``False``。
     :param available_for: 此命令支持的平台列表，默认为 ``*``。
     :param exclude_from: 此命令排除的平台列表。
     :param support_languages: 此命令支持的语言列表。
     """
 
-    # 调用方即定义模块本身，外层为 importlib，获取的值为 "importlib._bootstrap"。
+    # 调用方即定义模块本身，外层为 `importlib`，模块名称为 `importlib._bootstrap`。
     frame = inspect.currentframe().f_back
     caller_module = frame.f_globals["__name__"]
 
-    # 包名由发现层解析，避免按调用方文件路径推导在目录布局变化时返回空字符串，
-    # 进而影响热重载、locale 变更检测、依赖图与模块卸载。
+    # 包名由发现层解析，避免按文件路径推导在目录布局变化时返回空字符串。
+    # 空包名会影响热重载、locale 变更检测、依赖图与模块卸载。
     entry = PackageRegistry.by_import_path(caller_module)
     py_module_name = entry.stem if entry and entry.kind == "module" else ""
     package_root = _caller_package_root(frame)

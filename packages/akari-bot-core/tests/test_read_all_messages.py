@@ -248,17 +248,17 @@ async def test_read_all_messages(tester: Tester):
     await tester.test(_test_unsupported_reason_regex, "正则模块受限判定")
     await tester.test(_test_event_module_markdown_strikethrough, "事件模块菜单删除线")
     await tester.test(_test_regex_blocked_when_cannot_read_all, "无权限时正则不参与匹配")
-    await tester.test(_test_regex_allowed_when_can_read_all, "有权限时正则照常匹配")
+    await tester.test(_test_regex_allowed_when_can_read_all, "有权限时正则正常匹配")
     await tester.test(_test_base_module_still_exempt, "base 模块仍豁免")
     await tester.test(_test_non_regex_module_unaffected, "未标记模块不受影响")
-    await tester.test(_test_enable_regex_module_is_rejected, "启用正则模块被拒")
-    await tester.test(_test_enable_rss_module_is_rejected, "启用推送模块被拒")
-    await tester.test(_test_enable_event_module_is_rejected, "启用事件模块被拒")
+    await tester.test(_test_enable_regex_module_is_rejected, "启用正则模块被拒绝")
+    await tester.test(_test_enable_rss_module_is_rejected, "启用推送模块被拒绝")
+    await tester.test(_test_enable_event_module_is_rejected, "启用事件模块被拒绝")
     await tester.test(_test_enable_event_module_warns_permissions, "事件模块权限提醒")
     await tester.test(
         _test_enable_captcha_is_rejected_when_bot_permissions_are_missing, "Captcha 缺少机器人权限时拒绝启用"
     )
     await tester.test(_test_enable_captcha_allows_unknown_bot_permissions, "未知机器人权限不误拒绝 Captcha")
     await tester.test(_test_enable_all_skips_modules_with_missing_bot_permissions, "批量启用跳过缺少机器人权限的模块")
-    await tester.test(_test_enable_plain_module_still_works, "普通模块照常启用")
+    await tester.test(_test_enable_plain_module_still_works, "普通模块正常启用")
     return tester

@@ -122,7 +122,7 @@ def _json_safe(value: Any) -> Any:
 
 
 def _default_text(value: Any) -> Any:
-    # 可调用默认值（uuid4、list 等）的生成结果必须在运行时确定，此处使用 null 表示由模型自行生成。
+    # 可调用默认值（`uuid4`、`list` 等）的生成结果必须在运行时确定，此处使用 `null` 表示由模型自行生成。
     return None if callable(value) else _json_safe(value)
 
 
@@ -267,7 +267,7 @@ async def _write(coro: Any, table: str) -> Any:
 
 
 async def _table_rows(model: Any) -> int | None:
-    # 包已安装但实例尚未创建该表时无法读取条数，此时保留表并如实返回未知，避免单个数据表导致整份清单异常。
+    # 包已安装但实例尚未创建该数据表时无法读取行数，此时保留该表并返回未知，避免单个数据表导致整份清单异常。
     try:
         return await model.all().count()
     except Exception:  # noqa: BLE001 - 不同后端缺少数据表的异常类型不同，统一按未知处理。
@@ -318,7 +318,7 @@ async def _rows(
     if search.strip():
         conditions.append(_search_query(fields, table, search))
     query = model.filter(*conditions)
-    # 大表执行 COUNT 会触发全表扫描，分页时可跳过总数统计。此时 total 返回 null，由调用方保留上次结果。
+    # 大表执行 `COUNT` 会触发全表扫描，分页时可跳过总数统计，此时 `total` 返回 `null` 并由调用方保留上次结果。
     total = await query.count() if count else None
     rows = await query.order_by(*terms).limit(limit).offset(offset).values(*fields)
     return {
@@ -354,7 +354,7 @@ async def _set(table_name: str, *, key: str, assignments: Sequence[str]) -> dict
     converted_key = _coerce(_column_or_fail(fields, table, pk_name), key, table=table, column=pk_name)
     from tortoise.transactions import in_transaction
 
-    # 连接名称必须明确指定。实例同时挂载 default 与 local 2 个数据库，省略连接名称会被 Tortoise 拒绝。
+    # 连接名称必须明确指定，实例同时挂载 `default` 与 `local` 2 个数据库，省略连接名称会被 Tortoise 拒绝。
     async with in_transaction("default"):
         updated = await _write(model.filter(**{pk_name: converted_key}).update(**values), table)
     if not updated:

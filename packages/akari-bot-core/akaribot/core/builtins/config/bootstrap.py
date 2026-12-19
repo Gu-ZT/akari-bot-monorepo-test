@@ -32,7 +32,7 @@ def ensure_fields(cls: type) -> None:
         return
     if cls in _ensured:
         return
-    # 模板类在导入阶段即补充缺失键，导入方未必已完成初始化（如单独导入某个包的 config 模块）。
+    # 模板类在导入阶段即补充缺失键，导入方未必已完成初始化（例如单独导入某个包的 config 模块）。
     bootstrap_config()
     for field in cls.__config_fields__.values():
         if source.has(field["q"], field["secret"], field["table_name"]):

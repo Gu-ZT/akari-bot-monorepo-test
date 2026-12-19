@@ -9,8 +9,8 @@ submenu: 钩子
 
 说明：
 
-- 每次执行命令或匹配正则表达式时，`Info.command_parsed` 加一。
-- 每条消息解析结束时，`Info.message_parsed` 加一。
+- 每次执行命令或匹配正则表达式时，`Info.command_parsed` 加 1。
+- 每条消息解析结束时，`Info.message_parsed` 加 1。
 - 若 `enable_analytics` 已启用，此 Hook 同时向 `analytics_data` 数据表写入记录，保存场景、发送者、命令、模块和模块类型。
 - 若数据表写入失败，此 Hook 仅记录日志，命令仍然正常结束。
 

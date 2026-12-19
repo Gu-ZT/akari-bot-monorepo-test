@@ -121,7 +121,7 @@ def test_collect_config_tables(tmp_path: Path):
 
 
 def test_collect_config_fallback_and_required(tmp_path: Path):
-    """core.entrypoints.doc_facts 表名回退、必填字段与无用例文件测试。"""
+    """core.entrypoints.doc_facts 表名回退、必填字段与无效能力文件测试。"""
     package_dir = tmp_path / "demo"
     _write(
         package_dir,
@@ -481,7 +481,7 @@ def test_disk_cache_hit_invalidation_and_corrupt_fallback(tmp_path: Path, monkey
     assert first["aliases"] == ["cd"]
     assert [f["name"] for f in first["config"][0]["fields"]] == ["enable"]
 
-    # 再次读取直接命中磁盘缓存，不触发未缓存全量计算。
+    # 再次读取直接命中磁盘缓存，无需重新全量计算。
     w2: list[str] = []
     with patch.object(doc_facts, "_collect_package_facts_uncached", side_effect=AssertionError("should hit cache")):
         second = collect_package_facts(package_dir, w2)
@@ -500,7 +500,7 @@ def test_disk_cache_hit_invalidation_and_corrupt_fallback(tmp_path: Path, monkey
     third = collect_package_facts(package_dir, [])
     assert [f["name"] for f in third["config"][0]["fields"]] == ["enable", "timeout"]
 
-    # 新增与删除源码文件后目录指纹变化并触发重新计算。
+    # 新增与删除源码文件后目录校验信息变化并触发重新计算。
     extra = package_dir / "extra.py"
     _write(package_dir, "extra.py", 'from akaribot.core.api import module\nm2 = module("extra", alias="ex")\n')
     fourth = collect_package_facts(package_dir, [])
@@ -516,7 +516,7 @@ def test_disk_cache_hit_invalidation_and_corrupt_fallback(tmp_path: Path, monkey
     assert sixth == fifth
     assert json.loads(cache_files[0].read_text(encoding="utf-8"))["schema"] == doc_facts._CACHE_SCHEMA
 
-    # 缓存路径不可写时静默回退，不影响正常采集结果。
+    # 缓存路径不可写时静默回退并保持正常采集结果。
     blocker = tmp_path / "not_a_dir"
     blocker.write_text("file", encoding="utf-8")
     monkeypatch.setenv("AKARI_DOC_FACTS_CACHE_DIR", str(blocker / "nested"))

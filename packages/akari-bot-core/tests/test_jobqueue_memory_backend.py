@@ -1,4 +1,4 @@
-"""脱离 JobQueue ORM 表独立验证共享运行时接口约定。"""
+"""JobQueue 内存后端与共享运行时接口约定单元测试。"""
 
 import asyncio
 from contextlib import asynccontextmanager

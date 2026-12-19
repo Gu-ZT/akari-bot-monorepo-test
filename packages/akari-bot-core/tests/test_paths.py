@@ -21,7 +21,7 @@ def _repository_root() -> Path:
 
 PROJECT_ROOT = _repository_root()
 
-# 子进程脚本，读取实例目录相关取值并打印，用于验证环境变量在导入阶段生效。
+# 子进程脚本，读取并输出实例目录路径，用于验证环境变量在导入阶段生效。
 PROBE = (
     "from akaribot.core.paths import Paths; "
     "print('INSTANCE', Paths.instance); "
@@ -62,8 +62,8 @@ def _test_defaults_to_process_cwd():
 
 
 def _test_instance_dir_env_selects_instance():
-    # config 的检查仅在未设置 AKARI_CONFIG_PATH 时成立。测试框架会将该变量指向临时
-    # 配置路径，此处先移除该环境变量，避免用例结果受外层环境影响。
+    # config 的检查仅在未设置 AKARI_CONFIG_PATH 时成立。
+    # 测试框架会将该变量指向临时配置路径，此处先移除该环境变量，避免用例结果受外层环境影响。
     with tempfile.TemporaryDirectory() as tmp:
         instance = Path(tmp) / "inst"
         values = _probe({INSTANCE_DIR_ENV: str(instance), "AKARI_CONFIG_PATH": ""})
@@ -172,9 +172,9 @@ async def test_paths(tester: Tester):
     await tester.test(_test_config_path_env_wins_over_instance, "AKARI_CONFIG_PATH 优先于实例目录")
     await tester.test(_test_tests_dir_is_not_instance_relative, "测试目录不随实例目录变化")
     await tester.test(_test_import_does_not_create_directories, "导入 akaribot.core.constants 无副作用")
-    await tester.test(_test_ensure_creates_only_named_directories, "ensure 只创建指定子目录")
+    await tester.test(_test_ensure_creates_only_named_directories, "ensure 仅创建指定子目录")
     await tester.test(_test_ensure_rejects_non_directory_names, "ensure 拒绝非目录属性名")
     await tester.test(_test_as_dict_lists_every_instance_directory, "as_dict 覆盖全部子目录")
-    await tester.test(_test_private_data_is_lazy, "私有目录惰性创建")
+    await tester.test(_test_private_data_is_lazy, "私有目录按需创建")
     await tester.test(_test_private_data_lives_under_data, "私有目录位于 data/private 之下")
     return tester

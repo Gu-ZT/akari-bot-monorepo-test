@@ -35,10 +35,10 @@ from akaribot.testing import func_case, Tester
 from akaribot.testing.mock.config import mock_config
 from akaribot.testing.timing import TIME_SCALE
 
-# 每次连接都会新建 httpx 客户端（包含 SSLContext），低速环境下单次握手可达秒级，统一按 TIME_SCALE 调整超时上限。
+# 每次连接均会新建 `httpx` 客户端（包含 `SSLContext`），低速环境下单次握手可达秒级，统一按 `TIME_SCALE` 调整超时上限。
 _WS_TIMEOUT_SECONDS = 3 * TIME_SCALE
 _WS_WAIT_SECONDS = 10 * TIME_SCALE
-# 拉长心跳间隔，避免 keepalive ping 超时干扰通信用例。
+# 延长心跳间隔，避免 keepalive ping 超时干扰通信用例。
 _WS_HEARTBEAT_SECONDS = 30
 
 
@@ -55,7 +55,7 @@ async def _wait_control_plane_idle(
     peers: list[type[JobQueueBase]],
     timeout: float,
 ) -> None:
-    # 等待其他节点的 ready/welcome 握手与处理任务完成，避免与用例投递争用出站槽位。
+    # 等待其他节点的 `ready`/`welcome` 握手与处理任务完成，避免与用例投递争用出站槽位。
     deadline = asyncio.get_running_loop().time() + timeout
     while True:
         async with hub._lock:
@@ -122,7 +122,7 @@ async def _websocket_peers(
             peers.append(WebSocketPeer)
         pollers = [asyncio.create_task(peer.check_job_queue()) for peer in peers]
         await asyncio.gather(*(peer.wait_ready(timeout=_WS_WAIT_SECONDS) for peer in peers))
-        # wait_ready 仅保证各节点已注册，ready/welcome 握手消息可能仍在处理任务或 Hub 出站队列中。
+        # `wait_ready` 仅保证各节点已注册，`ready`/`welcome` 握手消息可能仍在处理任务或 Hub 出站队列中。
         await _wait_control_plane_idle(hub, peers, _WS_WAIT_SECONDS)
         yield hub, peers
     finally:
@@ -137,7 +137,7 @@ async def _websocket_peers(
         if owns_hub:
             await hub.close()
         else:
-            # 共享 Hub 时等待断线清理完成并移除节点记录，确保后续用例拥有干净的节点目录。
+            # 共享 Hub 时等待断开连接后的清理完成并移除节点记录，确保后续用例在空白节点目录下运行。
             peer_names = {peer.name for peer in peers}
             async with asyncio.timeout(2):
                 while any(name in hub.connections for name in peer_names):
@@ -375,7 +375,7 @@ async def _test_websocket_frame_size_limit_cleans_waiter():
             await caller.call(receiver.name, "websocket.large", "x" * 4096, timeout=_WS_TIMEOUT_SECONDS)
             return False
         except RpcProtocolError as exc:
-            # 节点的 ready/welcome 信号可能仍在同一 Hub 中异步结束。此处仅验证超限调用
+            # 节点的 `ready`/`welcome` 信号可能仍在同一 Hub 中异步结束。此处仅验证超限调用
             # 自身未残留等待方或投递任务，避免将无关生命周期投递误判定为泄漏。
             return not caller._pending and exc.task_id not in hub.deliveries
 
@@ -521,7 +521,7 @@ async def _test_websocket_event_driven_wakeup_and_single_encode(shared_hub: WebS
         await asyncio.gather(*(peer.wait_ready(timeout=_WS_WAIT_SECONDS) for peer in peers))
         await _wait_control_plane_idle(hub, peers, _WS_WAIT_SECONDS)
 
-        # 预热一次后连续执行 5 次串行 RPC。若回退至 100 ms 轮询，5 次往返至少需要约 1000 ms。
+        # 预热 1 次后连续执行 5 次串行 RPC。若回退至 100 ms 轮询，5 次往返至少需要约 1000 ms。
         assert await caller.call(receiver.name, "websocket.fast", "warmup", timeout=_WS_TIMEOUT_SECONDS) == "warmup"
         dumps_count = 0
         original_dumps = orjson.dumps
@@ -538,7 +538,7 @@ async def _test_websocket_event_driven_wakeup_and_single_encode(shared_hub: WebS
                     receiver.name, "websocket.fast", {"seq": seq}, timeout=_WS_TIMEOUT_SECONDS
                 ) == {"seq": seq}
         elapsed = time.perf_counter() - started
-        # 每次往返仅编码 5 帧（send_many 命令、Hub 转发请求、command_result 响应、响应帧、Hub 转发响应）。
+        # 每次往返仅编码 5 帧（`send_many` 命令、Hub 转发请求、`command_result` 响应、响应帧、Hub 转发响应）。
         return elapsed < 0.25 * TIME_SCALE and dumps_count == 25
     finally:
         for peer in peers:
@@ -612,7 +612,7 @@ async def _test_websocket_peer_states_cache_and_invalidation(shared_hub: WebSock
             if refreshed is None or command_calls != 1:
                 return False
 
-        # 对端断开连接后，Hub 广播 stopped 状态使本地缓存立即失效。
+        # 对端断开连接后，Hub 广播 `stopped` 状态使本地缓存立即失效。
         await receiver.backend.close()
         await _wait_until(
             lambda: (
@@ -749,7 +749,7 @@ async def _test_websocket_transient_disconnect_reconnects_and_recovers():
         if await caller.call(receiver.name, "websocket.recover", 1, timeout=_WS_TIMEOUT_SECONDS) != 1:
             return False
 
-        # 模拟 Hub 重启。执行中的调用应立即抛出 RpcUnavailableError，客户端进入指数退避重连。
+        # 模拟 Hub 重启。执行中的调用应立即抛出 `RpcUnavailableError`，客户端进入指数退避重连。
         inflight = asyncio.create_task(
             caller.call(receiver.name, "websocket.hang-before-restart", None, timeout=_WS_TIMEOUT_SECONDS)
         )
@@ -865,7 +865,7 @@ async def test_jobqueue_websocket_backend(tester: Tester):
         )
         await tester.test(
             partial(_test_websocket_disconnect_wakes_outstanding_call, shared_hub),
-            "WebSocket 目标断线立即唤醒调用方",
+            "WebSocket 目标断开连接立即唤醒调用方",
         )
         await tester.test(
             _test_websocket_settings_use_mode_and_url_as_single_source,
@@ -901,7 +901,7 @@ async def test_jobqueue_websocket_backend(tester: Tester):
         )
         await tester.test(
             partial(_test_websocket_peer_states_cache_and_invalidation, shared_hub),
-            "WebSocket 本地节点状态缓存命中与断线失效",
+            "WebSocket 本地节点状态缓存命中与断开连接失效",
         )
         await tester.test(
             _test_websocket_oversized_traceback_truncates_to_fit,

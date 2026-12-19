@@ -209,7 +209,7 @@ async def _test_unloaded_is_unavailable():
 async def test_regex_filter_order(tester: Tester):
     """core.builtins.parser.message 正则平台筛选与执行锁测试"""
     await tester.test(_test_lock_acquired_once, "执行锁互斥测试")
-    await tester.test(_test_lock_released_can_reacquire, "执行锁释放后重取测试")
+    await tester.test(_test_lock_released_can_reacquire, "执行锁释放后重新获取测试")
     await tester.test(_test_available_for_restricts_platform, "平台限定测试")
     await tester.test(_test_available_for_empty_blocks_all, "空列表全禁测试")
     await tester.test(_test_exclude_from_takes_precedence, "排除优先测试")
@@ -220,6 +220,6 @@ async def test_regex_filter_order(tester: Tester):
     await tester.test(_test_long_regex_miss_does_not_request_confirmation, "长消息未命中正则时不请求确认")
     await tester.test(_test_length_threshold_is_75_characters, "75 字及以下不请求确认，76 字触发确认")
     await tester.test(_test_long_message_exempt_regex_skips_confirmation, "豁免正则命中长消息时跳过确认")
-    await tester.test(_test_long_message_still_confirms_for_non_exempt_regex, "其它正则命中时仍请求确认")
+    await tester.test(_test_long_message_still_confirms_for_non_exempt_regex, "其他正则命中时仍请求确认")
 
     return tester

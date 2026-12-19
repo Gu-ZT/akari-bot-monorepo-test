@@ -28,7 +28,7 @@ async def get_first_record():
 
 
 def _pyplot():
-    # matplotlib 是 core 体积最大的可选依赖（extra `image`），默认安装不引入，缺少该依赖时绘图命令跳过绘图并提示安装。
+    # `matplotlib` 属于 `image` 可选依赖组，默认不安装。缺少该依赖时，绘图命令直接提示安装。
     try:
         import matplotlib.pyplot as plt
     except ImportError:
@@ -37,7 +37,7 @@ def _pyplot():
 
 
 def _axis_font():
-    # matplotlib 默认字体缺少中文字形，加载可用 CJK 字体可避免坐标轴中文标签显示为方框。
+    # `matplotlib` 默认字体缺少中文字形，加载可用 CJK 字体可避免坐标轴中文标签显示为方框。
     try:
         from matplotlib.font_manager import FontProperties
 
@@ -88,7 +88,7 @@ def annotate_points(plt, data_x: list[str], data_y: list[int]) -> None:
         return
 
     bottom, top = ax.get_ylim()
-    # 将最高点放置于“坐标区顶端向下 headroom 像素”处，取较大值确保仅提高上限。
+    # 将最高点放置于“坐标区顶端向下 `headroom` 像素”处，取较大值确保仅提高上限。
     needed_top = bottom + (max(data_y) - bottom) * axes_height / (axes_height - headroom)
     ax.set_ylim(bottom, max(top, needed_top))
 
@@ -138,7 +138,7 @@ async def _(msg: Bot.MessageSession, module: str | None = None):
                 first_record=first_record,
             )
         data_ = {}
-        # 零点在循环外部获取一次，避免循环跨越零点时将前后 2 天的边界混合。
+        # 零点在循环外部获取 1 次，避免循环跨越零点时将前后 2 天的边界混合。
         midnight = core_midnight()
         for d in range(30):
             old = midnight - timedelta(days=29 - d)
@@ -188,7 +188,7 @@ async def _(msg: Bot.MessageSession, module: str | None = None):
                 first_record=first_record,
             )
         data_ = {}
-        # 当月 1 日在循环外部获取一次，避免循环跨越零点时将前后 2 个月的边界混合。
+        # 当月 1 日在循环外部获取 1 次，避免循环跨越零点时将前后 2 个月的边界混合。
         first_day = core_midnight().replace(day=1)
         for m in range(12):
             old = first_day - relativedelta(months=11 - m)

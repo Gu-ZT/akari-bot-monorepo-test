@@ -218,7 +218,7 @@ class UnfriendlyActionRecords(DBModel):
         unfriendly_list = [
             record
             for record in records
-            if (datetime.now(UTC) - record.timestamp).total_seconds() < 432000  # 5 days
+            if (datetime.now(UTC) - record.timestamp).total_seconds() < 432000  # 5 天对应的秒数。
         ]
 
         if len(unfriendly_list) > 5:
@@ -226,7 +226,7 @@ class UnfriendlyActionRecords(DBModel):
 
         count = {}
         for record in unfriendly_list:
-            if (datetime.now(UTC) - record.timestamp).total_seconds() < 86400:  # 1 day
+            if (datetime.now(UTC) - record.timestamp).total_seconds() < 86400:  # 1 天对应的秒数。
                 key = record.sender_union_id or record.sender_id
                 count[key] = count.get(key, 0) + 1
 
@@ -262,10 +262,10 @@ class MaliciousLoginRecords(DBModel):
 class SchemaMigration(DBModel):
     """已应用的数据库迁移记录。
 
-    每个成员包的每条 revision 在此各记录一行，取代全局唯一的数据库版本号。
+    每个成员包的每条迁移记录（revision）在此各记录一行，取代全局唯一的数据库版本号。
 
     MySQL 的 DDL 会自动提交，无法将“执行 DDL”与“写入版本记录”纳入同一事务，因此判断某条
-    revision 是否已应用仅查询该表，迁移必须自行保证可重复执行。
+    revision 是否已应用仅查询该表，迁移必须自行保证幂等性。
 
     :param package: 包名，``core`` 或其他包名。
     :param revision: revision 标识符。

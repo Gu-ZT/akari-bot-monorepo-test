@@ -1,11 +1,10 @@
 """模块公开 API 的实现模块。
 
-公开接口模块将模块可依赖的接口与内部实现位置分开。模块包仅导入 ``akaribot.core.api``，core 内部
-模块的移动与重命名不影响模块。全部公开导出清单集中在该模块，``akaribot/core/api/__init__.py`` 负责转发。
+公开接口模块将模块可依赖的接口与内部实现位置分开。模块包仅导入 ``akaribot.core.api``，其导入路径不受 core 内部模块移动或重命名的影响。
 
-所有导出名称均记录在 ``LAZY_MODULES`` 中，运行时仅由 ``__getattr__`` 在首次访问时按需导入并缓存，
-导入该模块时不触发配置校验、数据库连接或浏览器渲染等子系统初始化。``__all__`` 为导出的完整清单，
-与 ``LAZY_MODULES`` 保持一致。
+全部公开导出清单集中在该模块，由 ``akaribot/core/api/__init__.py`` 负责转发。
+
+所有导出名称均记录在 ``LAZY_MODULES`` 中，运行时仅由 ``__getattr__`` 在首次访问时按需导入并缓存。``__all__`` 与 ``LAZY_MODULES`` 保持一致。
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
-# 公开接口导出的全部名称。新增导出需要同时更新 __all__ 与 LAZY_MODULES。
+# 公开接口导出的全部名称，新增导出需要同时更新 `__all__` 与 `LAZY_MODULES`。
 __all__ = [
     "AbuseWarning",
     "ActionText",
@@ -337,7 +336,7 @@ if TYPE_CHECKING:
         Video,
     )
 
-    # 模块注册与解析，用于声明模块、命令模板与解析钩子。
+    # 模块注册与解析，用于声明模块、命令模板与解析 Hook。
     from akaribot.core.builtins.parser.command import CommandParser
     from akaribot.core.builtins.parser.hooks import Handled, HookPoint, RecoveryProposal, Stop, StopScope
     from akaribot.core.component import Bind, module
@@ -439,7 +438,7 @@ if TYPE_CHECKING:
         init_web_render,
         web_render,
     )
-# 名称到来源模块的映射，运行时由 __getattr__ 按需导入。
+# 名称到来源模块的映射，运行时由 `__getattr__` 按需导入。
 LAZY_MODULES: dict[str, tuple[str, ...]] = {
     "akaribot.core.alive": ("Alive",),
     "akaribot.core.builtins.bot": ("Bot",),

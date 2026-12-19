@@ -1,4 +1,4 @@
-"""akaribot.core.utils.bud 花苞系统单元测试。"""
+"""akaribot.modules.core.common_tools._bud 花苞系统单元测试。"""
 
 from akaribot.core.builtins.message.chain import MessageChain
 from akaribot.core.builtins.session.info import SessionInfo
@@ -143,10 +143,10 @@ async def _test_release_buds():
 
 @func_case
 async def test_bud(tester: Tester):
-    """akaribot.core.utils.bud 花苞系统测试"""
+    """akaribot.modules.core.common_tools._bud 花苞系统测试"""
     await tester.test(_test_split_amount_conservation, "split_amount 总额守恒测试")
     await tester.test(_test_split_amount_avoids_extreme_small_shares, "split_amount 避免极端小额测试")
-    await tester.test(_test_split_amount_invalid, "split_amount 非法参数测试")
+    await tester.test(_test_split_amount_invalid, "split_amount 无效参数测试")
     await tester.test(_test_generate_bud_id, "generate_bud_id 唯一性测试")
     await tester.test(_test_bud_refund_on_expiry, "过期花苞退款测试")
     await tester.test(_test_release_buds, "空花苞和过期花苞释放测试")

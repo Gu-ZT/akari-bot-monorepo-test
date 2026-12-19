@@ -6,12 +6,12 @@
 
 ### 查看帮助与文档
 
-在会话中发送 `~help` 查看模块列表，发送 `~help <module>` 查看指定模块的命令语法与权限要求：
+在会话中发送 `~help` 查看模块列表，发送 `~help <module>` 查看指定模块的命令语法与权限要求。常用选项如下：
 
 - `--legacy`：明确输出纯文本或表格版本。
 - `--img`：明确输出图片渲染版本（平台不支持图片时自动回退至纯文本）。
 
-在本机预览或构建文档站点可执行：
+在本机预览或构建文档站点时，可执行以下命令：
 
 ```sh
 akaribot docs list
@@ -29,9 +29,9 @@ akaribot docs serve
 
 | 状态 | 检查命令 | 修改命令 |
 | --- | --- | --- |
-| 已安装 | `akaribot module list` | `akaribot module add <名>` |
-| 全局加载 | `akaribot module status` | `akaribot module load <名>` |
-| 场景启用 | `~module list` | `~module enable <名>` |
+| 已安装 | `akaribot module list` | `akaribot module add <包名>` |
+| 全局加载 | `akaribot module status` | `akaribot module load <模块名称>` |
+| 场景启用 | `~module list` | `~module enable <模块名称>` |
 
 说明：
 
@@ -52,7 +52,9 @@ akaribot docs serve
 
 ### 自建实例
 
-运行环境需要满足仓库 `pyproject.toml` 声明的 Python 版本以及 [uv](https://docs.astral.sh/uv/) 包管理器要求：
+运行环境需要满足仓库 `pyproject.toml` 声明的 Python 版本以及 [uv](https://docs.astral.sh/uv/) 包管理器要求。
+
+以下示例展示初始化并启动实例的步骤：
 
 ```sh
 uv tool install akari-bot-cli
@@ -67,11 +69,11 @@ akaribot run
 
 - `akaribot init` 默认安装品牌资产、表情与常规可选依赖。指定 `--minimal` 时仅安装最小核心依赖。
 - 按 `config schema` 输出填写适配器登录信息，通过 `akaribot config set <字段> <值> --table <表名>` 写入的值会自动按模板类型转换。
-- 模块通过 `akaribot module add <名>` 安装。历史部署迁移参见[命令参考中的 migrate](../../../../akari-bot-cli/akaribot/cli/docs/commands.md#migrate)。
+- 模块通过 `akaribot module add <包名>` 安装。历史部署迁移参见[命令参考中的 migrate](../../../../akari-bot-cli/akaribot/cli/docs/commands.md#migrate)。
 
 ### 更新实例
 
-在宿主机通过 CLI 统一更新核心、模块与适配器：
+以下命令用于在宿主机通过 CLI 统一更新核心、模块与适配器：
 
 ```sh
 akaribot module update --all
@@ -87,7 +89,7 @@ akaribot module update --all
 ### 报告问题与贡献
 
 - 提交 Issue 前请先检索同类记录。缺陷报告请附带简要描述、复现步骤、预期结果、实际表现与日志。功能建议请说明应用场景与思路，模板参见 [CONTRIBUTING.md](https://github.com/Teahouse-Studios/akari-bot/blob/master/CONTRIBUTING.md)。
-- 代码贡献请 Fork 仓库并创建英文分支（新功能 `dev/`，修复 `fix/`），提交前完成 Ruff、注释检查、边界检查与版本一致性检查，具体命令参见[开发流程](development-workflow.md)。
+- 代码贡献请 Fork 仓库并创建英文分支（新功能 `dev/`，修复 `fix/`），提交前需要通过 Ruff、注释检查、边界检查与版本一致性检查，具体命令参见[开发流程](development-workflow.md)。
 - 多语言翻译通过 Weblate 提交，简体中文以外的翻译讨论请勿提交至 GitHub Issue。
 
 <NoticeBox type="warning" title="安全问题不要公开">
@@ -98,7 +100,7 @@ akaribot module update --all
 
 ### 许可证
 
-不同组件采用各自对应的许可协议，具体条款以各成员包 `pyproject.toml` 与 `LICENSE` 文件为准：
+不同组件采用各自对应的许可协议，具体条款以各成员包 `pyproject.toml` 与 `LICENSE` 文件为准。各部分许可协议如下：
 
 - `core`、官方内置模块与平台适配器：AGPL-3.0-only
 - 字体资产：OFL-1.1

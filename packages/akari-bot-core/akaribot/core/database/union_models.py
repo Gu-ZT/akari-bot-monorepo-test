@@ -207,7 +207,7 @@ async def move_union_rows(model: type[Model], from_union: str, to_union: str) ->
         data["union_id"] = to_union
         moved.append(model(**data))
 
-    # 删除与重建之间若中断，绑定数据将全部丢失，因此必须纳入同一个事务执行。
+    # 删除与重建之间若中断，绑定数据会全部丢失，因此必须纳入同一个事务执行。
     # 模块表可能关联在 local 连接上，事务必须与表所在的连接一致，禁止直接使用 default 连接。
     async with in_transaction(model._meta.default_connection):
         await model.filter(union_id=from_union).delete()
@@ -619,7 +619,7 @@ class SenderUnionInfo(UnionInfo):
         """批量按平台账号查询已存在的用户 Union 记录。
 
         :param sender_ids: 平台账号 ID 集合。
-        :return: 平台账号 ID 到用户 Union 记录的映射，不存在的账号不包含在结果内。
+        :return: 平台账号 ID 到用户 Union 记录的映射，仅收录数据库中已存在的账号。
         """
         unique_ids = list(dict.fromkeys(sid for sid in sender_ids if sid))
         if not unique_ids:
@@ -773,7 +773,7 @@ class SenderUnionInfo(UnionInfo):
         inherit_banned_fn = _models_attr("inherit_banned_union_refs", inherit_banned_union_refs)
         async with union_mutation():
             # 创建新组、重新关联映射与继承场景限制名单必须在同一事务中完成，
-            # 避免最后一步失败后残留孤立的新 Union，或使拆出的账号遗漏原组的限制状态。
+            # 避免最后一步失败后残留孤立的新 Union，或使拆分后的账号遗漏原组的限制状态。
             async with in_transaction("default"):
                 current = await SenderUnionInfo.filter(union_id=self.union_id).select_for_update().first()
                 if not current:
@@ -986,7 +986,7 @@ class TargetUnionInfo(UnionInfo):
         :return: 实际通道编号，场景或所属 Union 已不存在时为 ``None``。
         """
         async with union_mutation(scope=UNION_SCOPE_TARGET):
-            # Union 事务统一先锁定核心行，再锁定映射行。逆序加锁将在 MySQL 环境下导致循环死锁。
+            # Union 事务统一先锁定核心行，再锁定映射行。逆序加锁会在 MySQL 环境下引发循环死锁。
             # 锁定核心行后必须重新读取映射并验证其未被重新关联。
             for _attempt in range(2):
                 candidate = await TargetUnionBind.get_or_none(target_id=target_id)
@@ -1075,7 +1075,7 @@ class TargetUnionInfo(UnionInfo):
         async with union_mutation(scope=UNION_SCOPE_TARGET):
             async with in_transaction("default") as connection:
                 # MySQL 环境下锁定 Union 数据行，使不同 Server 进程无法同时依据相同最大通道编号分配新编号。
-                # SQLite 会忽略行锁语义，由外层进程锁保证单 Server 进程内的顺序。
+                # SQLite 会忽略行锁语义，由外层进程锁保证单个 Server 进程内的顺序。
                 current = await (
                     TargetUnionInfo.filter(union_id=self.union_id).using_db(connection).select_for_update().first()
                 )
@@ -1107,7 +1107,7 @@ class TargetUnionInfo(UnionInfo):
         """
         migrate_unbound_fn = _models_attr("migrate_unbound_union_references", migrate_unbound_union_references)
         async with union_mutation():
-            # 新组创建、映射重关联与互认迁移属于同一解绑事务。
+            # 创建新组、重新关联映射与迁移关联引用属于同一解绑事务。
             # 任一步骤失败必须完整回滚，避免数据库处于部分迁移状态。
             async with in_transaction("default") as connection:
                 current = await (
@@ -1146,7 +1146,7 @@ class TargetUnionInfo(UnionInfo):
                     self.union_id,
                     union.union_id,
                 )
-                # 拆分出的场景与原组内的机器人不对应同一现实场景，互认记录必须一并清除。
+                # 拆分后的场景与原组内的机器人已分属不同现实场景，互认记录必须一并清除。
                 # 新组的 target_data 初始为空，仅需清理保留的 Union。调用内部方法避免重复获取全局锁。
                 await self._forget_peer_bots_unlocked(target_id, current, connection)
                 return union
@@ -1181,7 +1181,7 @@ class TargetUnionInfo(UnionInfo):
                 if not fresh_self or not fresh_other:
                     return None
 
-                # bots_id 为 2 级嵌套结构，若随 target_data 浅合并，将导致 other 的互认记录被整体覆盖，
+                # bots_id 为 2 级嵌套结构，若随 target_data 浅合并，会导致 other 的互认记录被整体覆盖，
                 # 因此必须单独计算并集。
                 peer_bots = normalize_peer_bots(fresh_other.target_data.get("bots_id"))
                 for observer, entries in normalize_peer_bots(fresh_self.target_data.get("bots_id")).items():
@@ -1216,7 +1216,7 @@ class TargetUnionInfo(UnionInfo):
                     await migrate_refs_fn(UNION_SCOPE_TARGET, old_union, merged.union_id)
 
                 # 自身的通道编号保持不变，并入方整体平移，严禁逐条分配新编号。
-                # 通道平移依据原通道编号建立映射，确保同通道场景平移后仍归属同一通道。
+                # 通道平移依据原通道编号建立映射，确保同通道场景平移后仍属于同一通道。
                 await (
                     TargetUnionBind.filter(union_id=fresh_self.union_id)
                     .using_db(connection)

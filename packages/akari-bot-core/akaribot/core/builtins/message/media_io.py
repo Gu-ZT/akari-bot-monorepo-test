@@ -72,7 +72,8 @@ async def download_image(url: str, headers: dict[str, Any] | None = None) -> Pat
     :param url: 图片地址。
     :param headers: 可选的请求标头。
     :return: 本机缓存文件的 Path 对象。
-    :raises ValueError: 响应状态码异常或下载所得内容并非已识别的图片文件。
+    :raises ValueError: 下载所得内容并非已识别的图片文件。
+    :raises httpx.HTTPStatusError: 响应状态码异常。
     """
     import httpx
     from tenacity import retry, retry_if_not_exception_type, stop_after_attempt
@@ -93,7 +94,7 @@ async def download_image(url: str, headers: dict[str, Any] | None = None) -> Pat
             resp = await client.get(url, timeout=20.0, headers=headers)
             resp.raise_for_status()
             raw = resp.content
-            # 自动识别图片格式，识别失败的响应体（如 JS、HTML）不应写入缓存。
+            # 自动识别图片格式，识别失败时抛出异常以避免将 JS、HTML 等非图片内容写入缓存。
             kind = filetype_mod.match(raw)
             if not kind:
                 raise ValueError(f"Content fetched from {url} is not a recognized image file.")

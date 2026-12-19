@@ -15,7 +15,7 @@ from akaribot.core.i18n import Locale, audit_terms
 from akaribot.core.logger import Logger
 from akaribot.testing import func_case, Tester
 
-# 该键的文案为“查看当前{TERM:target}的消息通道编号与主动推送优先级。”
+# 该键对应的文案为“查看当前{TERM:target}的消息通道编号与主动推送优先级”，用于核对替换结果。
 TERM_DOC_KEY = "core.help.bind.channel"
 
 EXPECTED_CANDIDATES = (
@@ -87,7 +87,7 @@ def _test_candidate_chain_building():
     for target_from, is_private, expected in EXPECTED_CANDIDATES:
         if build_term_candidates(target_from, is_private) != expected:
             return False
-    # 前缀格式由平台方确定，无效字符会被剔除。剔除后候选列表为空时回退至基础术语，流程不中断。
+    # 前缀格式由平台方确定，无效字符会被剔除。候选列表为空时正常回退至基础术语。
     if build_term_candidates("Bad.Prefix|X", False) != ("badprefix.x", "badprefix"):
         return False
     if build_term_candidates("QQ||Group", False) != ():
@@ -235,9 +235,9 @@ async def test_term_locale(tester: Tester):
     """akaribot.core.i18n 术语占位符与会话作用域测试"""
     await tester.test(_test_candidate_chain_building, "候选链构造测试")
     await tester.test(_test_platform_wording, "各平台术语文案测试")
-    await tester.test(_test_unscoped_locale_falls_back, "未绑定作用域回落测试")
+    await tester.test(_test_unscoped_locale_falls_back, "未绑定作用域回退测试")
     await tester.test(_test_term_resolves_in_raw_text, "文本内术语解析测试")
-    await tester.test(_test_with_locale_keeps_scope, "换语言保留作用域测试")
+    await tester.test(_test_with_locale_keeps_scope, "切换语言保留作用域测试")
     await tester.test(_test_scope_survives_serialization, "会话序列化保留作用域测试")
     await tester.test(_test_server_side_render_keeps_terms, "出站渲染保留术语测试")
     await tester.test(_test_derive_private_session_refreshes_terms, "派生私聊会话刷新术语测试")

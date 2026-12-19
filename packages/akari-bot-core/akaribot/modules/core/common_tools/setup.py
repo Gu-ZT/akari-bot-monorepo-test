@@ -118,9 +118,9 @@ async def _(msg: Bot.MessageSession, offset: str):
     await msg.finish(I18NContext("core.message.setup.timeoffset.success", offset="" if value == "+0" else value))
 
 
-# 框架仅能按平台名称过滤命令，无法按会话特性过滤，此处未设置 available_for。
-# 若按平台名称过滤，新增声明 support_markdown_toggle 的平台会出现命令不可用的无效行。
-# 以能力标志作为唯一判断依据可避免该情形，代价是其他平台的帮助列表中仍会列出这条命令。
+# 框架仅支持按平台名称过滤命令，无法按会话能力过滤，此处未设置 `available_for`。
+# 若按平台名称过滤，新增声明 `support_markdown_toggle` 的平台会无法使用该命令。
+# 以能力标志作为唯一判断依据可避免遗漏，代价是其他平台的帮助列表中也会列出该命令。
 @setup.command("markdown (true|false) {{I18N:core.help.setup.markdown}}")
 async def _(msg: Bot.MessageSession, status: Choice(bool)):
     if not msg.session_info.support_markdown_toggle:
@@ -171,7 +171,7 @@ class SettingRow:
     """
     面板中的一行设置。
 
-    各字段均为已翻译的字符串。模块运行于服务端进程，会话语言在此已经确定，就地翻译可使渲染阶段仅关注排版。
+    各字段均为已翻译的字符串。模块运行于服务端进程，此时会话语言已确定，就地翻译可使渲染阶段仅关注排版。
 
     配置取值若作为消息元素保留，在充当 :class:`I18NContext` 参数时会被强制转换为字符串字面量
     （参见 ``akaribot/core/builtins/message/chain.py`` 的参数翻译部分）。
@@ -357,9 +357,9 @@ def render_rows(
     将设置行渲染为消息元素。
 
     每一行都在行尾附加操作文本，点击后即可将命令连同当前取值填入输入框。开关统一置于行内，
-    既方便与所属设置行对应，也保持面板呈现一致。
+    既便于与所属设置行对应，也保持面板呈现一致。
 
-    在不支持操作文本的平台上，操作文本由消息链自动回退为纯文本，模块自身无需额外分支处理。
+    在不支持操作文本的平台上，操作文本由消息链自动回退至纯文本，模块自身无需额外分支处理。
 
     换行符的处理随平台而异。在支持操作文本的平台上，操作文本作为独立元素交由适配器处理，
     适配器会将紧随其后的文本合并至上一行（参见 ``akaribot/adapters/qqbot/context.py``）。
@@ -372,8 +372,8 @@ def render_rows(
     :param msg: 消息会话。
     :param title_key: 分组标题的多语言键。
     :param rows: 设置行列表。
-    :param can_edit: 当前发送者是否可以修改这一组设置。
-    :param after_inline: 该组之前是否紧跟着一个行内入口，为 ``True`` 时标题需要包含前导换行。
+    :param can_edit: 当前发送者是否可以修改该组设置。
+    :param after_inline: 该组之前是否紧接行内入口，为 ``True`` 时标题需要包含前导换行。
     :return: 消息元素列表。
     """
     session_info = msg.session_info
@@ -390,8 +390,8 @@ def render_rows(
         text = locale.t("core.message.setup.list.row", name=row.label, value=row.value)
         # 首行紧随标题，标题属于独立纯文本而非行内入口。其后各行才需要包含前导换行。
         lead = "\n" if manual_newline and _ends_with_inline_entry(elements) else ""
-        # 操作文本无论以元素形式并入还是回退为纯文本，都不会自行补充定界符，此处保留行尾空格。
-        # disable_joke 不可省略，回退后的命令原文会并入当前元素，避免被文本替换破坏而无法直接复制。
+        # 操作文本无论以元素形式并入还是回退至纯文本，均不会自动补充定界符，此处保留行尾空格。
+        # `disable_joke` 不可省略，回退后的命令原文会并入当前元素，避免被文本替换破坏而无法直接复制。
         elements.append(Plain(f"{lead}{text} " if can_edit else f"{lead}{text}", disable_joke=True))
         if can_edit:
             elements.append(ActionText(f"{prefix}{row.command}", show=row.action))
@@ -399,11 +399,11 @@ def render_rows(
 
 
 def build_jump_buttons(msg: Bot.MessageSession, show_target: bool, show_sender: bool) -> list[tuple[str, str]]:
-    """构造跳往另一个域的按钮。
+    """构造切换至另一作用域的按钮。
 
     :param msg: 消息会话。
-    :param show_target: 本次是否列出了场景域。
-    :param show_sender: 本次是否列出了个人域。
+    :param show_target: 是否包含场景域设置。
+    :param show_sender: 是否包含个人域设置。
     :return: ``(标签, 命令)`` 序列。
     """
     if not msg.session_info.support_button or show_target == show_sender:
@@ -425,7 +425,7 @@ def build_jump_buttons(msg: Bot.MessageSession, show_target: bool, show_sender: 
 async def _(msg: Bot.MessageSession):
     show_target = "target" in msg.parsed_msg
     show_sender = "sender" in msg.parsed_msg
-    # 省略域参数时两域同列，一条命令即可完整查看。
+    # 省略作用域参数时同时展示场景域与个人域，1 条命令即可完整查看。
     if not show_target and not show_sender:
         show_target = show_sender = True
 

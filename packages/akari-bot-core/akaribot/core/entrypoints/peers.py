@@ -1,8 +1,8 @@
 """JobQueue 节点快照入口。
 
-供 CLI 与 TUI 以子进程调用。连接状态的唯一来源为数据表 ``job_queue_peers`` 中的租约，
-``Alive`` 仅为进程内缓存。无法获取数据时按回退状态处理，输出 ``available: false`` 与原因并以
-退出码 0 退出，供调用方展示为未知。
+供 CLI 与 TUI 以子进程调用。连接状态的唯一来源为数据表 ``job_queue_peers`` 中的租约，``Alive`` 仅为进程内缓存。
+
+无法获取数据时按回退状态处理，输出 ``available: false`` 与原因并返回退出码 0，供调用方展示为未知。
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m akaribot.core.entrypoints.peers",
         description=t_core("entrypoint.peers.help.desc"),
     )
-    # 默认输出 JSON，同时保留 --json 选项以与 TUI 数据源的调用方式保持一致。
+    # 默认输出 JSON，同时保留 `--json` 选项以与 TUI 数据源的调用方式保持一致。
     parser.add_argument("--json", action="store_true", help=t_core("entrypoint.peers.help.json"))
     parser.add_argument("--text", action="store_true", help=t_core("entrypoint.peers.help.text"))
     args = parser.parse_args(argv)

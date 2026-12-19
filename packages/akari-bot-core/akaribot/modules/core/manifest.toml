@@ -2,7 +2,7 @@
 schema = 1
 requires_core_api = ">=1,<2"
 locales = "locales"
-# 随 core 一并分发的模块注册名称，提取自包内全部 module() 调用。
+# 核心包内置的模块注册名称，提取自包内全部 module() 调用。
 provides_modules = [
     "about",
     "abuse",
@@ -42,8 +42,8 @@ provides_modules = [
     "url-audit",
     "webrender",
 ]
-# 核心包拥有的数据表，取自 akaribot/core/database/models.py 的 Meta.table。
-# 内置模块的数据表均定义在 core/database/models.py 中。
+# 核心包包含的数据表，提取自 akaribot/core/database/models.py 的 Meta.table。
+# 内置模块的数据表均定义在 akaribot/core/database/models.py 中。
 owned_tables = [
     "analytics_data",
     "database_version",

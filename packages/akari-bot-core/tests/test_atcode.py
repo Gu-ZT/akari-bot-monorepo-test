@@ -171,7 +171,7 @@ def _test_wrap_then_render():
 
 @func_case
 async def test_atcode(tester: Tester):
-    """行内 AT 码的解析、渲染与用户 ID 包装测试"""
+    """行内 AT 码的解析、渲染与发送者 ID 包装测试"""
     await tester.test(_test_iter_splits_surrounding_text, "AT 码与文本交替切分")
     await tester.test(_test_iter_supports_alternate_marker, "`<@:` 标记形式")
     await tester.test(_test_iter_supports_extra_fields, "冗余中间字段形式")

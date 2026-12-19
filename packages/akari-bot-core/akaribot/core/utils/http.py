@@ -1,4 +1,4 @@
-"""基于 `httpx` 的网络请求工具，供机器人向外部网站发送请求。"""
+"""基于 ``httpx`` 的网络请求工具，供机器人向外部网站发送请求。"""
 
 import asyncio
 import ipaddress
@@ -368,11 +368,11 @@ async def request_url(
 ) -> Any:
     """请求指定 URL 的内容。
 
-    :param method: HTTP 方法（GET, POST, PATCH, PUT, DELETE）。
+    :param method: HTTP 方法（GET、POST、PATCH、PUT、DELETE）。
     :param url: 请求的 URL。
-    :param data: 请求数据（适用于 POST, PATCH, PUT）。
+    :param data: 请求数据（适用于 POST、PATCH、PUT）。
     :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
-    :param headers: 请求时使用的 HTTP 头。
+    :param headers: HTTP 请求标头。
     :param params: 请求时使用的参数。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
@@ -487,7 +487,7 @@ async def get_url(
 
     :param url: 需要请求的 URL。
     :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
-    :param headers: 请求时使用的 HTTP 头。
+    :param headers: HTTP 请求标头。
     :param params: 请求时使用的参数。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
@@ -532,7 +532,7 @@ async def post_url(
     :param url: 需要请求的 URL。
     :param data: 需要发送的数据。
     :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
-    :param headers: 请求时使用的 HTTP 头。
+    :param headers: HTTP 请求标头。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
     :param attempt: 指定请求尝试次数。
@@ -576,7 +576,7 @@ async def patch_url(
     :param url: 需要请求的 URL。
     :param data: 需要发送的数据。
     :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
-    :param headers: 请求时使用的 HTTP 头。
+    :param headers: HTTP 请求标头。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
     :param attempt: 指定请求尝试次数。
@@ -620,7 +620,7 @@ async def put_url(
     :param url: 需要请求的 URL。
     :param data: 需要发送的数据。
     :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
-    :param headers: 请求时使用的 HTTP 头。
+    :param headers: HTTP 请求标头。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
     :param attempt: 指定请求尝试次数。
@@ -662,7 +662,7 @@ async def delete_url(
 
     :param url: 需要请求的 URL。
     :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
-    :param headers: 请求时使用的 HTTP 头。
+    :param headers: HTTP 请求标头。
     :param fmt: 指定返回的格式。
     :param timeout: 超时时间。
     :param attempt: 指定请求尝试次数。
@@ -709,7 +709,7 @@ async def download(
     :param status_code: 预期的 HTTP 状态码，若不符则抛出 ValueError。
     :param method: 指定请求方式。
     :param post_data: 如果指定请求方式为 POST，需要传入的数据。
-    :param headers: 请求时使用的 HTTP 头。
+    :param headers: HTTP 请求标头。
     :param timeout: 超时时间。
     :param attempt: 指定请求尝试次数。
     :param request_private_ip: 是否允许请求私有 IP。

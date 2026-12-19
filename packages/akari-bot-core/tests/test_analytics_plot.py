@@ -18,12 +18,12 @@ CASES = (
     [0] * 20 + [3, 5, 2, 8, 4, 1, 6, 9, 12, 7],
     [0] * 29 + [999],  # 峰值出现在末尾。
     [0] * 30,  # 全零序列，保持坐标区正常范围。
-    [5, 3, 8, 2, 9, 1, 7, 4, 6, 11, 0, 2],  # year 分支的 12 个数据点。
+    [5, 3, 8, 2, 9, 1, 7, 4, 6, 11, 0, 2],  # `year` 分支的 12 个数据点。
 )
 
 
 def _max_overflow(data_y: list[int], figsize: tuple[float, float]) -> float:
-    # 按照 analytics 折线图的绘制逻辑生成图表，返回标注顶端超出坐标区上沿的最大像素数。
+    # 按照 `analytics` 折线图的绘制逻辑生成图表，返回标注顶端超出坐标区上沿的最大像素数。
     data_x = [str(i) for i in range(1, len(data_y) + 1)]
     figure = plt.figure(figsize=figsize)
     try:
@@ -50,7 +50,7 @@ def _test_annotation_stays_inside_axes():
 
 
 def _test_module_imports_without_matplotlib():
-    # 在子进程中将 matplotlib 模拟为缺失状态，验证核心包不会在导入阶段失败，
+    # 在子进程中将 `matplotlib` 模拟为缺失状态，验证核心包可在导入阶段正常加载，
     # 避免整个内置模块因缺少可选依赖而无法加载。
     code = (
         "import sys; sys.modules['matplotlib'] = None; sys.modules['matplotlib.pyplot'] = None; "
@@ -73,7 +73,7 @@ def _test_missing_dependency_message_resolves():
 async def test_analytics_plot(tester: Tester):
     """akaribot.modules.core.su_tools.analytics 折线图标注排版与缺失依赖回退测试"""
     await tester.test(_test_annotation_stays_inside_axes, "数值标注不超出坐标区测试")
-    await tester.test(_test_module_imports_without_matplotlib, "缺 matplotlib 时仍可导入测试")
-    await tester.test(_test_missing_dependency_message_resolves, "缺依赖提示文案可解析测试")
+    await tester.test(_test_module_imports_without_matplotlib, "缺少 matplotlib 时仍可导入测试")
+    await tester.test(_test_missing_dependency_message_resolves, "缺少依赖提示文案可解析测试")
 
     return tester

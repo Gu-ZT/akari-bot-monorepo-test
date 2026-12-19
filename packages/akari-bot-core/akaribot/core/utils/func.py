@@ -18,7 +18,7 @@ def convert_bool(v: Any, default: bool = False) -> bool:
         return bool(v)
     text = str(v).strip().lower()
     if is_float(text):
-        # 按数值判断布尔状态，因为字符串 "0" 非空，`bool("0")` 会将其判定为 True。
+        # 按数值判断布尔状态，因为字符串 `"0"` 非空，`bool("0")` 会将其判定为 True。
         return bool(float(text))
     if text in TRUTHY:
         return True
@@ -268,7 +268,7 @@ def generate_progress_bar(
     :param show_percent: 是否显示百分比。
     :param show_number: 是否显示数字形式 current/total。
     :param precision: 百分比小数点精度。
-    :returns: 类似 `[███████░░░] 75.0%` 的文本进度条。
+    :return: 类似 ``[███████░░░] 75.0%`` 的文本进度条。
     """
     if total == 0:
         percent = 0

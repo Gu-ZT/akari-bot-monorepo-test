@@ -13,7 +13,7 @@
 
 ### 准备工作
 
-打开终端进入实例目录，启动终端界面：
+打开终端进入实例目录，运行以下命令启动终端界面：
 
 ```bash
 akaribot tui
@@ -53,6 +53,8 @@ akari-modules/akari-bot-module-greet/
   tests/test_greet.py
 ```
 
+各文件用途如下：
+
 | 文件 | 用途 |
 | --- | --- |
 | `pyproject.toml` | 包名、依赖与 `akaribot.modules` 入口点 |
@@ -87,11 +89,15 @@ async def _(msg: Bot.MessageSession):
     await msg.finish(I18NContext("greet.message.hello"))
 ```
 
+说明：
+
 - `module()` 声明模块名称与帮助简介。
 - `@greet.command()` 未传入模板时注册默认命令，调用形式为 `~greet`。
 - `msg.finish()` 发送 `I18NContext` 渲染的本地化文案并结束当前会话。
 
-打开 `locales/zh_cn.json`，将默认问候语修改为中文：
+打开 `locales/zh_cn.json`，将默认问候语修改为中文。
+
+示例：
 
 ```json
 {
@@ -101,7 +107,9 @@ async def _(msg: Bot.MessageSession):
 }
 ```
 
-若生成时勾选了测试，同步更新 `tests/test_greet.py` 中的验证文案：
+若生成时勾选了测试，请同步更新 `tests/test_greet.py` 中的验证文案。
+
+示例：
 
 ```python
 @func_case
@@ -137,7 +145,7 @@ async def test_greet_default(tester: Tester):
   ]"
 />
 
-若发送 `~greet` 后无响应，按顺序排查：
+若发送 `~greet` 后无响应，请按以下顺序排查：
 
 - **确认已安装**：在 TUI“模块”页按 `/` 键搜索 `greet`，核对安装与加载状态。
 - **确认已启用**：在会话中发送 `~module list` 查看当前场景是否已启用。
@@ -145,7 +153,9 @@ async def test_greet_default(tester: Tester):
 
 ## 第二步：为 `greet` 添加别名、参数与选项
 
-本节为 `greet` 模块添加别名，并注册支持指定问候对象与语气的命令。首先在 `module()` 中增加别名 `hi`：
+本节为 `greet` 模块添加别名，并注册支持指定问候对象与语气的命令。
+
+首先在 `module()` 中增加别名 `hi`：
 
 ```python
 from akaribot.core.api import Bot, I18NContext, module
@@ -157,7 +167,7 @@ greet = module(
 )
 ```
 
-再使用 `@greet.command()` 注册带位置参数与可选标志的命令模板：
+再使用 `@greet.command()` 注册包含位置参数与可选标志的命令模板：
 
 ```python
 @greet.command("<name> [--loud] {{I18N:greet.help.target}}")
@@ -187,7 +197,9 @@ async def _(msg: Bot.MessageSession, name: str, loud: bool = False):
 - `int`、`float`、`bool` 按函数类型标注自动转换，失败时抛出 `InvalidCommandFormatError`。
 - 单个命令可注册多个模板，通过 `priority` 控制匹配优先级（数值越大越优先）。标注为 `Bot.MessageSession` 的参数由框架自动注入，解析结果同时保存在 `msg.parsed_msg`。
 - 在 `@greet.command()` 中声明 `parallel=True` 时，该命令跳过执行锁，可与同一用户的其他命令并行执行。
-- 非基础模块默认需要在场景中启用后才可调用。若需要在未启用时也能触发，可声明 `available_without_enable=True`：
+- 非基础模块默认需要在场景中启用后才可调用。若需要在未启用时也能触发，可声明 `available_without_enable=True`。
+
+以下示例展示未启用即可触发的命令声明：
 
 ```python
 @greet.command("verify <token> {{I18N:greet.help.verify}}", available_without_enable=True)
@@ -212,7 +224,7 @@ async def _(msg: Bot.MessageSession, token: str):
 
 ## 第三步：为 `greet` 添加多轮对话交互
 
-当一条命令需要向用户追问确认或补充信息时，使用 `MessageSession` 的等待方法：
+当命令需要向用户追问确认或补充信息时，可以使用 `MessageSession` 提供的等待方法：
 
 | 方法 | 适用场景 | 返回值 |
 | --- | --- | --- |
@@ -223,7 +235,7 @@ async def _(msg: Bot.MessageSession, token: str):
 
 等待方法默认超时 120 秒，等待期间释放执行锁并在返回前重新获取。超时、取消或重新获取锁失败时抛出 `WaitCancelException`。仅需定时暂停时调用 `await msg.sleep(3)`。
 
-导入所需符号：
+以下示例均需要先导入对应符号：
 
 ```python
 from akaribot.core.api import Bot, I18NContext, WaitCancelException
@@ -231,7 +243,9 @@ from akaribot.core.api import Bot, I18NContext, WaitCancelException
 
 ### 等待确认（`~greet reset`）
 
-清空用户的自定义问候语前，先通过 `wait_confirm()` 确认。不可逆操作可传入 `confirm_token` 要求原样回复口令：
+清空用户的自定义问候语前，先通过 `wait_confirm()` 确认。不可逆操作可传入 `confirm_token`，要求用户原样回复这个口令。
+
+示例：
 
 ```python
 @greet.command("reset {{I18N:greet.help.reset}}")
@@ -261,7 +275,9 @@ async def _(msg: Bot.MessageSession):
 
 ### 收集下一条消息（`~greet rename`）
 
-调用 `wait_next_message()` 收集用户在下一条消息中输入的称呼。等待期间用户发送的其他命令仍会正常执行，等待状态持续保持，直至收到非命令消息或超时：
+调用 `wait_next_message()` 收集用户在下一条消息中输入的称呼。等待期间用户发送的其他命令仍会正常执行，等待状态会持续保持，直至收到非命令消息或超时。
+
+示例：
 
 ```python
 @greet.command("rename {{I18N:greet.help.rename}}")
@@ -293,7 +309,9 @@ async def _(msg: Bot.MessageSession):
 
 ### 引用回复与任意成员抢答（`~greet apply` / `~greet quiz`）
 
-`wait_reply()` 要求用户引用机器人的提示消息回复（平台不支持引用回复时自动转为等待下一条消息，传入 `all_=True` 允许任意成员回复）：
+`wait_reply()` 要求用户引用机器人的提示消息回复。平台不支持引用回复时，框架会自动转为等待下一条消息，传入 `all_=True` 可允许任意成员回复。
+
+示例：
 
 ```python
 @greet.command("apply {{I18N:greet.help.apply}}")
@@ -310,7 +328,9 @@ async def _(msg: Bot.MessageSession):
     await msg.finish(I18NContext("greet.message.apply.done", note=note))
 ```
 
-若允许场景内任意成员参与抢答或接龙，可使用 `wait_anyone()`：
+若允许场景内任意成员参与抢答或接龙，可使用 `wait_anyone()`。
+
+示例：
 
 ```python
 @greet.command("quiz {{I18N:greet.help.quiz}}")
@@ -348,7 +368,9 @@ async def _(msg: Bot.MessageSession):
 
 ### 正则匹配（`@greet.regex`）
 
-直接按文本模式匹配消息并触发时，使用 `@greet.regex()`（需要在 `module()` 中声明 `regex=True`）：
+需要直接按文本模式匹配消息并触发时，请使用 `@greet.regex()`，同时在 `module()` 中声明 `regex=True`。
+
+示例：
 
 ```python
 import re
@@ -395,7 +417,9 @@ async def _(msg: Bot.MessageSession):
 
 ### 定时任务（`@greet.schedule`）
 
-后台定时任务没有会话上下文，需要主动向已启用 `greet` 的场景推送消息时调用 `Bot.post_message()`：
+后台定时任务没有会话上下文，需要主动向已启用 `greet` 的场景推送消息时，请调用 `Bot.post_message()`。
+
+示例：
 
 ```python
 from akaribot.core.api import Bot, CronTrigger, I18NContext, IntervalTrigger
@@ -436,7 +460,9 @@ async def weekly_report():
 
 ### 常用 Hook 场景
 
-Hook 挂载在消息处理流程的固定阶段，用于统计、出站拦截或统一异常处理：
+Hook 挂载在消息处理流程的固定阶段，用于统计、出站拦截或统一异常处理。
+
+示例：
 
 ```python
 from akaribot.core.api import Bot, HookPoint, I18NContext, Logger
@@ -470,13 +496,17 @@ async def _(ctx: Bot.ParserHookContext):
     return ctx.Handled()
 ```
 
-- `priority` 越小越先执行（默认 `100`），`timeout` 默认 5 秒（小于或等于 0 表示不限制执行时间）。
+说明：
+
+- `priority` 数值越小越先执行（默认 `100`），`timeout` 默认 5 秒（小于或等于 0 表示不限制执行时间）。
 - `server_scope=True` 的 Hook 不受场景模块开关限制，仍受全局停用与平台范围限制。
-- 带名称的 Hook 按 `<模块名称>.<钩子名称>` 注册。`Bot.Hook.trigger("greet.count")` 仅调用对应回调，传入模块名称（如 `"greet"`）时按优先级执行该模块全部带名称的 Hook。
+- 带名称的 Hook 按 `<模块名称>.<钩子名称>` 注册。`Bot.Hook.trigger("greet.count")` 仅调用对应回调，传入模块名称（例如 `"greet"`）时按优先级执行该模块全部带名称的 Hook。
 
 ### 订阅平台事件（`@greet.event`）
 
-`@greet.event()` 用于订阅适配器上报的平台事件，例如在新成员入群时记录日志或发送欢迎语。使用该装饰器前，需要在 `module()` 中声明 `event=True`：
+`@greet.event()` 用于订阅适配器上报的平台事件，例如在新成员入群时记录日志或发送欢迎语。使用该装饰器前，需要在 `module()` 中声明 `event=True`。
+
+示例：
 
 ```python
 from akaribot.core.api import Bot, Logger
@@ -519,7 +549,9 @@ akari-bot-module-greet/
     manifest.toml       包元数据清单
 ```
 
-`pyproject.toml` 声明依赖与入口点，`manifest.toml` 声明包元数据（实际版本范围以包根目录 `pyproject.toml` 为准）：
+`pyproject.toml` 声明依赖与入口点，`manifest.toml` 声明包元数据（实际版本范围以包根目录 `pyproject.toml` 为准）。
+
+示例：
 
 ```toml
 # pyproject.toml
@@ -579,6 +611,8 @@ async def _(msg: Bot.MessageSession):
     await msg.finish(I18NContext("greet.message.daily_ok"))
 ```
 
+3 个常用工具的适用场景与入口如下：
+
 | 工具 | 适用场景 | 常用入口 |
 | --- | --- | --- |
 | `CoolDown` | 按用户或整个场景限制触发频率 | `CoolDown(key, msg, delay, whole_target=False)`、`CoolDown.for_command(command, msg, default=0.0)`（优先读取场景命令级冷却覆盖），`check()` 返回剩余秒数 |
@@ -589,7 +623,7 @@ async def _(msg: Bot.MessageSession):
 
 ### 管理运行时资源
 
-若模块需要保存跨重载的内存状态、管理缓存目录或启动后台协程，请优先使用模块对象提供的资源管理接口（`greet.*`）。这些资源由框架在重载与退出时统一清理：
+若模块需要保存跨重载的内存状态、管理缓存目录或启动后台协程，请优先使用模块对象提供的资源管理接口（`greet.*`）。这些资源由框架在重载与退出时统一清理，常用方法如下：
 
 | 方法 | 用途 |
 | --- | --- |
@@ -602,7 +636,7 @@ async def _(msg: Bot.MessageSession):
 
 此外，同一用户已有命令正在执行时，框架会自动拒绝该用户并发发起的新命令并提示稍后再试，模块无需自行编写防重入锁。
 
-执行锁租约最长保持 15 分钟，超时后自动回收以防止异常中断造成永久卡锁。无需互斥的命令可在 `@command()` 中声明 `parallel=True`。
+执行锁租约最长保持 15 分钟，超时后自动回收，防止异常中断导致锁无法释放。无需互斥的命令可在 `@command()` 中声明 `parallel=True`。
 
 ## 相关文档
 

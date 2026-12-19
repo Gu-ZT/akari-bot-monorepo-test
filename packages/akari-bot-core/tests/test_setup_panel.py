@@ -161,8 +161,8 @@ def _test_every_row_gets_an_inline_entry() -> bool:
 
 
 def _qqbot_lines(msg: MessageSession, elements: list) -> list[str]:
-    # 模拟 send_msg_markdown() 的拼接逻辑，将操作文本与其后紧随的文本均并入上一项，再以换行连接。
-    # send_msg_markdown() 依赖平台 SDK 而无法直接调用，通用的 to_str() 不包含该规则，因此在此模拟。
+    # 模拟 send_msg_markdown() 的拼接逻辑，将操作文本与其后紧随的文本并入上一项再以换行连接。
+    # send_msg_markdown() 依赖平台 SDK，通用的 to_str() 缺少该拼接规则，因此此处单独模拟。
     texts = []
     inline_pending = False
     for x in MessageChain.assign(elements).as_sendable(msg.session_info):
@@ -183,8 +183,8 @@ def _qqbot_lines(msg: MessageSession, elements: list) -> list[str]:
 
 
 def _test_one_line_per_setting_on_qqbot() -> bool:
-    # 操作文本会使适配器将紧随其后的文本并入同一行，换行若交由适配器按元素处理，整个面板
-    # 会合并为一行。因此该路径下的换行必须写入文本自身。
+    # 操作文本会使适配器将紧随其后的文本并入同一行，换行若交由适配器按元素处理，整个面板会合并为单行。
+    # 因此该路径下的换行必须写入文本自身。
     msg = _make_msg(support_button=True)
     target_rows = build_target_rows(msg)
     sender_rows = build_sender_rows(msg)
@@ -206,8 +206,7 @@ def _test_one_line_per_setting_on_qqbot() -> bool:
 
 
 def _test_no_manual_newline_on_plain_platforms() -> bool:
-    # 该路径下操作文本已在消息链阶段并入前一个文本元素，各行本身即为独立元素，再次写入换行
-    # 仅会多出空行。
+    # 该路径下操作文本已在消息链阶段并入前一个文本元素，各行本身即为独立元素，再次写入换行仅会多出空行。
     msg = _make_msg(support_button=False)
     msg.session_info.support_action_text = False
     elements = render_rows(msg, "core.message.setup.list.target", build_target_rows(msg), True)
@@ -345,7 +344,7 @@ def _test_help_buttons_present() -> bool:
     if commands != expected:
         Logger.error(f"Help should offer both panel entries as {expected}, got {commands}")
         return False
-    # 文案需要读取自按钮专用的键，因为面板标题带有分隔用的方括号，应与按钮文本区分。
+    # 文案需要从按钮专用的键读取，避免复用包含分隔方括号的面板标题。
     labels = [button.show for row in rows for button in row.buttons]
     if labels != ["👥 场景设置", "💬 用户设置"]:
         Logger.error(f"Help button labels should carry no bracket decoration, got {labels}")
@@ -371,7 +370,7 @@ def _test_cooldown_row_reports_command_overrides() -> bool:
 @func_case
 async def test_setup_panel(tester: Tester):
     """akaribot.modules.core.common_tools.setup 设置面板构造测试"""
-    await tester.test(_test_sender_rows_default_to_enabled, "个人设置默认开启测试")
+    await tester.test(_test_sender_rows_default_to_enabled, "个人设置默认启用测试")
     await tester.test(_test_sender_timezone_row_carries_current_value, "显示时区预填当前值测试")
     await tester.test(_test_target_prefix_and_cooldown_defaults, "场景设置默认值测试")
     await tester.test(_test_mute_row_wording, "禁止发言项措辞测试")
@@ -382,14 +381,14 @@ async def test_setup_panel(tester: Tester):
     await tester.test(_test_emote_row_follows_setting, "表情资源设置行测试")
     await tester.test(_test_commands_carry_current_value, "命令预填当前值测试")
     await tester.test(_test_cooldown_row_reports_command_overrides, "命令冷却行展示单独设置数量测试")
-    await tester.test(_test_rows_carry_no_prefix, "设置行不含前缀测试")
+    await tester.test(_test_rows_carry_no_prefix, "设置行不包含前缀测试")
     await tester.test(_test_every_row_gets_an_inline_entry, "每行均有入口测试")
     await tester.test(_test_one_line_per_setting_on_qqbot, "QQ 上每项独占一行测试")
-    await tester.test(_test_no_manual_newline_on_plain_platforms, "降级平台不多换行测试")
+    await tester.test(_test_no_manual_newline_on_plain_platforms, "回退平台不额外换行测试")
     await tester.test(_test_no_entries_without_permission, "无权限无入口测试")
-    await tester.test(_test_inline_commands_use_session_prefix, "行内用会话前缀测试")
+    await tester.test(_test_inline_commands_use_session_prefix, "行内使用会话前缀测试")
     await tester.test(_test_rows_are_joke_proof_and_spaced, "行文本防替换与留空测试")
-    await tester.test(_test_jump_buttons, "跨域跳转按钮测试")
+    await tester.test(_test_jump_buttons, "跨面板跳转按钮测试")
     await tester.test(_test_help_buttons_present, "help 命令附按钮测试")
 
     return tester

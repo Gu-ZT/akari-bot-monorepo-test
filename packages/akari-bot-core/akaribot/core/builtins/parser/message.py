@@ -124,7 +124,7 @@ async def _validate_recovery_target(
     # 存在命令模板但当前客户端无法解析出可用命令时，视为过期建议。无模板模块允许直接通过。
     if has_template and not _command_available_for_current_session(msg, module, command_first_word):
         return False
-    # 非 base 模块要求场景启用时，若确认期间被禁用则放弃。免启用命令不受影响。
+    # 非 base 模块要求场景启用时，若确认期间被停用则放弃，无需启用的命令不受影响。
     if not module.base and msg.session_info.require_enable_modules:
         if command_first_word not in msg.session_info.enabled_modules and not command_allows_without_enable(
             msg, module, command_first_word
@@ -258,7 +258,7 @@ async def _ensure_sender_ready(msg: "Bot.MessageSession") -> bool:
 async def parser(msg: "Bot.MessageSession"):
     """消息处理的主入口函数。
 
-    :param msg: 从监听器接收到的 MessageSession，该会话将通过此预处理器传入下游模块
+    :param msg: 从监听器接收到的 MessageSession，该会话会通过此预处理器传入下游模块。
     """
     info = msg.session_info
     sender_refresh_deferred = False
@@ -411,8 +411,8 @@ async def parser(msg: "Bot.MessageSession"):
             try:
                 await msg.release_execution_resources()
             finally:
-                # wait_* 的回复会话共享根命令的 ExecutionState，无最终清理所有权。
-                # 当前解析流程获取过租约时由自身释放，根解析器结束时清理共享状态上的残留令牌。
+                # wait_* 的回复会话共享外层命令的 ExecutionState，无最终清理所有权。
+                # 当前解析流程获取过租约时由自身释放，顶层解析流程结束时清理共享状态上的残留令牌。
                 if getattr(msg, "_execution_lock_token", None) is not None:
                     ExecutionLockList.remove(msg)
                 elif getattr(msg, "_execution_state_owner", True):
@@ -571,7 +571,7 @@ async def _execute_module(
         if not none_templates:
             command_result = await _execute_module_command(msg, module, command_first_word)
             if command_result is not False:
-                # None 表示命令已被入口策略处理（如权限拒绝或参数错误），跳过成功执行统计。
+                # None 表示命令已被入口策略处理（例如权限拒绝或参数错误），跳过成功执行统计。
                 # 正常命令在内部抛出 SessionFinished。
                 return
             # 仅在模板匹配失败时进入恢复流程，参数转换失败或命令已开始执行时不得重试。
@@ -640,8 +640,7 @@ async def _execute_module(
 
 
 def regex_once_triggered(module_name: str, index: int, target_id: str) -> bool:
-    """
-    判断一条标记为单次触发的正则是否已在该场景中触发过。
+    """判断一条标记为单次触发的正则是否已在该场景中触发过。
 
     :param module_name: 所属模块名称。
     :param index: 该正则在模块 ``regex_list`` 中的序号。
@@ -652,8 +651,7 @@ def regex_once_triggered(module_name: str, index: int, target_id: str) -> bool:
 
 
 def mark_regex_once(module_name: str, index: int, target_id: str) -> None:
-    """
-    记录一条单次触发的正则已在该场景中触发过。
+    """记录一条单次触发的正则已在该场景中触发过。
 
     :param module_name: 所属模块名称。
     :param index: 该正则在模块 ``regex_list`` 中的序号。
@@ -665,8 +663,7 @@ def mark_regex_once(module_name: str, index: int, target_id: str) -> None:
 def regex_module_enabled(
     module: "Module", module_name: str, enabled_modules: list | None, read_all_messages: bool = True
 ) -> bool:
-    """
-    判断一个模块的正则处理函数是否应当参与匹配。
+    """判断一个模块的正则处理函数是否应当参与匹配。
 
     base 模块无需在场景中启用即可生效，与命令路径 :func:`_execute_module` 的判定保持一致，
     base 模块注册的正则据此也能触发。
@@ -705,13 +702,13 @@ def regex_func_available(
     *,
     scope: set[str] | None = None,
 ) -> bool:
-    """
-    判断一条正则处理函数在当前平台上是否可用。
+    """判断一条正则处理函数在当前平台上是否可用。
 
-    判定规则与 :meth:`RegexMatches.get` 一致，按 target_from / client_name / platform_from /
-    platform_name 的四元组匹配，使 ``available_for="Telegram"`` 对全部 Telegram 实例有效。
-    若仅校验模块级的 ``available_for``，会导致注册时声明的 ``@module.regex(available_for=...)``
-    无法生效，因此正则级的平台声明同样参与匹配。
+    判定规则与 :meth:`RegexMatches.get` 一致，按 ``target_from``、``client_name``、
+    ``platform_from`` 与 ``platform_name`` 的四元组匹配，使 ``available_for="Telegram"``
+    对全部 Telegram 实例有效。
+
+    正则级的平台声明同样参与匹配，确保注册时声明的 ``@module.regex(available_for=...)`` 正常生效。
 
     :param rfunc: 正则处理函数的元数据。
     :param target_from: 当前场景的前缀。
@@ -977,7 +974,7 @@ def _unwrap_optional(annotation):
 
 
 def _unwrap_option_value(value):
-    # 带子参数的选项（如 `[--foo <bar>]`）解析为形如 `{"<bar>": "value"}` 的字典。
+    # 带子参数的选项（例如 `[--foo <bar>]`）解析为形如 `{"<bar>": "value"}` 的字典。
     # 仅包含单个子参数时直接解包为其值，其余情况原样返回。
     if isinstance(value, dict) and len(value) == 1:
         return next(iter(value.values()))
@@ -1044,7 +1041,7 @@ def _build_command_kwargs(command, msg: "Bot.MessageSession", bot) -> dict:
                     else:
                         Logger.warning(f"{param_obj.annotation.name} is not a {param_obj.annotation.type}")
                 elif param_obj.default is inspect.Parameter.empty:
-                    # 已声明默认值（如可选选项缺失）时无需提示，避免每次执行均触发告警。
+                    # 已声明默认值（例如可选选项缺失）时无需提示，避免每次执行均触发告警。
                     Logger.warning(f"{param_obj.annotation.name} is not in parsed_msg")
                 if param_name not in kwargs:
                     if param_obj.default is not inspect.Parameter.empty:

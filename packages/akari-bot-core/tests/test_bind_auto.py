@@ -185,7 +185,7 @@ async def _test_peer_bots_scoped_per_target():
         a, b = await _handshake("SCOPE")
         target = await TargetUnionInfo.resolve_union(a)
 
-        # 账号按照观察方所在平台的命名空间记录，若混合在扁平列表中将无法区分所属平台。
+        # 账号按照观察方所在平台的命名空间记录，若混合在扁平列表中便无法区分所属平台。
         return target.list_peer_bots(a) == ["SCOPEA|peer_bot"] and target.list_peer_bots(b) == ["SCOPEB|peer_bot"]
 
     except Exception:
@@ -360,18 +360,18 @@ async def _test_handshake_cleanup_cancels_expiry_and_releases():
 @func_case
 async def test_bind_auto(tester: Tester):
     """akaribot.modules.core.common_tools.bind 的 bind auto 握手测试"""
-    await tester.test(_test_only_one_round_survives, "握手让位测试")
-    await tester.test(_test_concurrent_completion_merges_once, "并发闭合只合并一次测试")
+    await tester.test(_test_only_one_round_survives, "握手避让测试")
+    await tester.test(_test_concurrent_completion_merges_once, "并发完成握手仅合并 1 次测试")
     await tester.test(_test_peer_bots_scoped_per_target, "互认记录按场景分开测试")
     await tester.test(_test_unbind_forgets_peer_bots, "解绑摘除互认记录测试")
     await tester.test(_test_rebind_after_unbind, "解绑后重新绑定测试")
-    await tester.test(_test_second_handshake_is_noop, "重复握手空转测试")
+    await tester.test(_test_second_handshake_is_noop, "重复握手无副作用测试")
     await tester.test(_test_probe_token_single_use, "probe 口令一次性测试")
     await tester.test(_test_confirm_rejects_other_session, "confirm 口令跨场景拒绝测试")
     await tester.test(_test_replayed_token_not_recorded_as_bot, "口令重放不误记机器人测试")
     await tester.test(_test_probe_send_failure_cleans_state_and_releases, "probe 发送失败清理测试")
     await tester.test(_test_confirm_send_failure_cleans_state_and_releases, "confirm 发送失败清理测试")
-    await tester.test(_test_completion_releases_both_contexts_when_one_release_fails, "双侧上下文完整释放测试")
+    await tester.test(_test_completion_releases_both_contexts_when_one_release_fails, "双方上下文完整释放测试")
     await tester.test(_test_handshake_cleanup_cancels_expiry_and_releases, "握手后台清理测试")
 
     return tester

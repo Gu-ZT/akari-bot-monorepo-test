@@ -21,7 +21,7 @@ def _alive_cls():
 
 
 class PeerLifecycleMixin:
-    """封装 JobQueueBase 的节点身份声明、注册续租与本地在线缓存同步逻辑。"""
+    """封装 JobQueueBase 的节点身份声明、注册续租与进程内在线缓存同步逻辑。"""
 
     name: str
     _auto_peer_id: bool
@@ -95,13 +95,13 @@ class PeerLifecycleMixin:
 
     @classmethod
     def validate_target(cls, target: str) -> None:
-        """校验目标节点或服务标识是否合法，子类可重写扩展校验逻辑。"""
+        """校验目标节点或服务标识是否有效，子类可重写扩展校验逻辑。"""
         if not isinstance(target, str) or not target:
             raise ValueError("RPC destination must be a nonempty string.")
 
     @classmethod
     async def ensure_target_available(cls, target: str, route: ServiceRoute | None = None) -> None:
-        """在入队前按需验证目标节点可用性，子类可按需重写校验逻辑。"""
+        """在任务入队前验证目标节点可用性，子类可按需重写校验逻辑。"""
         return None
 
     @classmethod

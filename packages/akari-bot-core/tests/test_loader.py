@@ -49,8 +49,8 @@ RENAMED_MODULES = {
 }
 
 
-# 每次热重载都会重建依赖图（遍历并解析全部模块源码，耗时约 0.6 至 0.9 秒）。
-# 冷缓存或高负载下常超过 1 秒，因此等待步骤统一预留容限时间，避免将缓慢误判为无响应。
+# 每次热重载均会重建依赖图（遍历并解析全部模块源码，耗时约 0.6 至 0.9 秒）。
+# 冷缓存或高负载下常超过 1 秒，因此等待步骤统一预留容限时间，避免将缓慢误判定为无响应。
 RELOAD_WAIT_TIMEOUT = 10
 
 
@@ -732,8 +732,7 @@ def _test_reload_defers_cross_module_bindings():
 
 def _test_all_registered_modules_resolve_to_a_package():
     # `return_py_module()` 返回 `None` 会导致热重载、语言快照校验、依赖图与模块卸载
-    # 四处静默失效并跳过错误上报。该项检查是“打包为 wheel 后功能未损坏”的关键防线，
-    # 必须始终保留。
+    # 共 4 处功能静默失效且无错误提示。该项校验用于确保 wheel 打包后功能完好，必须保留。
     missing = [name for name in ModulesManager.modules if ModulesManager.return_py_module(name) is None]
     if missing:
         raise AssertionError(f"以下模块无法解析所属包：{missing}")
@@ -1316,7 +1315,7 @@ def _test_alias_first_word_index_sync_and_patch_compat():
         if ModulesManager.get_aliases_for_first_word("__idx_missing") != ():
             return False
 
-        # 直接通过 patch.object 替换 modules_aliases 时，首词索引自动同步重建并在退出后恢复。
+        # 直接通过 `patch.object` 替换 `modules_aliases` 时，首词索引自动同步重建并在退出后恢复。
         with patch.object(ModulesManager, "modules_aliases", {"__patched": module_name}):
             patched_entries = ModulesManager.get_aliases_for_first_word("__patched")
             if len(patched_entries) != 1 or patched_entries[0][3] != module_name:
@@ -1345,7 +1344,7 @@ async def _run_loader_cases(tester: Tester):
     await tester.test(_test_remove_modules, "ModulesManager.remove_modules 测试")
     await tester.test(_test_remove_nonexistent_module, "ModulesManager.remove_modules 不存在测试")
     await tester.test(_test_bind_to_module_command, "ModulesManager.bind_to_module CommandMeta 测试")
-    await tester.test(_test_command_decorator_parallel_flag, "命令装饰器 parallel 声明透传测试")
+    await tester.test(_test_command_decorator_parallel_flag, "命令装饰器 parallel 声明原样传递测试")
     await tester.test(_test_return_modules_list_filter_platform, "ModulesManager.return_modules_list 平台过滤测试")
     await tester.test(
         _test_get_module_and_alias_first_words,
@@ -1381,19 +1380,19 @@ async def _run_loader_cases(tester: Tester):
         _test_locale_fingerprint_detects_removed_files,
         "热重载检测 Locale 文件删除",
     )
-    await tester.test(_test_reload_syncs_missing_module_config_fields, "热重载补写新增配置字段")
+    await tester.test(_test_reload_syncs_missing_module_config_fields, "热重载补充新增配置字段")
     await tester.test(
         _test_schema_fingerprint_covers_schema_attributes,
-        "热重载 schema 指纹覆盖结构属性",
+        "热重载 schema 校验信息覆盖结构属性",
     )
-    await tester.test(_test_reload_py_module_visits_nested_modules_once, "嵌套 Python 模块只重载一次")
+    await tester.test(_test_reload_py_module_visits_nested_modules_once, "嵌套 Python 模块仅重载 1 次")
     await tester.test(_test_reload_py_module_propagates_child_failure, "子模块重载失败向上传播")
     await tester.test(_test_reload_py_module_uses_fresh_namespace, "Python 重载使用新模块命名空间")
     await tester.test(_test_concurrent_reload_fails_before_mutation, "并发模块重载在改动前快速失败")
-    await tester.test(_test_initial_load_rolls_back_partial_registration, "启动加载失败回滚半注册模块")
+    await tester.test(_test_initial_load_rolls_back_partial_registration, "启动加载失败回滚未完成注册的模块")
     await tester.test(_test_cancelled_reload_restores_registry_and_status, "取消热重载恢复注册表与状态")
-    await tester.test(_test_cancelled_commit_keeps_committed_generation, "取消 commit 等待完成且不回滚新代")
+    await tester.test(_test_cancelled_commit_keeps_committed_generation, "取消 commit 等待完成且保留新版本")
     await tester.test(_test_load_state_changes_only_after_persistence, "全局加载状态持久化后更新内存")
-    await tester.test(_test_unload_drains_queue_before_stopping_runtime, "unload 先排空 Queue 再停止 runtime")
-    await tester.test(_test_queue_drain_timeout_skips_reload_and_unload, "队列排空超时放弃 reload 与 unload")
+    await tester.test(_test_unload_drains_queue_before_stopping_runtime, "unload 先处理完队列再停止 runtime")
+    await tester.test(_test_queue_drain_timeout_skips_reload_and_unload, "处理队列超时放弃 reload 与 unload")
     return tester

@@ -32,7 +32,7 @@ __all__ = [
     "t_core",
 ]
 
-# 与 core.constants.default.lang_list 保持一致，直接声明常量以避免在入口阶段触发路径常量初始化。
+# 与 `akaribot.core.constants.default.lang_list` 保持一致，直接声明常量以避免在入口阶段触发路径常量初始化。
 _CORE_LOCALES_DIR = Path(__file__).resolve().parent / "locales"
 _CORE_SUPPORTED_LOCALES = ("zh_cn", "zh_tw", "en_us", "ja_jp", "ko_kr")
 _CORE_DEFAULT_LOCALE = "zh_cn"
@@ -42,8 +42,7 @@ _CORE_SNAPSHOT_NAMESPACE = "akari-bot-core"
 def collect_locale_paths() -> list[str]:
     """收集全部 locale 目录。
 
-    通过发现层获取路径，确保以 wheel 安装后仍能定位各成员包的 locale 目录，
-    避免按源码相对路径扫描返回空列表而使文案回退为键名。
+    通过发现层获取路径，确保以 wheel 安装后仍能定位各成员包的 locale 目录，避免按源码相对路径扫描返回空列表而使文案回退为键名。
 
     :return: locale 目录路径列表，核心包的目录排列在前。
     """

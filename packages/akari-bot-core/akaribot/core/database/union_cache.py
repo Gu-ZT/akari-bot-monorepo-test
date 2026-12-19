@@ -27,7 +27,7 @@ UNION_ID_PREFIXES = {
 }
 
 # Union 的绑定、合并、删除与更新属于同一变更域，共用单一进程内互斥锁。
-# MySQL 路径仍将在事务内锁定核心行，兼顾 Web 与 Server 分属不同进程的场景。
+# MySQL 路径仍会在事务内锁定核心行，兼顾 Web 与 Server 分属不同进程的场景。
 _union_mutation_lock = LoopLocalLock()
 
 # Union 进程内短缓存的有效时长（单位为秒），过期后重新查询数据库。
@@ -68,7 +68,7 @@ _union_cache_generation: int = 0
 
 
 def get_union_cache_generation() -> int:
-    """返回 Union 缓存的变更代数，供会话快照判定本地缓存是否已失效。"""
+    """返回 Union 缓存的变更代数，供会话快照判定进程内缓存是否已失效。"""
     return _union_cache_generation
 
 

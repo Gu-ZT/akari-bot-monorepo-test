@@ -134,7 +134,7 @@ async def process_exception(msg: "Bot.MessageSession", error: Exception) -> None
 @errors.hook(point=HookPoint.EXECUTION_ERROR, priority=100, name="default_feedback", server_scope=True, timeout=0)
 async def _execution_error(ctx: "Bot.ParserHookContext"):
     error = ctx.data.get("error")
-    # SendMessageFailed 继承 BaseException，是消息会话控制流的一部分，必须使用
+    # `SendMessageFailed` 继承 `BaseException`，是消息会话控制流的一部分，必须使用
     # `BaseException` 而非 `Exception` 过滤，否则发送失败会被解析器误判定为未处理异常。
     if not isinstance(error, (BaseException,)):
         return None

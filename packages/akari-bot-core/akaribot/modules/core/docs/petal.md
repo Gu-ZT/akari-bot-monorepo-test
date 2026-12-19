@@ -50,7 +50,7 @@ order: 42
 
 此命令用于向同一实例内的用户转账花瓣，执行前要求确认。目标用户 ID 必须为包含平台前缀的完整 ID，且前缀与当前会话的 `client_name` 一致。
 
-目标不可为发送者自身，花瓣数量小于或等于 0 时返回提示。
+目标不可为发送者自身，花瓣数量小于或等于 0 时返回错误提示。
 
 <ChatExample
   :messages="[
@@ -155,7 +155,7 @@ order: 42
 
 <CommandUsage usage="petal bud release" permission="superuser" :aliases="['petals bud release']" />
 
-此命令用于强制释放所有过期的花瓣红包（花苞），返回释放数量。无可释放的过期红包时返回提示。
+此命令用于强制释放所有过期的花瓣红包（花苞），返回释放数量。无可释放的过期红包时返回提示信息。
 
 <ChatExample
   :messages="[
@@ -172,6 +172,6 @@ order: 42
 
 - **开关与限额**：`enable_get_petal` 控制是否允许获取花瓣，`petal_gained_limit` 与 `petal_lost_limit` 限制单次增减上限。
 - **签到奖励**：`petal_sign_min`、`petal_sign_max` 与 `petal_sign_rate` 控制每日签到的花瓣范围与倍率。
-- **周期结算**：定时任务按 `petal_reset_crontab` 结算花瓣（默认每月 1 日 `0 0 1 * *`）。
+- **周期结算**：定时任务按 `petal_reset_crontab` 结算花瓣（默认值为 `0 0 1 * *`，即每月 1 日，定义于 `config/global/config.global.toml`）。
 
 转账与红包要求目标用户属于同一平台，避免跨平台非正常获取。

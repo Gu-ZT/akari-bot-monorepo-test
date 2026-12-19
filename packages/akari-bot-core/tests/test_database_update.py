@@ -168,7 +168,7 @@ async def _test_jobqueue_v5_migration_recreates_current_sqlite_schema():
 async def _test_diving_fish_v6_migration_adds_oauth_columns():
     conn = database_update.Tortoise.get_connection("default")
     table = "module_maimai_diving_prober_bind_info"
-    # 先还原为升级前的表结构，仅保留原有列，且携带一行历史数据。
+    # 先还原为升级前的表结构，仅保留原有列，且携带 1 行历史数据。
     await conn.execute_query(f'DROP TABLE IF EXISTS "{table}";')
     await conn.execute_query(f"""
         CREATE TABLE "{table}" (
@@ -197,10 +197,10 @@ async def _test_diving_fish_v6_migration_adds_oauth_columns():
 
 
 async def _test_lxns_v6_migration_replaces_friend_code_with_oauth_columns():
-    # 落雪的令牌不需要额外保存账号标识，因此此处仅补齐 refresh_token 一列并省略 `subject`。
+    # 落雪的令牌无需保存账号标识，因此仅补充 `refresh_token` 列。
     conn = database_update.Tortoise.get_connection("default")
     table = "module_maimai_lxns_prober_bind_info"
-    # 先还原为升级前的表结构，仅保留历史好友码列，且携带一行历史数据。
+    # 先还原为升级前的表结构，仅保留历史好友码列，且携带 1 行历史数据。
     await conn.execute_query(f'DROP TABLE IF EXISTS "{table}";')
     await conn.execute_query(f"""
         CREATE TABLE "{table}" (
@@ -233,7 +233,7 @@ async def _test_lxns_v6_migration_replaces_friend_code_with_oauth_columns():
 async def _test_push_priority_v7_migration_adds_column():
     conn = database_update.Tortoise.get_connection("default")
     table = "target_union_bind"
-    # 先还原为升级前的表结构（缺少推送优先级列），且携带一行历史数据。
+    # 先还原为升级前的表结构（缺少推送优先级列），且携带 1 行历史数据。
     await conn.execute_query(f'DROP TABLE IF EXISTS "{table}";')
     await conn.execute_query(f"""
         CREATE TABLE "{table}" (
@@ -263,7 +263,7 @@ async def _test_push_priority_v7_migration_adds_column():
 async def _test_captcha_reminder_stage_v8_migration_adds_column():
     conn = database_update.Tortoise.get_connection("default")
     table = "module_captcha_challenge"
-    # 先还原为升级前的表结构（验证码验证记录表缺少提醒阶段列），且携带一行历史数据。
+    # 先还原为升级前的表结构（验证码验证记录表缺少提醒阶段列），且携带 1 行历史数据。
     await conn.execute_query(f'DROP TABLE IF EXISTS "{table}";')
     try:
         with patch.object(database_update, "db_type", "sqlite"):
@@ -293,10 +293,10 @@ async def _test_captcha_reminder_stage_v8_migration_adds_column():
 @func_case
 async def test_database_update(tester: Tester):
     await tester.test(_test_wiki_url_rules_are_migrated_idempotently, "Wiki URL 规则幂等迁入全局名单")
-    await tester.test(_test_invalid_rule_preserves_source_table, "URL 规则迁移失败时保留旧表")
+    await tester.test(_test_invalid_rule_preserves_source_table, "URL 规则迁移失败时保留旧数据表")
     await tester.test(
         _test_jobqueue_v5_migration_drops_and_recreates_table,
-        "JobQueue v5 删除旧任务表并触发安全建表",
+        "JobQueue v5 删除旧任务表并触发安全创建数据表",
     )
     await tester.test(
         _test_jobqueue_v5_migration_recreates_current_sqlite_schema,

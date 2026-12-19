@@ -132,7 +132,7 @@ async def test_timezone_offset(tester: Tester):
     await tester.test(_test_offset_follows_target_data, "偏移量跟随场景设置测试")
     await tester.test(_test_core_default_used_when_target_unset, "场景未设置时跟随核心默认时区")
     await tester.test(_test_user_offset_only_affects_display, "用户时区仅影响展示")
-    await tester.test(_test_invalid_target_offset_falls_back_to_core, "非法场景时区回退核心默认")
+    await tester.test(_test_invalid_target_offset_falls_back_to_core, "无效场景时区回退至核心默认")
     await tester.test(_test_zero_offset_label, "零偏移标签规范化")
     await tester.test(_test_session_info_serialization_preserves_offsets, "会话序列化保留场景与显示偏移")
 

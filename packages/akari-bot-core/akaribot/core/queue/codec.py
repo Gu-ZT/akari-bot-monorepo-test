@@ -76,8 +76,7 @@ def encode(value: Any, annotation: Any) -> Any:
         if value not in args:
             raise TypeError(f"Expected one of {args!r}")
         return value
-    # Registered unions (notably message chains/nodes) already have a tagged
-    # converter hook. Keep that representation instead of guessing a branch.
+    # 已注册的联合类型（例如消息链与消息节点）已有带标记的转换逻辑，直接按该类型序列化。
     if annotation in _value_types.values():
         if not isinstance(value, annotation):
             raise TypeError(f"Expected {annotation!r}")

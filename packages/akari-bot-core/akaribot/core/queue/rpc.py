@@ -120,8 +120,7 @@ class RpcMethod(Generic[P, R]):
             else:
                 values[name] = codec.decode(value, self.hints[name])
         bound = inspect.BoundArguments(self.signature, values)
-        # Rebind to reject missing required parameters and malicious **kwargs
-        # duplicating an ordinary parameter. Defaults belong to the declaration.
+        # 重新绑定签名以校验必填参数并防止 **kwargs 覆盖普通参数，同时应用声明中的默认值。
         rebound = self.signature.bind(*bound.args, **bound.kwargs)
         rebound.apply_defaults()
         return rebound

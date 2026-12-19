@@ -57,7 +57,7 @@ def field_schema_fingerprint(field_obj: Any):
             metadata = describe(serializable=False)
         except TypeError:
             metadata = describe()
-        # default 仅影响 Python 层赋值，跳过数据表结构比较。
+        # `default` 仅影响 Python 层赋值，跳过数据表结构比较。
         metadata = {key: value for key, value in metadata.items() if key not in {"default", "python_type", "docstring"}}
         return stable_schema_value(metadata)
     return (
@@ -111,7 +111,7 @@ def model_schema_fingerprint(py_module: str) -> tuple[tuple, ...]:
 
 def namespace_prefix(module_name: str, import_roots: set[str]) -> str | None:
     """匹配模块导入路径对应的最长命名空间前缀。"""
-    # 按点分段比较，避免仅前段相同的 akaribot.modules_extra 被误归入 akaribot.modules。
+    # 按点分段比较，避免仅前段相同的 `akaribot.modules_extra` 被误归入 `akaribot.modules`。
     # 命名空间本身也会在此匹配，由调用方判断其是否构成独立的包。
     parts = module_name.split(".")
     matched: str | None = None
@@ -126,15 +126,15 @@ def namespace_prefix(module_name: str, import_roots: set[str]) -> str | None:
 
 def normalize_package_name(module_name: str, import_roots: set[str]) -> str | None:
     """将模块子导入路径归约为顶层模块包导入路径。"""
-    # 仅按字符串截断归约并跳过注册校验，调用方据此构建依赖图，
-    # 图上的边会在与已注册包取交集时过滤。校验注册状态由 return_py_module() 负责。
+    # 仅按字符串截断归约，调用方据此构建依赖图并与已注册包取交集过滤。
+    # 注册状态校验由 `return_py_module()` 负责。
     prefix = namespace_prefix(module_name, import_roots)
     if prefix is None:
         return None
     depth = len(prefix.split("."))
     parts = module_name.split(".")
     if len(parts) <= depth:
-        # 命名空间仅作为容器（akaribot.modules 无 __init__.py），排除在可注册包之外。
+        # 命名空间仅作为容器（`akaribot.modules` 无 `__init__.py`），排除在可注册包之外。
         return None
     return ".".join(parts[: depth + 1])
 
@@ -169,7 +169,7 @@ def scan_package_dependencies(package_name: str, import_roots: set[str]) -> set[
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported_names = (node.module,)
                 if namespace_prefix(node.module, import_roots) is not None:
-                    # 直接包导入的 AST 仅提供命名空间或其子路径，子模块名称包含在 node.names 中。
+                    # 直接包导入的 AST 仅提供命名空间或其子路径，子模块名称包含在 `node.names` 中。
                     imported_names += tuple(f"{node.module}.{alias.name}" for alias in node.names)
             elif isinstance(node, ast.Call):
                 function = node.func
@@ -208,8 +208,8 @@ def scan_package_dependencies(package_name: str, import_roots: set[str]) -> set[
 
 def declared_package_dependencies(package_name: str) -> set[str]:
     """返回发现层中指定模块包在元数据中声明的依赖集合。"""
-    # 获取已注册条目的声明依赖。目录扫描的包无 metadata，
-    # 返回空集，其依赖全部由 scan_package_dependencies() 补充扫描。
+    # 获取已注册条目的声明依赖。
+    # 目录扫描的包无元数据，此处返回空集，其依赖由 `scan_package_dependencies()` 补充扫描。
     entry = PackageRegistry.by_import_path(package_name)
     if entry is None:
         return set()
@@ -232,7 +232,7 @@ def warn_undeclared_dependencies(package_name: str, undeclared: set[str], warned
 
 def rebuild_dependency_graph(manager_cls: Any) -> dict[str, set[str]]:
     """结合元数据声明与源码扫描结果，重建全部已注册模块包的依赖图。"""
-    # AST 扫描发现但 metadata 未声明的依赖仍计入依赖图并记录告警，避免静默忽略导致热重载遗漏关联包。
+    # AST 扫描发现但元数据未声明的依赖仍计入依赖图并记录告警，避免静默忽略导致热重载遗漏关联包。
     packages = {py_module for m in manager_cls.modules if (py_module := manager_cls.return_py_module(m))}
     graph: dict[str, set[str]] = {}
     for package_name in packages:
@@ -246,8 +246,8 @@ def rebuild_dependency_graph(manager_cls: Any) -> dict[str, set[str]]:
 
 def reload_closure(manager_cls: Any, py_module: str) -> list[str]:
     """按被依赖包优先的拓扑顺序计算目标模块包的热重载闭包。"""
-    # 依赖图来源于声明依赖与 AST 扫描结果的并集。成环的包在 discover() 阶段已被拒绝注册，
-    # 此处遇到环直接跳过，作为额外保护。
+    # 依赖图来源于声明依赖与 AST 扫描结果的并集。
+    # 存在循环依赖的包已在 `discover()` 阶段被拒绝注册，此处遇到环时直接跳过。
     manager_cls._rebuild_dependency_graph()
     dependents: dict[str, set[str]] = {package_name: set() for package_name in manager_cls._dependency_graph}
     for package_name, dependencies in manager_cls._dependency_graph.items():

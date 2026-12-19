@@ -1,6 +1,6 @@
 # akari-bot-core
 
-提供 AkariBot 核心运行时，包括机器人主程序、模块加载与公共组件。
+`akari-bot-core` 是 AkariBot 的核心运行时包，提供机器人主程序、模块加载与公共组件。
 
 ## 安装
 

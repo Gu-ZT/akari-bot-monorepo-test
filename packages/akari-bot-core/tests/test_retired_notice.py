@@ -200,7 +200,7 @@ async def _test_enqueue_concurrent_same_target_once():
             retired_module.enqueue_notice(session_info),
             retired_module.enqueue_notice(session_info),
         )
-        # enqueue_notice 仅负责创建后台任务，主动让出一次事件循环调度以使模拟对象完成。
+        # enqueue_notice 仅负责创建后台任务，出让事件循环调度以等待模拟投递完成。
         await asyncio.sleep(0)
         return results.count(True) == 1 and delivered == [(target_id, 0)]
     finally:
@@ -232,16 +232,16 @@ async def _test_notice_cleanup_cancels_retained_delivery():
 @func_case
 async def test_retired_notice(tester: Tester):
     """akaribot.core.services.retired 公告读取、已发送记录与排队测试"""
-    await tester.test(_test_notice_exact_locale, "命中当前语言测试")
-    await tester.test(_test_notice_falls_back_to_zh_cn, "回退 zh_cn 测试")
-    await tester.test(_test_notice_missing_returns_none, "文案缺失兜底测试")
-    await tester.test(_test_mark_persists_to_storage, "记录落库测试")
+    await tester.test(_test_notice_exact_locale, "匹配当前语言测试")
+    await tester.test(_test_notice_falls_back_to_zh_cn, "回退至 zh_cn 测试")
+    await tester.test(_test_notice_missing_returns_none, "文案缺失回退测试")
+    await tester.test(_test_mark_persists_to_storage, "记录写入数据库测试")
     await tester.test(_test_mark_keeps_existing_records, "追加不覆盖测试")
-    await tester.test(_test_concurrent_marks_do_not_persist_stale_snapshot, "并发记录不回写旧快照测试")
-    await tester.test(_test_failed_mark_rolls_back_memory_state, "落库失败回滚内存记录测试")
+    await tester.test(_test_concurrent_marks_do_not_persist_stale_snapshot, "并发记录不写回旧快照测试")
+    await tester.test(_test_failed_mark_rolls_back_memory_state, "写入数据库失败回滚内存记录测试")
     await tester.test(_test_enqueue_skips_notified, "已发送不排队测试")
     await tester.test(_test_enqueue_skips_pending, "已排队不重复测试")
-    await tester.test(_test_enqueue_concurrent_same_target_once, "同场景并发只排队一次测试")
+    await tester.test(_test_enqueue_concurrent_same_target_once, "同场景并发仅排队 1 次测试")
     await tester.test(_test_notice_cleanup_cancels_retained_delivery, "公告后台清理测试")
 
     return tester

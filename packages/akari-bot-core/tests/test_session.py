@@ -874,7 +874,7 @@ async def _test_wait_result_session_releases_shared_lease():
         if not ExecutionLockList.check(owner):
             return False
         # 后续流程在等待结果会话上再次等待时，必须释放根命令持有的同一租约，
-        # 否则等待期间的并发命令会被误判为正在执行。
+        # 否则等待期间的并发命令会被误判定为正在执行。
         second_wait = asyncio.create_task(result.wait_reply("prompt", timeout=1 * TIME_SCALE))
         if not await _wait_until(lambda: bool(SessionTaskManager.get())):
             return False
@@ -3328,7 +3328,7 @@ async def _test_parser_hot_path_sql_compression():
         if fresh_queries:
             return False
 
-        # 跨进程反序列化的常规群聊消息在场景缓存命中时延后加载用户 Union，不触发数据库查询。
+        # 跨进程反序列化的常规群聊消息在场景缓存命中时延后加载发送者 Union，查询次数保持为 0。
         ipc_payload = converter.unstructure(fresh_info)
         ipc_info = converter.structure(ipc_payload, SessionInfo)
         clear_union_cache(UNION_SCOPE_SENDER)
@@ -3336,7 +3336,7 @@ async def _test_parser_hot_path_sql_compression():
         if ipc_chat_queries:
             return False
 
-        # 跨进程反序列化的被封禁用户发送命令时，按需加载用户 Union 并由入口策略拦截。
+        # 跨进程反序列化的被封禁发送者触发命令时，按需加载发送者 Union 并由入口策略拦截。
         blocked_info = await SessionInfo.assign(
             target_id=target_id,
             target_from="TEST|Group",
@@ -3360,13 +3360,13 @@ async def _test_parser_hot_path_sql_compression():
 
 @func_case
 async def test_features(tester: Tester):
-    """akaribot.core.builtins.session.features 模块 Features 测试"""
+    """akaribot.core.builtins.session 平台特性、上下文与会话状态刷新测试"""
     await tester.test(_test_features_inject_action_text, "support_action_text 注入测试")
     await tester.test(_test_check_bot_state_records_session_info, "BotState 写入 SessionInfo 测试")
     await tester.test(_test_release_context_tolerates_prior_platform_cleanup, "平台先清理后的上下文释放测试")
-    await tester.test(_test_hold_normalizes_remote_context_unavailable, "跨进程 hold 上下文缺失归一化测试")
+    await tester.test(_test_hold_normalizes_remote_context_unavailable, "跨进程 hold 上下文缺失规范化测试")
     await tester.test(_test_session_refresh_updates_derived_union_state, "SessionInfo 刷新派生状态测试")
-    await tester.test(_test_session_refresh_does_not_recreate_deleted_unions, "SessionInfo 刷新不复活已删除 Union")
+    await tester.test(_test_session_refresh_does_not_recreate_deleted_unions, "SessionInfo 刷新不重新创建已删除 Union")
     await tester.test(_test_parser_hot_path_sql_compression, "parser 常规群聊零查询与命令按需加载用户 Union 测试")
 
     return tester
@@ -3453,11 +3453,11 @@ async def test_execution_lock(tester: Tester):
     await tester.test(_test_lock_non_owner_cannot_release, "ExecutionLockList 非所有者不能释放测试")
     await tester.test(_test_old_owner_cannot_release_reacquired_lock, "ExecutionLockList 旧所有者幂等释放测试")
     await tester.test(_test_lock_detects_union_merge_by_physical_bindings, "Union 合并后物理账号锁冲突测试")
-    await tester.test(_test_wait_resume_reacquires_after_competing_command, "等待 continuation 安全重获锁测试")
-    await tester.test(_test_cancelled_wait_leaves_no_task_or_lease, "取消等待清理 waiter 与 lease 测试")
+    await tester.test(_test_wait_resume_reacquires_after_competing_command, "等待 continuation 安全重新获取锁测试")
+    await tester.test(_test_cancelled_wait_leaves_no_task_or_lease, "取消等待清理等待对象与租约测试")
     await tester.test(
         _test_execution_lock_state_does_not_survive_session_serialization,
-        "SessionInfo 序列化不复制 lease 所有权测试",
+        "SessionInfo 序列化不复制租约所有权测试",
     )
     await tester.test(_test_partial_overlap_merge_reservations_do_not_deadlock, "部分重叠 merge reservation 仲裁测试")
     await tester.test(_test_active_sender_leases_are_barriered_before_merge, "活跃 Sender Union 合并 barrier 测试")
@@ -3467,8 +3467,8 @@ async def test_execution_lock(tester: Tester):
         "等待结果会话再次等待时释放共享租约测试",
     )
     await tester.test(_test_wait_result_unknown_command_cleans_up_shared_lease, "等待结果未知命令清理共享租约测试")
-    await tester.test(_test_sleep_waits_for_competing_lease_before_resuming, "sleep continuation 等待重获测试")
-    await tester.test(_test_cancelled_sleep_reacquire_keeps_competing_lease, "取消 sleep 重获不破坏竞争 lease")
+    await tester.test(_test_sleep_waits_for_competing_lease_before_resuming, "sleep continuation 等待重新获取锁测试")
+    await tester.test(_test_cancelled_sleep_reacquire_keeps_competing_lease, "取消 sleep 重新获取锁不破坏竞争租约")
 
     return tester
 
@@ -3476,47 +3476,45 @@ async def test_execution_lock(tester: Tester):
 @func_case
 async def test_session_task(tester: Tester):
     """akaribot.core.builtins.session.tasks 模块 SessionTaskManager 测试"""
-    await tester.test(_test_send_message_binds_button_callback_reply_id, "按钮 callback 虚拟回复 ID 绑定测试")
-    await tester.test(_test_button_callback_registered_before_send_returns, "按钮 callback 发送前注册测试")
-    await tester.test(_test_send_failure_does_not_leave_callback, "callback 发送失败清理测试")
-    await tester.test(_test_virtual_reply_id_triggers_callback, "虚拟 reply_id 复用 callback 匹配测试")
-    await tester.test(_test_public_button_callback_accepts_other_sender, "公开按钮 callback 允许其他用户测试")
-    await tester.test(_test_callback_remains_active_across_aliases, "callback 别名有效期内重复触发测试")
-    await tester.test(_test_callback_once_is_consumed_across_aliases, "一次性 callback 别名消费测试")
-    await tester.test(_test_shared_callback_fallback_is_not_guessed, "callback 共享 fallback 消歧测试")
+    await tester.test(_test_send_message_binds_button_callback_reply_id, "按钮回调虚拟回复 ID 绑定测试")
+    await tester.test(_test_button_callback_registered_before_send_returns, "按钮回调发送前注册测试")
+    await tester.test(_test_send_failure_does_not_leave_callback, "回调发送失败清理测试")
+    await tester.test(_test_virtual_reply_id_triggers_callback, "虚拟 reply_id 复用回调匹配测试")
+    await tester.test(_test_public_button_callback_accepts_other_sender, "公开按钮回调允许其他用户测试")
+    await tester.test(_test_callback_remains_active_across_aliases, "回调别名有效期内重复触发测试")
+    await tester.test(_test_callback_once_is_consumed_across_aliases, "一次性回调别名核销测试")
+    await tester.test(_test_shared_callback_fallback_is_not_guessed, "回调共享回退消歧测试")
     await tester.test(
         _test_pending_plain_callbacks_make_bot_fallback_ambiguous,
-        "无按钮 callback 发送前注册与 fallback 消歧测试",
+        "无按钮回调发送前注册与回退消歧测试",
     )
-    await tester.test(_test_callback_primary_id_beats_fallback, "callback 主 ID 优先于 fallback 测试")
-    await tester.test(_test_callback_ignores_missing_reply_id, "callback 忽略无 reply_id 消息测试")
-    await tester.test(_test_callback_is_scoped_by_message_channel, "callback 按消息通道隔离测试")
-    await tester.test(_test_callback_finish_is_consumed_as_control_flow, "callback 正常结束控制流测试")
-    await tester.test(_test_callback_rejects_other_physical_sender, "callback 物理发送者归属测试")
-    await tester.test(_test_callback_ttl_checked_on_use, "callback 即时 TTL 测试")
-    await tester.test(_test_repeatable_callback_is_serialized, "可重复 callback 串行执行测试")
+    await tester.test(_test_callback_primary_id_beats_fallback, "回调主 ID 优先于回退测试")
+    await tester.test(_test_callback_ignores_missing_reply_id, "回调忽略无 reply_id 消息测试")
+    await tester.test(_test_callback_is_scoped_by_message_channel, "回调按消息通道隔离测试")
+    await tester.test(_test_callback_finish_is_consumed_as_control_flow, "回调正常结束控制流测试")
+    await tester.test(_test_callback_rejects_other_physical_sender, "回调校验物理发送者身份测试")
+    await tester.test(_test_callback_ttl_checked_on_use, "回调即时 TTL 测试")
+    await tester.test(_test_repeatable_callback_is_serialized, "可重复回调串行执行测试")
     await tester.test(_test_parser_rejects_blocked_wait_responder_before_task_check, "全局屏蔽者不完成等待测试")
     await tester.test(_test_wait_confirm_ignores_unrelated_message, "确认等待忽略非确认消息测试")
-    await tester.test(_test_wait_next_message_allows_parser_fallthrough, "下一条消息等待继续普通解析测试")
+    await tester.test(_test_wait_next_message_allows_parser_fallthrough, "下一条消息等待继续常规解析测试")
     await tester.test(_test_command_message_skips_fallthrough_wait, "命令消息不完成并行等待测试")
-    await tester.test(_test_cancel_wait_wakes_pending_waiter, "取消等待任务唤醒 waiter 测试")
+    await tester.test(_test_cancel_wait_wakes_pending_waiter, "取消等待任务唤醒等待对象测试")
     await tester.test(_test_parser_runs_command_during_fallthrough_wait, "并行等待期间命令正常执行测试")
-    await tester.test(
-        _test_parser_rejects_banned_callback_responder_before_task_check, "场景屏蔽者不执行 callback 测试"
-    )
-    await tester.test(_test_reply_task_normalizes_integer_reply_id, "等待回复 ID 类型归一化测试")
-    await tester.test(_test_wait_task_follows_sender_union_merge, "waiter 跟随 Sender Union 合并测试")
+    await tester.test(_test_parser_rejects_banned_callback_responder_before_task_check, "场景屏蔽者不执行回调测试")
+    await tester.test(_test_reply_task_normalizes_integer_reply_id, "等待回复 ID 类型规范化测试")
+    await tester.test(_test_wait_task_follows_sender_union_merge, "等待对象跟随 Sender Union 合并测试")
     await tester.test(
         _test_wait_task_follows_sender_unbind_without_old_owner_takeover,
-        "waiter 跟随 Sender 解绑并隔离旧账号测试",
+        "等待对象跟随 Sender 解绑并隔离旧账号测试",
     )
     await tester.test(
         _test_wait_task_follows_target_merge_and_current_channel,
-        "waiter 跟随 Target 合并与当前通道测试",
+        "等待对象跟随 Target 合并与当前通道测试",
     )
     await tester.test(
         _test_wait_task_follows_target_unbind_without_old_channel_takeover,
-        "waiter 跟随 Target 解绑并隔离旧场景测试",
+        "等待对象跟随 Target 解绑并隔离旧场景测试",
     )
     await tester.test(
         _test_reply_wait_is_scoped_to_physical_platform_context,
@@ -3524,11 +3522,11 @@ async def test_session_task(tester: Tester):
     )
     await tester.test(
         _test_wait_task_physical_index_survives_refresh_after_topology_change,
-        "waiter 拓扑变化后稳定清理索引测试",
+        "等待对象拓扑变化后稳定清理索引测试",
     )
     await tester.test(_test_task_bg_check_timeout, "SessionTaskManager.bg_check() 超时处理测试")
-    await tester.test(_test_one_message_completes_only_one_wait_task, "单条输入只完成一个等待任务")
-    await tester.test(_test_inactive_wait_releases_context_acquired_during_hold, "失效 waiter 释放已取得 context")
+    await tester.test(_test_one_message_completes_only_one_wait_task, "单条输入仅完成 1 个等待任务")
+    await tester.test(_test_inactive_wait_releases_context_acquired_during_hold, "失效等待对象释放已获取 context")
     await tester.test(_test_ready_reply_is_not_blocked_by_earlier_pending_reply, "ready reply 不被 pending 阻塞")
     await tester.test(_test_wait_reply_send_failure_unblocks_pending_parser, "reply 发送失败解除 pending parser")
 
@@ -3539,7 +3537,7 @@ async def test_session_task(tester: Tester):
 async def test_message_session_lifecycle(tester: Tester):
     """akaribot.core.builtins.session.internal 消息发送与等待生命周期测试。"""
     await tester.test(_test_wait_next_message_registers_before_fast_reply, "快速回复不丢失测试")
-    await tester.test(_test_wait_next_message_preserves_choice_rows, "等待选项保留显式按钮行测试")
+    await tester.test(_test_wait_next_message_preserves_choice_rows, "等待选项保留明确指定的按钮行测试")
     await tester.test(_test_wait_confirm_any_message_retracts_prompt, "确认否定或任意消息撤回提示测试")
     await tester.test(_test_wait_confirm_restores_typing_prompt, "确认成功后恢复输入提示测试")
     await tester.test(_test_wait_confirm_keeps_typing_off_without_active_prompt, "未展示提示时等待不触发输入状态测试")
@@ -3565,8 +3563,8 @@ async def test_message_session_lifecycle(tester: Tester):
 @func_case
 async def test_strict_confirmation(tester: Tester):
     """akaribot.core.builtins.session.internal 严格确认测试"""
-    await tester.test(_test_normalize_confirm_token, "严格确认口令归一与 I18N 占位符解析")
-    await tester.test(_test_wait_confirm_strict_accepts_exact_reply, "完全回复口令通过严格确认")
+    await tester.test(_test_normalize_confirm_token, "严格确认口令规范化与 I18N 占位符解析")
+    await tester.test(_test_wait_confirm_strict_accepts_exact_reply, "原样回复口令通过严格确认")
     await tester.test(_test_wait_confirm_strict_rejects_confirm_word, "确认词不能通过严格确认")
     await tester.test(_test_wait_confirm_strict_ignores_no_confirm_config, "no_confirm 配置不跳过严格确认")
     await tester.test(_test_mock_strict_confirm_accepts_token, "测试会话严格确认接受口令")

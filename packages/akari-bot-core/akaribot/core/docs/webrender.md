@@ -28,7 +28,7 @@ WebRender 通过 `akari-bot-webrender` 客户端将 HTML、网页或页面元素
 
 <ModuleConfigFields table="webrender" />
 
-可通过 CLI 修改配置：
+以下示例展示如何通过 CLI 修改配置：
 
 ```sh
 akaribot config schema --table webrender
@@ -42,7 +42,9 @@ akaribot config set browser_type firefox --table webrender
 
 ## 在模块中调用
 
-模块通过 `akaribot.core.api` 导入 `web_render` 单例与选项类，调用前建议先检查状态：
+模块通过 `akaribot.core.api` 导入 `web_render` 单例与选项类，调用前建议先检查服务状态。
+
+示例：
 
 ```python
 from akaribot.core.api import (

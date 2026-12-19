@@ -12,7 +12,7 @@
 
 ## 会话对象
 
-模块处理函数接收 `Bot.MessageSession` 实例，用于访问当前会话快照与解析状态：
+模块处理函数接收 `Bot.MessageSession` 实例，用于访问当前会话快照与解析状态。常用字段与属性如下：
 
 | 字段或属性 | 说明 |
 | --- | --- |
@@ -95,9 +95,11 @@ async def choose(msg: Bot.MessageSession):
 说明：
 
 - **超时与锁**：默认超时 120 秒（传入 `None` 时不限制等待时间），等待期间释放执行锁并在返回前重新获取。超时、取消或重新获取锁失败时抛出 `WaitCancelException`。
-- **确认模式（`wait_confirm`）**：传入 `confirm_token` 时要求原样回复口令，否则接受常规确认词（发送 `no` 返回 `False`）。若启用全局 `no_confirm` 则直接返回 `no_confirm_action`，设置 `consume_any_message=True` 时任意消息都会结束等待。
+- **确认模式（`wait_confirm`）**：
+  - 传入 `confirm_token` 时要求原样回复这个口令，未传入时接受常规确认词（回复 `no` 返回 `False`）。
+  - 若启用全局 `no_confirm`，直接返回 `no_confirm_action`。设置 `consume_any_message=True` 时，任意消息都会结束等待。
 - **引用回复回退（`wait_reply`）**：平台不支持引用回复时，自动转为 `wait_next_message()`（`all_=True` 时转为 `wait_anyone()`），并以 `quote=False` 发送提示。
-- **匹配消息的处理方式**：`wait_confirm()` 与 `wait_reply()` 会直接取走匹配消息。`wait_next_message()` 与 `wait_anyone()` 命中的消息仍会经过常规解析器，命令消息不会结束等待。
+- **匹配消息的处理方式**：`wait_confirm()` 与 `wait_reply()` 会直接取走匹配消息。`wait_next_message()` 与 `wait_anyone()` 收到的消息仍会经过常规解析器，命令消息不会结束等待。
 
 <NoticeBox type="warning">
 
@@ -153,7 +155,7 @@ async def manage(msg: Bot.MessageSession):
 | `append()` / `insert()` / `remove()` | 元素或纯字符串（`insert` 需要 `index`） | 追加、插入（字符串自动转换为 `PlainElement`）或删除元素 |
 | `extend()` / `copy()` | 另一条消息链或元素列表 / 无 | 原地拼接或复制 |
 | `contains()` / `only()` / `in` | 元素类型或类型元组 | 检查包含或唯一类型（`in` 仅接受元素类型，传入实例抛出 `TypeError`） |
-| `+` / `+=` | `MessageChain`、元素列表或单个元素 | 返回深拷贝的新消息链或原地追加（拒绝纯字符串） |
+| `+` / `+=` | `MessageChain`、元素列表或单个元素 | 返回深拷贝的新消息链或原地追加（不支持纯字符串） |
 | `to_str(text_only=True)` | `text_only`、`element_filter`、`connector` | 序列化为文本（默认 `text_only=True`，而 `as_display()` 默认 `False`） |
 
 示例：
@@ -187,7 +189,9 @@ text = chain.to_str(text_only=True)
 
 ### 消息节点与自动回退
 
-`MessageNodes.assign(values, name=None)` 将多条 `MessageChain` 组合为转发消息节点，支持直接传入 `send_message()`：
+`MessageNodes.assign(values, name=None)` 将多条 `MessageChain` 组合为转发消息节点，支持直接传入 `send_message()`。
+
+示例：
 
 ```python
 from akaribot.core.api import MessageChain, MessageNodes, Plain
@@ -199,7 +203,7 @@ nodes = MessageNodes.assign([
 await msg.send_message(nodes)
 ```
 
-发送阶段框架会按目标平台能力自动回退：
+发送阶段，框架会按目标平台能力自动回退，对应规则如下：
 
 | 元素 | 所需平台能力 | 不支持时的回退行为 |
 | --- | --- | --- |

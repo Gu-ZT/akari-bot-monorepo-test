@@ -1,4 +1,4 @@
-"""零 ORM 依赖的 Union 轻量快照模型与客户端短期缓存。"""
+"""无 ORM 依赖的 Union 轻量快照模型与客户端短期缓存。"""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ class UnionBindSnapshot:
 
 @define
 class TargetUnionSnapshot:
-    """零 ORM 依赖的场景 Union 只读快照。"""
+    """无 ORM 依赖的场景 Union 只读快照。"""
 
     union_id: str = ""
     locale: str = field(factory=_default_locale)
@@ -140,7 +140,7 @@ class TargetUnionSnapshot:
 
 @define
 class SenderUnionSnapshot:
-    """零 ORM 依赖的用户 Union 只读快照。"""
+    """无 ORM 依赖的用户 Union 只读快照。"""
 
     union_id: str = ""
     blocked: bool = False

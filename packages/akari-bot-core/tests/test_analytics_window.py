@@ -34,7 +34,7 @@ async def _test_window_counts_today_only():
             )
             record.timestamp = old + offset
             await record.save(update_fields=["timestamp"])
-        # 昨天与明天各构造一条记录，均排除在今日统计窗口之外。
+        # 昨天与明天各构造 1 条记录，均排除在今日统计窗口之外。
         for offset in (timedelta(hours=-1), timedelta(days=1, hours=1)):
             record = await AnalyticsData.create(
                 module_name=marker, module_type="command", target_id="A|Group|1", command=f"~{marker}"

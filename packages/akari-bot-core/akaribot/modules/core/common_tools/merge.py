@@ -29,7 +29,7 @@ from akaribot.modules.core.common_tools._union_merge import (
 )
 from akaribot.modules.core.common_tools.bind import b
 
-# 迁移码与 bind 的绑定码分开存储，两者不可混用。
+# 迁移码与 `bind` 的绑定码分开存储，两者不可混用。
 # 迁移码用于将退役实例上的数据迁移至新实例，与常规跨平台绑定语义不同。
 _sender_merge_codes = ExpiringTempDict(exp=BIND_CODE_EXPIRED)
 _target_merge_codes = ExpiringTempDict(exp=BIND_CODE_EXPIRED)
@@ -48,7 +48,7 @@ def _take_merge_code(code: str) -> tuple[str, dict] | None:
 
 async def _unify_channel(initiator_target_id: str, current_target_id: str) -> int:
     # 2 个场景并入同一通道，使命令执行与消息推送仅由一方承担。
-    # 若 2 个机器人恢复共作，不同通道会导致同一命令被各自快速路径响应 2 次。
+    # 若 2 个机器人恢复共同运行，不同通道会导致同一命令被各自快速路径响应 2 次。
     # 通道编号保留发起方现有编号，并维护双方完整等价关系。
     channel_id = await TargetUnionInfo.unify_channels(initiator_target_id, current_target_id)
     if channel_id is not None:
@@ -148,7 +148,7 @@ async def _merge_private(msg: Bot.MessageSession, entry: dict) -> None:
     if not await msg.wait_confirm(lines):
         await msg.finish()
 
-    # 场景冲突选择需要在建立 sender 预留前完成。常规 wait_confirm 会释放执行租约，
+    # 场景冲突选择需要在建立 `sender` 预留前完成。常规 `wait_confirm` 会释放执行租约，
     # 建立预留后的冲突选择则持续持有执行租约，直至合并写入结束。
     target_keep = await choose_conflicts(msg, target_plan["conflicts"]) if target_plan else set()
     if sender_plan:
@@ -182,7 +182,7 @@ async def _merge_private(msg: Bot.MessageSession, entry: dict) -> None:
 
 
 # 命令字面量按位置无关的标志匹配，使用 `merge token` 作为命令路径会被 `bind token` 优先匹配
-# （`<code>` 会解析占用 "merge"），源平台便无法避让。命令入口不变，通过别名映射至此处。
+# （`<code>` 会解析占用 `merge`），源平台便无法避让。命令入口不变，通过别名映射至此处。
 @b.command("merge-token <code> {{I18N:core.help.bind.merge.token}}", available_for=RETIRED_TARGETS)
 async def _(msg: Bot.MessageSession, code: str):
     taken = _take_merge_code(code)
@@ -195,7 +195,7 @@ async def _(msg: Bot.MessageSession, code: str):
         )
     scope, entry = taken
 
-    # 迁移码仅可在其所属迁移关系的目标平台核销。命令级 available_for 仅能表明当前平台为
+    # 迁移码仅能在其所属迁移关系的目标平台核销。命令级 `available_for` 仅能表明当前平台为
     # 某条关系的目标，配置多条关系时无法防止使用第一种关系的迁移码在第二种关系的目标平台中核销。
     if not is_merge_route_allowed(entry.get("source_client"), msg.session_info.client_name):
         await msg.finish(I18NContext("core.message.bind.merge.route.mismatch"))
@@ -252,6 +252,6 @@ async def _(msg: Bot.MessageSession, code: str):
 )
 async def _(msg: Bot.MessageSession):
     # 仅负责排队，公告由延时任务在数分钟后推送。
-    # 若挂载在命令拦截上，发送者停止发送命令后将无法收到公告。
+    # 若挂载在命令拦截上，发送者停止发送命令后便无法收到公告。
     # 启用单次触发，避免每条消息都查询数据库。
     await enqueue_notice(msg.session_info)

@@ -16,7 +16,7 @@ from akaribot.core.utils.timezone import core_now
 if TYPE_CHECKING:
     locale: Locale
 
-# 品牌资产包优先，实例 assets/ 可覆盖。2 处均未提供时为 None，此时不内嵌 Logo。
+# 品牌资产包优先，实例 `assets/` 可覆盖，2 处均未提供时为 `None`。
 LOGO_PATH = find_brand_asset("akaribot_logo.png")
 
 
