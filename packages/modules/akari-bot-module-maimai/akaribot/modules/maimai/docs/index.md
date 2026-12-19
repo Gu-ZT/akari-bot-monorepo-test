@@ -10,14 +10,14 @@ hero:
 
 此模块用于查询舞萌 DX 与 CHUNITHM 的曲目资料、谱面成绩、B50/B30、名牌板、段位与评级进度。此模块同时支持绑定水鱼查分器与落雪咖啡屋账号。
 
-除特别标注外，命令对普通用户开放。曲目类命令不要求登录。成绩类命令按照玩家当前选择的数据源访问水鱼或落雪，使用前需要先绑定对应账号。
+除特别标注外，命令对所有用户开放。曲目类命令无需绑定账号，成绩类命令会按玩家当前选择的数据源访问水鱼或落雪，使用前需要先绑定对应账号。
 
 难度参数接受全称、3 字母缩写与中文名称（绿、黄、红、紫、白），不区分大小写。
 
-首次使用可按以下路径快速开始：
+首次使用可按以下步骤快速开始：
 
-1. 查询曲目、谱面、定数与分段无需绑定账号，可直接使用 `~maimai song`、`~maimai base` 或 `~maimai level`。
-2. 查询 B50、单曲成绩与名牌板进度前，先通过 `~maimai bind df`（水鱼）或 `~maimai bind lx`（落雪）绑定查分器账号。
+1. 查询曲目、谱面、定数与等级无需绑定账号，可直接使用 `~maimai song`、`~maimai base` 或 `~maimai level`。
+2. 查询 B50、单曲成绩与名牌板进度前，请先通过 `~maimai bind df`（水鱼）或 `~maimai bind lx`（落雪）绑定查分器账号。
 3. 若习惯使用自然语言提问，你可以直接发送“是什么歌”“有什么分”等句式。完整规则参见[正则句式](regex.md)。
 
 ## 查询
@@ -28,7 +28,7 @@ hero:
 
 按定数或定数范围搜索谱面。`<constant>` 为定数下限，`<constant_max>` 可以省略。定数必须大于 0。
 
-范围顺序相反时，机器人以较小值作为下限，并提示实际区间。若结果超过一页，以图片形式输出。
+范围顺序相反时，机器人以较小值作为下限，并提示实际区间。若结果超过 1 页，以图片形式输出。
 
 <ChatExample
   :messages="[
@@ -41,7 +41,7 @@ hero:
 
 <CommandUsage usage="maimai level <level> [-p <page>]" :params="['level=等级，如 13+ 或 15', 'page=页码，默认为 1']" permission="public" :options="[{flag: '-p', desc: '指定页数，默认为 1。'}]" :aliases="['mai level']" />
 
-按照等级搜索谱面。`<level>` 可选 `1` 至 `15`，带加号的等级仅有 `7+` 至 `14+`。若结果超过一页，以图片形式输出。
+按照等级搜索谱面。`<level>` 可选 `1` 至 `15`，带加号的等级仅有 `7+` 至 `14+`。若结果超过 1 页，以图片形式输出。
 
 <ChatExample
   :messages="[
@@ -54,7 +54,7 @@ hero:
 
 <CommandUsage usage="maimai new [-p <page>]" :params="['page=页码，默认为 1']" permission="public" :options="[{flag: '-p', desc: '指定页数，默认为 1。'}]" :aliases="['mai new']" />
 
-查看当前版本的新曲。结果超过一页时，以图片形式输出。
+查看当前版本的新曲。结果超过 1 页时，以图片形式输出。
 
 <ChatExample
   :messages="[
@@ -69,7 +69,7 @@ hero:
 
 按照歌曲名称搜索曲目，`<keyword>` 可以仅提供歌曲名称的一部分。搜索仅匹配歌曲名称。
 
-若结果超过一页，以图片形式输出。
+若结果超过 1 页，以图片形式输出。
 
 <ChatExample
   :messages="[
@@ -82,7 +82,7 @@ hero:
 
 <CommandUsage usage="maimai id <id>" :params="['id=歌曲 ID，可加 id 前缀']" permission="public" :aliases="['mai id']" />
 
-按照 ID 查询歌曲信息与各难度的谱面。`<id>` 可以直接输入数字，也可以添加 `id` 前缀。若 ID 大于 100000，则按照宴谱处理，读取宴会场数据并输出会场信息与物量。
+按照 `<id>` 查询歌曲信息与各难度定数。若 `<id>` 大于 100000，则按照宴会场曲目处理，读取宴会场资料并附带评语输出。
 
 <ChatExample
   :messages="[
@@ -110,7 +110,9 @@ hero:
 
 <CommandUsage usage="maimai song <id_or_alias>" :params="['id_or_alias=歌曲 ID 或歌名、别名']" permission="public" :aliases="['mai song']" />
 
-按照 ID 或别名查询歌曲信息与各难度的谱面。`<id_or_alias>` 携带 `id` 前缀时按照 ID 直接查询，否则按照歌曲名称或别名解析。匹配到多首歌曲时返回候选列表，并提示在命令后补充 ID 重新查询。
+按照 ID、歌曲名称或别名查询歌曲信息与各难度定数。`<id_or_alias>` 携带 `id` 前缀时直接按 ID 查询，其余情况会同时按歌曲名称、数字 ID 与别名匹配。
+
+匹配到多首歌曲时返回候选列表，并提示在命令后补充 ID 重新查询。
 
 <ChatExample
   :messages="[
@@ -138,7 +140,7 @@ hero:
 
 <CommandUsage usage="maimai chart <id_or_alias>" :params="['id_or_alias=歌曲 ID 或歌名、别名']" permission="public" :aliases="['mai chart']" />
 
-查询各难度谱面的物量、定数与谱师。`<id_or_alias>` 的解析方式与 `maimai song` 相同。宴谱输出宴会场信息与左右谱面的物量。
+查询各难度谱面的物量、定数与谱师。`<id_or_alias>` 的解析方式与 `~maimai song` 相同。宴会场曲目会输出评语、推荐玩家数量与物量（双人谱面同时列出左右物量）。
 
 匹配到多首歌曲时返回候选列表，并提示在命令后补充 ID 重新查询。
 
@@ -240,7 +242,7 @@ hero:
 
 <CommandUsage usage="maimai score <id_or_alias>" :params="['id_or_alias=歌曲 ID 或歌名、别名']" permission="public" :aliases="['mai score']" />
 
-查询已绑定账号在该曲目各难度的成绩。`<id_or_alias>` 的解析方式与 `maimai song` 相同。
+查询已绑定账号在该曲目各难度的成绩。`<id_or_alias>` 的解析方式与 `~maimai song` 相同。
 
 ### `maimai plate`
 
@@ -262,7 +264,7 @@ hero:
 
 <CommandUsage usage="maimai scorelist <level> [-p <page>]" :params="['level=等级，如 13+ 或 15', 'page=页码，默认为 1']" permission="public" :options="[{flag: '-p', desc: '指定页数。'}]" :aliases="['mai scorelist']" />
 
-查看绑定账号在指定等级的分数列表。若 `-p` 参数非数字，机器人按照第 1 页处理。
+查看已绑定账号在指定等级的分数列表。若 `-p` 参数非数字，机器人按照第 1 页处理。
 
 ### `maimai rank`
 
@@ -300,13 +302,13 @@ hero:
 
 <CommandUsage usage="maimai switch (df|lx)" :params="['df|lx=目标数据源，df 为水鱼，lx 为落雪']" permission="public" :aliases="['mai switch']" />
 
-将当前用户的数据源切换为水鱼（`df`）或落雪（`lx`）。目标数据源未绑定时返回对应的绑定命令。
+将你的数据源切换为水鱼（`df`）或落雪（`lx`）。目标数据源未绑定时返回对应的绑定命令。
 
 ### `maimai update`
 
 <CommandUsage usage="maimai update [--no-cover]" permission="superuser" :options="[{flag: '--no-cover', desc: '跳过曲绘下载。'}]" :aliases="['mai update']" />
 
-更新曲目库与别名库，默认同时下载曲绘。指定 `--no-cover` 时跳过曲绘下载，失败时返回更新失败提示。
+更新曲目库与别名库，默认同时下载曲目封面。指定 `--no-cover` 时跳过封面下载，失败时返回更新失败提示。
 
 每日 0 点的定时任务仅更新别名。
 
@@ -319,7 +321,7 @@ hero:
 
 ## 正则句式
 
-机器人会自动识别并查询以“是什么歌”结尾的消息。`<ID 或别名>是什么歌` 按照 ID 或别名查询歌曲信息，其中 ID 需要添加 `id` 前缀。
+机器人会自动识别并查询以“是什么歌”结尾的消息。`<ID 或别名>是什么歌` 支持按歌曲 ID（可添加 `id` 前缀）、歌曲名称或别名查询歌曲信息。
 
 同类句式还包括“有什么别名”“有什么分”“段位表”“进度”与“完成表”。完整句式参见[正则句式](regex.md)。
 

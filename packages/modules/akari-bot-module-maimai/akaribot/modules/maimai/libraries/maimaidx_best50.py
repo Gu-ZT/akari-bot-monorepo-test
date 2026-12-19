@@ -433,7 +433,7 @@ async def generate(
     friend_code: str = "",
     use_cache: bool = True,
 ) -> Image.Image | None:
-    """绘制 B50。
+    """绘制 B50 成绩图片。
 
     :param msg: 消息会话。
     :param payload: 水鱼查询参数，包含 `qq` 或 `username`。
@@ -441,7 +441,7 @@ async def generate(
     :param source: 数据源名称，用于选择对应的数据获取流程。
     :param friend_code: 落雪好友码。查询他人时由调用方提供。
     :param use_cache: 是否读写本机缓存。
-    :return: 绘制结果。无数据时为 None。
+    :return: 绘制所得的成绩图片。无数据时返回 None。
     """
     if source == SOURCE_NAME_LXNS:
         resp = await get_record_lx(msg, token, friend_code, use_cache)

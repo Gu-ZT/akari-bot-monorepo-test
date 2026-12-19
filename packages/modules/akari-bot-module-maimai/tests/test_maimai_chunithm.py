@@ -1,4 +1,4 @@
-"""CHUNITHM 接入的纯逻辑单元测试，覆盖水鱼公开端点的成绩换算、获取分数路由与开发者端点地址。"""
+"""CHUNITHM 接入的纯逻辑单元测试，覆盖水鱼公开端点的成绩换算、成绩查询路由与开发者端点地址。"""
 
 from unittest.mock import patch
 
@@ -149,11 +149,11 @@ async def _test_lxns_record_route():
         patch.object(chunithm_apidata, "get_record_lx_dev", fake_dev),
         patch.object(chunithm_apidata, "get_record_lx_oauth", fake_oauth),
     ):
-        # 未配置开发者密钥时，指定好友码仍然使用开发者端点，查询自身则回退至用户端点。
+        # 未配置开发者令牌时，指定好友码仍然使用开发者端点，查询自身则回退至用户端点。
         with patch.object(chunithm_apidata, "LXNS_DEVELOPER_ENABLED", False):
             explicit = await get_record_lx(empty, None, "1234567890", use_cache=False)
             fallback = await get_record_lx(empty, bind, use_cache=False)
-        # 配置密钥后优先使用资料中的好友码，通过开发者端点查询。测试直接通过覆盖开关常量模拟配置。
+        # 配置开发者令牌后优先使用资料中的好友码，通过开发者端点查询。测试直接通过覆盖开关常量模拟配置。
         with (
             patch.object(chunithm_apidata, "LXNS_DEVELOPER_ENABLED", True),
             patch.object(chunithm_apidata, "fetch_player_field", fake_field),
@@ -186,8 +186,8 @@ async def _test_lxns_developer_required():
 @func_case
 async def test_maimai_chunithm(tester: Tester):
     await tester.test(_test_map_df_chunithm_record, "水鱼公开端点成绩换算")
-    await tester.test(_test_df_username_mapping, "按用户名查询的两段成绩")
-    await tester.test(_test_df_record_route, "水鱼取分路由选择")
-    await tester.test(_test_lxns_record_route, "落雪取分路由选择")
-    await tester.test(_test_lxns_developer_required, "未配置开发者密钥时的按好友码查询")
+    await tester.test(_test_df_username_mapping, "按用户名查询的 B30 与 N20 成绩")
+    await tester.test(_test_df_record_route, "水鱼成绩查询路由选择")
+    await tester.test(_test_lxns_record_route, "落雪成绩查询路由选择")
+    await tester.test(_test_lxns_developer_required, "未配置开发者令牌时按好友码查询")
     return tester

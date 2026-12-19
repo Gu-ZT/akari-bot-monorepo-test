@@ -364,13 +364,13 @@ async def _test_unbind_revokes_available_token():
 @func_case
 async def test_maimai_divingfish(tester: Tester):
     await tester.test(_test_bind_usable_follows_client_form, "绑定记录可用性判定")
-    await tester.test(_test_store_binding_follows_client_form, "绑定落盘内容随形态变化")
-    await tester.test(_test_device_poll_follows_client_form, "设备码轮询结果按形态校验")
+    await tester.test(_test_store_binding_follows_client_form, "绑定记录写入内容随客户端类型变化")
+    await tester.test(_test_device_poll_follows_client_form, "设备码轮询结果按客户端类型校验")
     await tester.test(_test_device_poll_error_mapping, "设备码轮询错误分流")
-    await tester.test(_test_exchange_on_behalf_of_request, "换票请求参数")
-    await tester.test(_test_exchange_error_mapping, "换票错误分流")
-    await tester.test(_test_get_access_token_confidential, "机密客户端换票与缓存")
-    await tester.test(_test_get_access_token_public_rotation, "公开客户端刷新与令牌轮换落盘")
+    await tester.test(_test_exchange_on_behalf_of_request, "换取令牌请求参数")
+    await tester.test(_test_exchange_error_mapping, "换取令牌错误分流")
+    await tester.test(_test_get_access_token_confidential, "机密客户端换取令牌与缓存")
+    await tester.test(_test_get_access_token_public_rotation, "公开客户端刷新与轮换令牌写入数据库")
     await tester.test(_test_refresh_error_mapping, "刷新错误分流")
     await tester.test(_test_unbind_revokes_available_token, "解绑撤销与记录删除")
     return tester

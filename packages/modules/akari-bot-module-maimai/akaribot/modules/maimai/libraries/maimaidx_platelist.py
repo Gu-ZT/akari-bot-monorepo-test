@@ -252,7 +252,7 @@ async def _get_plate_process(
         payload["version"] = ["maimai", "maimai PLUS"]
     elif version in ["覇", "舞"]:  # 霸者与舞牌需要全部版本。
         payload["version"] = list(set(list(sd_plate_mapping.values())))
-    elif version in plate_mapping and version != "初":  # “初”不属于版本名称。
+    elif version in plate_mapping and version != "初":  # 初代曲目归入“真”牌，不存在“初”系列名牌板。
         payload["version"] = [plate_mapping[version]]
     else:
         await msg.finish(I18NContext("maimai.message.plate.plate_not_found"))

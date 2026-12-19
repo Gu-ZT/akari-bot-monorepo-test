@@ -366,7 +366,7 @@ async def get_total_record(
 async def get_plate(msg: Bot.MessageSession, payload: dict, version: str, use_cache: bool = True) -> dict | None:
     if pick_source(msg, GAME_MAIMAI) == SOURCE_LXNS:
         return await get_plate_lx(msg, payload, version, use_cache)
-    # OAuth 模式下查询对象通过令牌确定，此处的请求参数仅用于携带版本列表。
+    # OAuth 模式下查询对象由令牌识别，此处的请求参数仅用于携带版本列表。
     if DF_OAUTH_ENABLED:
         bind_info = await get_bind_info(msg)
         version = "舞" if version == "覇" else version  # “覇者”属于舞代。

@@ -28,8 +28,8 @@ LXNS_MAIMAI_SCORES_URL = f"{LXNS_API_BASE}/user/maimai/player/scores"
 LXNS_MAIMAI_PLAYER_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/maimai/player/{{friend_code}}"
 LXNS_MAIMAI_BESTS_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/maimai/player/{{friend_code}}/bests"
 
-# 落雪将标准与 DX 谱面记录在同一曲目 ID 下，水鱼则为 DX 谱面的 ID 增加 10000，相互转换时按此
-# 偏移量加减计算。宴会场曲目（ID 大于或等于 100000）原样保留 ID，跳过偏移量换算。
+# 落雪将标准与 DX 谱面记录在同一曲目 ID 下，水鱼则为 DX 谱面的 ID 增加 10000，转换时按此偏移量加减计算。
+# 宴会场曲目（ID 大于或等于 100000）原样保留 ID。
 MAIMAI_DX_ID_OFFSET = 10000
 MAIMAI_UTAGE_ID_MIN = 100000
 

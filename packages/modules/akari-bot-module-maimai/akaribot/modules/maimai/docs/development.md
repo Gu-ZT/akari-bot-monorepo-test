@@ -8,11 +8,13 @@ title: 安装与开发
 
 ## 安装
 
+请使用以下 CLI 命令安装此模块包：
+
 ```bash
 akaribot module add akari-bot-module-maimai
 ```
 
-安装后，管理员需要在会话中按需执行 `module enable maimai`、`module enable chunithm` 或 `module enable maimai-regex` 启用对应模块。此包提供以下模块：
+安装后，管理员需要在会话中按需执行 `~module enable maimai`、`~module enable chunithm` 或 `~module enable maimai-regex` 启用对应模块。此包提供以下模块：
 
 <PackageCatalog package="maimai" />
 
@@ -20,17 +22,23 @@ akaribot module add akari-bot-module-maimai
 
 ## 配置项
 
+以下列出此包使用的配置表及其默认层与用户层路径：
+
 <ModuleConfig table="module_maimai" secret />
+
+公开配置表 `module_maimai` 包含以下字段：
 
 <ModuleConfigFields table="module_maimai" />
 
+密钥配置表 `module_maimai_secret` 包含以下字段：
+
 <ModuleConfigFields table="module_maimai_secret" />
 
-未填写落雪的 `lxns_client_id` 时，落雪数据源不可用，CHUNITHM 的默认数据源为水鱼。开发者令牌用于按照好友码查询任意玩家的成绩。
+未填写落雪的 `lxns_client_id` 时，落雪数据源不可用，CHUNITHM 的默认数据源为水鱼。开发者令牌 `lxns_developer_token` 用于按照好友码查询任意玩家的成绩。
 
 ## 权限与平台能力
 
-`maimai update` 与 `chunithm update` 要求超级用户权限，其余命令对普通用户开放。`maimai-regex` 为正则表达式模块，启用该模块的平台需要允许机器人读取全部消息。
+`~maimai update` 与 `~chunithm update` 要求超级用户权限，其余命令对所有用户开放。`maimai-regex` 为正则表达式模块，启用该模块的平台需要允许机器人读取全部消息。
 
 支持语言按模块声明，其中 `maimai` 与 `chunithm` 为 `zh_cn`，`maimai-regex` 为 `zh_cn` 与 `zh_tw`。
 
@@ -39,6 +47,8 @@ B50、B30、名牌板与进度图片由 Pillow 生成，平台需要支持图片
 ## 数据表
 
 <ModuleData :list="false" />
+
+此包声明的绑定数据表及用途如下：
 
 | 表 | 用途 |
 | --- | --- |
@@ -49,8 +59,10 @@ B50、B30、名牌板与进度图片由 Pillow 生成，平台需要支持图片
 
 ## 依赖与外部服务
 
+此包的运行依赖如下：
+
 <PackageDependencies package="akari-bot-module-maimai" />
 
-此模块从水鱼查分器（`https://www.diving-fish.com`）获取成绩、排行榜与曲绘资源，通过落雪咖啡屋（`https://maimai.lxns.net`）完成成绩查询与 OAuth 授权，并从 `https://www.yuzuchan.moe` 获取曲目别名数据。
+此包从水鱼查分器（`https://www.diving-fish.com`）获取曲目数据、成绩、排行榜与曲目封面资源，通过落雪咖啡屋（`https://maimai.lxns.net` 与 `https://lxns.org`）获取 CHUNITHM 曲目数据与封面并完成成绩查询与 OAuth 授权，并从 `https://www.yuzuchan.moe` 获取曲目别名数据。
 
 包内 `assets/` 目录存放段位认定与宴会场资料，`migrations/` 目录存放绑定数据表的迁移脚本。定时任务在每日 0 点自动更新曲目别名。

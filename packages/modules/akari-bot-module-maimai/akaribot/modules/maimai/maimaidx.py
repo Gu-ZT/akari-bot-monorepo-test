@@ -523,8 +523,8 @@ async def _(msg: Bot.MessageSession, id_or_alias: str, diff: str):
         touch = int(chart["notes"][3]) if len(chart["notes"]) == 5 else 0
         brk = int(chart["notes"][-1])
 
-        total_score = tap * 500 + slide * 1500 + hold * 1000 + touch * 500 + brk * 2500  # 基础分计算。
-        bonus_score = total_score * 0.01 / brk  # 奖励分计算。
+        total_score = tap * 500 + slide * 1500 + hold * 1000 + touch * 500 + brk * 2500  # 计算谱面基础总分。
+        bonus_score = total_score * 0.01 / brk  # 计算单个 BREAK 的满分奖励分。
         break_2550_reduce = bonus_score * 0.25  # 单个 BREAK 2550 减少 25% 奖励分。
         break_2000_reduce = bonus_score * 0.6 + 500  # 单个 BREAK 2000 减少 500 基础分与 60% 奖励分。
         # 单个 TAP GREAT 减少 100 分。
@@ -709,7 +709,7 @@ async def query_process(msg, level, goal, get_list=False):
 @mai.command("rank {{I18N:maimai.help.rank}}")
 async def _(msg: Bot.MessageSession):
     if pick_source(msg, GAME_MAIMAI) == SOURCE_LXNS:
-        # 落雪不提供全服分数排行榜，仅水鱼查分器支持该功能。
+        # 全服分数排行榜仅由水鱼查分器提供，当前使用落雪数据源时提示切换。
         await msg.finish(
             I18NContext(
                 "maimai.message.rank.df_only", cmd=ActionText(f"{msg.session_info.prefixes[0]}maimai switch df")

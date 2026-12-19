@@ -18,8 +18,8 @@ async def get_diving_prober_bind_info(msg: Bot.MessageSession, **kwargs):
     if pick_source(msg, GAME_MAIMAI) == SOURCE_LXNS:
         return dict(kwargs)
     bind_info = await DivingProberBindInfo.get_by_sender_id(msg, create=False)
-    # 记录存在但无可用的授权信息时（例如配置为机密客户端但记录中仅包含 refresh token），
-    # 同样按照未绑定状态处理。QQ 用户可使用 `qq` 直接查询，其他平台则需要重新绑定。
+    # 记录存在但缺少可用授权信息（例如配置为机密客户端却仅保存了 refresh token）时，按未绑定处理。
+    # QQ 平台用户可直接按 QQ 号查询，其他平台需要重新绑定。
     if not diving_fish_bind_usable(bind_info):
         if msg.session_info.sender_from == "QQ":
             return {"qq": msg.session_info.get_common_sender_id()} | kwargs
@@ -408,7 +408,7 @@ async def get_plate_process(
         payload["version"] = ["maimai", "maimai PLUS"]
     elif version in ["覇", "舞"]:  # 霸者与舞牌需要全部版本。
         payload["version"] = list(set(sd_plate_mapping.values()))
-    elif version in plate_mapping and version != "初":  # “初”不属于版本名称。
+    elif version in plate_mapping and version != "初":  # 初代曲目归入“真”牌，不存在“初”系列名牌板。
         payload["version"] = [plate_mapping[version]]
     else:
         await msg.finish(I18NContext("maimai.message.plate.plate_not_found"))

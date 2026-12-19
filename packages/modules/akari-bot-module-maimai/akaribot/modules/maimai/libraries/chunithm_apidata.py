@@ -49,11 +49,11 @@ LXNS_CHUNITHM_BESTS_URL = f"{LXNS_API_BASE}/user/chunithm/player/bests"
 LXNS_CHUNITHM_PLAYER_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/chunithm/player/{{friend_code}}"
 LXNS_CHUNITHM_BESTS_BY_FRIEND_CODE_URL = f"{LXNS_API_BASE}/chunithm/player/{{friend_code}}/bests"
 
-# 水鱼查分器返回的成绩仅包含难度标级，而绘图按难度序号选色。
-# 此处根据标级补充序号，无法识别时记为 0。
+# 水鱼查分器返回的成绩仅包含难度名称，绘图需要按难度序号选择配色。
+# 此处根据难度名称映射序号，无法识别时记为 0。
 _DF_LEVEL_INDEX = {label.lower(): index for index, label in enumerate(diff_list)}
 
-# 新曲版本标识的缓存时长（秒）。
+# 新曲版本列表的缓存有效期，最长缓存 3600 秒。
 _LATEST_VERSION_CACHE_TTL = 3600
 _latest_versions_cache: dict[str, Any] = {"versions": [], "expires": 0.0}
 
@@ -209,7 +209,7 @@ async def get_record_df(
     """
     cache_dir = _cache_file(msg, "chunithm_record_df")
     if username:
-        # 按照用户名查询所得成绩属于他人，与该用户保存在缓存中的成绩并非同一记录，因此不读写缓存。
+        # 按用户名查询所得成绩属于他人，为避免覆盖当前用户的本机缓存，此处禁用缓存。
         use_cache = False
     elif not DF_OAUTH_ENABLED:
         # 查询绑定账号必须配置 OAuth 应用。按用户名查询直接访问公开端点即可。
