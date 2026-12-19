@@ -105,8 +105,8 @@
 前置条件⇒版本要求参见 `docs-theme.json`/由主题清单声明·不复述具体版本号
 范围⇒当前仓库中的模块/每个内置模块/相关页面·禁“有多少个模块”“有多少个页面”
 行为限制可保留但须写清是代码上限而非仓库统计(如 最多处理 5 个页面)·示例输出里的版本号与数量仅示例值·不当规格·能占位就占位·配置模板与接口文档里无法组件化的接口约定值按源码原样保留
-可计算事实与参数化列举用生成组件·跨页重复固定段落放 `docs_engine/snippets/*.md` 用 `<!-- @include: @/_snippets/<文件名>.md -->` 复用·禁正文另写手写副本:常用组件 `<ModuleConfig>`/`<ModuleConfigFields>`/`<CliCommandOptions>`/`<AdapterCapabilities>`/`<PackageDependencies>`/`<DocMetric>`/`<PackageCatalog>`/`<CliCommandList>`/`<FactList>` 及支持省略参数自动补齐的 `<ModuleData />`/`<ModuleAlias />`·组件文字取 `defaults.toml` 的 `gen_` 文案(禁写死)·Vue 组件仅用于 VitePress 包文档(`packages/**/docs/**/*.md`)，仓库根文档与内部 README 禁插 Vue 标签(按 S10 写概括描述并指向文档或命令)
-组件读不到数据显示提示·先查看构建 warning 定位·禁改正文绕开
+可计算事实与参数化列举用生成组件·跨页重复固定段落放 `docs_engine/snippets/*.md` 用 `<!-- @include: @/_snippets/<文件名>.md -->` 复用·禁正文另写手写副本:常用组件 `<CommandInline>`/`<ModuleConfig>`/`<ModuleConfigFields>`/`<CliCommandOptions>`/`<AdapterCapabilities>`/`<PackageDependencies>`/`<DocMetric>`/`<PackageCatalog>`/`<CliCommandList>`/`<FactList>` 及支持省略参数自动补齐的 `<ModuleData />`/`<ModuleAlias />`·组件文字取 `defaults.toml` 的 `gen_` 文案(禁写死)·Vue 与构建阶段文档组件(含 `<CommandInline>`)仅用于 VitePress 包文档(`packages/**/docs/**/*.md`)，仓库根文档与内部 README 禁插 Vue 标签(按 S10 写概括描述、常规行内代码 `` `~...` `` 并指向文档或命令)
+组件读不到数据显示提示·先查看构建告警定位·禁改正文绕开
 自动生成计数(`<DocMetric>`/组件统计与渲染文本)及文档/配置/文案/注释中的明确列举与统计数量统一用阿拉伯数字并留空格(如 `2 种模式`/`3 个模块`/`5 道检查`)，禁中文数字
 包文档目录统一 `docs/`·禁旧路径 `doc/`(仅兼容说明例外)
 包文档元数据 默认层 `docs/config/global/docs.global.toml`·用户覆盖层 `docs/config/docs.toml`·JSON 用同名 `.json`
@@ -120,7 +120,7 @@ TOML 配置中的表称“配置表”·数据库表与模块持久化的表称�
 `pyproject.toml` 示例仅写包名+说明版本范围从包根目录 `dependencies` 读取·组件仅在 VitePress 构建产物渲染·包内 Markdown 仍须直接可读·代码块依赖示例与 `manifest.toml` 接口字段属格式约定(保持原样)
 
 ## S11 格式
-正文行内命令统一 `~` 前缀(如 `` `~module enable ...` ``；引用子命令亦写完整命令并带 `~` 前缀，如 ``执行 `stop` 后``⇒``执行 `~wordle stop` 后``；`<CommandUsage usage="…">` 属性由组件自动渲染前缀，按 S13 冻结不加 `~`)·标识符/路径/字段/配置键用行内代码·代码块标语言·命令块保留可直接复制形式
+VitePress 包文档(`packages/**/docs/**/*.md`)正文行内会话命令统一用 `<CommandInline command="module enable <模块名称>" />`(不写 `~` 前缀，构建阶段自动读实例 `command_prefix` 首项展开为行内代码；引用子命令亦写完整命令如 `<CommandInline command="wordle stop" />`，禁裸写 `` `stop` ``)·仓库根文档与内部 README 禁插 Vue 标签，行内会话命令统一用带默认前缀的 `` `~...` ``·`<CommandUsage usage="…">` 与 `<ChatExample>` 按 S13 冻结·非会话命令的 `~`(如 `~/.akaribot/...`、运算符 `~`/`!~`、默认前缀元说明)原样·标识符/路径/字段/配置键用行内代码·代码块标语言·命令块保留可直接复制形式
 表格用于参数/字段/权限/平台对照·步骤与注意事项用列表·简体中文正文用弯引号“”（嵌套‘’），禁直角引号「」/『』·代码/命令/URL 原样·默认值/版本号/接口约定数值照原文
 明确列举与统计数量(含自动生成计数，如 `2 种模式`/`4 个数字`/`6 次机会`/`仅请求 1 次`/`仅执行 1 次`)统一用阿拉伯数字并按中文排版留空格，禁中文数字；长度与数量阈值补全单位(如 `长度不超过 10 个字符`，禁裸写 `长度不超过 10`)·豁免:专名与固定术语(二十四点/十段/初段/两步验证/二元组/三元组/四元组/单字动词/双字动词/双引号/双反引号/个位/十位/二者/两者/三者/一方面/另一方面)·固定角色视觉命名(八向造型/八向转身)·不定指“一”(一句话/一个示例，显式计数对比时写 `1`)·既有章节标题锚点(`### 一、`–`### 六、`、`## 第一步`–`## 第六步`)·自然序数(第一个/第二个)
 提交信息用英文书面语(同 `AGENTS.md`)·源码用户可见文案与文档保持同一标准(涉及则 locale、界面文案、示例输出一起改)·`locales/zh_cn.json` 中模板占位符与单位留空格并统一单位写法(`${count} 行`/`${seconds} 秒`，禁 `${count}行`/`${seconds}s`)，值可能含英文的占位符紧邻中文助词时优先用弯引号隔离(`“${name}”的…`)·`mute`/`muted` 等标识符原样
@@ -279,7 +279,7 @@ front matter(整体冻结，含 `hero.tagline` 等 YAML 字段，仅事实错误
 逐个搜索词典左列·命中就按上下文重写整句·禁批量替换脚本(同词不同句可能需不同说法)·替换后复读前后句·句子须能独立读懂
 搜 `doc/` 确认未把 `docs/` 写成旧路径(兼容说明例外)
 搜 `>=`/`<=`/`==` 确认依赖段用组件(代码块与接口字段例外)
-搜 `config/global` 与 `docs/config/global` 核对默认层/用户层/回退关系·检查正文行内会话命令(含开发页 `~module enable <name>`)是否遗漏 `~` 前缀
+搜 `config/global` 与 `docs/config/global` 核对默认层/用户层/回退关系·核查 VitePress 包文档(`packages/**/docs/**/*.md`)正文行内会话命令是否统一用 `<CommandInline command="..." />`(无硬编码 `~` 且写完整命令)，非 VitePress 文档中会话命令是否带 `~` 且未误插 `<CommandInline>`
 专项 非冻结区的全角冒号“：”与双破折号“——”·尤其行尾冒号接解释的跨行句型(`：`+换行+`# …`)、括号内`（例：…）`·区分说明式冒号与应保留的界面模板/定义列表
 专项 电报体单字动词与双字缩写(…根/落盘/落库/已装/未装/判非空/判为/删掉/吞掉/改挂)·排除正常双字词(已安装包/安装完成/刷新列表)与代码标识符
 专项 术语黑话抽象词(门面/契约/口径/判据/守卫/基座/代际/在途/替身/锚定/短路/固化/漂移/载荷/句柄/探针/竞态/退化)

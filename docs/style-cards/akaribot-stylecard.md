@@ -147,9 +147,9 @@
 - 描述范围时用“当前仓库中的模块”“每个内置模块”“相关页面”，避免写“有多少个模块”“有多少个页面”这类汇总数字。
 - 行为限制是另一回事。例如“最多处理 5 个页面”是代码里的上限，可以保留，但要写清它是行为限制而非仓库统计。
 - 示例输出里的版本号和数量仅为示例值，避免当成规格。能改用占位符的就用占位符。
-- 能被源码唯一确定或按固定句式参数化的列举内容交给构建期组件，跨页面重复出现的固定说明块提取至 `packages/akari-bot-cli/akaribot/cli/docs_engine/snippets/` 并通过 `<!-- @include: @/_snippets/<文件名>.md -->` 复用，避免在正文手写重复副本。常用组件包括 `<ModuleConfig>`、`<ModuleConfigFields>`、`<CliCommandOptions>`、`<AdapterCapabilities>`、`<PackageDependencies>`、`<DocMetric>`、`<PackageCatalog>`、`<CliCommandList>`、`<FactList>`，以及支持省略参数由构建期自动补齐的 `<ModuleData />` 与 `<ModuleAlias />`（详情参见 `docs/agents/generated-content.md`）。Vue 组件仅用于 VitePress 构建的包文档（`packages/**/docs/**/*.md`），仓库根目录文档与内部 `README.md` 禁止插入 Vue 标签，应改为概括描述并指向包文档或命令。
+- 能被源码唯一确定或按固定句式参数化的列举内容交给构建阶段组件，跨页面重复出现的固定说明块提取至 `packages/akari-bot-cli/akaribot/cli/docs_engine/snippets/` 并通过 `<!-- @include: @/_snippets/<文件名>.md -->` 复用，避免在正文手写重复副本。常用组件包括 `<CommandInline>`、`<ModuleConfig>`、`<ModuleConfigFields>`、`<CliCommandOptions>`、`<AdapterCapabilities>`、`<PackageDependencies>`、`<DocMetric>`、`<PackageCatalog>`、`<CliCommandList>`、`<FactList>`，以及支持省略参数由构建阶段自动补齐的 `<ModuleData />` 与 `<ModuleAlias />`（详情参见 `docs/agents/generated-content.md`）。Vue 与构建阶段文档组件（含 `<CommandInline>`）仅用于 VitePress 构建的包文档（`packages/**/docs/**/*.md`），仓库根目录文档与内部 `README.md` 禁止插入 Vue 组件标签，应改为概括描述、普通行内代码（如 `` `~...` ``）并指向包文档或命令。
 - 组件避免固定写入显示文字。文案写在 `packages/akari-bot-cli/akaribot/cli/docs_engine/defaults.toml` 的 `[labels]`，键以 `gen_` 开头，实例可用 `docs.toml` 的 `[labels]` 覆盖。
-- 组件读不到数据时显示提示。先查看构建 warning 定位原因，避免改写正文绕开组件。
+- 组件读不到数据时显示提示。先查看构建告警定位原因，避免改写正文绕开组件。
 - 配置模板、接口文档里无法组件化的接口约定值，按源码原样保留，避免为了去掉数字改动语义。
 - 自动生成计数（如 `<DocMetric>`、组件统计与渲染文本）以及文档、配置、文案与注释中的明确列举或统计数量统一使用阿拉伯数字并按排版留空格（例如 `2 种模式`、`3 个模块`、`5 道检查`），不使用中文数字。
 
@@ -514,7 +514,7 @@
 ### 检查方法
 
 - 逐个检索上表左列词项，命中后复读前后句按语境重写整句，禁用批量替换脚本。
-- 检索路径、版本与配置标记，包括 `doc/`（确认非兼容说明未写旧路径）、`>=` / `<=` / `==`（确认依赖段用组件，代码块与格式约定例外）、`config/global` 与 `docs/config/global`（核对默认层、用户层与回退描述），并检查正文行内会话命令（含开发页启用命令 `~module enable <name>`）是否遗漏 `~` 前缀。
+- 检索路径、版本与配置标记，包括 `doc/`（确认非兼容说明未写旧路径）、`>=` / `<=` / `==`（确认依赖段用组件，代码块与格式约定例外）、`config/global` 与 `docs/config/global`（核对默认层、用户层与回退描述），并核查 VitePress 包文档（`packages/**/docs/**/*.md`）正文中的行内会话命令是否统一使用 `<CommandInline command="..." />`（不含硬编码 `~` 前缀且不遗漏完整命令，如 `<CommandInline command="module enable <模块名称>" />`），以及仓库根目录文档与内部 `README.md` 中的会话命令是否带有默认 `~` 前缀且未误插 `<CommandInline>`。
 - 专项排查非冻结区格式与标点，包括全角冒号“：”（尤其行尾冒号接换行注释 `：\n# ...`）、双破折号 `——` 充当说明式冒号或连接符、括号内举例 `（例：……）`、句末括号前多写句号 `……。（补充说明）`、波浪号数字范围 `1~4`、代码元组与行内代码中的全角逗号冒号（如 `(包名， revision)`、`种类：包名` 改为半角）、注释中语法示例未加反引号导致半角符号被误改（如 `` `[[属性::值]]` ``）、正文与 `#` 行注释中的 RST 双反引号 `` ``x`` `` 及 `#` 行注释中的 Sphinx 角色语法（`:mod:`/`:meth:`/`:data:`/`:func:`）、全角斜杠 `／`、中文 docstring 半角冒号（`参数:`）、直引号、全角标点前多余空格，以及 `locales/zh_cn.json` 与正文中全角冒号后紧跟 `${var}` 或英文的多余半角空格（如 `更新时间： ${record_time}` 改为 `更新时间：${record_time}`）。
 - 专项排查排版与间距，包括中文与行内代码或方括号间缺少空格（如 ``基于`loguru`的``、`返回[a, b]范围内`）、双层全角括号嵌套 `（……（……）……）`、源码按列硬折行、相邻异构列表或表格缺少过渡引导语、Markdown 链接两侧空格（中链无空，英数链留一空）、数值与时间或物理单位紧贴（如 `50ms`、`1000s`），以及 `locales/zh_cn.json` 中模板占位符与单位紧贴或不统一（如 `${count}行` 改为 `${count} 行`，`${seconds}s` 统一为 `${seconds} 秒`）。
 - 专项排查列举与统计数量（含自动生成文本与生成组件周边）是否混用中文数字（例如 `两个 / 三种 / 四步 / 五道检查` 统一改为阿拉伯数字并留空格），核对未误改专名、固定术语、不定指“一”、章节标题锚点与自然序数。
@@ -526,7 +526,7 @@
 
 ## 格式
 
-- 正文中的行内命令示例统一使用 `~` 前缀（例如 `` `~module enable ...` ``），引用子命令时同样写出完整会话命令并带 `~` 前缀（例如将 ``执行 `stop` 后`` 改为 ``执行 `~wordle stop` 后``）；`<CommandUsage usage="…">` 属性由组件自动渲染前缀，按冻结区规则保持原样不加 `~`。标识符、路径、字段、配置键用行内代码。
+- VitePress 包文档（`packages/**/docs/**/*.md`）正文中的行内会话命令统一使用构建阶段组件 `<CommandInline command="module enable <模块名称>" />`（属性中不写 `~` 前缀，构建阶段自动读取实例配置 `command_prefix` 首项展开为标准 Markdown 行内代码；引用子命令同样写出完整会话命令，例如 `<CommandInline command="wordle stop" />`，避免仅写裸子命令名 `` `stop` ``）。仓库根目录文档与内部 `README.md` 禁止插入 Vue 标签，行内会话命令统一使用带默认前缀的常规行内代码（例如 `` `~module enable ...` ``）。`<CommandUsage usage="…">` 与 `<ChatExample>` 按冻结区规则保持原样；非会话命令的 `~`（例如 `~/.akaribot/...`、运算符 `~`/`!~` 以及说明默认命令前缀 `~` / `～` 的元说明本身）保持原样。标识符、路径、字段、配置键用行内代码。
 - 代码块标语言。命令块保留可直接复制的形式。
 - 表格用于参数、字段、权限和平台对照，步骤和注意事项用列表。列表项不用“完整问句：处理步骤”组织（如 `- 模块是否安装成功：回到……`），改用陈述句 `确认……。返回……`（字段或参数定义列表除外）。
 - 简体中文正文统一使用中文弯引号 `“”`（嵌套用 `‘’`），禁用直角引号 `「」` / `『』`。代码、命令、URL 原样保留。
