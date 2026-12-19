@@ -251,6 +251,6 @@ async def test_webui_notify(tester: Tester):
     await tester.test(_test_login_notifies_new_device, "新设备登录通知测试")
     await tester.test(_test_login_without_password_notifies_new_device, "未设置密码时新设备登录通知测试")
     await tester.test(_test_password_endpoints_notify, "密码操作通知测试")
-    await tester.test(_test_totp_endpoints_notify, "双重验证操作通知测试")
+    await tester.test(_test_totp_endpoints_notify, "两步验证操作通知测试")
 
     return tester

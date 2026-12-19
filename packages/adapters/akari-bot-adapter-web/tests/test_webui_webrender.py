@@ -113,9 +113,9 @@ async def _test_webrender_test_forwards_dark_mode():
 async def test_webui_webrender(tester: Tester):
     """akaribot.adapters.web.api.webrender WebRender 接口测试"""
     await tester.test(_test_webrender_status_merges_config_with_rpc, "WebRender 状态合并测试")
-    await tester.test(_test_webrender_status_survives_missing_server, "WebRender 状态降级测试")
+    await tester.test(_test_webrender_status_survives_missing_server, "WebRender 服务端离线错误处理测试")
     await tester.test(_test_webrender_control_validates_action, "WebRender 控制参数校验测试")
-    await tester.test(_test_webrender_test_validates_target, "WebRender 测试参数校验测试")
-    await tester.test(_test_webrender_test_forwards_dark_mode, "WebRender 测试透传深色模式")
+    await tester.test(_test_webrender_test_validates_target, "WebRender 渲染参数校验测试")
+    await tester.test(_test_webrender_test_forwards_dark_mode, "WebRender 渲染接口转发深色模式测试")
 
     return tester

@@ -30,7 +30,7 @@ _device_lock = asyncio.Lock()
 
 
 def _sanitize_text(value: str, limit: int = 512) -> str:
-    # 相关数值会写入邮件 HTML，需要剔除可用于注入标记的字符。
+    # 该文本会嵌入邮件 HTML，需要移除可能注入标记的字符。
     cleaned = "".join(char for char in value if char.isprintable() and char not in _UNSAFE_TEXT_CHARS).strip()
     return cleaned[:limit] or "unknown"
 
@@ -55,7 +55,7 @@ def _write_devices(devices: dict) -> None:
 
 
 def _trim_devices(devices: dict) -> dict:
-    # 未设置密码的 WebUI 易被扫描器触发记录，限制条目数以防止文件无节制增长。
+    # 未设置密码的 WebUI 易被扫描器频繁触发记录，限制条目数量以避免文件无限增长。
     if len(devices) <= MAX_KNOWN_DEVICES:
         return devices
     ordered = sorted(
@@ -68,7 +68,7 @@ def _trim_devices(devices: dict) -> dict:
 
 async def register_device(user_agent: str, ip: str) -> bool:
     user_agent = _sanitize_text(user_agent)
-    # 仅以 UA 计算设备指纹，排除 IP 以避免移动网络或代理切换导致误报。
+    # 仅按 User-Agent 计算设备指纹，排除 IP 以避免移动网络或代理切换引起误报。
     fingerprint = hashlib.sha256(user_agent.encode()).hexdigest()
     now = datetime.now(UTC).timestamp()
 

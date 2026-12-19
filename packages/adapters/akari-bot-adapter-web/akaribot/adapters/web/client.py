@@ -66,11 +66,11 @@ available_web_port = _find_available_port(web_port)
 
 allow_origins = WebSecretConfig.allow_origins
 
-# 反向代理下 request.client 记录的是代理自身的地址，真实地址由 uvicorn 的
-# ProxyHeadersMiddleware 依 forwarded_allow_ips 判定来源可信后，从 X-Forwarded-For 解析并回填。
+# 反向代理环境下 request.client 为代理地址，真实来源由 uvicorn 的
+# ProxyHeadersMiddleware 根据 forwarded_allow_ips 校验后从 X-Forwarded-For 解析填充。
 forwarded_allow_ips = WebSecretConfig.forwarded_allow_ips
 
-# 无法判定来源的请求统一归入该标识，防止回退为 127.0.0.1 导致误判为本机受信任访问。
+# 无法识别来源的请求统一归入该标识，避免回退至 127.0.0.1 后被误判定为本机可信访问。
 UNKNOWN_CLIENT_IP = "unknown"
 
 
@@ -87,7 +87,7 @@ def get_client_ip(request: Request) -> str:
 
 jwt_secret = WebSecretConfig.jwt_secret
 if not jwt_secret:
-    # jwt_secret 必须在 web 子进程首次启动时随机生成并持久化，属只读进程中的合法写入。
+    # jwt_secret 必须在 Web 子进程首次启动时随机生成并持久化，属于只读进程中允许的写入操作。
     CFGManager.edit_write("jwt_secret", SecureRandom.randbytes(32).hex(), secret=True, table_name="bot_web")
     jwt_secret = WebSecretConfig.jwt_secret
 

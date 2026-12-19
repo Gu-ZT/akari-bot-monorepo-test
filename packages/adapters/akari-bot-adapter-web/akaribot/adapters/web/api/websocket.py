@@ -64,7 +64,7 @@ async def websocket_logs(websocket: WebSocket):
                         if log_file not in last_file_pos:
                             if initial_connect and current_size > INIT_READ_BYTES:
                                 f.seek(current_size - INIT_READ_BYTES)
-                                f.readline()  # 舍弃首行，因其通常为残缺的日志行。
+                                f.readline()  # 跳过首行，因为偏移定位后的首行通常为残缺的日志行。
                             else:
                                 f.seek(0)
                         else:

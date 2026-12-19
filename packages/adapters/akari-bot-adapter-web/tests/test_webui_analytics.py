@@ -1,4 +1,4 @@
-"""adapters.web.api 统计接口的时间窗口筛选单元测试（需要数据库）。"""
+"""akaribot.adapters.web.api 统计接口的时间窗口筛选单元测试（需要数据库）。"""
 
 import inspect
 from datetime import datetime, timedelta, UTC
@@ -34,7 +34,7 @@ async def _test_analytics_counts_records_in_window():
 
             await _add_record(hours_ago=1)
             await _add_record(hours_ago=20)
-            # 该记录超出一天的统计窗口，应排除在统计之外。
+            # 该记录超出 1 天的统计窗口，应排除在统计之外。
             await _add_record(hours_ago=30)
 
             after = await endpoint(None, days=1)
@@ -65,7 +65,7 @@ async def _test_analytics_modules_counts_in_window():
             before = await endpoint(None, days=1)
 
             await _add_record(hours_ago=1)
-            # 该记录超出一天的统计窗口，应排除在统计之外。
+            # 该记录超出 1 天的统计窗口，应排除在统计之外。
             await _add_record(hours_ago=30)
 
             after = await endpoint(None, days=1)

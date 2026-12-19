@@ -9,7 +9,7 @@ from .auth import verify_jwt
 
 WEB_RENDER_ACTIONS = ("start", "stop", "restart")
 WEB_RENDER_MODES = ("status", "source", "screenshot")
-# 服务端在渲染前会重新校验。此处预先校验，确保请求参数错误时直接返回 4xx 状态码。
+# 服务端返回下列参数或配置类错误时，接口层统一转换为 HTTP 422 状态码。
 WEB_RENDER_REQUEST_ERRORS = ("invalid_options", "invalid_mode", "missing_target", "web_render_disabled")
 
 

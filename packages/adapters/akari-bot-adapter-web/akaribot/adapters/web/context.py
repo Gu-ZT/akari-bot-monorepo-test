@@ -164,7 +164,12 @@ class WebContextManager(ContextManager):
 
     @classmethod
     async def check_native_permission(cls, session_info: SessionInfo, user_id: str | None = None) -> bool:
-        """控制台操作者本身具备管理权限，其他成员无法判定。"""
+        """检查指定成员是否具备控制台管理权限，仅控制台操作者自身具备该权限。
+
+        :param session_info: 当前会话信息。
+        :param user_id: 待检查的用户 ID，为空时默认检查控制台操作者自身。
+        :return: 具备控制台管理权限时返回 ``True``，否则返回 ``False``。
+        """
         return user_id is None or user_id == f"{sender_prefix}|0"
 
     @classmethod
@@ -230,8 +235,8 @@ class WebContextManager(ContextManager):
         user_id: str,
         message: MessageChain | MessageNodes,
     ) -> list[str]:
-        # 控制台不存在公开场景，私聊与常规发送等价，但平台发送失败仍必须
-        # 遵守 ContextManager 接口约定，以空列表表示无法送达。
+        # 控制台仅为私聊场景，私聊与常规发送等价，但发送失败时仍必须
+        # 遵循 ContextManager 接口约定，返回空列表表示未能送达。
         try:
             return await cls.send_message(
                 session_info,

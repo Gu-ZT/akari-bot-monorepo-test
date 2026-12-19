@@ -1,4 +1,4 @@
-"""Web 平台会话 Socket 绑定与私聊失败语义测试。"""
+"""Web 平台会话 Socket 绑定与私聊异常处理测试。"""
 
 import asyncio
 import importlib
@@ -386,15 +386,15 @@ async def _test_web_lifespan_enables_database() -> bool:
 async def test_web_adapter(tester: Tester):
     await tester.test(_test_passive_reply_uses_source_websocket, "Web 被动回复使用入站来源 Socket")
     await tester.test(_test_proactive_message_uses_latest_websocket, "Web 主动推送使用当前 Socket")
-    await tester.test(_test_private_message_failure_returns_empty, "Web 私信异常返回空消息 ID")
-    await tester.test(_test_private_message_cancellation_propagates, "Web 私信取消继续传播")
+    await tester.test(_test_private_message_failure_returns_empty, "Web 私聊异常返回空消息 ID")
+    await tester.test(_test_private_message_cancellation_propagates, "Web 私聊取消继续传播")
     await tester.test(_test_websocket_entry_binds_source_context, "Web 入站会话绑定来源 Socket")
     await tester.test(_test_latest_disconnect_restores_previous_websocket, "Web 最新连接断开恢复旧连接")
-    await tester.test(_test_markdown_element_sends_text_type, "Web Markdown 元素降级为 text 类型")
-    await tester.test(_test_action_text_element_sends_action_text_type, "Web 指令操作元素发出 action_text 类型")
-    await tester.test(_test_button_frame_element_sends_button_frame_type, "Web 按钮区元素发出 button_frame 类型")
-    await tester.test(_test_embed_element_sends_embed_type, "Web Embed 元素发出 embed 类型")
-    await tester.test(_test_message_nodes_sends_nodes_type, "Web 消息节点发出 nodes 类型")
+    await tester.test(_test_markdown_element_sends_text_type, "Web Markdown 元素发送为 text 类型")
+    await tester.test(_test_action_text_element_sends_action_text_type, "Web 操作文本元素发送 action_text 类型")
+    await tester.test(_test_button_frame_element_sends_button_frame_type, "Web 按钮区元素发送 button_frame 类型")
+    await tester.test(_test_embed_element_sends_embed_type, "Web Embed 元素发送 embed 类型")
+    await tester.test(_test_message_nodes_sends_nodes_type, "Web 消息节点发送 nodes 类型")
     await tester.test(_test_video_element_web_serialization, "Web Video 元素使用临时媒体 URL")
     await tester.test(_test_unavailable_media_elements_are_skipped, "Web 跳过不可用的媒体元素")
     await tester.test(_test_web_lifespan_enables_database, "Web 适配器初始化时声明启用数据库")
