@@ -9,7 +9,7 @@ readme = "README.md"
 authors = [
     { name = "Dianliang233" },
 ]
-description = "获取推文摘要。"
+description = "AkariBot 的 tweet 模块，可以根据推文 ID 或消息中的推文链接获取摘要图片，并附带原推文链接。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
