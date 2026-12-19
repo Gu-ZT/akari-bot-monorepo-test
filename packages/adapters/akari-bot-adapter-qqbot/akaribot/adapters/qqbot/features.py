@@ -62,8 +62,8 @@ def resolve_features(session_info: "SessionInfo", base: Features = features) -> 
     """按发送者的 Markdown 偏好调整平台能力。
 
     :param session_info: 会话信息，从其 sender_union_info 中读取偏好设置。
-    :param base: 覆盖所基于的能力集，便于与其他覆盖项叠加。
-    :return: 调整后的能力集，未停用 Markdown 时原样返回 base。
+    :param base: 基础能力集，便于在此基础上叠加其他能力覆盖项。
+    :return: 调整后的能力集，无需停用 Markdown 时原样返回 base。
     """
     if not qq_use_markdown or not session_info.sender_union_info:
         return base

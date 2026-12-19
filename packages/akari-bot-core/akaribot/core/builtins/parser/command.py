@@ -147,7 +147,7 @@ def _resolve_template_table(
 
 def _split_command(command: str) -> list[CommandToken]:
     # 与标准 shell 不同，仅当整段参数被一对匹配引号包裹时引号才作分组符号去除，例如 `'"multi word"'`
-    # 得到 `['multi word']`，而 `'a"b"c'` 与 `'"a b'` 原样保留。选项的内联值例外，
+    # 解析为 `['multi word']`，而 `'a"b"c'` 与 `'"a b'` 原样保留。选项的内联值例外，
     # `'--lang="zh cn"'` 中的引号紧跟在 `=` 之后，同样作为分组符号。
     split_command = []
     index = 0
@@ -222,10 +222,10 @@ class CommandParser:
         :param module_name: 模块名称。
         :param msg: 用于权限检查的消息会话对象。
         :param is_superuser: 是否为超级用户，为 None 时从会话自动检测。
-        :param is_admin: 是否为场景管理员。为 None 时不过滤管理员命令，
-            传入布尔值时按该值过滤 ``required_admin`` 命令，供帮助文档按权限展示。
+        :param is_admin: 是否为场景管理员。为 None 时保留全部管理员命令，
+            传入布尔值时按该值过滤 `required_admin` 命令，供帮助文档按权限展示。
         :param include_restricted: 是否保留当前会话无权使用的命令。执行命令时保留并交由
-            ``COMMAND_BEFORE_EXECUTE`` 判定权限，帮助展示与可用性判断时过滤。
+            `COMMAND_BEFORE_EXECUTE` 判定权限，帮助展示与可用性判断时过滤。
         """
         self.command_prefixes = command_prefixes
 
@@ -510,10 +510,10 @@ def _parsed_command_meta(msg: "Bot.MessageSession", module: Module, command_firs
 def command_allows_without_enable(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
     """判断当前消息匹配的命令是否无需场景启用即可执行。
 
-    :param msg: 触发命令的消息会话，``trigger_msg`` 必须已移除前缀。
+    :param msg: 触发命令的消息会话，`trigger_msg` 必须已移除前缀。
     :param module: 匹配的模块。
     :param command_first_word: 解析后的命令首词（模块名称）。
-    :return: 匹配模板且该命令 ``available_without_enable`` 为 True 时返回 True。
+    :return: 匹配模板且该命令 `available_without_enable` 为 True 时返回 True。
     """
     return bool(getattr(_parsed_command_meta(msg, module, command_first_word), "available_without_enable", False))
 
@@ -521,9 +521,9 @@ def command_allows_without_enable(msg: "Bot.MessageSession", module: Module, com
 def command_allows_parallel(msg: "Bot.MessageSession", module: Module, command_first_word: str) -> bool:
     """判断当前消息匹配的命令是否允许跳过执行锁并行执行。
 
-    :param msg: 触发命令的消息会话，``trigger_msg`` 必须已移除前缀。
+    :param msg: 触发命令的消息会话，`trigger_msg` 必须已移除前缀。
     :param module: 匹配的模块。
     :param command_first_word: 解析后的命令首词（模块名称）。
-    :return: 匹配模板且该命令 ``parallel`` 为 True 时返回 True。
+    :return: 匹配模板且该命令 `parallel` 为 True 时返回 True。
     """
     return bool(getattr(_parsed_command_meta(msg, module, command_first_word), "parallel", False))

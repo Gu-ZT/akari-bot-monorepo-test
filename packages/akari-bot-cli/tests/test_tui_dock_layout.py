@@ -121,7 +121,7 @@ def _test_layout_tree_move_resize_and_reset() -> bool:
         and swapped.fixed_first == 0
     )
 
-    # 拖拽至工作区四边通栏停靠，可将三栏并排直接重组为“独占整行 + 两栏并排”。
+    # 拖拽至工作区 4 条边缘通栏停靠，可将 3 栏并排直接重组为“独占整行 + 2 栏并排”。
     root_bottom = layout_tree.move_pane(default_tree, "mascot", "", "root_bottom")
     root_top = layout_tree.move_pane(default_tree, "mascot", "", "root_top")
     root_left = layout_tree.move_pane(root_bottom, "mascot", "", "root_left")
@@ -391,7 +391,7 @@ async def _test_shell_drag_redock_adaptive_mascot_and_persistence() -> bool:
                 and "shell" in store.load().layouts
             )
 
-            # 拖拽角色框至主工作区底缘通栏停靠，验证“顶部两栏并排 + 底部独占整行”。
+            # 拖拽角色框至主工作区底缘通栏停靠，验证“顶部 2 栏并排 + 底部独占整行”。
             rx = shell.region.x + shell.region.width // 2
             ry = shell.region.bottom - 1
             await _drag_pane(pilot, pane_mascot, rx, ry)
@@ -577,7 +577,7 @@ async def _test_intra_page_dock_drag_resize_and_reset() -> bool:
             await pilot.pause()
             output_shown = output_pane is not None and output_pane.display and output_pane.region.height >= 4
 
-            # 校验数据库页可通过外缘通栏停靠组合为“首行两栏并排 + 次行独占整行”，再按 F8 键恢复默认布局。
+            # 校验数据库页可通过外缘通栏停靠组合为“首行 2 栏并排 + 次行独占整行”，再按 F8 键恢复默认布局。
             app.show_page("database")
             await pilot.pause()
             db_ws = app.page("database").query_one("#database-body", compat.DockWorkspace)
@@ -600,7 +600,7 @@ async def _test_intra_page_dock_drag_resize_and_reset() -> bool:
                 await pilot.press("f8")
                 await pilot.pause()
 
-            # 校验概览页在高度较小的横向内容框上拖放侧边分栏，组合为“首行独占整行 + 次行两栏并排”。
+            # 校验概览页在高度较小的横向内容框上拖放侧边分栏，组合为“首行独占整行 + 次行 2 栏并排”。
             app.show_page("dashboard")
             await pilot.pause()
             dash_page = app.page("dashboard")
@@ -626,7 +626,7 @@ async def _test_intra_page_dock_drag_resize_and_reset() -> bool:
                 await pilot.press("f8")
                 await pilot.pause()
 
-            # 校验数据库页在窄屏幕终端下切换至回退布局，扩大终端后恢复三栏布局。
+            # 校验数据库页在窄屏幕终端下切换至回退布局，扩大终端后恢复 3 栏布局。
             app.show_page("database")
             await pilot.pause()
             db_ws = app.page("database").query_one("#database-body", compat.DockWorkspace)
@@ -878,7 +878,7 @@ async def _test_mascot_cross_workspace_mixed_partition_and_square_min() -> bool:
                 )
             await pilot.press("q")
 
-        # 品牌包卸载后，加载包含角色节点的页内持久化布局与浮层偏好时自动静默移除该节点。
+        # 品牌包卸载后，加载包含角色节点的页内持久化布局与浮层偏好时自动移除该节点。
         saved_dash = layout_tree.insert_pane(
             r_dash_ws.default_tree,
             "mascot",
@@ -930,18 +930,18 @@ async def test_tui_dock_layout(tester: Tester):
     """cli.tui.layout_tree 平铺内容框拖拽停靠、缩放与布局持久化测试"""
     _use_cli_locale()
     await tester.test(_test_layout_tree_geometry_and_pruning, "布局树几何计算、约束裁剪与隐藏节点折叠正确")
-    await tester.test(_test_layout_tree_move_resize_and_reset, "布局树换位、四向分栏、比例缩放与重置生效")
-    await tester.test(_test_layout_tree_drop_zones_and_serialization, "停靠分区判定、预览矩形与布局序列化往返一致")
+    await tester.test(_test_layout_tree_move_resize_and_reset, "布局树交换位置、4 向分栏、比例缩放与重置生效")
+    await tester.test(_test_layout_tree_drop_zones_and_serialization, "停靠分区判定、预览矩形与布局序列化往返读写一致")
     await tester.test(
         _test_shell_drag_redock_adaptive_mascot_and_persistence,
         "主工作区拖拽停靠、角色自适应分辨率、自定义位置保留与布局持久化生效",
     )
     await tester.test(
         _test_intra_page_dock_drag_resize_and_reset,
-        "各多栏页面内容框拖拽换位、缩放、F8 重置与窄屏幕自适应生效",
+        "各多栏页面内容框拖拽交换位置、缩放、F8 重置与窄屏幕终端自适应生效",
     )
     await tester.test(
         _test_mascot_cross_workspace_mixed_partition_and_square_min,
-        "角色内容框跨工作区混合分区、最小正方形裁剪、切换页面恢复与解耦回退生效",
+        "角色内容框跨工作区混合分区、最小正方形裁剪、切换页面恢复与无品牌包回退生效",
     )
     return tester

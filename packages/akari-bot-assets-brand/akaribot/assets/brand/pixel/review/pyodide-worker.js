@@ -129,7 +129,7 @@ function takeTransferredBytes() {
   const pyBytes = bridge.takeBytes();
   const bufferView = pyBytes.getBuffer('u8');
   try {
-    // 从 WASM 线性内存复制为独立缓冲区，确保可安全零拷贝转移且不分离 WASM 堆。
+    // 从 WASM 线性内存复制为独立缓冲区，确保零拷贝转移时保持 WASM 堆完整。
     return bufferView.data.slice();
   } finally {
     bufferView.release();
@@ -222,7 +222,7 @@ self.onmessage = async event => {
       );
       return;
     }
-    throw new Error(`未知指令：${action}`);
+    throw new Error(`未知操作：${action}`);
   } catch (error) {
     self.postMessage({
       type: 'response',

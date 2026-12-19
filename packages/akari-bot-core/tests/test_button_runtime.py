@@ -67,7 +67,7 @@ def _test_forbidden_does_not_consume():
 def _test_public_button_accepts_other_sender():
     _clear_button_registry()
     rows = register_button_rows(build_button_rows([{"Help": "~help"}]), "Discord|Client|1")
-    # build_button_rows 默认限制仅由原发送者触发，此处直接构造公开按钮元素以验证 permission="all"。
+    # `build_button_rows` 默认限制仅由原发送者触发，此处直接构造公开按钮元素以验证 `permission="all"`。
     rows = register_button_rows([ButtonRows.assign([Button("Help", "~help", permission="all")])], "Discord|Client|1")
     result = consume_button(rows[0][0].token, "Discord|Client|2")
     return result.status is ButtonConsumeStatus.SUCCESS
@@ -139,17 +139,17 @@ def _test_confirmation_payloads_are_normalized():
 
 @func_case
 async def test_button_runtime(tester: Tester):
-    """core.utils.button_runtime 按钮运行时测试。"""
+    """core.services.button_runtime 按钮运行时测试。"""
     await tester.test(_test_token_is_short_and_namespaced, "按钮 token 长度与命名空间")
     await tester.test(_test_callback_id_is_restored, "callback ID 拆分与恢复")
     await tester.test(_test_callback_reply_id_is_bound_semantically, "callback 虚拟回复 ID 语义绑定")
-    await tester.test(_test_existing_button_reply_id_is_preserved, "保留按钮显式回复 ID")
-    await tester.test(_test_forbidden_does_not_consume, "无权限点击不消费按钮")
-    await tester.test(_test_public_button_accepts_other_sender, "公开按钮允许其他用户点击")
-    await tester.test(_test_second_use_is_rejected, "按钮只能成功使用一次")
+    await tester.test(_test_existing_button_reply_id_is_preserved, "保留按钮明确指定的回复 ID")
+    await tester.test(_test_forbidden_does_not_consume, "无权限点击不核销按钮")
+    await tester.test(_test_public_button_accepts_other_sender, "公开按钮允许其他发送者点击")
+    await tester.test(_test_second_use_is_rejected, "按钮仅能成功使用 1 次")
     await tester.test(_test_click_limit_allows_configured_number_of_uses, "按钮点击次数限制")
     await tester.test(_test_expired_is_distinct_from_invalid, "过期与无效状态可区分")
     await tester.test(_test_urls_do_not_register_tokens, "HTTP 链接不注册 token")
     await tester.test(_test_register_prunes_expired_tokens, "注册时清理过期 token")
-    await tester.test(_test_confirmation_payloads_are_normalized, "确认按钮 payload 归一化")
+    await tester.test(_test_confirmation_payloads_are_normalized, "确认按钮事件数据规范化")
     return tester

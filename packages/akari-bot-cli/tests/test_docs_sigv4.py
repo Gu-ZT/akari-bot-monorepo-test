@@ -1,4 +1,4 @@
-"""``cli.docs.deploy.sigv4`` 的 AWS Signature Version 4 签名测试。
+"""``akaribot.cli.docs_engine.deploy.sigv4`` 的 AWS Signature Version 4 签名测试。
 
 用例离线覆盖 S3 所需的 GET（ListObjectsV2）、PUT 与 DELETE 请求签名。
 前 2 个期望值来自 AWS 文档示例，其余期望值由 botocore 交叉核对后作为常量保存。
@@ -137,12 +137,12 @@ def _test_credentials_come_from_env():
 
 @func_case
 async def test_docs_sigv4(tester: Tester):
-    """cli.docs.deploy.sigv4 的 SigV4 签名测试"""
+    """cli.docs_engine.deploy.sigv4 的 SigV4 签名测试"""
     await tester.test(_test_official_get_object_vector, "AWS 官方 GET Object 向量")
     await tester.test(_test_official_list_vector, "AWS 官方 GET Bucket 向量")
     await tester.test(_test_put_and_delete_vectors, "PUT 与 DELETE 向量")
-    await tester.test(_test_encoded_path_is_not_double_encoded, "已编码路径不重复编码")
+    await tester.test(_test_encoded_path_is_not_double_encoded, "已编码路径保持原有转义结果")
     await tester.test(_test_query_encoding_and_sorting, "查询参数编码与排序")
     await tester.test(_test_session_token_is_signed, "会话令牌参与签名")
-    await tester.test(_test_credentials_come_from_env, "凭据只从环境变量读取")
+    await tester.test(_test_credentials_come_from_env, "AWS 访问密钥仅从环境变量读取")
     return tester

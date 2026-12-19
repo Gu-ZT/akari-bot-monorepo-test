@@ -23,7 +23,7 @@ from akaribot.testing.timing import TIME_SCALE
 
 
 RPC_TEST_TIMEOUT = 10 * TIME_SCALE
-# 轮询间隔为 2 ms，0.3 s 超时足以让目标实例先接收信号，随后按预期触发超时清理。
+# 轮询间隔为 2 ms，0.3 s 超时足以使目标实例先接收信号，随后按预期触发超时清理。
 SIGNAL_TIMEOUT = 0.3
 
 
@@ -829,40 +829,40 @@ async def _test_partial_batch_result_is_reported_per_peer():
 @func_case
 async def test_peer_signals(tester: Tester):
     await tester.test(_test_auto_identity_is_unique_per_process_lifecycle, "节点配置、随机回退与身份持久化")
-    await tester.test(_test_stopped_peer_cannot_be_revived_by_late_ready_signal, "生命周期信号乱序不复活实例")
-    await tester.test(_test_authoritative_reregistration_revives_stopped_cache, "权威重新注册立即恢复实例缓存")
-    await tester.test(_test_ready_peer_ignores_late_stopped_signal, "迟到停止信号不能错误摘除 ready 实例")
-    await tester.test(_test_lifecycle_signal_rejects_non_object_payload, "生命周期信号拒绝非对象载荷")
+    await tester.test(_test_stopped_peer_cannot_be_revived_by_late_ready_signal, "生命周期信号乱序不恢复已停止实例")
+    await tester.test(_test_authoritative_reregistration_revives_stopped_cache, "节点注册表重新注册立即恢复实例缓存")
+    await tester.test(_test_ready_peer_ignores_late_stopped_signal, "延迟到达的停止信号不移除 ready 实例")
+    await tester.test(_test_lifecycle_signal_rejects_non_object_payload, "生命周期信号拒绝非对象数据")
     await tester.test(
         _test_instances_discover_each_other_and_fan_out_once,
         "同服务多实例发现与逐实例广播",
     )
-    await tester.test(_test_startup_ready_and_welcome_are_mutual, "启动 ready/welcome 信号双向辨认")
+    await tester.test(_test_startup_ready_and_welcome_are_mutual, "启动 ready/welcome 信号双向确认")
     await tester.test(_test_typed_signal_gathers_independent_acknowledgements, "强类型信号逐实例 ACK 汇总")
-    await tester.test(_test_signal_failure_is_isolated_per_target, "单个广播目标失败不影响其它实例 ACK")
+    await tester.test(_test_signal_failure_is_isolated_per_target, "单个广播目标失败不影响其他实例 ACK")
     await tester.test(_test_signal_timeout_discards_abandoned_deliveries, "广播等待超时删除放弃的投递")
     await tester.test(
         _test_service_target_remains_anycast_for_load_balancing,
-        "服务地址维持竞争消费负载均衡",
+        "服务地址维持竞争认领负载均衡",
     )
     await tester.test(
         _test_service_route_is_stable_and_distributes_routing_keys,
-        "稳定路由按键分布到同服务多实例",
+        "固定路由按键分布至同服务多实例",
     )
-    await tester.test(_test_draining_instance_is_removed_from_new_delivery_snapshots, "关闭实例先摘流再清理")
-    await tester.test(_test_maintenance_temporarily_removes_instance_from_stable_routes, "维护窗口临时摘流并恢复")
-    await tester.test(_test_fetched_session_metadata_matches_authoritative_route, "主动会话元数据与权威实例路由一致")
-    await tester.test(_test_authoritative_registry_rejects_stale_alive_entry, "权威注册表拒绝本地缓存幽灵实例")
-    await tester.test(_test_route_resolution_obeys_rpc_deadline, "稳定路由查询计入 RPC deadline")
+    await tester.test(_test_draining_instance_is_removed_from_new_delivery_snapshots, "关闭实例先停止分发再清理")
+    await tester.test(_test_maintenance_temporarily_removes_instance_from_stable_routes, "维护窗口临时暂停分发并恢复")
+    await tester.test(_test_fetched_session_metadata_matches_authoritative_route, "主动会话元数据与节点注册表路由一致")
+    await tester.test(_test_authoritative_registry_rejects_stale_alive_entry, "节点注册表拒绝进程内过期缓存实例")
+    await tester.test(_test_route_resolution_obeys_rpc_deadline, "固定路由查询计入 RPC 截止时间")
     await tester.test(
         _test_expired_instance_discards_fire_and_forget_delivery,
-        "租约过期删除免响应实例直投任务",
+        "租约过期删除免响应实例直接投递的任务",
     )
-    await tester.test(_test_expiration_rolls_back_when_delivery_finalization_fails, "租约失效与任务终结事务回滚")
+    await tester.test(_test_expiration_rolls_back_when_delivery_finalization_fails, "租约失效与任务状态结算事务回滚")
     await tester.test(_test_unexpected_poller_failure_unregisters_peer, "轮询器异常退出注销实例")
-    await tester.test(_test_ambiguous_registration_failure_is_rolled_back, "注册结果未知时撤销半注册实例")
+    await tester.test(_test_ambiguous_registration_failure_is_rolled_back, "注册结果未知时撤销未完成注册的实例")
     await tester.test(_test_interrupted_emit_discards_partial_transport_write, "广播部分写入异常清理投递")
     await tester.test(_test_shutdown_does_not_wait_forever_for_poll_lock, "关闭时轮询锁占用不会导致无界等待")
-    await tester.test(_test_shutdown_task_cleanup_is_bounded, "关闭时不响应取消的清理任务不会卡死")
+    await tester.test(_test_shutdown_task_cleanup_is_bounded, "关闭时不响应取消的清理任务按时超时结束")
     await tester.test(_test_partial_batch_result_is_reported_per_peer, "广播批量投递部分结果逐实例呈现")
     return tester

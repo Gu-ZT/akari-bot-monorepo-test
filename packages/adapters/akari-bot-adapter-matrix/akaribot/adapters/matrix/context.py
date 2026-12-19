@@ -56,7 +56,7 @@ class MatrixContextManager(ContextManager):
     async def _has_room_admin(cls, room_id: str, member: str) -> bool:
         member_mxid = member if member.startswith("@") else f"@{member}"
 
-        # check room creator for room v12
+        # 校验房间版本 12 及以上的创建者权限。
         create_event_id = "$" + str(room_id)[1:]
         result = await matrix_bot.room_get_event(room_id, create_event_id)
         if isinstance(result, nio.RoomGetEventResponse):
@@ -70,8 +70,7 @@ class MatrixContextManager(ContextManager):
                 if member_mxid in creators:
                     return True
         else:
-            # 房间不遵循 MSC4291 或读取创建事件失败时忽略该分支，改按权限等级判断。
-            # MSC4291 的细节未逐项校验，异常与不受支持的情况一律忽略。
+            # 房间未采用 MSC4291 或读取创建事件失败时，跳过创建者检查并直接按权限等级判断。
             pass
 
         # https://spec.matrix.org/v1.9/client-server-api/#permissions
@@ -223,8 +222,8 @@ class MatrixContextManager(ContextManager):
                 reply_to = None
                 reply_to_user = None
                 if quote and not msg_ids:
-                    # Reaction 自身的 event_id 仍必须保留为当前消息 ID，供删除 Reaction 等操作使用。
-                    # 但回复应引用被反应的原消息，即 Reaction 入口写入的 reply_id。
+                    # 表情回应自身的 event_id 必须保留为当前消息 ID，供删除该表情回应等操作使用。
+                    # 回复时则引用原消息，即 on_reaction 写入的 reply_id。
                     reply_to = (
                         session_info.reply_id if reaction_event and session_info.reply_id else session_info.message_id
                     )
@@ -239,7 +238,6 @@ class MatrixContextManager(ContextManager):
                         and room is not None
                     ):
                         # https://spec.matrix.org/v1.9/client-server-api/#fallbacks-for-rich-replies
-                        # todo: standardize fallback for m.image, m.video, m.audio, and m.file
                         event_content = event.source.get("content", {})
                         reply_to_type = event_content.get("msgtype", "")
                         content["body"] = f">{' *' if reply_to_type == 'm.emote' else ''} <{event.sender}> {
@@ -326,7 +324,6 @@ class MatrixContextManager(ContextManager):
                                 mimetype
                             }, encrypted: {encrypted}"
                         )
-                        # todo: provide more image info
                         if not encrypted:
                             content = {
                                 "msgtype": "m.image",
@@ -375,7 +372,6 @@ class MatrixContextManager(ContextManager):
                         encrypted
                     }"
                 )
-                # todo: provide audio duration info
                 if not encrypted:
                     content = {
                         "msgtype": "m.audio",
@@ -490,8 +486,8 @@ class MatrixContextManager(ContextManager):
                     return None
                 room_id = resp.room_id
                 Logger.info(f"Created private messaging room for {target_id}: {room_id}")
-                # room_create 响应不会立即写入 AsyncClient.rooms，新房间在下次 sync 后才出现。
-                # 首次私聊仅需要 room_id，此处先构造轻量 MatrixRoom 以便立即发送。
+                # room_create 创建的新房间在下次 sync 后才写入 AsyncClient.rooms。
+                # 首次私聊仅需要 room_id，此处先构造临时的 MatrixRoom 对象以便立即发送。
                 return matrix_bot.rooms.get(room_id) or nio.MatrixRoom(room_id, matrix_bot.user_id)
             except Exception as e:
                 Logger.error(f"Failed to create room for {target_id}: {e}")
@@ -504,7 +500,8 @@ class MatrixContextManager(ContextManager):
         user_id: str,
         message: MessageChain | MessageNodes,
     ) -> list[str]:
-        # Matrix 没有独立的私聊通道，私聊实际为仅包含双方的房间，此处先查找该房间并在缺失时创建。
+        # Matrix 中的私聊由仅包含双方的房间实现。
+        # 此处先查找对应的私聊房间，未找到时自动创建。
         mxid = user_id.split("|")[-1]
         if not mxid.startswith("@"):
             mxid = f"@{mxid}"

@@ -393,7 +393,7 @@ async def _(msg: Bot.MessageSession, apilink: str, note_words: Annotated[list[st
         await msg.finish(I18NContext("wikilog.message.config.wiki.failed", message=status.message))
 
 
-# 登录状态检查需要逐个查询订阅的 Wiki，耗时远超 Hook 默认最长执行时间。单个 Wiki 的失败在循环内直接转为会话消息。
+# 登录状态检查需要逐个查询订阅的 Wiki，耗时可能超出 Hook 默认最长执行时间。单个 Wiki 失败时在循环内直接发送会话提示。
 @wikilog.hook("keepalive", timeout=0)
 async def _(ctx: Bot.ModuleHookContext):
     data_ = await WikiLogTargetSetInfo.return_all_data()
@@ -401,7 +401,7 @@ async def _(ctx: Bot.ModuleHookContext):
         for wiki in data_[union_id]:
             if not data_[union_id][wiki].get("keep_alive"):
                 continue
-            # 登录状态检查结果与目标会话无关，每个 Wiki 仅查询一次，再交由组内推送按消息通道分发。
+            # 登录状态检查结果与目标会话无关，每个 Wiki 仅查询 1 次，再交由组内推送按消息通道分发。
             try:
                 wiki_ = WikiLib(wiki)
                 await wiki_.fixup_wiki_info()
@@ -554,7 +554,7 @@ async def _():
                         await session.send_direct_message(f"{wiki_name}{x}" if len(matched[id_]) > 1 else x)
             return None
 
-        # 获取按 Union 去重，推送再按消息通道去重，同一实际场景仅接收一份。
+        # 日志获取按 Union 去重，推送再按消息通道去重，确保同一场景仅接收 1 份消息。
         try:
             await Bot.send_direct_message_to_union_target(id_, _send_logs)
         except Exception as e:

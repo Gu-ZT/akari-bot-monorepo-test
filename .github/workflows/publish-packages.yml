@@ -7,21 +7,21 @@ on:
   workflow_dispatch:
     inputs:
       dist:
-        description: 分发名，如 akari-bot-module-wiki
+        description: 分发名，例如 akari-bot-module-wiki
         required: true
       version:
-        description: 发布版本。registry-only 必填，publish 为空时使用 pyproject.toml 版本
+        description: 发布版本。选择 registry-only 时必须填写，选择 publish 且为空时使用 pyproject.toml 中的版本
         required: false
       confirm:
-        description: publish 上传产物。registry-only 核验 PyPI 并修复发布记录
+        description: 操作模式。选择 publish 时上传产物，选择 registry-only 时核验 PyPI 并修复发布记录
         type: choice
         options: [publish, registry-only]
         required: true
       artifact_run_id:
-        description: 补传时填写原始 release-files 与 release-manifest 所在 run ID
+        description: 补充上传时填写原始 release-files 与 release-manifest 所在的 run ID
         required: false
       artifact_sha:
-        description: 补传时填写原始 run 的完整 head SHA
+        description: 补充上传时填写原始 run 的完整 head SHA
         required: false
 
 permissions:
@@ -77,24 +77,24 @@ jobs:
           if not re.fullmatch(r"akari-bot-[a-z0-9_-]+", dist):
               raise SystemExit("无效的分发名")
           if (not upload or os.environ["RELEASE_ARTIFACT_RUN"]) and not version:
-              raise SystemExit("registry-only 必须指定已发布版本")
+              raise SystemExit("registry-only 模式必须指定已发布版本")
           for path in Path("packages").glob("**/pyproject.toml"):
               project = tomllib.loads(path.read_text(encoding="utf-8")).get("project", {})
               if project.get("name") == dist:
                   actual = project["version"]
                   if upload and not os.environ["RELEASE_ARTIFACT_RUN"] and version and version != actual:
-                      raise SystemExit("tag 或输入版本与 pyproject 不符")
+                      raise SystemExit("tag 或输入版本与 pyproject.toml 中的版本不符")
                   version = version or actual
                   break
           else:
-              raise SystemExit("工作区没有此分发")
+              raise SystemExit("工作区中未包含该包")
           if not re.fullmatch(r"[0-9][a-zA-Z0-9.!+-]*", version):
               raise SystemExit("无效的版本")
           run, sha = os.environ["RELEASE_ARTIFACT_RUN"], os.environ["RELEASE_ARTIFACT_SHA"]
           if bool(run) != bool(sha) or (run and (not run.isdigit() or not re.fullmatch(r"[0-9a-f]{40}", sha))):
-              raise SystemExit("补传必须提供有效原始 run ID 与完整 SHA")
+              raise SystemExit("补充上传时必须提供有效的原始 run ID 与完整 SHA")
           if run and not upload:
-              raise SystemExit("原始构建产物仅用于 publish 补传")
+              raise SystemExit("原始构建产物仅用于 publish 模式的补充上传")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write(f"dist={dist}\nversion={version}\nupload={str(upload).lower()}\n")
           PY
@@ -118,7 +118,7 @@ jobs:
           if run["head_branch"] != f'{os.environ["RELEASE_DIST"]}-v{os.environ["RELEASE_VERSION"]}':
               raise SystemExit("原始 run 不属于指定发布 tag")
           if run["path"] != ".github/workflows/publish-packages.yml":
-              raise SystemExit("原始 run 的 workflow 不符")
+              raise SystemExit("原始 run 对应的工作流不符")
           PY
 
       - uses: actions/download-artifact@v4
@@ -249,5 +249,5 @@ jobs:
               exit 0
             fi
           done
-          echo "索引写入失败。请以相同分发和版本运行 registry-only。" >&2
+          echo "索引写入失败。请使用相同的包名与版本运行 registry-only 模式。" >&2
           exit 1

@@ -1,6 +1,6 @@
 # CLI 与 TUI
 
-`akaribot` 是 AkariBot 的实例管理工具，提供命令行子命令与终端交互界面（TUI）。
+`akaribot` 是 AkariBot 的实例管理工具，提供命令行子命令与终端界面（TUI）。
 
 CLI 安装在实例环境之外，可以使用系统解释器安装，也可以作为独立工具安装。实例中的机器人、模块与适配器均由 CLI 通过子进程启动。
 
@@ -22,7 +22,7 @@ CLI 安装在实例环境之外，可以使用系统解释器安装，也可以�
 
 ## 安装
 
-将 CLI 安装为独立工具后确认版本：
+请使用以下命令将 CLI 安装为独立工具并确认版本：
 
 ```sh
 uv tool install akari-bot-cli
@@ -39,7 +39,7 @@ CLI 独立于实例环境运行。实例所需的 core、适配器与模块，�
 
 多数子命令需要一个实例根目录（包含 `akaribot.toml` 的目录），解析顺序固定如下：
 
-1. `--instance` / `-I` 明确指定的路径。
+1. 通过 `--instance` 或 `-I` 明确指定的路径。
 2. 环境变量 `AKARI_INSTANCE_DIR`。
 3. 从当前目录向上逐级查找到的 `akaribot.toml` 所在目录。
 
@@ -71,7 +71,7 @@ CLI 独立于实例环境运行。实例所需的 core、适配器与模块，�
 
 ### 与 core 的子进程边界
 
-CLI 与 core 通过子进程隔离。需要 core 参与的读写操作均交由实例解释器以子进程方式执行：
+CLI 与 core 通过子进程隔离。需要 core 参与的读写操作均由实例解释器作为子进程执行，调用形式如下：
 
 ```sh
 <实例>/.venv/bin/python -m akaribot.core.entrypoints.<入口> ...

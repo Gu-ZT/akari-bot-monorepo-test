@@ -88,7 +88,7 @@ class HookMeta(ModuleMeta):
     load: bool = True
     # 单次最长执行时间，单位为秒，传入 <= 0 时不限制执行时间。
     timeout: float = 5.0
-    # server 作用域免受场景 enabled_modules 约束，但仍受全局停用状态与平台范围限制。
+    # server 作用域跳过场景的 `enabled_modules` 检查，仍受全局停用状态与平台范围限制。
     server_scope: bool = False
 
 

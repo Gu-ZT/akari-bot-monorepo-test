@@ -59,7 +59,7 @@ feedback_news = module(
         return random_tags"""
 
 
-startup_mute = True  # 首次新闻检查完成前不推送，完成后开放推送。
+startup_mute = True  # 为 True 时仅记录现有文章标题，首次检查完成后设为 False 并推送新文章。
 
 
 @minecraft_news.schedule(IntervalTrigger(seconds=600))

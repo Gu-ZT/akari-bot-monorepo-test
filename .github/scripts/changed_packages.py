@@ -8,14 +8,14 @@
 - 其余不属于任何成员包的路径：触发全量构建，避免遗漏。
 - 仅文档类路径（例如 *.md、generated_docs/**、LICENSE）：直接跳过构建。
 
-成员清单与包名的判定标准与 .agents/scripts/lint_versions.py 一致。成员列表根据根目录 pyproject.toml 的
-[tool.uv.workspace].members 匹配展开，包名直接从各成员的 [project].name 读取。
-`--json` 输出的 packages 在 full 为 true 时同样包含全部成员，CI 使用 matrix 时无需区分。
+成员清单与包名的判定标准与 `.agents/scripts/lint_versions.py` 一致。
+成员列表根据根目录 `pyproject.toml` 的 `[tool.uv.workspace].members` 匹配展开，包名直接从各成员的 `[project].name` 读取。
+`--json` 输出的 `packages` 在 `full` 为 `true` 时同样包含全部成员，CI 使用 matrix 时无需区分。
 
-未指定 `--base` 或该引用无法解析为提交时，输出全部成员并将 full 设为 true，适用于 workflow_dispatch 等手动触发场景。
+未指定 `--base` 或该引用无法解析为提交时，输出全部成员并将 `full` 设为 `true`，适用于 `workflow_dispatch` 等手动触发场景。
 
-拉取请求（PR）与 push 事件传入的基准是目标分支的最新提交而非共同祖先，因此先获取 merge-base 再比对。直接双点对比会将
-目标分支自身的改动视为 head 的改动（反向误报）。
+拉取请求（PR）与 push 事件传入的基准是目标分支的最新提交而非共同祖先，因此先获取 merge-base 再比对。
+直接双点对比会将目标分支自身的改动误判定为 head 的改动。
 
 当基准为 head 的祖先时，merge-base 即基准本身，结果与双点对比等价。
 

@@ -8,11 +8,11 @@ description: CHUNITHM 的命令、数据源与相对舞萌 DX 的差异。
 
 此模块用于查询 CHUNITHM 的曲目资料、谱面详情与 B30 成绩。
 
-除 `update` 外，所有命令对普通用户开放。
+除 <CommandInline command="chunithm update" /> 外，所有命令对所有用户开放。
 
 <NoticeBox type="info">
 
-CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照玩家选择的数据源读取，默认为落雪。若实例未配置落雪 OAuth，则使用水鱼查分器。
+CHUNITHM 的曲目资料与封面均来自落雪咖啡屋。成绩数据按照玩家选择的数据源读取，默认为落雪。若实例未配置落雪 OAuth，则使用水鱼查分器。
 
 在舞萌 DX 中绑定的水鱼或落雪账号可直接用于 CHUNITHM。
 
@@ -24,9 +24,9 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 <CommandUsage usage="chunithm base <constant> [<constant_max>] [-p <page>]" :params="['constant=定数下限', 'constant_max=定数上限', 'page=页码']" permission="public" :options="[{flag: '-p <page>', desc: '指定页数，默认为 1。'}]" :aliases="['chu base']" />
 
-按定数搜索谱面。指定 `constant_max` 时按照定数范围搜索，上下限顺序相反时会自动交换。定数小于或等于 0 时返回无效等级提示。
+按定数搜索谱面。指定 `<constant_max>` 时按照定数范围搜索，上下限顺序相反时会自动交换。定数小于或等于 0 时返回无效等级提示。
 
-结果按照歌曲 ID 排序，逐条列出 ID、歌曲名称、难度、等级与定数。结果超过一页时，此命令将列表渲染为图片发送。渲染失败时以纯文本形式发送，并附带页码提示。
+结果按照歌曲 ID 排序，逐条列出 ID、歌曲名称、难度、等级与定数。结果超过 1 页时，此命令将列表渲染为图片发送。渲染失败时以纯文本形式发送，并附带页码提示。
 
 <ChatExample
   :messages="[
@@ -39,7 +39,7 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 <CommandUsage usage="chunithm level <level> [-p <page>]" :params="['level=等级，如 14+', 'page=页码']" permission="public" :options="[{flag: '-p <page>', desc: '指定页数，默认为 1。'}]" :aliases="['chu level']" />
 
-按照等级搜索谱面，等级格式必须为 `14+` 这类形式。未检索到匹配曲目时返回未找到曲目的提示。分页方式和输出格式与 `chunithm base` 一致。
+按照等级搜索谱面，例如 `14` 或 `14+`。未找到匹配曲目时返回未找到曲目的提示。分页方式和输出格式与 <CommandInline command="chunithm base" /> 一致。
 
 <ChatExample
   :messages="[
@@ -54,7 +54,7 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 按照歌曲名称搜索曲目，关键词可以为歌曲名称的一部分。搜索仅匹配歌曲名称。
 
-未检索到匹配曲目时返回未找到曲目的提示。分页方式和输出格式与 `chunithm base` 一致。
+未找到匹配曲目时返回未找到曲目的提示。分页方式和输出格式与 <CommandInline command="chunithm base" /> 一致。
 
 <ChatExample
   :messages="[
@@ -67,9 +67,9 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 <CommandUsage usage="chunithm chart <song>" :params="['song=歌曲 ID 或完整歌名']" permission="public" :aliases="['chu chart']" />
 
-查询各难度的谱面，逐个难度列出等级、定数、TAP / HOLD / SLIDE / AIR / FLICK 物量与谱师，并附带曲绘。WORLD'S END 谱面仅有一档难度，定数使用星级表示。
+查询各难度的谱面，逐个难度列出等级、定数、TAP / HOLD / SLIDE / AIR / FLICK 物量与谱师，并附带曲目封面。WORLD'S END 谱面仅有 1 档难度，定数使用星级表示。
 
-参数为纯数字或带有 `id` 前缀时按照 ID 解析，例如 `chunithm chart id1086`。其余情况仅按照完整歌曲名称匹配。
+参数为纯数字或带有 `id` 前缀时按照 ID 解析，例如 <CommandInline command="chunithm chart id1086" />。其余情况仅按照完整歌曲名称匹配。
 
 <ChatExample
   :messages="[
@@ -101,7 +101,7 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 <CommandUsage usage="chunithm id <id>" :params="['id=歌曲 ID']" permission="public" :aliases="['chu id']" />
 
-按照 ID 查询歌曲，输出艺术家、分类、BPM、版本与各难度定数，并附带曲绘。若歌曲不存在，返回未找到曲目的提示。
+按照 ID 查询歌曲，输出艺术家、分类、BPM、版本与各难度定数，并附带曲目封面。若歌曲不存在，返回未找到曲目的提示。
 
 <ChatExample
   :messages="[
@@ -129,7 +129,7 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 <CommandUsage usage="chunithm song <song>" :params="['song=歌曲 ID 或完整歌名']" permission="public" :aliases="['chu song']" />
 
-按照歌曲 ID 或完整歌曲名称查询歌曲，例如 `chunithm song 1086`。纯数字或带有 `id` 前缀的输入按照 ID 解析，其余输入按照完整歌曲名称匹配。查询结果和输出格式与 `chunithm id` 一致。
+按照歌曲 ID 或完整歌曲名称查询歌曲，例如 <CommandInline command="chunithm song 1086" />。纯数字或带有 `id` 前缀的输入按照 ID 解析，其余输入按照完整歌曲名称匹配。查询结果和输出格式与 <CommandInline command="chunithm id" /> 一致。
 
 <ChatExample
   :messages="[
@@ -181,18 +181,18 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 <CommandUsage usage="chunithm b30 [<user>]" :params="['user=水鱼用户名或落雪好友码']" permission="public" :aliases="['chu b30']" />
 
-生成玩家的 CHUNITHM B30 成绩图片。省略参数时查询发送者已绑定的账号。
+生成玩家的 CHUNITHM B30 成绩图片。省略参数时查询你已绑定的账号。
 
 说明：
 
-- 使用水鱼数据源时，`<user>` 填写水鱼用户名。
-- 使用落雪数据源时，`<user>` 填写落雪好友码。按好友码查询他人成绩时，实例需要配置落雪开发者令牌，未配置时仅能查询自身绑定的账号。
+- 使用水鱼数据源时，`<user>` 为水鱼用户名。
+- 使用落雪数据源时，`<user>` 为落雪好友码。按好友码查询他人成绩时，实例需要配置落雪开发者令牌，未配置时仅能查询你已绑定的账号。
 
 ### `chunithm bind df`
 
 <CommandUsage usage="chunithm bind df" permission="public" :aliases="['chu bind df']" />
 
-绑定水鱼查分器账号。命令按照设备码流程返回授权链接，授权完成后绑定即时生效。若实例未配置水鱼授权，返回未配置的提示。
+绑定水鱼查分器账号。命令按照设备码流程返回授权链接，授权完成后绑定即时生效。若实例未配置水鱼 OAuth，返回未配置 `client_id` 的提示。
 
 ### `chunithm unbind df`
 
@@ -218,7 +218,7 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 <CommandUsage usage="chunithm switch (df|lx)" :params="['df|lx=目标数据源，df 为水鱼，lx 为落雪']" permission="public" :aliases="['chu switch']" />
 
-将当前用户的 CHUNITHM 数据源切换为水鱼（`df`）或落雪（`lx`）。目标数据源未绑定时，命令不切换，仅返回对应的绑定命令。
+将你的 CHUNITHM 数据源切换为水鱼（`df`）或落雪（`lx`）。目标数据源未绑定时保持当前数据源不变，并返回对应的绑定命令。
 
 ### `chunithm update`
 
@@ -235,6 +235,8 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 ## 与舞萌 DX 的差异
 
+下表列出 CHUNITHM 与舞萌 DX 模块的主要差异：
+
 | 方面 | CHUNITHM | 舞萌 DX |
 | --- | --- | --- |
 | 默认数据源 | 落雪（未配置落雪 OAuth 时使用水鱼） | 水鱼 |
@@ -245,4 +247,4 @@ CHUNITHM 的曲目资料与封面均取自落雪咖啡屋。成绩数据按照�
 
 与舞萌 DX 相比，CHUNITHM 不包含新曲（`new`）、别名（`alias`）、段位与进度（`grade`、`plate`、`process`）、分数线与计算（`scoreline`、`calc`）以及成绩排行榜类命令（`rank`、`score`、`scorelist`、`b50`）。
 
-CHUNITHM 的曲目资料取自落雪咖啡屋，舞萌 DX 的曲目更新不会影响 CHUNITHM 的曲目表。
+CHUNITHM 的曲目资料来自落雪咖啡屋，与舞萌 DX 的曲目库各自独立更新。

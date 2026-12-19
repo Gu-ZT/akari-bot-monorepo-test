@@ -24,7 +24,7 @@ from akaribot.cli.tui import context
 
 DEFAULT_TAIL_LIMIT = 400
 DEFAULT_QUERY_TIMEOUT = 120.0
-# 同一实例短时间内连续触发概览、诊断与模块查询时共享 registry 结果，缩短重复子进程耗时。
+# 同一实例的 registry 缓存有效秒数，供短时间内连续的概览、诊断与模块查询共享结果。
 DEFAULT_REGISTRY_CACHE_TTL = 5.0
 
 
@@ -135,7 +135,7 @@ def pick(source: Any, *names: str, default: Any = None) -> Any:
     :param source: 映射或任意对象。
     :param names: 按优先级排列的字段名称。
     :param default: 全部缺失时返回的默认值。
-    :return: 首个命中的非空值，否则返回默认值。
+    :return: 首个匹配的非空值，否则返回默认值。
     """
     for name in names:
         if isinstance(source, Mapping) and source.get(name) is not None:
@@ -437,7 +437,7 @@ class CliClient:
         raw_argv: Sequence[str] | None = None,
         stderr_to_stdout: bool = False,
     ) -> asyncio.subprocess.Process:
-        """异步启动 CLI 子进程供流式读取或长驻服务使用。
+        """异步启动 CLI 子进程供流式读取或常驻服务使用。
 
         :param args: 子命令与选项。
         :param cwd: 子进程工作目录，省略时使用目标实例根目录。
@@ -501,7 +501,7 @@ def _registry_lock_for(root: Path) -> threading.Lock:
 
 
 def invalidate_registry_cache(root: Path | str | None = None) -> None:
-    """清除指定实例或全部实例的共享 registry 缓存。
+    """清除指定实例或全部实例的共享 ``registry`` 缓存。
 
     :param root: 目标实例根目录，为 ``None`` 时清除全部缓存项。
     """
@@ -534,7 +534,7 @@ def _adapter_store_mod() -> Any:
 
 
 def open_local_instance(root: Path | str) -> Any:
-    """按目标路径向上定位并构造本地 :class:`Instance`，忽略进程级环境覆盖。
+    """按目标路径向上定位并构造本机 :class:`Instance`，忽略进程级环境覆盖。
 
     :param root: 实例根目录或其子目录。
     :return: 构造完成的 :class:`Instance` 实例。

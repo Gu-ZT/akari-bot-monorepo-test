@@ -6,34 +6,34 @@
 
 ### 一、读技能
 
-先阅读 `.agents/skills/akaribot-dev/SKILL.md`。路由表将任务映射至对应文档页，强制规则列出必须遵守的约束。任务涉及多个领域时逐个查阅，避免凭记忆写接口。
+先阅读 `.agents/skills/akaribot-dev/SKILL.md`。路由表将任务映射至对应文档页，强制规则列出必须遵守的约束。任务涉及多个领域时逐个查阅，避免凭记忆编写接口。
 
 ### 二、确定作用范围
 
-明确列出本次需要改动的成员包、源码文件、文档页、测试用例与 fixture，并确认是否需要新增 locale 条目与配置注释。跨包改动先确认依赖方向，即模块与适配器仅导入 `akaribot.core.api`，CLI 与 core 仅通过子进程通信（参见 `docs/agents/architecture.md`）。
+明确列出本次需要改动的成员包、源码文件、文档页、测试用例与 Fixture，并确认是否需要新增本地化条目与配置注释。范围中存在不确定的文件时应先搜索确认，避免根据文件名推断。
 
-范围中有不确定的文件时先搜索确认，避免根据文件名推断。
+跨包改动前先确认依赖方向。模块与适配器仅导入 `akaribot.core.api`，CLI 与 core 仅通过子进程通信（参见 `docs/agents/architecture.md`）。
 
 ### 三、规划内容方案
 
-- 行为改动：先使用 `grep` 查找现有用例，已覆盖就扩展原用例，未覆盖才新增（参见 `docs/agents/testing.md`）。
-- 文档改动：确认内容写入哪个页面，包内 `docs/` 与 `docs/agents/` 分工不同，仅描述当前状态。
-- 方案写到可以直接执行的程度，写明改动哪些文件、按什么顺序修改、用哪些命令验证。涉及多个包或多种文件类型时先说明先后顺序，避免中途返工。
+- 行为改动：先使用 `grep` 查找现有用例，已覆盖则扩展原用例，未覆盖再新增（参见 `docs/agents/testing.md`）。
+- 文档改动：确认内容应写入的页面。包内 `docs/` 与 `docs/agents/` 分工不同，均仅描述当前状态。
+- 执行方案：细化至可直接执行的程度，写明需要改动的文件、修改步骤与验证命令。涉及多个成员包或多种文件类型时，先明确各步骤的先后顺序，避免中途返工。
 
 ### 四、编写内容
 
-编写前先阅读同目录的既有写法，保持术语与结构一致。遵守 `docs/agents/conventions.md`：
+编写前先阅读同目录的既有写法，保持术语与结构一致，并遵守 `docs/agents/conventions.md` 中的以下约定：
 
 - 注释解释为什么，含义清楚的代码省略注释。docstring 仅用于公开接口。
-- 文档、注释与配置说明仅描述当前状态，避免“原本是 X，现在改为 Y”这一类对照。
+- 文档、注释与配置说明仅描述当前状态，避免“原本是 X，现在改为 Y”这类对照表述。
 - 面向用户的固定文案使用 `I18NContext`，条目仅写入所属包的 `locales/zh_cn.json`。
-- 中文排版：中英文之间留空格，使用全角标点，称呼用户为“你”，机器人自称“机器人”，第三人称用“它”。
+- 中文排版要求中英文之间留空格，使用全角标点，称呼用户为“你”，机器人自称“机器人”，第三人称使用“它”。
 
 编写注释与 docstring 时按“注释书写提示词”一节执行。
 
 ### 五、文风审核
 
-正文修改完成后，派发子代理专门审查文风。子代理读取压缩风格卡，对本次改动的语句逐句核对，仅输出报告并保持文件原样。
+正文修改完成后，派发子代理专门审查文风。子代理读取文风卡压缩版，对本次改动的语句逐句核对，仅输出报告并保持文件原样。
 
 派发时使用以下提示词：
 
@@ -62,6 +62,8 @@
 
 ### 六、提交前验证
 
+提交前依次运行以下 5 道检查：
+
 ```bash
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 .venv/bin/python .agents/scripts/lint_comments.py
@@ -69,15 +71,17 @@
 .venv/bin/python .agents/scripts/lint_versions.py
 ```
 
-- 5 道检查均覆盖整个仓库，任何一项未通过都不提交。
-- 全量用例的失败清单与 `.agents/scripts/test_baseline.txt` 按名称一一对应。
-- 包内有源码改动即升级该包 `version`，或在提交信息最后一段添加 `Skip-Version: true`、`Skip-Version: <包名>[, <包名>]`。
+说明：
+
+- 5 道检查均覆盖整个仓库，任何一项未通过均不得提交。
+- 全量用例的失败清单应与 `.agents/scripts/test_baseline.txt` 按名称一一对应。
+- 包内存在源码改动时，需要升级该包的 `version`，或在提交信息最后一段添加 `Skip-Version: true`、`Skip-Version: <包名>[, <包名>]`。
 - 修改 `pyproject.toml` 中的 `version` 后必须执行 `uv lock`，使 `uv.lock` 记录的成员包版本保持同步。
 - 禁止擅自提交，改动保留在工作区，等待用户检视（参见 `docs/agents/release.md`）。
 
 ## 注释书写提示词
 
-编写行注释、docstring 与配置注释时，默认按以下提示词约束草稿。提示词按 `docs/style-cards/akaribot-stylecard.compact.md` 的 S2、S3、S8、S8.1、S9、S11、S13、S17 与词表整理。细节以该文件为准，其余注释约定参见 `docs/agents/conventions.md`。
+提示词按 `docs/style-cards/akaribot-stylecard.compact.md` 的 S2、S3、S8、S8.1、S9、S11、S13、S17 与词表整理，细节以该文件为准，其余注释约定参见 `docs/agents/conventions.md`。编写行注释、docstring 与配置注释时，默认按以下提示词约束草稿：
 
 ```text
 任务：为本次改动编写或修改注释。只改注释行，不改代码逻辑、字符串字面量与测试断言。
@@ -116,18 +120,20 @@
 不写比喻、拟人、感叹号与表情符号。
 ```
 
-编写完成后运行 `.venv/bin/python .agents/scripts/lint_comments.py`，该脚本检查新增与修改的行。机械项由脚本拦截，语义项在第五步“文风审核”中按压缩风格卡复核。
+编写完成后运行 `.venv/bin/python .agents/scripts/lint_comments.py`，该脚本检查新增与修改的行。机械项由脚本拦截，语义项在第五步“文风审核”中按文风卡压缩版复核。
 
 ## 常用命令
+
+以下为环境准备与测试运行的常用命令：
 
 ```bash
 export UV_CACHE_DIR="$PWD/.uvcache"
 uv sync --all-extras --dev
 
-.venv/bin/python tests/run_one.py packages/akari-bot-core/tests/test_registry.py   # 改动相关的用例
-.venv/bin/python -m pytest tests/unit                                               # 单元测试，约 5 秒
-CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing       # 全量，默认启用 -j auto 并发
-CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing -j 1  # 全量单进程串行
+.venv/bin/python tests/run_one.py packages/akari-bot-core/tests/test_registry.py   # 运行改动相关的用例
+.venv/bin/python -m pytest tests/unit                                               # 运行单元测试，约 5 秒
+CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing       # 运行全量测试，默认启用 -j auto 并发
+CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing -j 1  # 运行全量测试，单进程串行
 ```
 
 ## 文档索引

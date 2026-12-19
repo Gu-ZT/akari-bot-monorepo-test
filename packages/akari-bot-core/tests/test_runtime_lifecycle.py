@@ -652,7 +652,7 @@ def _test_register_signal_handlers_ignores_non_main_thread() -> bool:
 
 
 async def _test_web_render_lazy_instantiation_and_dynamic_config() -> bool:
-    # 独立子进程导入 web_render 模块时不实例化 WebRender 单例。
+    # 独立子进程导入 web_render 模块时，WebRender 保持未实例化状态。
     code = (
         "import akaribot.core.utils.web_render as wr\n"
         "assert object.__getattribute__(wr.web_render, '_instance') is None\n"
@@ -901,7 +901,7 @@ async def _test_restart_command_confirm_failure_and_single_flight() -> bool:
 
 @func_case
 async def test_runtime_lifecycle(tester: Tester):
-    """启动、队列、后台初始化与消息任务的失败与关闭路径。"""
+    """启动、队列、后台初始化与消息任务的失败与关闭路径测试。"""
     await tester.test(_test_server_init_failure_still_cleans_up, "Server 初始化失败仍执行清理")
     await tester.test(_test_server_notices_dead_queue_poller, "Server 检测队列轮询异常退出")
     await tester.test(_test_server_waits_for_requested_restart, "Server 等待明确重启完成")
@@ -923,13 +923,13 @@ async def test_runtime_lifecycle(tester: Tester):
     await tester.test(_test_remote_only_webrender_uses_remote_health, "remote_only 仅检查远端 WebRender")
     await tester.test(_test_client_queue_poller_recovers_from_transient_failure, "客户端队列轮询异常后恢复")
     await tester.test(_test_message_background_failure_is_observed_and_cleaned, "消息后台异常被记录并清理")
-    await tester.test(_test_shutdown_waits_for_inflight_queue_handlers, "关闭时等待在途队列处理器")
+    await tester.test(_test_shutdown_waits_for_inflight_queue_handlers, "关闭时等待执行中的队列处理器")
     await tester.test(_test_shutdown_prevents_new_queue_claims, "关闭期间停止认领新的队列任务")
     await tester.test(_test_background_cleanup_registry_is_generic_and_reload_safe, "后台清理注册与热重载替换")
     await tester.test(_test_background_cleanup_isolates_failure_and_timeout, "后台清理异常与超时隔离")
     await tester.test(
         _test_shutdown_cleanup_keeps_result_pump_without_new_claims,
-        "后台清理期间 Queue 只回收结果",
+        "后台清理期间队列仅回收结果",
     )
     await tester.test(
         _test_shutdown_runs_registered_cleanup_before_queue_stop,

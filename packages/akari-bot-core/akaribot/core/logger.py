@@ -1,4 +1,4 @@
-"""机器人内置基于 `loguru` 的日志工具。"""
+"""机器人内置基于 ``loguru`` 的日志工具。"""
 
 import re
 import sys
@@ -34,21 +34,21 @@ def basic_logger_format(bot_name: str):
 
 
 class LoggingLogger:
-    """兼容标准库 logging.Logger 的项目日志类。"""
+    """兼容标准库 ``logging.Logger`` 的项目日志类。"""
 
     def __init__(self, name):
 
         self.log = logger
         self.trace = logger.trace
-        """跟踪信息，用于细粒度调试。启用 debug 配置项后仅在控制台显示，跳过日志文件写入，仅限开发与排错使用。"""
+        """跟踪信息，用于详细调试。启用 ``debug`` 配置项后仅在控制台输出，用于开发与故障排查。"""
         self.debug = logger.debug
-        """调试信息，记录程序执行的细节和状态变化。启用 debug 配置项后在控制台显示。"""
+        """调试信息，记录程序执行的细节和状态变化。启用 ``debug`` 配置项后在控制台输出。"""
         self.info = logger.info
         """常规信息，记录程序的正常运行状态。"""
         self.success = logger.success
         """成功信息，记录任务完成的情况。"""
         self.warning = logger.warning
-        """警告信息，记录产生潜在风险但程序仍可继续运作的情况。"""
+        """警告信息，记录存在潜在风险但程序仍可继续运行的情况。"""
         self.error = logger.error
         """错误信息，记录产生错误或异常等必须及时处理的情况。"""
         self.critical = logger.critical

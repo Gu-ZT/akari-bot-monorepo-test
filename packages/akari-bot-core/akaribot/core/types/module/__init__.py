@@ -105,7 +105,10 @@ class Module:
         return None
 
     def bot_permissions_for_enable(self) -> list[str]:
-        """Return native bot permissions required before enabling this module."""
+        """返回启用该模块前所需的平台机器人原生权限列表。
+
+        :return: 去重后的权限名称列表。
+        """
         permissions = list(self.required_bot_permissions or [])
         if self.event or self.regex:
             permissions.append("can_read_all_messages")
@@ -114,7 +117,11 @@ class Module:
         return list(dict.fromkeys(permissions))
 
     def unsupported_bot_permissions(self, bot_state) -> list[str]:
-        """Return permissions explicitly known to be unavailable in ``bot_state``."""
+        """返回 ``bot_state`` 中明确标注为不可用的必需权限列表。
+
+        :param bot_state: 机器人状态对象，为 ``None`` 时返回空列表。
+        :return: 缺失的权限名称列表。
+        """
         if bot_state is None:
             return []
         missing = []

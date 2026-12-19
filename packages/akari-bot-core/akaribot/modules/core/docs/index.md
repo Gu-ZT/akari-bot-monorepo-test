@@ -4,7 +4,7 @@ order: 1
 
 # 内置模块
 
-`akaribot.modules.core` 随 `akari-bot-core` 一并分发，提供基础帮助、账号绑定、场景管理、超级用户运维与消息解析钩子。
+`akaribot.modules.core` 内置于 `akari-bot-core`，提供基础帮助、账号绑定、场景管理、超级用户运维与消息解析钩子。
 
 ## 阅读指引
 

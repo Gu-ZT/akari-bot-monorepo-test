@@ -4,7 +4,7 @@ import orjson
 
 from akaribot.core.api import Bot, I18NContext, Plain, module
 
-# 3DS 应用清单数据随模块安装包分发，运行时只读，位于 assets/data。
+# Nintendo 3DS 应用清单数据随模块安装包分发，运行时仅用于读取。
 data_path = Path(__file__).parent / "assets" / "data"
 
 

@@ -61,7 +61,7 @@ ALL_DIRS = (
 
 
 def _catalog() -> RegistryCatalog:
-    # 未加载的模块也需要在 registry 中建立映射，避免因查无映射而被跳过。
+    # 未加载的模块也需要在包注册表中建立映射，避免因无法匹配映射而被跳过。
     # 这样用例才能区分“按启用状态筛选”与“因缺少映射而未匹配”。
     entries = {}
     for name in ("dice", "wiki", "maimai", "phigros"):
@@ -152,12 +152,12 @@ def _test_absent_database_is_reported_unreadable():
 @func_case
 async def test_migrate_plan(tester: Tester):
     """cli.commands.migrate 迁移候选与跳过诊断测试"""
-    await tester.test(_test_only_loaded_modules_are_installed, "只安装旧库启用过的模块")
-    await tester.test(_test_wiki_family_collapses_to_one_distribution, "wiki 家族多对一去重")
-    await tester.test(_test_unloaded_directories_are_reported_not_installed, "未装载目录进跳过清单")
-    await tester.test(_test_unreadable_database_installs_nothing, "库不可读时不安装任何普通模块")
-    await tester.test(_test_readable_but_empty_database_also_installs_nothing, "库可读且为空时同样不安装")
-    await tester.test(_test_enabled_modules_reads_load_flag, "只读 load = 1 的记录")
-    await tester.test(_test_missing_status_table_is_reported_unreadable, "缺 module_status 表算不可读")
-    await tester.test(_test_absent_database_is_reported_unreadable, "缺库文件算不可读")
+    await tester.test(_test_only_loaded_modules_are_installed, "仅安装旧数据库中已启用的模块")
+    await tester.test(_test_wiki_family_collapses_to_one_distribution, "wiki 系列模块合并去重为单个包")
+    await tester.test(_test_unloaded_directories_are_reported_not_installed, "未加载的模块目录归入跳过清单")
+    await tester.test(_test_unreadable_database_installs_nothing, "数据库不可读时不安装任何常规模块")
+    await tester.test(_test_readable_but_empty_database_also_installs_nothing, "数据库可读但无启用记录时同样不安装模块")
+    await tester.test(_test_enabled_modules_reads_load_flag, "仅读取 load = 1 的记录")
+    await tester.test(_test_missing_status_table_is_reported_unreadable, "缺少 module_status 数据表时判定为不可读")
+    await tester.test(_test_absent_database_is_reported_unreadable, "缺少数据库文件时判定为不可读")
     return tester

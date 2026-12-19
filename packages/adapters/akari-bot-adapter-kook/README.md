@@ -1,6 +1,6 @@
 # akari-bot-adapter-kook
 
-提供 KOOK 平台适配器。
+`akari-bot-adapter-kook` 是 AkariBot 的 KOOK 平台适配器，用于接入 KOOK 服务器频道、私聊和成员事件。
 
 ## 安装
 

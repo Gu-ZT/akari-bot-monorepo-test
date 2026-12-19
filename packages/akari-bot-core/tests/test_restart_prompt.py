@@ -98,9 +98,9 @@ async def _test_ignores_previous_client_lease():
 
 
 async def _test_waits_for_client_to_come_online():
-    # server 与各 bot 子进程一同重启，`load_prompt` 执行时进程内在线客户端缓存必然为空。
-    # 客户端需要先在节点注册表注册带有效租约的 ready 实例。若不等待即发送，
-    # RPC 的离线检查会拒绝提示请求。
+    # Server 与各 bot 子进程一同重启，`load_prompt` 执行时进程内在线客户端缓存必然为空。
+    # 客户端需要先在节点注册表注册持有有效租约的 ready 实例。
+    # 若未等待上线即发送，RPC 的离线检查会拒绝提示请求。
     client = "RESTARTA"
     alive = Alive.values.copy()
     try:
@@ -122,7 +122,7 @@ async def _test_waits_for_client_to_come_online():
 
 
 async def _test_gives_up_when_client_never_online():
-    # 重启提示并非关键路径，客户端确已离线时无限等待会导致 server 阻塞于初始化阶段。
+    # 重启提示并非关键路径，客户端确已离线时无限等待会导致 Server 阻塞于初始化阶段。
     client = "RESTARTB"
     alive = Alive.values.copy()
     try:

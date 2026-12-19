@@ -113,8 +113,8 @@ async def main(process_stop_event=None) -> int:
                 prompt_task.cancel()
             await asyncio.gather(prompt_task, return_exceptions=True)
         await cleanup_sessions()
-        # cleanup_sessions 会在释放依赖 Queue 的后台上下文后停止轮询器。如果初始化在
-        # 轮询器创建前失败，仍需要在此取消已创建的局部任务。
+        # `cleanup_sessions()` 会在释放依赖 Queue 的后台上下文后停止轮询器。
+        # 此处确保局部 `queue_task` 在任意异常退出路径下均被取消并等待结束。
         if queue_task is not None:
             if not queue_task.done():
                 queue_task.cancel()

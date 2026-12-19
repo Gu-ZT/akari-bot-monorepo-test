@@ -96,13 +96,13 @@ def _test_promotion_verifies_final_remote_digest():
 
 @func_case
 async def test_promote_docker(tester: Tester):
-    """稳定 Docker 镜像晋升发布（promotion）版本与错误处理验证。"""
+    """稳定版 Docker 镜像晋升（promotion）的版本选择与错误处理测试。"""
     for function, label in (
-        (_test_old_run_selects_highest_available_image, "旧运行也选择已构建的最高稳定产品镜像"),
-        (_test_new_tag_without_image_keeps_highest_built_version, "尚未构建的新 tag 不覆盖可用镜像"),
-        (_test_auth_failure_cannot_fall_back_to_old_image, "认证错误不能降级选择旧镜像"),
-        (_test_only_manifest_unknown_is_absent, "只有明确的 manifest 不存在才跳过版本"),
-        (_test_promotion_verifies_final_remote_digest, "推广后校验远端 latest 的确切摘要"),
+        (_test_old_run_selects_highest_available_image, "历史构建任务仍选择已构建的最高稳定版镜像"),
+        (_test_new_tag_without_image_keeps_highest_built_version, "新标签尚未构建时保留最高可用版本"),
+        (_test_auth_failure_cannot_fall_back_to_old_image, "认证失败时直接抛出异常并阻止回退至旧镜像"),
+        (_test_only_manifest_unknown_is_absent, "仅当明确返回 manifest 不存在时才跳过版本"),
+        (_test_promotion_verifies_final_remote_digest, "晋升后校验远程 latest 镜像的确切摘要"),
     ):
         await tester.test(function, label)
     return tester

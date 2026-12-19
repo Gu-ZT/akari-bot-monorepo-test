@@ -18,7 +18,7 @@ async def _test_flag_reaches_fetched_session():
     try:
         Alive.values.clear()
         # 主动推送的会话没有触发消息，能力标志仅能从进程注册元数据中传入，
-        # wikilog 等模块的 check() 正是据此判断是否过滤。
+        # `wikilog` 等模块的 `check()` 正是据此判断是否过滤。
         for client, flag in (("DIRTYON", True), ("DIRTYOFF", False)):
             features = Features(**{FLAG: flag})
             feature_data = converter.unstructure(features, Features)

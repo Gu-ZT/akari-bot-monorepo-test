@@ -121,7 +121,7 @@ async def _run_daemon_once(*, backend: str, mode: str, hub_ready: bool = True):
         with (
             patch.object(daemon.multiprocessing, "get_context", return_value=context),
             patch.object(PackageRegistry, "adapters", side_effect=_fake_adapters),
-            # 实例发现依赖 bot_* 配置表，合成适配器无配置表。该用例仅验证守护进程的启动顺序，直接指定已启用实例。
+            # 实例发现依赖 `bot_*` 配置表，合成适配器无配置表。该用例仅验证守护进程的启动顺序，直接指定已启用实例。
             patch.object(
                 daemon,
                 "discover_adapter_instances",
@@ -369,11 +369,11 @@ def _test_reexec_self_clears_readonly_closes_lock_and_invokes_execv():
 
 @func_case
 async def test_jobqueue_daemon(tester: Tester):
-    await tester.test(_test_embedded_hub_starts_before_peers, "内置 WebSocket Hub 先于 Peer 启动")
+    await tester.test(_test_embedded_hub_starts_before_peers, "内置 WebSocket Hub 先于节点启动")
     await tester.test(_test_external_and_database_backends_skip_hub, "外部 Hub 与数据库后端不启动内置 Hub")
     await tester.test(_test_embedded_hub_start_failure_rolls_back, "内置 WebSocket Hub 启动失败回滚")
     await tester.test(
-        _test_invalid_websocket_mode_fails_before_starting_processes, "非法 WebSocket Hub 模式在启动前失败"
+        _test_invalid_websocket_mode_fails_before_starting_processes, "无效 WebSocket Hub 模式在启动前失败"
     )
     await tester.test(_test_sqlite_database_backend_warns_without_changing_selection, "SQLite 数据库后端启动警告")
     await tester.test(_test_cleanup_keeps_hub_until_last, "守护进程按 Bot、Server、Hub 顺序关闭")

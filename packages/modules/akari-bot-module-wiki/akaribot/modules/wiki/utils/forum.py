@@ -8,7 +8,7 @@ FORUM_TABLE_MAX_ROWS = 5
 
 
 def build_markdown_choice_table(choices: list[tuple[str, str]], command_prefix: str) -> MessageChain:
-    """将 Wiki 选择项渲染为可点击的 Markdown 表格。"""
+    """将 Wiki 选项渲染为可点击的 Markdown 表格。"""
     if not choices:
         return MessageChain.create()
 

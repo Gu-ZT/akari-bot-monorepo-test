@@ -1,4 +1,4 @@
-"""Parser / 出站入口 Hook 的上下文对象。"""
+"""Parser 与出站入口 Hook 的上下文对象。"""
 
 from __future__ import annotations
 
@@ -116,7 +116,7 @@ class OutgoingPayload:
             return chain
         if isinstance(chain, list):
             return [OutgoingPayload._clone_chain(item) for item in chain]
-        # 其他带 copy 的元素级对象按自身语义复制。失败则拒绝快照，避免共享引用。
+        # 其他提供 copy 方法的元素级对象按自身语义复制，复制失败时拒绝生成快照，避免共享引用。
         if hasattr(chain, "copy"):
             return chain.copy()
         return deepcopy(chain)
@@ -126,7 +126,7 @@ class OutgoingPayload:
         return OutgoingPayload(chain=self._clone_chain(self.chain), quote=self.quote, message_ids=ids)
 
     def apply_from(self, other: "OutgoingPayload") -> None:
-        # 提交时再断开一次引用，防止成功 Hook 继续持有草稿消息链后，之后的就地修改污染正式结果。
+        # 提交时再断开一次引用，防止成功 Hook 继续持有草稿消息链并在之后就地修改而影响正式结果。
         self.chain = self._clone_chain(other.chain)
         self.quote = other.quote
         if other.message_ids is not None:
@@ -170,7 +170,7 @@ class ParserHookContext:
         parsed = getattr(self.msg, "parsed_msg", None)
         if parsed is None:
             return None
-        # 深拷贝解析结果，防止 Hook 对嵌套列表/字典的就地修改写回原解析结果。
+        # 深拷贝解析结果，防止 Hook 对嵌套列表与字典的就地修改写回原解析结果。
         return deepcopy(dict(parsed))
 
 

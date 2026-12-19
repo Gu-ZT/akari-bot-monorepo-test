@@ -7,7 +7,7 @@ from akaribot.testing import func_case, Tester
 
 async def _test_is_private_survives_serialization():
     try:
-        # 会话由 bot 进程构造并通过队列投递至 server 进程，标识在序列化前后需要保持完整。
+        # 会话由 bot 进程构造并通过队列投递至 Server 进程，标识在序列化前后需要保持完整。
         session_info = await SessionInfo.assign(
             target_id="PRIV|Private|1",
             target_from="PRIV|Private",

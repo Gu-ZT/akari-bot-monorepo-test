@@ -25,7 +25,7 @@ async def _session(client: str) -> MessageSession:
 
 
 async def _queued_message(client: str, message) -> dict:
-    # 以给定输入参数调用 send_direct_message，返回其入队任务中的 message 字段。
+    # 以指定输入参数调用 send_direct_message，返回其入队任务中的 message 字段。
     peer_id = f"TEST-PEER-{client}"
     metadata = {
         "target_prefix_list": [f"{client}|Group"],
@@ -54,8 +54,8 @@ async def _queued_message(client: str, message) -> dict:
 
 
 async def _test_bare_element_is_wrapped():
-    # send_direct_message 必须对原始输入参数规范化后再入队。若直接传入独立元素，
-    # 例如 `I18NContext(...)`，序列化后会缺少 values 字段，导致客户端反序列化为 MessageChain 或 MessageNodes 时抛出 KeyError。
+    # send_direct_message 必须先规范化原始输入参数再入队。若直接传入独立元素（例如 `I18NContext(...)`），
+    # 序列化后会缺少 values 字段，导致客户端反序列化为 MessageChain 或 MessageNodes 时抛出 KeyError。
     alive = Alive.values.copy()
     try:
         raw = await _queued_message("DIRECTA", I18NContext("message.success"))
@@ -91,7 +91,7 @@ async def _test_plain_and_str_round_trip():
 async def test_send_direct_message(tester: Tester):
     """core.builtins.session.internal 的 send_direct_message 规范化测试"""
     try:
-        await tester.test(_test_bare_element_is_wrapped, "bare 元素包装测试")
+        await tester.test(_test_bare_element_is_wrapped, "独立元素包装测试")
         await tester.test(_test_plain_and_str_round_trip, "Plain 与字符串往返测试")
     finally:
         await JobQueuePeersTable.filter(peer_id__startswith="TEST-PEER-DIRECT").delete()

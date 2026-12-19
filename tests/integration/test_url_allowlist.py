@@ -30,7 +30,7 @@ async def test_url_allowlist_commands(tester: Tester):
             await tester.integrate(
                 "~url-audit allowlist add https://repo.example.test/release",
                 Contains("规则已存在"),
-                "用户文件不应重复覆盖全局规则",
+                "重复添加全局规则时应提示规则已存在",
             )
             await tester.integrate(
                 "~url-audit allowlist add https://example.test/docs/1",
@@ -45,24 +45,24 @@ async def test_url_allowlist_commands(tester: Tester):
             await tester.integrate(
                 r"~url-audit allowlist add-regex https://[a-z]{2}\.example\.test/docs/[0-9]+",
                 Contains("已将规则加入用户自定义 URL 允许列表"),
-                "应能通过命令添加正则 URL 规则",
+                "应能通过命令添加正则表达式 URL 规则",
             )
             await tester.integrate(
                 "~url-audit allowlist query https://zh.example.test/docs/42",
                 Contains("已被以下全局规则放行"),
-                "正则 URL 规则应立即生效",
+                "正则表达式 URL 规则应立即生效",
             )
             await tester.integrate(
                 "~url-audit allowlist query https://zhXexampleYtest/docs/42",
                 Contains("未被全局 URL 允许列表放行"),
-                "转义点号不得被改写为可匹配任意字符的通配符",
+                "转义点号应仅匹配字面点号而非任意字符",
             )
             await tester.test(
                 lambda: (
                     r"regex:https://[a-z]{2}\.example\.test/docs/[0-9]+"
                     in (directory / "user.txt").read_text(encoding="utf-8").splitlines()
                 ),
-                "命令写入 user.txt 时应保留正则反斜杠",
+                "命令写入 user.txt 时应保留正则表达式中的反斜杠",
             )
             render = AsyncMock(return_value=["https://example.test/allowlist.png"])
             with patch("akaribot.modules.core.su_tools.url_audit.image_table_render", new=render):
@@ -85,12 +85,12 @@ async def test_url_allowlist_commands(tester: Tester):
                 await tester.integrate(
                     "~url-audit allowlist list",
                     Empty(),
-                    "WebRender 不可用时允许列表命令不得发出任何内容",
+                    "WebRender 不可用时允许列表命令输出应为空",
                 )
             await tester.integrate(
                 "~url-audit allowlist add-regex .*",
                 Contains("匹配范围过宽"),
-                "过宽正则表达式应被拒绝",
+                "匹配范围过宽的正则表达式应被拒绝",
             )
             await tester.integrate(
                 "~url-audit allowlist remove https://example.test/docs/1",
@@ -105,7 +105,7 @@ async def test_url_allowlist_commands(tester: Tester):
                     return exc.reason == "unsafe_regex"
                 return False
 
-            await tester.test(rejects_unsafe_regex, "反向引用正则应被拒绝")
+            await tester.test(rejects_unsafe_regex, "包含反向引用的正则表达式应被拒绝")
 
             def catastrophic_regex_is_bounded():
                 started = time.monotonic()
@@ -115,6 +115,6 @@ async def test_url_allowlist_commands(tester: Tester):
                 )
                 return not matched and time.monotonic() - started < 0.2
 
-            await tester.test(catastrophic_regex_is_bounded, "灾难性回溯正则应受执行超时约束")
+            await tester.test(catastrophic_regex_is_bounded, "存在灾难性回溯的正则表达式应受执行时间限制")
     GlobalURLAllowlist.clear_cache()
     return tester

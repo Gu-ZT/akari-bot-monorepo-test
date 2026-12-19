@@ -1,4 +1,4 @@
-"""OneBot 消息适配器的媒体可用性单元测试。"""
+"""OneBot 适配器单元测试。"""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -211,13 +211,13 @@ async def _test_policy_and_unfriendly_actions_use_server_rpc() -> bool:
 
 @func_case
 async def test_onebot_adapter(tester: Tester):
-    """OneBot 适配器跳过不可用的媒体元素。"""
-    await tester.test(_test_unavailable_media_elements_are_skipped, "OneBot 不可用的媒体元素被跳过")
-    await tester.test(_test_unavailable_media_keeps_remaining_text, "OneBot 媒体不可用时保留文本")
-    await tester.test(_test_self_mentions_are_filtered_from_inbound_message, "OneBot 入站自身提及被过滤")
-    await tester.test(_test_only_self_mention_falls_back_to_help, "OneBot 仅 @ 自己时回退到帮助")
-    await tester.test(_test_self_mentions_are_not_rendered_outbound, "OneBot 出站不 @ 机器人自己")
-    await tester.test(_test_self_mention_only_message_is_not_sent, "OneBot 仅提及自己时不发送空消息")
+    """OneBot 适配器媒体处理、自身提及过滤与策略调用测试。"""
+    await tester.test(_test_unavailable_media_elements_are_skipped, "OneBot 跳过不可用的媒体元素")
+    await tester.test(_test_unavailable_media_keeps_remaining_text, "OneBot 媒体不可用时保留剩余文本")
+    await tester.test(_test_self_mentions_are_filtered_from_inbound_message, "OneBot 过滤入站消息中的机器人自身提及")
+    await tester.test(_test_only_self_mention_falls_back_to_help, "OneBot 仅 @ 机器人自身时回退至帮助命令")
+    await tester.test(_test_self_mentions_are_not_rendered_outbound, "OneBot 过滤出站消息中的机器人自身提及")
+    await tester.test(_test_self_mention_only_message_is_not_sent, "OneBot 消息仅提及机器人自身时跳过发送")
     await tester.test(
         _test_policy_and_unfriendly_actions_use_server_rpc, "OneBot 策略查询与违规记录通过服务端 RPC 执行"
     )

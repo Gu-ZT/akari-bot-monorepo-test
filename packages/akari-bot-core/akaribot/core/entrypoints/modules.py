@@ -1,10 +1,8 @@
 """模块全局加载入口。
 
-供 CLI 与 TUI 以子进程调用。``list`` 读取 ``module_status`` 数据表，``load`` 与 ``unload`` 通过
-JobQueue RPC 交由运行中的 Server 执行 ``ModulesManager.load_module()`` 与 ``unload_module()``。
+供 CLI 与 TUI 以子进程调用。``list`` 读取 ``module_status`` 数据表，``load`` 与 ``unload`` 通过 JobQueue RPC 交由运行中的 Server 执行 ``ModulesManager.load_module()`` 与 ``unload_module()``。
 
-上述 2 个函数需要在队列与调度器的维护窗口内修改当前进程的模块索引，在独立进程中索引为空，直接调用仅会返回
-``False``。
+上述 2 个函数需要在队列与调度器的维护窗口内修改当前进程的模块索引，在独立进程中索引为空，直接调用仅会返回 ``False``。
 
 标准输出仅输出结果，提示与日志输出至标准错误。退出码 0 表示成功，1 表示运行时失败，2 表示输入参数错误。
 """
@@ -30,7 +28,7 @@ class InstanceUnreachable(RuntimeError):
 
 
 async def _status() -> dict[str, bool]:
-    # 表不存在表示实例尚未完成首次启动，在外部表现上与状态为空一致，因此一并返回空映射。
+    # 数据表不存在表示实例尚未完成首次启动，在外部表现上与状态为空一致，因此一并返回空映射。
     from akaribot.core.database import close_db, init_db
     from akaribot.core.database.models import ModuleStatus
 
@@ -46,8 +44,8 @@ async def _status() -> dict[str, bool]:
 
 
 def _declared() -> dict[str, str]:
-    # 清单中的 `provides_modules` 覆盖内置模块与已安装模块包。声明为空的包仅在运行时才能
-    # 确定注册名称，此处不生成条目，其模块名称由状态表补充，包名为空。
+    # 清单中的 `provides_modules` 覆盖内置模块与已安装模块包。
+    # 声明为空的包仅在运行时才能确定注册名称，此处跳过生成，由状态表补充其模块名称且包名为空。
     from akaribot.core.registry import PackageRegistry
 
     PackageRegistry.discover()
@@ -62,14 +60,13 @@ def _declared() -> dict[str, str]:
 def collect() -> tuple[list[dict], str]:
     """汇总各注册模块的全局加载状态。
 
-    模块名称为发现层声明与状态表已有记录的并集，前者覆盖已安装模块包，后者覆盖内置
-    模块。``loaded`` 仅在状态表有记录时为布尔值，无记录时以 ``null`` 表示尚未初始化。
+    模块名称为发现层声明与状态表已有记录的并集，前者覆盖已安装模块包，后者覆盖内置模块。``loaded`` 仅在状态表有记录时为布尔值，无记录时以 ``null`` 表示尚未初始化。
 
     :return: 由按名称排序的 ``{name, loaded, installed_dist}`` 列表与操作提示说明组成的二元组。
     """
     declared = _declared()
     status = asyncio.run(_status())
-    # 下划线开头的条目属于框架内部注册（如解析器策略与错误处理），仅供内部使用，直接过滤。
+    # 下划线开头的条目属于框架内部注册（例如解析器策略与错误处理），仅供内部使用，直接过滤。
     names = sorted(name for name in set(declared) | set(status) if not name.startswith("_"))
     items = [{"name": name, "loaded": status.get(name), "installed_dist": declared.get(name, "")} for name in names]
     note = "" if status else t_core("entrypoint.modules.note.status_empty")
@@ -95,7 +92,7 @@ async def _notify_server(module: str, action: str) -> bool:
     from akaribot.core.queue.peer import PeerSelector
 
     class CliPeer(JobQueueBase):
-        """仅发送单次请求的一次性 RPC 节点。"""
+        pass
 
     poller = None
     database_connected = False
@@ -131,7 +128,7 @@ async def _notify_server(module: str, action: str) -> bool:
 
 
 def _known_modules() -> tuple[set[str], bool]:
-    # 与 list 规则一致，过滤下划线开头的框架内部注册条目。
+    # 与 `list` 规则一致，过滤下划线开头的框架内部注册条目。
     declared = {name for name in _declared() if not name.startswith("_")}
     try:
         status = asyncio.run(_status())

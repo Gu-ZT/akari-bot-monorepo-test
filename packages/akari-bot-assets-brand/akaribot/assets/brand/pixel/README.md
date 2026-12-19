@@ -1,6 +1,6 @@
 # 小可像素人物
 
-本文介绍小可像素图的预览、生成与播放方式，涵盖网页、Python 和终端界面（TUI）。
+本文介绍小可像素图的预览、生成与播放方式，涵盖网页、Python 和 TUI。
 
 正面图有 [100 × 100](akari_100.png)、[50 × 50](akari_50.png) 和 [25 × 25](akari_25.png) 3 种尺寸。[尺寸对照图](preview.png)展示每张图的放大效果和原始大小。资源授权参见[品牌资源许可证](../LICENSE)。
 
@@ -8,7 +8,9 @@
 
 `review/` 目录保存 5 张静态一览图、动态预览页面与浏览器端运行时源码包（`pixel_runtime.zip`）。动态预览支持 2 种运行方式，页面加载时会自动探测并切换：
 
-- **静态托管无后端模式（Pyodide）**：将 `review/` 部署至 GitHub Pages、Cloudflare Pages、Vercel 或本机静态 HTTP 服务（例如 `python -m http.server -d "$actor/review"`）。浏览器在 Web Worker 中加载 Pyodide 与 Pillow，支持全部动作、47 种表情、25 到 100 像素的画布边长，以及动态 PNG（APNG）或图形交换格式（GIF）导出。
+- **静态托管无后端模式（Pyodide）**：将 `review/` 部署至 GitHub Pages、Cloudflare Pages、Vercel 或本机静态 HTTP 服务（例如 `python -m http.server -d "$actor/review"`）。
+  - 浏览器在 Web Worker 中加载 Pyodide 与 Pillow，支持全部动作、47 种表情以及 25 到 100 像素的画布边长。
+  - 支持导出动态 PNG（APNG）、动态 WebP 与 GIF 动画。
 - **本机 Python 服务模式**：本机开发时运行 `preview.py`，页面自动连接本机服务以实时反映源码修改。
 
 请在仓库根目录运行以下命令，然后打开[动态预览](http://127.0.0.1:8765/)。预览服务仅监听本机地址。若要停止服务，请在终端按 `Ctrl+C`。
@@ -37,12 +39,12 @@ uv run python -B "$actor/build.py" --web --output dist/akari-preview --pyodide-u
 
 - 选择“自动放大”时，预览器按站立身高对齐主画面和八向造型，保持脚底线位置固定。
 - 选择“原尺寸”或固定倍数可检查实际像素。
-- 在右上角选择动态 PNG（APNG）或图形交换格式（GIF），即可按所选尺寸导出当前动作和表情。导出的动画保留透明背景，按原速播放。
+- 在右上角选择动态 PNG（APNG）、动态 WebP 或 GIF，即可按所选尺寸导出当前动作和表情。导出的动画保留透明背景，按原速播放。
 - 点击“随机动作”后，预览服务按当前播放时间绘制主画面和 25、50、100 像素对照图。
 
-每组随机序列包含全部 44 个动作与 47 种表情。预览服务会重复净位移为零的动作，将每组补充至 47 段，确保首尾回到原点。勾选“连续换组”后，每轮的 47 组动作涵盖全部 2068 种动作与表情组合。
+每组随机序列包含全部 44 个动作与 47 种表情。预览服务会重复净位移为 0 的动作，将每组补充至 47 段，确保首尾回到原点。
 
-取消勾选“连续换组”后，预览器会循环播放当前组。点击分段按钮可跳转至对应动作。
+勾选“连续换组”后，每轮的 47 组动作涵盖全部 2068 种动作与表情组合。取消勾选后，预览器会循环播放当前组，点击分段按钮可跳转至对应动作。
 
 - 输入之前记录的种子可复现对应的动作组。
 - 点击“重播”可从头播放当前组。
@@ -60,7 +62,7 @@ uv run python -B "$actor/build.py" --web --output dist/akari-preview --pyodide-u
 | [表情一览](review/expressions.png) | 47 种表情在 3 种尺寸、深色与浅色背景下的眼位、嘴形、手臂姿态、动态形变与装饰特效 |
 | [大动作一览](review/stories.png) | 翻书、墙后探头与 29 组大动作（包含 9 组入场与退场演出及 20 组情景演出）的关键帧 |
 | [相邻尺寸](review/adjacent.png) | 轮廓、眼距与配饰在 20 档代表性尺寸下的变化 |
-| [终端配色](review/terminal.png) | 深浅背景下的真彩色和 256 色效果 |
+| [终端配色](review/terminal.png) | 深色与浅色背景下的真彩色和 256 色效果 |
 
 ## 生成与验证
 
@@ -92,11 +94,11 @@ uv run python -B "$actor/verify.py" --all-sizes
 | `features.py`、`expressions_comedy.py`、`expressions_active.py`、`expressions_kinetic.py`、`expressions_creative.py` | 47 种表情参数、多阶段动态节奏与形变、五官、眼部图案与嘴形 |
 | `arms.py` | 表情手臂姿态、展开的魔书与草莓蛋糕道具、共用袖口绘制 |
 | `gestures.py`、`stories.py`、`stories_entrances.py`、`stories_playful.py`、`stories_comedy.py`、`stories_poetic.py`、`stories_portals.py` | 手势、特效装饰、入场与退场演出及 29 组大动作场景 |
-| `scenes.py` | 动作时长、带时间戳的指令、片段入口与出口 |
+| `scenes.py` | 动作时长、带时间戳的命令、片段入口与出口 |
 
 ### 实时渲染
 
-以下 Python 示例均从 `pixel/` 目录运行。时间以毫秒为单位，指令从最近一次调用 `advance_to()` 的时刻生效。多次渲染同一姿势可保持不同尺寸的动作进度一致。
+以下 Python 示例均从 `pixel/` 目录运行。时间以毫秒为单位，动作命令从最近一次调用 `advance_to()` 的时刻生效。多次渲染同一姿势可保持不同尺寸的动作进度一致。
 
 ```python
 from characters.akari import akari
@@ -148,7 +150,7 @@ frames = [renderer.render(pose, size) for size in (25, 37, 38, 50, 75, 100)]
 
 手势可以搭配 `express()` 指定的表情。要按预览器的时间点自动切换表情和眨眼，可使用 `characters.akari.scenes` 中对应的 `SCENES` 片段。
 
-部分片段属于单次入场或退场演出，使用 `Player(library, <片段名>)` 播放时，播放器会保留末帧：
+部分片段属于单次入场或退场演出，使用 `Player(library, <片段名称>)` 播放时，播放器会保留末帧：
 
 - 退场片段（从正面站姿开始，末段完全透明）：`SCENES["mirror_in"]`、`SCENES["book_portal_out"]` 与 `SCENES["puddle_melt_out"]`。
 - 入场片段（从透明画面开始，小可入场站稳后恢复正面站姿）：`SCENES["mirror_out"]`、`SCENES["book_portal_in"]`、`SCENES["petal_drop_in"]`、`SCENES["clockwork_in"]`、`SCENES["parasol_rain"]` 与 `SCENES["bubble_float_in"]`。
@@ -207,7 +209,7 @@ uv run python -B "$actor/terminal_preview.py" --light --256
 
 默认目录下未预先导出预制库时，工具会在内存中实时渲染静帧。指定 `--library <目录>` 时，工具会直接读取该目录中的预制库。
 
-`pixel_actor.terminal.blocks()` 用半块字符 `▀` 和 `▄` 表示上下 2 个像素。舞台高度为奇数时，最后一个像素行的下方补透明像素。实际字形与行间缝隙取决于终端和字体。
+`pixel_actor.terminal.blocks()` 使用半块字符 `▀` 和 `▄` 表示上下 2 个像素。舞台高度为奇数时，最后一个像素行的下方填充透明像素。实际字形与行间缝隙取决于终端和字体。
 
 | 画布边长 | 站立占用（列 × 行） | 原地跳跃占用（列 × 行） |
 | --- | --- | --- |

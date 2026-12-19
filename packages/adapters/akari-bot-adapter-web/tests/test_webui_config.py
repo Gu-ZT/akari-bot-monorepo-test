@@ -40,7 +40,7 @@ async def _test_delete_config_file_removes_file():
                 return False
             if (directory / "module_probe.toml").exists():
                 return False
-            # 主配置固定置顶，已删除的文件不展示在列表中。
+            # 主配置文件固定置顶，列表仅包含剩余文件。
             if result["cfg_files"] != ["config.toml"]:
                 return False
 

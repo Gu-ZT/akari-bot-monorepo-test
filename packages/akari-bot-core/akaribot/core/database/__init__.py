@@ -215,7 +215,7 @@ async def init_db(
 
         if generate_schemas:
             await tortoise.generate_schemas(safe=True)
-            # 迁移仅在创建数据表的写入进程中执行，读取进程以只读方式访问表结构。
+            # 迁移仅在创建数据表的写入进程中执行，读取进程仅读取表结构。
             await _get_run_startup_migrations()()
 
         _clear_union_cache()
@@ -233,9 +233,9 @@ async def init_db(
         raise
     except Exception:
         Logger.exception()
-        # Tortoise.init() 可能在部分连接建立后失败。若将未完成初始化的
-        # 全局状态残留给调用方，后续重试将复用或覆盖不完整的连接注册表。
-        # init_db() 对外以 False 表示失败，因此在返回前必须完成自身状态回滚。
+        # Tortoise.init() 可能在部分连接建立后失败，若残留未完成初始化的全局状态，
+        # 后续重试会复用或覆盖不完整的连接注册表。init_db() 返回 False 表示失败，
+        # 因此在返回前必须完成自身状态回滚。
         set_db_initialized(False)
         try:
             await tortoise.close_connections()
@@ -244,7 +244,7 @@ async def init_db(
         return False
     finally:
         # Tortoise.init() 在无当前上下文时会将初始化上下文写入当前任务。
-        # 该上下文会被复制给队列轮询等后续任务，在重载替换全局上下文后，这些任务
+        # 该上下文会被复制至队列轮询等后续任务，在重载替换全局上下文后，这些任务
         # 仍会持有旧对象。初始化完成后应恢复为仅使用全局回退状态。
         if isinstance(context, tortoise_context_cls):
             context.__exit__(None, None, None)
@@ -305,17 +305,16 @@ async def prepare_db_reload(db_models: list[str] | None = None) -> PreparedDatab
 
 
 def activate_db_reload(prepared: PreparedDatabaseReload) -> None:
-    """将已就绪的新上下文原子发布给使用全局回退状态的任务。"""
+    """原子切换至已就绪的新上下文，供使用全局回退状态的任务读取。"""
     if prepared.activated:
         return
     tortoise_context = _get_tortoise_context_module()
 
-    # Tortoise 仅提供 set_global_context，但缺少可替换现有 global 的公开 API。
-    # 在切换前新上下文已完全初始化，此处以原子方式替换全局上下文。
+    # Tortoise 仅提供 set_global_context，缺少替换现有全局上下文的公开 API。
+    # 切换前新上下文已完全初始化，此处直接原子替换全局上下文。
     tortoise_context._global_context = prepared.context
     if tortoise_context._current_context.get() is prepared.previous_context:
-        # 避免将新上下文绑定至当前任务，否则后续子任务会继续继承任务级对象，
-        # 在下一次重载替换全局上下文时将导致旧上下文泄漏。
+        # 清理当前任务级上下文，避免后续子任务继续继承并在下次重载后泄漏旧对象。
         tortoise_context._current_context.set(None)
     Temp.data["modules_db_list"] = list(prepared.database_list)
     _clear_union_cache()

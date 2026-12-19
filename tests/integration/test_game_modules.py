@@ -33,7 +33,7 @@ async def test_twenty_four(tester: Tester):
 @func_case
 async def test_twenty_four_no_solution(tester: Tester):
     """twenty_four 无解测试。"""
-    await tester.integrate(["~twenty_four", "无解"], Contains("回答"), "twenty_four 无解应有回答反馈")
+    await tester.integrate(["~twenty_four", "无解"], Contains("回答"), "twenty_four 提交无解时应返回回答反馈")
     return tester
 
 

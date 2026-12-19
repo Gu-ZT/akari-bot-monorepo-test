@@ -145,7 +145,7 @@ def set_value(
     table: TableOption,
     instance_path: InstancePathOption = None,
 ) -> None:
-    """通过 core 的原子写入机制写入单个配置项。"""
+    """通过 core 以原子操作写入单个配置项。"""
     instance = require_instance(instance_path)
     code = instance.run_core("config", "set", key, value, "--table", table)
     if code != 0:

@@ -434,18 +434,18 @@ async def _test_ask_llm_hides_image_tools_after_use():
 async def test_ai_image_generation(tester: Tester):
     """akaribot.modules.ai 图片生成与编辑工具、提示工程与成本换算测试"""
     await tester.test(_test_image_cost_lookup, "按尺寸与品质查找图片成本")
-    await tester.test(_test_generate_image_uses_enhanced_prompt_and_charges, "生图使用增强提示并记录成本")
-    await tester.test(_test_edit_image_uses_latest_image_and_charges, "编辑默认使用最近一张图片")
-    await tester.test(_test_edit_image_combines_multiple_images, "编辑支持传入多张图片")
-    await tester.test(_test_edit_image_rejects_missing_or_invalid_image, "编辑拒绝缺失或越界图片")
+    await tester.test(_test_generate_image_uses_enhanced_prompt_and_charges, "图片生成使用增强提示词并记录成本")
+    await tester.test(_test_edit_image_uses_latest_image_and_charges, "图片编辑默认使用最新图片")
+    await tester.test(_test_edit_image_combines_multiple_images, "图片编辑支持传入多张图片")
+    await tester.test(_test_edit_image_rejects_missing_or_invalid_image, "图片编辑拒绝缺失或越界图片")
     await tester.test(
         _test_generate_image_falls_back_to_raw_prompt_and_does_not_charge_on_failure,
-        "提示工程失败回退且生图失败不计成本",
+        "提示工程失败时回退原提示词且图片生成失败不计成本",
     )
     await tester.test(_test_prompt_engineer_uses_current_endpoint_and_counts_usage, "提示工程复用当前端点")
-    await tester.test(_test_extra_cost_is_converted_to_petals, "图片成本按比率折算并入总扣费")
+    await tester.test(_test_extra_cost_is_converted_to_petals, "图片成本按比率换算为花瓣并扣除")
     await tester.test(_test_tool_dispatch_passes_context_and_splits_images, "工具分发传入上下文并拆分图片")
-    await tester.test(_test_only_one_image_tool_call_per_turn, "每轮仅允许一次生图或改图工具调用")
-    await tester.test(_test_ask_llm_returns_accumulated_image_cost, "ask_llm 回传图片成本")
-    await tester.test(_test_ask_llm_hides_image_tools_after_use, "用过后隐藏生图与改图工具")
+    await tester.test(_test_only_one_image_tool_call_per_turn, "每轮仅允许 1 次图片生成或编辑工具调用")
+    await tester.test(_test_ask_llm_returns_accumulated_image_cost, "ask_llm 返回图片成本")
+    await tester.test(_test_ask_llm_hides_image_tools_after_use, "调用后隐藏图片生成与编辑工具")
     return tester

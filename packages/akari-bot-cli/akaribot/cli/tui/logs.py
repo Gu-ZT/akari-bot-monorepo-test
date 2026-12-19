@@ -26,7 +26,7 @@ ALL_PROCESSES = "all"
 """全部进程的内部标识。显示文案按当前语言解析。"""
 
 DEFAULT_FOLLOW_SECONDS = 1.0
-"""默认跟随周期（秒）。"""
+"""默认跟随刷新周期（秒）。"""
 
 DEFAULT_RESCAN_SECONDS = 15.0
 """重新枚举日志目录的周期（秒），用于跨日轮转时切换文件。"""
@@ -74,14 +74,14 @@ class LogSource(Protocol):
         """从 ``offset`` 起增量读取，仅返回新增的完整行。"""
 
     def read_tail(self, path: Path, *, max_bytes: int = TAIL_CHUNK_BYTES) -> LogChunk:
-        """读取文件尾部的若干行，并将 offset 调整至已读取位置。"""
+        """读取文件尾部的若干行，并将 ``offset`` 调整至已读取位置。"""
 
 
 class StaticLogSource:
     """模拟数据源，按“文件名 → 行列表”记录内容，``offset`` 即行号游标。
 
     :param files: 文件名到初始行列表的映射，文件名必须符合 ``<进程>[_debug]_<日期>.log``。
-    :param mtimes: 文件名到最后修改时间的映射，默认按记录顺序递增，用于检查“取最新文件”。
+    :param mtimes: 文件名到最后修改时间的映射，默认按记录顺序递增，用于验证最新文件选取逻辑。
     """
 
     def __init__(
@@ -159,7 +159,7 @@ class FileLogSource:
     """默认数据源，在进程内直接读取实例 ``logs/`` 目录。
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
-    :param logs_dir: 直接指定日志目录。指定后不再解析实例根目录。
+    :param logs_dir: 直接指定日志目录，指定后优先于实例根目录。
     """
 
     def __init__(self, *, root: Path | str | None = None, logs_dir: Path | str | None = None) -> None:
@@ -217,7 +217,7 @@ class LogsPage(compat.Vertical):
     """日志页控件。
 
     :param source: 数据源，默认为 :class:`FileLogSource`。
-    :param follow_interval: 跟随周期（秒）。``None`` 或非正数表示不自动跟随，仅手动刷新。
+    :param follow_interval: 跟随周期（秒）。``None`` 或非正数表示仅手动刷新。
     :param rescan_seconds: 重新枚举日志目录的间隔（秒），用于跨日轮转时切换文件。
     :param buffer_lines: 显示缓冲的行数上限，超出后丢弃最早的行。
     :param chunk_bytes: 单次增量读取的字节上限。
@@ -390,7 +390,7 @@ class LogsPage(compat.Vertical):
 
     @property
     def processes(self) -> tuple[str, ...]:
-        """返回可选的具体进程名称，省略“全部进程”占位项。"""
+        """返回可选的具体进程名称，不包含“全部进程”占位项。"""
         return self._processes
 
     @property
@@ -443,7 +443,7 @@ class LogsPage(compat.Vertical):
 
     @property
     def last_chunk(self) -> LogChunk | None:
-        """返回最近一次增量读取结果，供检查 offset 是否生效。"""
+        """返回最近一次增量读取结果，供检查 ``offset`` 是否生效。"""
         return self._last_chunk
 
     @property
@@ -477,7 +477,7 @@ class LogsPage(compat.Vertical):
         return self._status_rendered
 
     def refresh_files(self) -> None:
-        """重新枚举进程与文件，必要时切换跟随目标并载入目标尾部。"""
+        """重新枚举进程与文件，必要时切换跟随目标并加载目标文件尾部内容。"""
         self._scanned_at = time.monotonic()
         try:
             processes = tuple(self.source.list_processes())
@@ -555,9 +555,9 @@ class LogsPage(compat.Vertical):
         self.refresh_files()
 
     def follow_once(self) -> LogChunk | None:
-        """执行一次增量跟随。暂停中或无目标时返回 ``None``。
+        """执行一次增量跟随。读取到新行时重绘日志面板。
 
-        :return: 本次读取结果。确实读取到新行时才重绘。
+        :return: 本次读取结果，暂停、无目标或读取失败时返回 ``None``。
         """
         if self._paused:
             return None
@@ -603,7 +603,7 @@ class LogsPage(compat.Vertical):
         return True
 
     def pause(self) -> None:
-        """暂停跟随。offset 保持不变，恢复后从暂停位置继续。"""
+        """暂停跟随，保持 ``offset`` 不变以便恢复后从暂停位置继续。"""
         self._paused = True
         self._sync_actions()
         self._set_status(self._status_line())
@@ -671,7 +671,7 @@ class LogsPage(compat.Vertical):
     def _on_highlighted(self, event: compat.ListView.Highlighted) -> None:
         index = compat.highlighted_index(event.list_view)
         if index is None:
-            # 重建列表时 clear() 会清空高亮状态，该项非主动交互选择，按“保持不变”处理。
+            # 重建列表时 clear() 会清空高亮状态，此处并非主动选择操作，保持当前进程过滤不变。
             return
         process = self._process_at(index)
         if process != self._selected:
@@ -724,7 +724,7 @@ class LogsPage(compat.Vertical):
         labels.extend(self._process_label(name) for name in self._processes)
         self._process_labels = tuple(labels)
         index = 0 if self._selected is None else (self._processes.index(self._selected) + 1)
-        # 重建与高亮恢复委托给 _compat.rebuild_rows 处理，因 clear() 移除为异步操作，顺序错乱会导致高亮停留在旧条目上。
+        # 重建与高亮恢复委托给 _compat.rebuild_rows 处理，因为 clear() 异步移除旧行，顺序错乱会导致高亮停留在旧条目上。
         compat.rebuild_rows(list_view, labels, min(index, max(len(labels) - 1, 0)))
 
     def _process_label(self, process: str | None) -> str:
@@ -849,5 +849,5 @@ class LogsPage(compat.Vertical):
         self._set_status(self._status_line())
 
     async def wait_for_idle(self) -> None:
-        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页面发起的后台任务结束，供自动化检查与脚本使用。"""
         await self.app.workers.wait_for_complete()

@@ -1,10 +1,12 @@
 # akari-bot-module-exchange_rate
 
-按照实时汇率换算货币金额。
+`akari-bot-module-exchange_rate` 是 AkariBot 模块，用于按当日汇率换算货币金额。
 
 ## 安装
 
 Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+
+以下为安装命令：
 
 ```sh
 pip install akari-bot-module-exchange_rate

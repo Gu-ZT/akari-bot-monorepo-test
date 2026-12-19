@@ -8,17 +8,15 @@
 - V4（warn）：条目无法解析或目标成员无静态版本，跳过该条校验。
 - V5（error）：包内模块级 __version__ 常量与 [project].version 不一致。
 
-uv lock 无法发现这类问题。workspace 内部的 [tool.uv.sources] 仅在开发阶段生效，
-uv.lock 记录的是 editable 路径，成员声明的版本约束会被忽略，uv lock 与 uv sync 均不会失败。
+workspace 内部的 `[tool.uv.sources]` 仅在开发阶段生效，`uv.lock` 记录 editable 路径，成员声明的版本约束会被忽略。
 
-uv build 生成的 wheel METADATA 仍原样携带这些约束，安装时包管理器会据此拒绝安装。
+因此 `uv lock` 与 `uv sync` 均不会发现约束冲突，但 `uv build` 生成的 wheel METADATA 仍原样携带这些约束，安装时包管理器会据此拒绝安装。
+
 该检查覆盖开发阶段不生效、发布阶段才生效的约束校验，避免拉取请求（PR）阶段遗漏比对。
 
-成员列表根据根目录 pyproject.toml 的 [tool.uv.workspace].members 匹配展开。
-V2 保证 core 升级主版本时仅需一次全局替换与一次 lint 复核，避免遗漏成员包。
+成员列表根据根目录 `pyproject.toml` 的 `[tool.uv.workspace].members` 匹配展开。V2 保证 core 升级主版本时仅需 1 次全局替换与 1 次 lint 复核，避免遗漏成员包。
 
-V5 针对用 Nuitka 打包后的产物。Nuitka onefile 不包含 .dist-info，版本查询会回退至包内常量。
-若常量未与 [project].version 同步更新，二进制产物返回的版本就会与实际发布版本不符。
+V5 针对用 Nuitka 打包后的产物。Nuitka onefile 不包含 `.dist-info`，版本查询会回退至包内常量，常量必须与 `[project].version` 保持一致。
 
 用法：
     uv run python .agents/scripts/lint_versions.py                  # 全量检查
@@ -283,8 +281,7 @@ def suggest_constraint(version: Version) -> str:
 def pinned_version(specifiers: SpecifierSet) -> str | None:
     """返回固定为具体版本的约束项，未固定时返回 None。
 
-    == 与 === 视为固定版本（`==1.2.*` 通配除外）。~= 仅在版本包含 3 段以上时视为固定版本，
-    `~=1.2` 等价于 >=1.2,<2.0，属正常区间写法。
+    == 与 === 视为固定版本（`==1.2.*` 通配除外）。~= 仅在版本包含 3 段以上时视为固定版本，`~=1.2` 等价于 `>=1.2,<2.0`，属于正常区间写法。
     """
     for specifier in sorted(specifiers, key=str):
         if specifier.operator in ("==", "===") and not specifier.version.endswith(".*"):
@@ -367,11 +364,9 @@ def collect_dependencies(
 def check_core_consistency(core_specs: dict[str, list[tuple[Member, Dependency]]]) -> list[Violation]:
     """规则 V2，要求对 core 的约束字符串在整个仓库内保持一致。
 
-    比较时使用 packaging 规范化后的版本约束字符串（书写顺序与空白差异不视为不一致），
-    选取出现次数最多的写法为基准（并列时选取字典序最小项），其余写法逐个报告 error。
+    比较时使用 packaging 规范化后的版本约束字符串（书写顺序与空白差异不视为不一致），选取出现次数最多的写法为基准（并列时选取字典序最小项），其余写法逐个报告 error。
 
-    报告输出各成员包的实际书写形式，extra 部分不参与比较。基准写法由全体成员包共同确定。
-    scope 包含全部相关文件，任一成员包改动引起基准变化时均能被 --diff 报告。
+    报告输出各成员包的实际书写形式，extra 部分不参与比较。基准写法由全体成员包共同确定，scope 包含全部相关文件，任一成员包改动引起基准变化时，指定 `--diff` 即可报告受影响条目。
     """
     if len(core_specs) < 2:
         return []
@@ -438,7 +433,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    """主入口函数，返回进程退出码，0 表示无错误项。"""
+    """命令行主入口。
+
+    :return: 进程退出码。0 表示无 error 级违规项，1 表示存在 error 级违规项，2 表示工具运行出错。
+    """
     args = build_parser().parse_args()
 
     try:

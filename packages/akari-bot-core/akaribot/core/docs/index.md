@@ -13,24 +13,24 @@
 ### 开发功能模块
 
 1. 先按[模块开发](module-development.md)前半部分完成最小模块 `greet` 的生成、安装与运行。
-2. 查阅[消息 API](message-api.md)了解回复消息、多轮等待交互与消息元素构造。
-3. 按需补充[权限](permissions.md)、[配置](config.md)、[数据库](database.md)与[本地化](i18n.md)。
+2. 查阅[消息 API](message-api.md)，了解回复消息、多轮等待交互与消息元素构造。
+3. 按需查阅[权限](permissions.md)、[配置](config.md)、[数据库](database.md)与[本地化](i18n.md)，为模块补充对应功能。
 
 ### 接入新聊天平台
 
 1. 先阅读[适配器开发](adapter-development.md)，了解适配器包结构、能力声明与 `ContextManager` 实现。
-2. 结合[架构](architecture.md)理解平台进程、Server 进程与消息收发流程。
+2. 结合[架构](architecture.md)，理解平台进程、Server 进程与消息收发流程。
 3. 需要自定义跨进程接口或控制信号时，查阅 [JobQueue](queue.md) 与[公开 API](public-api.md)。
 
 ### 参与仓库开发或排查故障
 
-1. 先阅读[开发流程](development-workflow.md)完成环境搭建，并了解测试与提交前检查命令。
+1. 先阅读[开发流程](development-workflow.md)，完成环境搭建并了解测试与提交前检查命令。
 2. 遇到启动、权限或模块无响应问题时，优先查阅[常见问题](faq.md)。
 3. 排查多进程、存储或渲染问题时，再深入阅读[架构](architecture.md)、[配置](config.md)、[数据库](database.md)、[JobQueue](queue.md) 与 [WebRender](webrender.md)。
 
 ## 文档地图
 
-核心文档按“入门开发 → 常用能力 → 底层机制 → 接口参考与故障排查”分为 4 组。
+核心文档按“开发入门 → 常用开发能力 → 底层机制 → 接口参考与故障排查”分为 4 组。
 
 ### 开发入门
 
@@ -55,7 +55,7 @@
 
 | 页面 | 适合谁读 | 内容概要 |
 | --- | --- | --- |
-| [架构](architecture.md) | 适配器开发者、维护者 | 代码结构、进程模型、消息收发流程与启动、停止生命周期 |
+| [架构](architecture.md) | 适配器开发者、维护者 | 代码结构、进程模型、消息收发流程，以及启动与停止生命周期 |
 | [JobQueue](queue.md) | 适配器开发者、维护者 | 跨进程通信后端、节点路由、RPC 与信号机制 |
 | [WebRender](webrender.md) | 部署者、模块开发者 | 本机与远程网页渲染配置、回退规则与调用接口 |
 

@@ -83,7 +83,7 @@ class JobQueueBase(TracebackMixin, SignalMixin, MaintenanceMixin, PeerLifecycleM
     name = "Internal|" + str(uuid4())
     _auto_peer_id = True
     TASK_TIMEOUT_SECONDS = DEFAULT_TIMEOUT_SECONDS
-    # 在后台独立执行任务清理，避免数据库锁或连接断开的后端在 RPC 结束后持续阻塞调用方与停机流程。
+    # 放弃任务清理的最长等待时间（单位为秒），超时后转入后台完成，避免阻塞调用方或进程停止流程。
     ABANDON_TIMEOUT_SECONDS = 5.0
     SHUTDOWN_POLL_LOCK_TIMEOUT_SECONDS = 5.0
     SHUTDOWN_OPERATION_TIMEOUT_SECONDS = 1.0
@@ -351,7 +351,7 @@ class JobQueueBase(TracebackMixin, SignalMixin, MaintenanceMixin, PeerLifecycleM
             if future is not None and not future.done():
                 future.cancel()
             # send() 可能在数据已提交后才因取消或连接异常返回。若已在当前进程建立等待对象，则按投递结果未知处理并
-            # 尝试清理该任务，清理不存在的任务不会产生副作用。
+            # 尝试清理该任务，清理不存在的任务具备幂等性。
             if future is not None and not response_received:
                 try:
                     await cls._abandon_with_timeout([task_id])

@@ -657,7 +657,7 @@ async def _test_single_message_parser_parses_command_once():
 
 @func_case
 async def test_parser_args(tester: Tester):
-    """akaribot.core.builtins.parser.args 参数解析测试"""
+    """akaribot.core.builtins.parser 命令与参数解析测试"""
     await tester.test(_test_parse_template_choice, "parse_template 选项组测试")
     await tester.test(_test_parse_template_rejects_broken_choice, "parse_template 拒绝损坏的选项组")
     await tester.test(_test_parse_template_optional, "parse_template 可选参数测试")
@@ -668,7 +668,7 @@ async def test_parser_args(tester: Tester):
     await tester.test(_test_templates_to_str_choice, "templates_to_str 选项组测试")
     await tester.test(_test_command_parser_required_choice, "命令必选其一解析测试")
     await tester.test(_test_command_parser_optional_choice, "命令可选其一解析测试")
-    await tester.test(_test_command_parser_optional_choice_only_template, "仅含可选选项的无参数命令解析测试")
+    await tester.test(_test_command_parser_optional_choice_only_template, "仅包含可选选项的无参数命令解析测试")
     await tester.test(_test_default_command_help_doc, "默认命令帮助测试")
     await tester.test(_test_split_command_quotes, "命令分词引号测试")
     await tester.test(_test_split_command_option_quotes, "命令分词选项内联值引号测试")
@@ -677,7 +677,7 @@ async def test_parser_args(tester: Tester):
     await tester.test(_test_command_parser_option_missing_value, "命令选项缺少值测试")
     await tester.test(_test_command_parser_preserves_backslashes, "命令参数反斜杠保留测试")
     await tester.test(_test_command_parser_preserves_newlines, "命令参数换行保留测试")
-    await tester.test(_test_command_parser_keeps_restricted_commands, "执行期解析保留受限命令测试")
+    await tester.test(_test_command_parser_keeps_restricted_commands, "执行阶段解析保留受限命令测试")
     await tester.test(_test_error_detail_markdown_format, "Markdown 错误详情代码块测试")
     await tester.test(_test_resolve_parsed_value, "命令参数取值映射测试")
     await tester.test(_test_build_command_kwargs, "命令参数构建与选项注入测试")
@@ -685,6 +685,6 @@ async def test_parser_args(tester: Tester):
     await tester.test(
         _test_command_parser_static_cache_and_dynamic_default_locale, "CommandParser 静态缓存与动态默认语言测试"
     )
-    await tester.test(_test_single_message_parser_parses_command_once, "单条消息处理周期内命令仅解析一次测试")
+    await tester.test(_test_single_message_parser_parses_command_once, "单条消息处理周期内命令仅解析 1 次测试")
 
     return tester

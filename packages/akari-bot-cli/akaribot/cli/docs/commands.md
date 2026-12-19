@@ -6,7 +6,7 @@
 
 ## 全局约定
 
-全局选项必须置于子命令之前：
+全局选项必须置于子命令之前。示例如下：
 
 ```sh
 akaribot --lang en_us init ./bot
@@ -16,7 +16,7 @@ akaribot --version
 - **界面语言**：`--lang zh_cn|en_us` 仅影响本次调用的提示文案，实例默认语言保持不变。将该选项置于子命令之后会被视为未知选项。
 - **实例定位**：操作实例的命令均接受 `--instance` / `-I`。路径解析优先级依次为明确指定的路径、环境变量 `AKARI_INSTANCE_DIR`，以及从当前目录向上逐级查找到的 `akaribot.toml` 所在目录。
 - **机器可读输出**：指定 `--json` 时，命令通常向标准输出（stdout）输出单行 JSON，`docs dev` 与 `docs serve` 则逐行输出事件。进度与警告统一写入标准错误（stderr）。
-- **确认与试运行**：删除、卸载等破坏性操作支持通过 `--yes` / `-y` 跳过交互确认。指定 `--dry-run` 时仅输出执行计划，跳过文件写入与安装器调用。
+- **确认与试运行**：删除、卸载等破坏性操作支持通过 `--yes` / `-y` 跳过交互确认。指定 `--dry-run` 时仅输出执行计划，保持实例文件与环境不变。
 
 ## 子命令导航
 
@@ -42,7 +42,7 @@ akaribot module add dice -I /srv/akaribot
 akaribot module load dice -I /srv/akaribot
 ```
 
-`add` 将包安装至实例，`load` 使其参与全局命令匹配。在具体群聊或频道中使用前，还需要在对应会话中发送 `~module enable dice`。
+`add` 将包安装至实例，`load` 使其参与全局命令匹配。在具体群聊或频道中使用前，还需要在对应会话中发送 <CommandInline command="module enable dice" />。
 
 ### 配置与冲突排查
 
@@ -65,7 +65,7 @@ akaribot docs serve -I /srv/akaribot
 
 ## init
 
-创建实例目录、写入 `akaribot.toml`、安装 core 与适配器并生成最小配置：
+创建实例目录、写入 `akaribot.toml`、安装 core 与适配器并生成最小配置。示例如下：
 
 ```sh
 akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
@@ -80,6 +80,8 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 启动、停止、重启实例或查看运行状态。未识别的参数会原样传递至 core 的 `run` 入口。
 
 <CliCommandOptions command="run" />
+
+说明：
 
 - `--foreground` 与 `-d` / `--detach` 互斥，`--stop`、`--restart` 与 `--status` 两两互斥。
 - 后台控制台输出写入 `logs/RunConsole_<日期>.log`，进程号记录于 `.bot.lock`。同时指定 `--status --json` 时，返回运行状态、锁文件路径与日志路径。
@@ -128,7 +130,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 1. **安装**：将包写入实例环境。
 2. **全局加载**：将模块纳入全局命令匹配。
-3. **场景启用**：在目标会话中执行 `~module enable`。
+3. **场景启用**：在目标会话中执行 <CommandInline command="module enable" />。
 
 ### `module list`
 
@@ -170,13 +172,17 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 启用或停用模块的全局加载（保留代码与配置），仅在实例运行期间可用。
 
+`module load` 的选项如下：
+
 <CliCommandOptions command="module load" />
+
+`module unload` 的选项如下：
 
 <CliCommandOptions command="module unload" />
 
 ## config
 
-配置表名以 `config list` 与 `config schema` 输出为准，带 `-<实例 ID>` 后缀的适配器实例表不能用基础表名替代。
+配置表名以 `config list` 与 `config schema` 输出为准，带 `-<实例 ID>` 后缀的适配器实例表不能用基础配置表名替代。
 
 ### `config list`
 
@@ -237,6 +243,8 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 - 等值与大小比较：`=`、`!=`、`>`、`>=`、`<`、`<=`
 - 包含匹配：`~`、`!~`
 - 前后缀匹配：`^`、`$`
+
+命令选项如下：
 
 <CliCommandOptions command="db rows" />
 
@@ -418,7 +426,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 ### `docs sync-theme`
 
-将主题模板子模块（submodule）同步至远端最新提交，父仓库的子模块指针（gitlink）保持未暂存状态。
+将主题模板子模块（submodule）同步至远程最新提交，父仓库的子模块指针（gitlink）保持未暂存状态。
 
 <CliCommandOptions command="docs sync-theme" />
 
@@ -430,7 +438,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 ### `docs serve`
 
-构建站点并启动本机静态预览服务器，按 `Ctrl+C` 停止。
+构建站点并启动本机静态预览服务器，按 `Ctrl+C` 键停止。
 
 <CliCommandOptions command="docs serve" />
 
@@ -442,7 +450,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 ### `docs deploy`
 
-将站点发布至 Vercel 或 S3。部署密钥仅从环境变量读取，指定 `--delete` 时仅在 S3 目标下清理远端多余对象。
+将站点发布至 Vercel 或 S3。部署密钥仅从环境变量读取，指定 `--delete` 时仅在 S3 目标下清理远程多余对象。
 
 <CliCommandOptions command="docs deploy" />
 
@@ -481,7 +489,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 ## migrate
 
-从旧版单仓库项目迁移配置、数据与资源至新实例目录：
+从旧版单仓库项目迁移配置、数据与资源至新实例目录。示例如下：
 
 ```sh
 akaribot migrate legacy <旧项目> -I <新实例目录> --dry-run

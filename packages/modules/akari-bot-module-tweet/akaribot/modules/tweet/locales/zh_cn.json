@@ -1,6 +1,6 @@
 {
     "tweet.help": "通过推文 ID 获取推文摘要图片。",
-    "tweet.help.desc": "获取推文摘要。",
-    "tweet.help.regex.url": "通过 URL 获取推文摘要。",
-    "tweet.message.not_found": "未找到推文，可能被限制或不存在。"
+    "tweet.help.desc": "通过推文 ID 或链接获取推文摘要图片。",
+    "tweet.help.regex.url": "通过推文链接获取推文摘要图片。",
+    "tweet.message.not_found": "未找到推文，可能不存在或访问受限。"
 }

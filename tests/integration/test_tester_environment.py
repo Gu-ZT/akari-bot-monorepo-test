@@ -17,11 +17,11 @@ async def test_default_environment(tester: Tester):
 
 @func_case
 async def test_environment_platform(tester: Tester):
-    """指定 platform 时会话切换对应平台与可用模块集合。"""
+    """指定 platform 时会话切换至对应平台。"""
     await tester.integrate(
         "~whoami",
         ContainsAll("QQ|0", "QQ|Group|0"),
-        "会话 ID 应跟随指定平台",
+        "会话 ID 应与指定平台一致",
         platform="QQ|Group",
     )
     return tester
@@ -33,7 +33,7 @@ async def test_environment_require_enable(tester: Tester):
     await tester.integrate(
         ["~coin", "是"],
         All(Contains("未启用"), Contains("硬币")),
-        "未启用模块应先提示启用，确认后再执行命令",
+        "调用未启用模块时应先提示启用，确认后再执行命令",
         require_enable=True,
     )
     await tester.integrate("~coin", Contains("硬币"), "启用后可直接执行命令", require_enable=True)

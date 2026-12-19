@@ -15,11 +15,11 @@ _bud_mutation_lock = asyncio.Lock()
 
 
 def split_amount(total: int, count: int) -> list[int]:
-    """将 ``total`` 片花瓣随机拆分为 ``count`` 份，每份至少 1 片、总和守恒。
+    """将 ``total`` 片花瓣随机拆分为 ``count`` 份，每份至少 1 片且总和不变。
 
     :param total: 花瓣总数。
     :param count: 拆分份数。
-    :raises ValueError: 当 ``count`` 非正或 ``total < count`` 时无法拆分。
+    :raises ValueError: 当 ``count`` 小于等于 0 或 ``total < count`` 时抛出。
     """
     if count <= 0:
         raise ValueError("count must be positive")

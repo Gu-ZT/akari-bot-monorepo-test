@@ -122,10 +122,10 @@ def _test_windows_force_discovers_new_children():
 @func_case
 async def test_process_control(tester: Tester):
     await tester.test(_test_windows_detach_uses_subprocess_flags, "Windows 后台启动使用有效进程标志")
-    await tester.test(_test_windows_stop_waits_for_children, "Windows 正常停止后收拢残留子进程")
+    await tester.test(_test_windows_stop_waits_for_children, "Windows 正常停止后清理残留子进程")
     await tester.test(_test_process_tree_failure_is_not_success, "残留进程无法清理时停止失败")
-    await tester.test(_test_windows_force_uses_saved_process_identity, "强制停止不重新认领复用的 PID")
+    await tester.test(_test_windows_force_uses_saved_process_identity, "强制停止仅终止原进程对象，避免误终止复用的 PID")
     await tester.test(_test_core_environment_binds_target_configuration, "实例子进程使用目标配置且只读状态不泄漏")
     await tester.test(_test_windows_record_avoids_locked_byte, "Windows 记录读取避开首字节锁并拒绝旧记录")
-    await tester.test(_test_windows_force_discovers_new_children, "强制停止冻结并清理等待期间的新后代")
+    await tester.test(_test_windows_force_discovers_new_children, "强制停止挂起并清理等待期间新建的子进程")
     return tester

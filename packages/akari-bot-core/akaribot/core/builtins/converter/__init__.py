@@ -117,7 +117,7 @@ converter.register_unstructure_hook(
 )
 
 
-# 序列化时附带轻量化只读字段快照，使无数据库客户端直接读取场景与用户偏好且不依赖 ORM。
+# 序列化时附带轻量化只读字段快照，使无数据库客户端可直接读取场景与用户偏好。
 converter.register_unstructure_hook(TargetUnionSnapshot, _unstructure_target_union)
 converter.register_unstructure_hook(SenderUnionSnapshot, _unstructure_sender_union)
 converter.register_unstructure_hook_func(_is_union_info_type, _unstructure_union_info)

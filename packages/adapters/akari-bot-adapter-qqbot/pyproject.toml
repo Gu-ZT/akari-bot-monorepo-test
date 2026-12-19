@@ -11,7 +11,7 @@ license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    # Markdown 图片回退上传至 S3 时由 core/utils/s3.py 按需导入，依赖 core 的 s3 可选依赖组。
+    # Markdown 图片回退上传至 S3 时会按需导入 S3 存储组件，依赖 akari-bot-core 的 s3 可选依赖组。
     "akari-bot-core[s3]>=0.1.0,<1.0",
     "attrs>=26.1.0",
     "qq-botpy-sdk==2.4.0",

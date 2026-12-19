@@ -160,6 +160,6 @@ async def test_wiki_siteinfo_cache(tester: Tester):
     await tester.test(_test_invalid_cache_is_refetched, "无效缓存会失效并重新请求")
     await tester.test(_test_invalid_response_is_not_cached, "无效 API 响应不会写入缓存")
     await tester.test(_test_siteinfo_uses_global_url_policy, "Wiki 站点信息以规范 API 端点查询全局 URL 策略")
-    await tester.test(_test_blocklisted_wiki_skips_network_requests, "阻止列表中的 Wiki 不发起站点探测或 API 请求")
+    await tester.test(_test_blocklisted_wiki_skips_network_requests, "阻止列表中的 Wiki 跳过站点探测与 API 请求")
     await tester.test(_test_bound_wiki_is_rechecked_before_content_request, "已绑定 Wiki 在内容请求前重新检查阻止列表")
     return tester

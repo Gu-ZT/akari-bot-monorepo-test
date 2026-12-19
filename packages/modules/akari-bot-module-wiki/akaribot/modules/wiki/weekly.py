@@ -77,7 +77,6 @@ async def get_weekly(with_img=False, zh_tw=False):
 async def get_weekly_img(with_img=False, zh_tw=False):
     from .utils.screenshot_image import generate_screenshot_v2
 
-    # locale = Locale("zh_cn" if not zh_tw else "zh_tw")
     img = await generate_screenshot_v2(
         "https://zh.minecraft.wiki/w/Template:Mainpage_section_featured_article" + ("?variant=zh-tw" if zh_tw else ""),
         content_mode=False,
@@ -102,7 +101,7 @@ async def get_weekly_img(with_img=False, zh_tw=False):
 
 
 async def get_teahouse_rss(*args, **kwargs):
-    """兼容 weekly-rss 的公开入口，同时延迟加载 RSS 解析依赖。"""
+    """获取茶馆周报 RSS 内容的公开入口，调用时按需加载 RSS 解析依赖。"""
     from .utils.teahouse import get_rss
 
     try:

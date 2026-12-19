@@ -210,15 +210,17 @@ def _test_dry_run_prints_spec_without_touching_instance():
 async def test_module_git(tester: Tester):
     """cli.commands.module 的 git 直接引用安装测试"""
     _use_cli_locale()
-    await tester.test(_test_spec_forms, "地址拼接的各种写法")
-    await tester.test(_test_spec_keeps_userinfo_at, "userinfo 的 @ 不算 ref")
-    await tester.test(_test_spec_conflicts, "自带 ref 或子目录时拒绝重复指定")
-    await tester.test(_test_resolve_git_rejects_conflicting_options, "--git 与 -e/--version 互斥")
-    await tester.test(_test_resolve_git_builds_target, "解析出带 git 来源的安装目标")
-    await tester.test(_test_dist_resolution_by_difference, "按差集认领分发名")
-    await tester.test(_test_dist_resolution_prefers_requested, "同名重装时采用给定名字")
-    await tester.test(_test_dist_resolution_reports_empty_and_ambiguous, "差集为空或不唯一时报错")
+    await tester.test(_test_spec_forms, "git 安装地址的各种拼接形式")
+    await tester.test(_test_spec_keeps_userinfo_at, "userinfo 中的 @ 不视作 ref 分隔符")
+    await tester.test(_test_spec_conflicts, "地址已包含 ref 或子目录时拒绝重复指定")
+    await tester.test(_test_resolve_git_rejects_conflicting_options, "指定 --git 时与 -e/--version 互斥")
+    await tester.test(_test_resolve_git_builds_target, "解析生成 git 来源的安装目标")
+    await tester.test(_test_dist_resolution_by_difference, "通过对比安装前后包列表确定包名")
+    await tester.test(_test_dist_resolution_prefers_requested, "同名重新安装时采用指定包名")
+    await tester.test(_test_dist_resolution_reports_empty_and_ambiguous, "新增包为空或不唯一时抛出异常")
     await tester.test(_test_post_install_api_check_rolls_back, "core API 不满足时卸载回滚")
     await tester.test(_test_post_install_api_check_accepts_compatible, "core API 满足时放行")
-    await tester.test(_test_dry_run_prints_spec_without_touching_instance, "--dry-run 只打印参数")
+    await tester.test(
+        _test_dry_run_prints_spec_without_touching_instance, "指定 --dry-run 时仅输出安装参数并保持实例不变"
+    )
     return tester

@@ -8,11 +8,13 @@ title: 安装与开发
 
 ## 安装
 
+请执行以下命令安装此模块：
+
 ```bash
 akaribot module add akari-bot-module-arcaea
 ```
 
-安装后，管理员需要在会话中执行 `module enable arcaea` 启用模块。
+安装完成后，管理员需要在会话中执行 <CommandInline command="module enable arcaea" /> 启用此模块。
 
 ## 配置项
 
@@ -20,9 +22,9 @@ akaribot module add akari-bot-module-arcaea
 
 ## 权限与平台能力
 
-`download`、`random` 与 `rank` 3 项命令通过 WebRender 请求官方接口，使用前需要启用 `webrender.enable`。`calc` 在本机离线直接计算。
+`download`、`random` 与 `rank` 3 项命令通过 WebRender 请求官方接口，使用前需要启用 `webrender.enable` 配置项。`calc` 命令在本机离线计算。
 
-曲绘从包内 `assets/jacket/<song_id>.jpg` 读取。曲绘文件缺失时，命令仅发送文本。
+`random` 命令会从包内 `assets/jacket/<song_id>.jpg` 读取曲绘。曲绘文件缺失时，此命令仅发送曲目名称。
 
 ## 数据表
 
@@ -32,4 +34,4 @@ akaribot module add akari-bot-module-arcaea
 
 <PackageDependencies package="akari-bot-module-arcaea" />
 
-外部服务为 `webapi.lowiro.com`，提供 APK 信息、曲目列表、免费排行榜与付费排行榜。模块通过 WebRender 读取该接口返回的原始响应。
+此模块访问外部服务 `webapi.lowiro.com`，用于获取游戏 Android 安装包（APK）信息、曲目列表、免费曲目排行榜与付费曲目排行榜。此模块通过 WebRender 读取这些接口返回的原始响应。

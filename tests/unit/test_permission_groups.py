@@ -151,7 +151,7 @@ async def _test_onebot_permission_groups():
     with patch.object(onebot_context.aiocqhttp_bot, "call_action", new=call_action):
         await OneBotContextManager.grant_permission_group(session, ["QQ|1", "QQ|2"], ["admin"])
         await OneBotContextManager.revoke_permission_group(session, "QQ|1", "admin")
-        # OneBot 没有“管理员”以外的原生权限组，此类请求应当跳过，避免发出无效调用。
+        # OneBot 原生权限组仅包含“管理员”，传入其余权限组时适配器会跳过处理，避免发起无效调用。
         await OneBotContextManager.grant_permission_group(session, "QQ|1", "role|10")
 
     calls = call_action.await_args_list
@@ -190,7 +190,7 @@ async def _test_milky_permission_groups():
 
 @func_case
 async def test_permission_groups(tester: Tester):
-    """平台原生权限组能力、队列转换与 SDK 调用测试。"""
+    """平台原生权限组的队列转发与各适配器 SDK 调用测试。"""
     await tester.test(_test_server_queue_forwarding, "权限组服务器队列转发测试")
     await tester.test(_test_discord_permission_groups, "Discord 权限组授予与移除测试")
     await tester.test(_test_kook_permission_groups, "KOOK 权限组授予与移除测试")

@@ -99,11 +99,11 @@ def _test_entrypoint_keeps_artifacts_inside_instance():
 
 @func_case
 async def test_database_link_anchoring(tester: Tester):
-    """相对路径 SQLite 连接以实例根目录为基准，绝对路径、内存数据库与非 SQLite 连接不受影响。"""
-    await tester.test(_test_relative_sqlite_is_anchored_to_instance, "相对链接锚定实例根")
-    await tester.test(_test_relative_subdirectory_is_anchored_to_instance, "相对子目录锚定实例根")
-    await tester.test(_test_absolute_and_memory_links_are_untouched, "绝对路径与内存库保持原样")
+    """SQLite 连接路径按实例根目录解析测试。"""
+    await tester.test(_test_relative_sqlite_is_anchored_to_instance, "相对数据库连接以实例根目录为基准解析")
+    await tester.test(_test_relative_subdirectory_is_anchored_to_instance, "相对子目录连接以实例根目录为基准解析")
+    await tester.test(_test_absolute_and_memory_links_are_untouched, "绝对路径与内存数据库保持原样")
     await tester.test(_test_windows_drive_path_is_not_anchored, "Windows 盘符路径保持原样")
-    await tester.test(_test_non_sqlite_links_are_untouched, "非 SQLite 链接保持原样")
-    await tester.test(_test_entrypoint_keeps_artifacts_inside_instance, "cwd 在实例外时产物只落实例根")
+    await tester.test(_test_non_sqlite_links_are_untouched, "非 SQLite 数据库连接保持原样")
+    await tester.test(_test_entrypoint_keeps_artifacts_inside_instance, "工作目录位于实例外时产物仅写入实例根目录")
     return tester

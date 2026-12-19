@@ -37,7 +37,7 @@ def _issue_private_code(msg: MessageSession) -> dict:
 
 
 def _answer_confirm(result: bool):
-    # 将 wait_confirm 固定为指定答复，避免触发交互流程。
+    # 将 `wait_confirm` 固定为指定答复，避免触发交互流程。
     return patch.object(MessageSession, "wait_confirm", new=lambda self, *a, **k: asyncio.sleep(0, result=result))
 
 
@@ -101,7 +101,7 @@ async def _test_cancel_leaves_nothing_bound():
 @func_case
 async def test_bind_start(tester: Tester):
     """akaribot.modules.core.common_tools.bind 的 bind start 测试"""
-    await tester.test(_test_private_binds_both_unions, "私聊同时绑定两组测试")
-    await tester.test(_test_cancel_leaves_nothing_bound, "取消不留半绑状态测试")
+    await tester.test(_test_private_binds_both_unions, "私聊同时绑定 2 组测试")
+    await tester.test(_test_cancel_leaves_nothing_bound, "取消后不残留部分绑定状态测试")
 
     return tester

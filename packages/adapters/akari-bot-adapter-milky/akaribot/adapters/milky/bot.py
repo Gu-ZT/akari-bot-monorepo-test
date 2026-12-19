@@ -31,8 +31,8 @@ enable_tos = CoreConfig.enable_tos
 mention_required = CoreConfig.mention_required
 quick_confirm = CoreConfig.quick_confirm
 
-# 该平台退役后不再追究针对机器人自身的不友好行为。管理员在退役实例中禁止发言或移出群聊
-# 属于正常处置。新旧平台的账号与场景同属同一 Union，若在此处封禁会连带波及新平台身份。
+# 平台处于退役状态时，跳过针对机器人自身的不友好行为处罚。
+# 管理员在退役实例中禁止机器人发言或将其移出群聊属于正常操作。若在此处封禁，会波及同一 Union 下的新平台身份。
 client_retired = is_retired_client(client_name)
 
 enable_temp_session = MilkyConfig.qq_enable_temp_session
@@ -246,7 +246,7 @@ async def group_invitation_handler(event: dict) -> None:
         await milky_bot.accept_group_invitation(group_id=group_id, invitation_seq=invitation_seq)
         return
     if not allow_invite:
-        # 未启用自动同意时保持请求待处理，交由管理员处理。
+        # 未启用自动同意时保留群邀请，交由管理员手动处理。
         return
     if policy["target_blocked"]:
         await milky_bot.reject_group_invitation(group_id=group_id, invitation_seq=invitation_seq)
@@ -288,7 +288,7 @@ async def group_mute_handler(event: dict) -> None:
         return
     duration = int(message_field(message, "duration", 0) or 0)
     if duration <= 0:
-        # 解除禁止发言不视为不友好行为。
+        # 解除禁止发言时跳过不友好行为记录。
         return
     group_id = message_field(message, "group_id")
     sender_id = f"{sender_prefix}|{message_field(message, 'operator_id')}"
@@ -309,7 +309,7 @@ async def group_mute_handler(event: dict) -> None:
         reason = Locale(default_locale).t("tos.message.reason.restrict")
         await _tos_report(sender_id, target_id, reason, banned=True)
         await milky_bot.quit_group(group_id=int(group_id))
-        # Milky SDK 未提供删除好友接口，无法像 OneBot 一样同时解除好友关系。
+        # Milky SDK 未提供删除好友接口，此处仅退出目标群聊。
 
 
 async def group_member_decrease_handler(event: dict) -> None:

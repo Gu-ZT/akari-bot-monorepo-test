@@ -12,7 +12,7 @@ from typing import Any
 from akaribot.core.paths import Paths
 from akaribot.testing.mock.http import HTTPMock, MockHTTPResponse, digest_request_body
 
-# 语料目录位于源码仓库内，直接复用 Paths.tests 定位，避免依赖该文件目录层级。
+# 录制数据目录位于源码仓库内，直接复用 Paths.tests 定位，避免依赖该文件目录层级。
 FIXTURE_DIR = Paths.tests / "fixtures" / "http"
 
 
@@ -44,7 +44,7 @@ def save_fixture(
     method: str | None = None,
     request_body: Any = None,
 ) -> Path:
-    """保存一个 HTTP 响应至 fixture 文件。
+    """保存一个 HTTP 响应至 Fixture 文件。
 
     :param url: 请求的 URL。
     :param status_code: HTTP 状态码。
@@ -54,7 +54,7 @@ def save_fixture(
     :param json_data: 解析后的 JSON 数据（用于 ``fmt="json"`` 的请求）。
     :param method: 请求方法，回放时用于区分同一 URL 上的不同方法。
     :param request_body: 请求体，回放时用于区分同一 URL 上请求体不同的调用。
-    :returns: 保存的文件路径。
+    :return: 保存的文件路径。
     """
     FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
     body_digest = digest_request_body(request_body)
@@ -75,7 +75,7 @@ def save_fixture(
         data["json_data"] = json_data
 
     # text 与 json_data 对 JSON 接口而言是同一内容的 2 种表示形式，同时写入磁盘会导致
-    # 大响应的语料体积翻倍。此时仅保留 json_data，读取时再还原生成 text。
+    # 大响应的录制文件体积翻倍。此时仅保留 json_data，读取时再还原生成 text。
     if json_data is None or text != json.dumps(json_data, ensure_ascii=False):
         data["text"] = text
 
@@ -89,12 +89,12 @@ _registered_dirs: dict[Path, int] = {}
 
 
 def load_http_fixtures(fixture_dir: Path | None = None) -> int:
-    """从 fixture 目录加载全部模拟响应并注册至 HTTPMock。
+    """从 Fixture 目录加载全部模拟响应并注册至 HTTPMock。
 
     同一目录仅注册一次，重复调用仅重置回放策略。
 
-    :param fixture_dir: fixture 目录路径，默认为 ``tests/fixtures/http/``。
-    :returns: 加载的 fixture 数量。
+    :param fixture_dir: Fixture 目录路径，默认为 ``tests/fixtures/http/``。
+    :return: 加载的 Fixture 数量。
     """
     if fixture_dir is None:
         fixture_dir = FIXTURE_DIR
@@ -103,12 +103,12 @@ def load_http_fixtures(fixture_dir: Path | None = None) -> int:
         return 0
 
     # 未录制的 URL 访问真实网络会触发重试与超时（默认 3 次 × 20 秒），既拖慢执行又受外部状态影响，
-    # 因此默认禁止联网，录制新语料时通过环境变量放行。
+    # 因此默认禁止联网，录制新数据时通过环境变量放行。
     # 每次调用均重置策略，防止中途停用 HTTP 模拟的用例波及后续入口。
     HTTPMock.enable(strict=os.environ.get("AKARI_TEST_ALLOW_LIVE_HTTP") != "1")
 
     resolved_dir = fixture_dir.resolve()
-    # 语料在同一进程内不变。重复注册会导致比对清单随入口数量持续膨胀。
+    # 录制数据在同一进程内不变，重复注册会导致匹配列表随入口数量持续膨胀。
     if resolved_dir in _registered_dirs:
         return _registered_dirs[resolved_dir]
 
@@ -146,8 +146,7 @@ def load_http_fixtures(fixture_dir: Path | None = None) -> int:
                 try:
                     response._json = json.loads(data["text"])
                 except (json.JSONDecodeError, TypeError):
-                    # text 非有效 JSON（或类型不匹配）时，保持 _json 未设置。
-                    # 调用方仍可通过 text/content 使用响应内容。
+                    # text 不是有效的 JSON 或类型不匹配时，保持 _json 未设置，调用方仍可通过 text 或 content 读取内容。
                     pass
 
             HTTPMock.register_exact(
@@ -165,10 +164,10 @@ def load_http_fixtures(fixture_dir: Path | None = None) -> int:
 
 
 def list_fixtures(fixture_dir: Path | None = None) -> list[dict]:
-    """列出全部已保存的 fixture。
+    """列出全部已保存的 Fixture。
 
-    :param fixture_dir: fixture 目录路径。
-    :returns: fixture 信息列表。
+    :param fixture_dir: Fixture 目录路径。
+    :return: Fixture 信息列表。
     """
     if fixture_dir is None:
         fixture_dir = FIXTURE_DIR

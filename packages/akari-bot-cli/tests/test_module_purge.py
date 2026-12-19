@@ -155,7 +155,7 @@ def _test_file_removal_failure_is_reported():
         def failing_unlink(self, *args: Any, **kwargs: Any):
             raise OSError("read-only")
 
-        # 配置表处理步骤固定成功，该用例仅针对“文件无法删除”场景，确保结果不受真实子进程执行成败干扰。
+        # 数据表清理步骤固定成功，该用例仅验证配置文件无法删除时返回 False。
         engine.db_purge = lambda inst, dist: True
         Path.unlink = failing_unlink
         try:
@@ -194,10 +194,10 @@ async def test_cli_module_purge(tester: Tester):
     _use_cli_locale()
     await tester.test(_test_flat_config_path_is_resolved_by_config_table, "按 config_table 定位扁平配置")
     await tester.test(_test_adapter_instance_tables_are_matched_by_prefix, "适配器实例表按前缀匹配")
-    await tester.test(_test_missing_config_table_deletes_nothing, "无 config_table 时不猜文件名")
+    await tester.test(_test_missing_config_table_deletes_nothing, "缺少 config_table 时不猜测配置文件名")
     await tester.test(_test_instance_config_is_kept_without_confirmation, "未确认时保留实例配置")
     await tester.test(_test_instance_config_is_removed_when_confirmed, "确认后删除实例配置")
-    await tester.test(_test_table_purge_failure_is_reported_and_not_swallowed, "删表失败不静默")
-    await tester.test(_test_file_removal_failure_is_reported, "删文件失败不静默")
-    await tester.test(_test_dry_run_writes_nothing, "dry-run 零写入")
+    await tester.test(_test_table_purge_failure_is_reported_and_not_swallowed, "数据表清理失败时返回 False")
+    await tester.test(_test_file_removal_failure_is_reported, "配置文件删除失败时返回 False")
+    await tester.test(_test_dry_run_writes_nothing, "试运行模式下保持数据表与配置文件不变")
     return tester

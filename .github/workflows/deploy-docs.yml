@@ -11,8 +11,8 @@ on:
 
 jobs:
   build:
-    # 默认分支名称从事件中获取，分支重命名后无需改动该文件。PR 与其他分支的构建产物不属于
-    # 发布内容，也不应获取发布权限。deploy 依赖该 job，条件不成立时两者一并跳过。
+    # 默认分支名称从事件中获取，分支重命名后无需修改该文件。
+    # PR 与其他分支的构建产物不属于发布内容，也不应获取发布权限。deploy 依赖该 job，条件不成立时两者一并跳过。
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
@@ -23,8 +23,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          # 主题是 submodule，构建时需要复制它的 `theme_dir`，并依据其中的 `docs-theme.json`
-          # 确定依赖与 VitePress 版本。
+          # 主题为子模块（submodule），构建时需要复制其中的 `theme_dir`，并依据 `docs-theme.json` 确定依赖与 VitePress 版本。
           submodules: recursive
 
       - name: Set up Python
@@ -58,8 +57,7 @@ jobs:
       - name: Build documentation site
         shell: bash
         env:
-          # 项目站点的基础路径由此确定，构建阶段会写入侧边栏与资源地址。构建后修改该值需要
-          # 重新构建。
+          # 项目站点的基础路径由此确定，并在构建阶段写入侧边栏与资源地址。构建后修改该值需要重新构建。
           AKARIBOT_DOCS_BASE: ${{ steps.pages.outputs.base_path }}/
           # 非托管模式默认使用系统解释器运行 core 入口。此处将解释器固定为工作区 venv，
           # 避免 runner 上的其他 python3 被优先调用。
@@ -86,7 +84,7 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    # 同一时间仅允许一个发布进入 Pages 环境。新的发布排队等待，正在执行的部署不会被取消。
+    # 同一时间仅允许 1 次发布进入 Pages 环境。新的发布排队等待，正在执行的部署不会被取消。
     concurrency:
       group: docs-pages
       cancel-in-progress: false

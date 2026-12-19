@@ -44,7 +44,7 @@ class Tester:
 
         :param func: 测试函数或 Predicate，返回 True 表示通过，False 表示失败。
         :param note: 额外说明。
-        :returns: 测试结果字典。
+        :return: 测试结果字典。
         """
         # Predicate 等可调用对象缺少 __name__ 属性，回退至其类名。
         Logger.trace(f"[{self.name}] test: {note or getattr(func, '__name__', type(func).__name__)}")
@@ -117,7 +117,7 @@ class Tester:
         :param input_: 测试输入消息或消息序列。
         :param expected: 期望匹配器，为 None 时需要人工复核。
         :param note: 额外说明。
-        :param timeout: 超时时间（秒），为 None 时不限制超时。
+        :param timeout: 超时时间（秒），为 None 时不限制执行时间。
         :param platform: 会话使用的场景前缀（例如 ``QQ|Group``），默认沿用 ``TEST``。
         :param require_enable: 是否按场景实际的模块启用状态过滤，默认预先启用全部模块。
         :param superuser: 测试发送者是否为超级用户。

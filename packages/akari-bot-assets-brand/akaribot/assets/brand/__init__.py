@@ -4,7 +4,7 @@
 
 该包存放原始品牌资产，包括角色立绘 ``character_marked.png``、标志 ``akaribot_logo.png`` 与制作人员名单 ``credits.txt``。
 
-相关文件由画师提供并保留全部权利（参见同目录 LICENSE），请保留原件，避免重新编码导致画面模糊。需要控制体积时应调整使用方展示参数。
+相关文件由画师提供并保留全部权利（参见同目录 ``LICENSE``），必须保留原件，避免重新编码导致画面模糊。需要控制体积时应调整使用方展示参数。
 """
 
 from __future__ import annotations

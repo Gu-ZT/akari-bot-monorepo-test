@@ -75,6 +75,6 @@ async def _test_server_info_degrades_without_server():
 async def test_webui_status(tester: Tester):
     """akaribot.adapters.web.api 状态接口测试"""
     await tester.test(_test_server_info_reports_runtime_stats, "状态接口运行时统计测试")
-    await tester.test(_test_server_info_degrades_without_server, "状态接口离线降级测试")
+    await tester.test(_test_server_info_degrades_without_server, "状态接口服务端离线回退测试")
 
     return tester

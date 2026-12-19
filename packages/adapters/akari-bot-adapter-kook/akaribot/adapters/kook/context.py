@@ -32,7 +32,7 @@ kook_headers = {"Authorization": f"Bot {kook_token}"}
 
 @dataclass(slots=True)
 class KOOKReactionContext:
-    """KOOK Reaction 事件中回复与删除消息所需的平台字段。"""
+    """KOOK 表情回应事件上下文，保存回复消息与管理表情回应所需的平台字段。"""
 
     origin_message_id: str
     emoji: str
@@ -108,7 +108,7 @@ class KOOKContextManager(ContextManager):
                 return True
             return False
         except Exception:
-            # 被查询的成员可能已不在服务器中，平台无法查询到成员记录时会直接抛出异常，按无权限处理。
+            # 查询指定成员时，若该成员已离开服务器，平台接口会抛出异常。此情况按无权限处理。
             if user_id is None:
                 raise
             Logger.exception(f"Failed to check native permission for {user_id} in {session_info.target_id}: ")
@@ -342,7 +342,7 @@ class KOOKContextManager(ContextManager):
                 message,
                 quote=False,
             )
-            # 接口未返回 msg_id 时上游会填入空字符串，此处过滤以免将失败判定为成功。
+            # 接口未返回 msg_id 时，send_message 会在列表中写入空字符串。此处过滤空值，以免将发送失败判定为成功。
             return [msg_id for msg_id in msg_ids if msg_id]
         except Exception:
             Logger.exception(f"Failed to send private message to {user_id}: ")

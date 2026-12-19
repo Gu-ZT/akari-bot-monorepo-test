@@ -1,11 +1,10 @@
 """模块包热加载与热卸载的 RPC 入口。
 
-供 CLI 以子进程调用，命令格式为 ``python -m akaribot.core.entrypoints.rpc <remote> <dist>``。``remote`` 仅接受
-``server.post_package_install`` 与 ``server.post_package_remove``，即 ``ServerAPI`` 上已有的 2 个固定
-接口。方法名称严格受该模块白名单限定，拒绝调用方拼接任意 RPC 名称。
+供 CLI 以子进程调用，命令格式为 ``python -m akaribot.core.entrypoints.rpc <remote> <dist>``。
+``remote`` 仅接受 ``server.post_package_install`` 与 ``server.post_package_remove``，即 ``ServerAPI`` 上已有的 2 个固定接口。
+方法名称严格受该模块白名单限定，拒绝调用方拼接任意 RPC 名称。
 
-热加载与热卸载均必须在运行中的 Server 内执行。独立进程不包含模块索引、调度器与数据库上下文，
-因此该进程仅发送一次 RPC 并等待确认。标准输出仅输出一行结果 JSON，说明与日志输出至标准错误。
+热加载与热卸载均必须在运行中的 Server 内执行。独立进程不包含模块索引、调度器与数据库上下文，因此该进程仅发送一次 RPC 并等待确认。标准输出仅输出一行结果 JSON，说明与日志输出至标准错误。
 
 退出码含义如下：
 
@@ -27,14 +26,14 @@ from dataclasses import dataclass
 
 from akaribot.core.i18n import t_core
 
-# 等待 Server 确认包变更的最长时间（单位为秒）。接口约定为 7200 秒，但 Server 离线且租约未过期时
-# 无人认领任务，此处缩短上限以避免 CLI 长时间阻塞。
+# 等待 Server 确认包变更的最长时间（单位为秒）。
+# 接口约定为 7200 秒，此处缩短上限以避免 Server 离线且租约未过期时 CLI 长时间阻塞。
 RPC_TIMEOUT_SECONDS = 300
 
 # 节点注册与就绪的最长等待时间（单位为秒）。超时表明实例的 JobQueue 不可用。
 PEER_READY_TIMEOUT_SECONDS = 15
 
-# 白名单记录 remote 到固定接口的对应关系。新增包变更操作时必须在此记录，禁止调用方拼接方法名称。
+# 白名单记录 `remote` 到固定接口的对应关系。新增包变更操作时必须在此记录，禁止调用方拼接方法名称。
 REMOTE_METHODS = {
     "server.post_package_install": "install",
     "server.post_package_remove": "remove",
@@ -125,8 +124,6 @@ async def _deliver(remote: str, dist: str, timeout: float) -> bool:
     }
 
     class CliPeer(JobQueueBase):
-        """仅发送单次请求的一次性 RPC 节点。"""
-
         POLL_INTERVAL_SECONDS = 0.02
 
     poller = None

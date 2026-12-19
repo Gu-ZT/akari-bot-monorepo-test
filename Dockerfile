@@ -17,22 +17,19 @@ WORKDIR /akari-bot
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
-# 实例目录显式声明：未声明时由进程 cwd 决定，改动 WORKDIR 或在别处启动会静默改变
-# 配置、日志与数据库的落点。
+# 明确声明实例目录，避免工作目录切换导致配置、日志与数据库的存放位置变化。
 ENV AKARI_INSTANCE_DIR=/akari-bot
 
-# 系统字体：core 的 find_font() 第三级回退，fonts-noto-cjk 提供候选字族里的 Noto Sans CJK JP。
-# 资源包 akari-bot-assets-fonts 缺席时，字体由这一级兜底。
+# 安装系统字体作为 core 的 find_font() 第三级回退字体，其中 fonts-noto-cjk 提供 Noto Sans CJK JP。
+# 未安装资源包 akari-bot-assets-fonts 时，字体查找回退至这些系统字体。
 RUN apt-get update && apt-get install -y \
     fonts-noto-cjk \
     fonts-noto-color-emoji \
     fonts-dejavu \
     && rm -rf /var/lib/apt/lists/*
 
-# 源码与全部成员 pyproject 一并入镜像后按 workspace 安装：members 以 .pth editable 落地，
-# python -m akaribot.core.entrypoints.run 因此能解析 akaribot.*。依赖缓存由 BuildKit 的 uv cache mount 承担。
-# --all-extras：镜像原本就带 s3 / mysql / image 三项依赖（旧根项目把它们列为必需），
-# 迁到 per-package extra 后须显式安装才能保持同样的开箱可用面。
+# 复制源码与各成员包的 pyproject.toml 后按 workspace 安装，使 python -m akaribot.core.entrypoints.run 可导入 akaribot.*。
+# 通过 --all-extras 安装全部可选依赖组（包含 s3、mysql、image 等），并使用 BuildKit 缓存挂载复用 uv 缓存。
 COPY . .
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --all-extras
 

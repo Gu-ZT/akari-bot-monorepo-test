@@ -120,7 +120,7 @@ async def load_module_impl(manager_cls: Any, module_name: str) -> bool:
 
 
 async def unload_module_impl(manager_cls: Any, module_name: str) -> bool:
-    """在队列与 Scheduler 维护窗口内持久化停用模块并挂起其运行时。"""
+    """在队列与 Scheduler 维护窗口内持久化停用模块并暂停其运行时。"""
     if module_name not in manager_cls.modules:
         return False
     queue_drain_timeout = _queue_drain_timeout()
@@ -128,7 +128,7 @@ async def unload_module_impl(manager_cls: Any, module_name: str) -> bool:
     module = manager_cls.modules[module_name]
     old_load = module._db_load
     # 与 reload 保持相同顺序，先处理完 Queue 处理器中的任务，再进入 Scheduler 维护。
-    # 非排他 Queue 窗口仍允许轮询器回收模块清理产生的响应。
+    # 非排他 Queue 窗口仍允许轮询器接收模块清理产生的响应。
     try:
         async with _jobqueue_server().maintenance_window(exclusive=False):
             async with SchedulerLifecycle.maintenance_window({module_name}):
@@ -164,13 +164,13 @@ async def reload_module_entry(manager_cls: Any, module_name: str) -> tuple[bool,
         return False, 0
 
     async with manager_cls._reload_lock:
-        # 先处理完 Queue 处理器中的任务，再进入 Scheduler 维护。逆序执行会形成永久互锁，
-        # 即执行 load/unload 的处理函数阻塞在 Scheduler 锁上，而 reload 会等待其完成。
-        # Scheduler 窗口仍必须覆盖 importlib.reload()，旧函数的 __globals__ 指向原地更新的模块字典。
+        # 必须先处理完 Queue 处理器中的任务，再进入 Scheduler 维护。
+        # 逆序执行会导致 `load`/`unload` 处理器阻塞在 Scheduler 锁上，与 `reload` 形成死锁。
+        # Scheduler 窗口必须覆盖 `importlib.reload()`，避免旧函数通过 `__globals__` 读取正在更新的模块字典。
         queue_drain_timeout = _queue_drain_timeout()
 
-        # 长时间保持非排他窗口，停止接收新操作，同时允许轮询器继续回收
-        # 响应、续租与执行模块清理 RPC。数据库替换会在内部再次嵌套排他窗口。
+        # 保持非排他窗口以停止接收新操作，同时允许轮询器继续接收响应、续租与执行模块清理 RPC。
+        # 数据库替换会在内部再次嵌套排他窗口。
         try:
             async with _jobqueue_server().maintenance_window(exclusive=False):
                 async with SchedulerLifecycle.maintenance_window():
@@ -222,8 +222,8 @@ async def reload_module_impl(manager_cls: Any, module_name: str) -> tuple[bool, 
     def restore_registrations():
         for package_name in reversed(reload_packages):
             manager_cls._restore_module_registrations(package_name, old_modules, old_origins)
-        # 恢复先前版本的注册记录后，必须重建订阅索引，否则原有订阅将全部失效。
-        # 重建时 staging 尚未撤销，需要在 abort_reload 之后再次重建。
+        # 恢复先前版本的注册记录后，必须重建订阅索引，否则原有订阅会全部失效。
+        # 重建时 `staging` 尚未撤销，需要在 `abort_reload` 之后再次重建。
         manager_cls.refresh_modules_hooks()
 
     def restore_python_modules():
@@ -321,8 +321,8 @@ async def reload_module_impl(manager_cls: Any, module_name: str) -> tuple[bool, 
 
         status_names_to_replace.update(reloaded_modules)
         scheduler_names_to_replace.update(reloaded_modules)
-        # 在首个修改持久化状态的 await 之前设置该标记，避免协程在 delete() 提交后
-        # 收到取消时，因未等到 await 返回而误判定为无需回滚。
+        # 在首个修改持久化状态的 `await` 之前设置该标记。
+        # 避免协程在 `delete()` 提交后收到取消时，因未等到 `await` 返回而误判定为无需回滚。
         statuses_replaced = True
         await ModuleStatus.filter(module_name__in=status_names_to_replace).delete()
         if new_statuses:
@@ -330,13 +330,13 @@ async def reload_module_impl(manager_cls: Any, module_name: str) -> tuple[bool, 
                 [ModuleStatus(module_name=name, load=load) for name, load in new_statuses.items()]
             )
 
-        # Scheduler 当前处于维护窗口，先准备好新 Job 并在窗口结束前不启动执行。数据库
-        # 重载失败时可连同 ModuleStatus 与注册表一起恢复原有 Job。
+        # Scheduler 当前处于维护窗口，新 Job 会在窗口结束后才开始触发。
+        # 若数据库重载失败，可连同 `ModuleStatus` 与注册表一起恢复原有 Job。
         SchedulerLifecycle.reconcile_modules(scheduler_names_to_replace, manager_cls.modules)
         schedules_replaced = True
 
-        # 先构建可独立失败的数据库上下文。原有上下文和旧运行时此时均
-        # 保持可用。仅在全部校验成功后才执行不可逆的提交。
+        # 先构建可独立失败的数据库上下文，此时原有上下文与旧运行时仍保持可用。
+        # 仅在全部校验成功后才执行不可逆的提交。
         prepared_db = await loader_mod.prepare_db_reload()
         if prepared_db is None:
             Logger.error(f"Reloaded Python module {py_module}, but failed to prepare its database models.")
@@ -355,8 +355,8 @@ async def reload_module_impl(manager_cls: Any, module_name: str) -> tuple[bool, 
             for name in runtime_names
             if name in manager_cls.modules and manager_cls.modules[name]._db_load and manager_cls.modules[name].load
         }
-        # commit 是版本切换的不可逆边界。取消仅可中断构建阶段，
-        # 运行时已切换且旧版本已停止后必须保持注册表和数据库现状。
+        # `commit_reload` 是版本切换的不可逆边界，取消仅可中断构建阶段。
+        # 运行时已切换且旧版本已停止后，必须保持注册表和数据库现状。
         commit_task = asyncio.create_task(
             ModuleRuntimeManager.commit_reload(
                 runtime_snapshot,
@@ -377,8 +377,8 @@ async def reload_module_impl(manager_cls: Any, module_name: str) -> tuple[bool, 
                 await loader_mod.close_prepared_db_reload(prepared_db)
                 raise
         try:
-            # 旧运行时已停止，此时短时间排他占用 Queue 轮询并切换数据库上下文，
-            # 避免轮询器在旧连接关闭过程中仍发出查询。
+            # 旧运行时已停止，此时短时间排他占用 Queue 轮询并切换数据库上下文。
+            # 避免轮询器在旧连接关闭过程中继续发出查询。
             loader_mod.activate_db_reload(prepared_db)
             async with _jobqueue_server().maintenance_window(exclusive=True):
                 close_task = asyncio.create_task(
@@ -412,8 +412,8 @@ async def reload_module_impl(manager_cls: Any, module_name: str) -> tuple[bool, 
                 Logger.exception(f"Failed to rebuild locale snapshot after reloading {py_module}:")
         return True, count
     except asyncio.CancelledError:
-        # Queue action 超时或 Server 关闭均会取消热重载。取消异常不得转换为常规失败，
-        # 但在继续向上传播前必须恢复已修改的持久化状态与内存注册表。
+        # 队列操作超时或 Server 关闭均会取消热重载，取消异常必须继续向上抛出。
+        # 在向上传播之前，必须先恢复已修改的持久化状态与内存注册表。
         if not committed:
             if statuses_replaced:
                 try:

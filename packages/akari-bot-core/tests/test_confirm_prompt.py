@@ -1,12 +1,11 @@
 """确认提示文案选择单元测试。
 
-快速确认包含 3 条相互独立的途径，分别是随消息键盘发送的按钮、由机器人添加的表情反应以及 QQ 独有的戳一戳。
+快速确认包含 3 条相互独立的途径，分别是随消息键盘发送的按钮、由机器人添加的表情回应以及 QQ 独有的戳一戳。
 
-三者必须依据各自的能力标志分别判定。若全部受 `support_reaction` 限制，按钮分支将无法触发，
-因为 QQ 官方机器人的 `support_reaction` 为 `False`，而该平台支持按钮。
+三者必须依据各自的能力标志分别判定。若全部受 `support_reaction` 限制，按钮分支便无法触发，因为 QQ 官方机器人的 `support_reaction` 为 `False`，而该平台支持按钮。
 
-按钮不受 `quick_confirm` 控制，该配置仅控制表情反应的添加与戳一戳的响应。
-按钮在 `akaribot/adapters/qqbot/context.py` 中仅检查 `wait_type`，配置关闭时仍正常发送。
+按钮不受 `quick_confirm` 控制，该配置仅控制表情回应的添加与戳一戳的响应。
+按钮在 `akaribot/adapters/qqbot/context.py` 中仅检查 `wait_type`，该配置停用时仍正常发送。
 """
 
 from types import SimpleNamespace
@@ -73,11 +72,11 @@ async def _test_qq_instance_uses_face_ids():
 @func_case
 async def test_confirm_prompt(tester: Tester):
     """core 确认提示文案选择逻辑测试。"""
-    await tester.test(_test_button_wins_over_reaction, "按钮优先于表情反应")
-    await tester.test(_test_qq_gets_poke_prompt, "QQ 提示含戳一戳")
-    await tester.test(_test_other_reaction_client, "其余平台用表情反应提示")
-    await tester.test(_test_no_quick_path, "无快速途径时只提示确认词")
-    await tester.test(_test_quick_confirm_off_disables_reaction, "关闭快速确认后不提示表情反应")
-    await tester.test(_test_quick_confirm_off_keeps_button, "关闭快速确认不影响按钮提示")
+    await tester.test(_test_button_wins_over_reaction, "按钮优先于表情回应")
+    await tester.test(_test_qq_gets_poke_prompt, "QQ 提示包含戳一戳")
+    await tester.test(_test_other_reaction_client, "其余平台使用表情回应提示")
+    await tester.test(_test_no_quick_path, "无快速途径时仅提示确认词")
+    await tester.test(_test_quick_confirm_off_disables_reaction, "停用快速确认后隐藏表情回应提示")
+    await tester.test(_test_quick_confirm_off_keeps_button, "停用快速确认保留按钮提示")
     await tester.test(_test_qq_instance_uses_face_ids, "QQ 后缀实例使用平台表情编号与确认提示")
     return tester

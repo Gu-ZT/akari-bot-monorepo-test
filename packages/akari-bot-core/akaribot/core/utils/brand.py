@@ -28,7 +28,7 @@ def _package_brand_dir() -> Path | None:
 def find_brand_asset(name: str) -> Path | None:
     """按“资源包 → 实例 assets”的顺序定位品牌资产。
 
-    :param name: 文件名，如 ``character_marked.png``。
+    :param name: 文件名，例如 ``character_marked.png``。
     :return: 存在的文件路径，2 处均未找到时返回 ``None``。
     """
     directory = _package_brand_dir()

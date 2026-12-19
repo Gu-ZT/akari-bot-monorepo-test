@@ -1,4 +1,4 @@
 {
-    "langconv.help": "简体与繁体中文文本转换。",
+    "langconv.help": "在简体中文与繁体中文之间转换文本。",
     "langconv.message.unsupported_language": "不支持此语言。支持的语言：zh_cn、zh_tw、zh_hk"
 }

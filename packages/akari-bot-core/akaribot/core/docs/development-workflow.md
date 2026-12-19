@@ -4,9 +4,9 @@
 
 ## 环境准备
 
-仓库采用 uv workspace 结构。根目录的 `pyproject.toml` 仅声明工作区成员包与工具配置，省略 `[project]` 配置表。
+仓库采用 uv workspace 结构，根目录的 `pyproject.toml` 仅声明工作区成员包与工具配置。
 
-首次配置开发环境时，在仓库根目录执行：
+首次配置开发环境时，请在仓库根目录执行以下命令：
 
 ```sh
 export UV_CACHE_DIR="$PWD/.uvcache"
@@ -17,7 +17,7 @@ uv sync --all-extras --dev
 
 - 依赖缓存与虚拟环境 `.venv` 均保留在工作区目录内。
 - 新增依赖必须通过 `--package` 指定具体成员包，例如 `uv add --package akari-bot-core <包名>`。
-- 依赖版本以 `uv.lock` 为准。CI 使用 `--locked --all-extras --dev` 安装，若锁文件与依赖声明不一致，安装将直接失败。
+- 依赖版本以 `uv.lock` 为准。CI 使用 `--locked --all-extras --dev` 安装，若锁文件与依赖声明不一致，安装会直接失败。
 
 ## 运行测试与质量检查
 
@@ -34,9 +34,9 @@ uv sync --all-extras --dev
 
 ### 并发测试
 
-`python -m akaribot.testing` 与 `akaribot test` 均支持 `-j` / `--workers <N|auto>` 参数，按 `@func_case` 入口粒度在多个独立工作进程间并行调度测试：
+`python -m akaribot.testing` 与 `akaribot test` 均支持 `-j` / `--workers <N|auto>` 参数，按 `@func_case` 入口为单位在多个独立工作进程间并行调度测试。具体规则如下：
 
-- **默认策略**：非交互终端或 `CI=1` 且任务数超过 1 时默认启用 `auto`（工作进程数取 CPU 核数与任务数的较小值）。交互模式或单任务（例如 `tests/run_one.py`）自动回退为 `1`。
+- **默认策略**：非交互终端或 `CI=1` 且任务数超过 1 时默认启用 `auto`（工作进程数采用 CPU 核心数与任务数中的较小值）。交互模式或单任务（例如 `tests/run_one.py`）自动回退至 `1`。
 - **手动控制**：传入正整数可指定工作进程数，传入 `-j 1` 可强制单进程串行执行。
 - **环境隔离与汇总**：每个工作进程均独立隔离实例、配置、缓存与覆盖率目录，并在结束后按原始收集顺序汇总标准 `junit.xml`。
 
@@ -60,7 +60,7 @@ uv sync --all-extras --dev
 - `.agents/scripts/lint_boundaries.py`
 - `.agents/scripts/lint_versions.py`
 
-通过 `pre-commit install` 安装的本机钩子包含 `uv-export`、`ruff-check --fix`、`ruff-format`，以及带 `--diff HEAD` 参数的 `comment-lint` 和 `boundary-lint`。
+通过 `pre-commit install` 安装的本机钩子包含 `uv-export`、`ruff-check --fix`、`ruff-format`，以及附带 `--diff HEAD` 参数的 `comment-lint` 和 `boundary-lint`。
 
 本机钩子仅校验本次改动行，推送前仍需要对整个仓库执行完整检查。
 
@@ -68,7 +68,7 @@ uv sync --all-extras --dev
 
 - **格式化配置**：Ruff 行宽 120、双引号、目标版本 `py312`，忽略 `E402`、`F405`、`F403`、`E741`、`E721`。导入按标准库、第三方库、项目内部分组。
 - **分层导入**：模块与适配器仅从 `akaribot.core.api` 或 `akaribot.core.api.adapters` 导入公开接口。核心内部遇到循环依赖时，在函数内延迟导入或通过专用访问器获取。
-- **注释规范**：注释用于解释设计意图与边界约束，单条长度通常不超过 3 行。逻辑清晰的代码无需额外注释，非公开 API 不添加 docstring。
+- **注释规范**：注释用于解释设计意图与边界约束，连续行注释不超过 3 行，单条不超过 120 个字符。逻辑清晰的代码无需额外注释，非公开 API 无需添加 docstring。
 - **文案与语言**：注释、文档与配置说明一律使用书面中文，中英文之间保留空格，标点采用全角符号。面向用户的文案称呼读者为“你”，机器人自称为“机器人”。
 - **以当前状态为准**：文档、注释与配置说明仅描述当前行为与约束，历史演进交由 git 记录。因迁移历史数据保留的兼容逻辑需要写明适用范围。
 
@@ -82,13 +82,9 @@ uv sync --all-extras --dev
 
 ## 文档构建工具链
 
-各成员包在导入包根目录下维护 `docs/` 目录，通过 `docs/config/global/docs.global.toml` 声明标题、简介与排序权重。
+各成员包在导入包目录下维护 `docs/` 目录，通过 `docs/config/global/docs.global.toml` 声明标题、简介与排序权重。入口路径注册在 `pyproject.toml` 的 `[project.entry-points."akaribot.docs"]` 节下。
 
-入口路径注册在 `pyproject.toml` 的 `[project.entry-points."akaribot.docs"]` 节下。
-
-常用文档管理命令为 `akaribot docs list|build|sync-theme|install-deps|serve|dev|deploy|status|clean`。
-
-站点配置位于实例根目录 `docs.toml`，构建产物输出至 `cache/docs/`。
+常用文档管理命令为 `akaribot docs list|build|sync-theme|install-deps|serve|dev|deploy|status|clean`。站点配置位于实例根目录 `docs.toml`，构建产物输出至 `cache/docs/`。
 
 ## 相关文档
 

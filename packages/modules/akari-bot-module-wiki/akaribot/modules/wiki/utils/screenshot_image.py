@@ -139,7 +139,7 @@ async def generate_screenshot(
             locale=locale,
         )
 
-    # 提前启动回退渲染，避免主渲染超时后再叠加一次完整请求耗时。
+    # 提前启动回退渲染，避免主渲染超时后再叠加 1 次完整请求耗时。
     styled_task = asyncio.create_task(
         _generate_styled_api_screenshot(
             page_link,

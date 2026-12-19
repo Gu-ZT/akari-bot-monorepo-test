@@ -91,8 +91,8 @@ async def _test_slash_first_response_uses_original_message_id():
 
 @func_case
 async def test_discord_slash_context(tester: Tester):
-    """Discord 斜杠命令发送。"""
-    await tester.test(_test_slash_response_renders_button_element, "ButtonFrame 渲染为斜杠响应按钮")
+    """Discord 斜杠命令发送测试。"""
+    await tester.test(_test_slash_response_renders_button_element, "ButtonFrame 渲染为斜杠命令响应按钮")
     await tester.test(_test_slash_first_response_uses_original_message_id, "首次响应返回原始消息 ID")
-    await tester.test(_test_slash_preserves_ids_before_send_failure, "Discord Slash 后续失败保留已发送 ID")
+    await tester.test(_test_slash_preserves_ids_before_send_failure, "斜杠命令后续发送失败时保留已发送消息 ID")
     return tester

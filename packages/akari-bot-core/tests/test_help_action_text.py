@@ -33,7 +33,7 @@ from akaribot.modules.core.common_tools.help import (
     strip_command_arguments,
 )
 
-# 表格测试所用的表头键，此处不校验其内容，仅用于完成渲染流程。
+# 表格测试所用的表头键，仅用于完成渲染流程。
 TABLE_TITLE_KEY = "core.message.help.table.title"
 
 
@@ -50,7 +50,7 @@ def _render_lines(session_info, parts) -> list[str]:
         if isinstance(x, ButtonFrameElement):
             continue
         if isinstance(x, ActionTextElement):
-            # show 为选填项，默认由平台读取 text 并展示。
+            # `show` 为选填项，默认由平台读取 `text` 并展示。
             tag = f"[{x.show.text if x.show else x.text.text}]"
             if texts:
                 texts[-1] += tag
@@ -197,7 +197,7 @@ async def _test_image_flag_overrides_markdown_table():
         with patch(
             "akaribot.modules.core.common_tools.help.help_generator", new=AsyncMock(return_value=generated)
         ) as generator:
-            # 关键字必须与命令模板 [--img] 解析所得的参数名保持一致，参见 core/builtins/parser/message.py。
+            # 关键字必须与命令模板 `[--img]` 解析所得的参数名保持一致，参见 `core/builtins/parser/message.py`。
             await help_overview(msg, img=True)
     except SessionFinished:
         pass
@@ -894,7 +894,7 @@ async def _test_table_shape():
     session_info = await _session("help_table_shape")
     msg = _FakeSession(session_info)
     cases = {
-        # 键为模块数量，值为 (列数, 行数)。列数取按高度上限计算的列数与最少列数中的较大值。
+        # 键为模块数量，值为 `(列数, 行数)`。列数取按高度上限计算的列数与最少列数中的较大值。
         1: (1, 1),
         2: (2, 1),
         3: (3, 1),
@@ -954,7 +954,7 @@ async def _test_table_is_fenced_by_blank_lines():
     session_info = await _session("help_table_fence")
     msg = _FakeSession(session_info)
     doc = {"args": [{"args": "~m c", "desc": "说明"}], "options": []}
-    # 模拟 ~help <模块> 的组装逻辑，包含简介、表格与作者信息。
+    # 模拟 `~help <模块>` 的组装逻辑，包含简介、表格与作者信息。
     elements = [Plain("模块简介\n", disable_joke=True)]
     elements += build_command_table(msg, doc, [])
     elements.append(Plain("模块作者：someone"))
@@ -1076,11 +1076,11 @@ def _test_format_table_code_edge_cases() -> bool:
         # 反引号数量必须多于内容中最长的连续反引号，避免行内代码在中途提前闭合。
         "a`b": "``a`b``",
         "a``b": "```a``b```",
-        # 内容以反引号开头或结尾时，两侧补充空格，避免与边界反引号合并。
+        # 内容以反引号开头或结尾时，两端补充空格，避免与边界反引号合并。
         "`x`": "`` `x` ``",
         # 行内代码无法保留换行，换行符折叠为空格。
         "a\nb": "`a b`",
-        # 空文本不生成空的行内代码标记。
+        # 空文本直接返回空字符串。
         "": "",
     }
     for raw, expected in cases.items():
@@ -1115,14 +1115,14 @@ async def _test_empty_group_skipped():
 @func_case
 async def test_clickable_modules(tester: Tester):
     """akaribot.modules.core.common_tools.help 可点击模块列表测试"""
-    await tester.test(_test_help_about_button_replaces_donate, "help 关于我们按钮测试")
+    await tester.test(_test_help_about_button_replaces_donate, "help 关于机器人按钮测试")
     await tester.test(_test_image_help_precedes_action_text_fallback, "无表格能力时图片帮助优先测试")
     await tester.test(_test_discord_detail_help_does_not_use_markdown_table, "Discord 详细帮助禁用 Markdown 表格测试")
     await tester.test(_test_image_flag_overrides_markdown_table, "--img 强制图片帮助测试")
     await tester.test(_test_image_template_omits_help_command, "图片内移除查看详情提示测试")
     await tester.test(_test_help_doc_template_places_desc_after_name, "模块描述紧随模块名称测试")
     await tester.test(_test_markdown_help_marks_module_type_with_emoji, "Markdown 模块详细帮助类型标记测试")
-    await tester.test(_test_help_doc_template_includes_regex_disable_tip, "图片详细帮助展示正则关闭提示测试")
+    await tester.test(_test_help_doc_template_includes_regex_disable_tip, "图片详细帮助展示正则停用提示测试")
     await tester.test(_test_image_templates_follow_dark_mode, "图片帮助深色模式测试")
     await tester.test(_test_action_text_payload, "标签命令与展示文案测试")
     await tester.test(_test_module_toggle_payloads, "模块开关状态标签测试")
@@ -1161,9 +1161,9 @@ async def test_clickable_modules(tester: Tester):
     await tester.test(_test_command_table_fills_stripped_command, "命令表填入剥离后命令测试")
     await tester.test(_test_command_table_escapes_pipes, "单元格竖线转义测试")
     await tester.test(_test_command_table_expands_columns, "命令表列数扩展测试")
-    await tester.test(_test_regex_is_wrapped_in_code, "正则包进行内代码测试")
+    await tester.test(_test_regex_is_wrapped_in_code, "正则包裹为行内代码测试")
     await tester.test(_test_format_table_code_edge_cases, "行内代码边界测试")
-    await tester.test(_test_empty_group_skipped, "空组跳过测试")
-    await tester.test(_test_degraded_keeps_module_names, "降级保留模块名测试")
+    await tester.test(_test_empty_group_skipped, "空分组跳过测试")
+    await tester.test(_test_degraded_keeps_module_names, "回退时保留模块名称测试")
 
     return tester

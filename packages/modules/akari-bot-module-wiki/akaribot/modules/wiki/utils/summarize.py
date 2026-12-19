@@ -8,7 +8,7 @@ import wikitextparser as wtp
 from akaribot.core.api import Logger
 
 # 引用来源、图库、代码块等标签的内容不属于正文。
-# wikitextparser 的 plain_text() 不剥离标签内容，因此必须预先清除。
+# wikitextparser 的 plain_text() 会保留标签内部文本，因此必须预先清除。
 NOISE_TAGS = frozenset(
     {
         "div",
@@ -27,12 +27,12 @@ NOISE_TAGS = frozenset(
 # 章节标题行，形如 `== 标题 ==` 或 `=== 子标题 ===`。
 _HEADING = re.compile(r"^={2,6}.*?={2,6}$")
 
-# MediaWiki 行为开关，例如 __TOC__、__NOTOC__、__NOEDITSECTION__。
+# MediaWiki 行为开关，例如 `__TOC__`、`__NOTOC__`、`__NOEDITSECTION__`。
 # 行为开关仅控制页面渲染而非正文内容，且 plain_text() 会将其原样保留。
 _BEHAVIOR_SWITCH = re.compile(r"__[A-Z][A-Z_]*__")
 
 # 分类链接与跨语言链接的目标前缀，例如 `Category:`、`分类:`、`de:`、`zh-hans:`。
-# 这 2 类链接不出现在渲染后的正文中，但 plain_text() 会将其还原为链接目标文本。
+# 这 2 类链接属于页面元信息，但 plain_text() 会将其还原为链接目标文本。
 _HIDDEN_LINK = re.compile(
     r"^\s*:?\s*(?:category|分类|分類|カテゴリ|kategorie|categoría|catégorie|категория"
     r"|[a-z]{2,3}(?:-[a-z0-9-]+)?)\s*:",
@@ -44,25 +44,25 @@ _HIDDEN_LINK = re.compile(
 # 因此必须在解析前直接替换文本。
 _SEMANTIC_LINK = re.compile(r"\[\[[^\[\]|]*?::((?:[^\[\]]|\[\[[^\[\]]*?\]\]|\[[^\[\]]*?\])*?)\]\]")
 
-# 未被 wikitextparser 识别的扩展标签，例如 Translate 扩展的 <translate>。
+# 未被 wikitextparser 识别的扩展标签，例如 Translate 扩展的 `<translate>`。
 # 这类标签包裹的是正文本身，仅去除标签并保留内容。
 _RESIDUAL_TAG = re.compile(r"</?[a-zA-Z][a-zA-Z0-9_:-]*(?:\s[^>]*?)?/?>")
 
 # 若语法结构未闭合或无法识别，此类标记会残留于输出中。
-# 此处直接舍弃对应行，正文缺失时避免生成包含残缺源码的摘要。
+# 此处直接舍弃对应行，避免在正文缺失时生成包含残缺源码的摘要。
 _UNPARSED_MARKUP = re.compile(r"\{\{|\}\}|\{\||\|\}|\[\[|\]\]")
 
 # TemplateData 扩展的标签，其内容为描述模板用法的 JSON。
 _TEMPLATEDATA = re.compile(r"<templatedata\s*>(.*?)</templatedata\s*>", re.I | re.S)
 
-# 句末标点包括中英文的句号、问号、叹号。英文标点必须后随空白，避免将小数点与缩写误判为句末标点。
+# 句末标点包括中英文的句号、问号、叹号。英文标点必须后随空白，避免将小数点与缩写误判定为句末标点。
 _SENTENCE_END = r"(.*?(?:!\s|\?\s|\.\s|！|？|。)).*"
 # 首句包含左括号时改用该模式，获取右括号之后的句末标点，避免在括号内部截断。
 _SENTENCE_END_AFTER_BRACKET = r"(.*?[)}\]>\"\'》】’”」）].*?(?:!\s|\?\s|\.\s|！|？|。)).*"
 _OPEN_BRACKET = r"[({\[>\"\'《【‘“「（]"
 
 # 首句短于此长度时追加第二句。“石头（Stone）是在主世界中大量存在的方块。”为 23 个字符，
-# 属于应当补充的范围。首句超过此长度的条目不追加第二句。
+# 属于应当补充的范围。首句达到或超过此长度的条目仅保留首句。
 MIN_FIRST_SENTENCE_LENGTH = 40
 MAX_SUMMARY_LENGTH = 250
 MAX_SUMMARY_LINES = 5
@@ -119,8 +119,8 @@ def _select_section(parsed: wtp.WikiText, section: str | None):
 
 
 def _templatedata_description(wikitext: str) -> str:
-    # 模板文档页的说明通常记录于 <templatedata> 的 description 字段中，外层
-    # {{TemplateData|...}} 会被视为模板剥离导致无法获取正文。提取的说明仍为 Wikitext，
+    # 模板文档页的说明通常记录于 `<templatedata>` 的 description 字段中，外层
+    # `{{TemplateData|...}}` 会被作为模板剥离，导致无法获取正文。提取的说明仍为 Wikitext，
     # 需要由调用方进一步清理。
     match = _TEMPLATEDATA.search(wikitext)
     if not match:
@@ -195,7 +195,7 @@ def _take_sentence(text: str) -> str | None:
         return None
     if re.findall(_OPEN_BRACKET, matched[0]):
         after_bracket = re.findall(_SENTENCE_END_AFTER_BRACKET, text, re.S | re.M)
-        # 括号未闭合时回退选取首个匹配结果，防止访问空列表触发 IndexError。
+        # 括号未闭合时回退选取首个匹配结果，防止访问空列表抛出 IndexError。
         if after_bracket:
             return after_bracket[0]
     return matched[0]

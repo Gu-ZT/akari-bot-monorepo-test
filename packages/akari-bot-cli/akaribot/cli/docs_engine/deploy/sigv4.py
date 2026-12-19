@@ -1,7 +1,7 @@
 """AWS Signature Version 4 的最小实现。
 
-仅覆盖 S3 需要的请求签名，固定签名 ``host``、``x-amz-content-sha256``、``x-amz-date``
-与会话令牌。查询参数按编码后的键值排序，路径段仅编码一次。
+仅实现 S3 所需的请求签名，固定签名 ``host``、``x-amz-content-sha256``、``x-amz-date``
+与会话令牌。查询参数按编码后的键值排序，路径段仅编码 1 次。
 """
 
 from __future__ import annotations
@@ -23,11 +23,11 @@ _UNRESERVED = "-_.~"
 
 @dataclass(frozen=True)
 class Credentials:
-    """一组 AWS 登录信息。
+    """一组 AWS 访问密钥。
 
     :param access_key: Access Key ID。
     :param secret_key: Secret Access Key。
-    :param session_token: 临时登录信息的会话令牌，长期登录信息为空字符串。
+    :param session_token: 临时密钥的会话令牌，长期密钥为空字符串。
     """
 
     access_key: str
@@ -36,10 +36,10 @@ class Credentials:
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Credentials:
-        """从环境变量读取登录信息。
+        """从环境变量读取 AWS 访问密钥。
 
         :param environ: 环境变量映射，默认读取 ``os.environ``。
-        :return: 登录信息。
+        :return: AWS 访问密钥。
         :raises DocsDeployError: Access Key ID 或 Secret Access Key 缺失。
         """
         source = os.environ if environ is None else environ
@@ -88,7 +88,7 @@ def sign_request(
 
     :param method: HTTP 方法。
     :param url: 完整请求地址，路径可以已编码。
-    :param credentials: 签名登录信息。
+    :param credentials: 签名密钥。
     :param region: 区域。
     :param service: 服务名称，S3 固定为 ``s3``。
     :param headers: 参与签名的附加请求标头。

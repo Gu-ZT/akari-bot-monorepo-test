@@ -6,11 +6,13 @@
 
 ## 安装
 
+请运行以下命令安装该适配器：
+
 ```bash
 akaribot module add [@module_name@]
 ```
 
-在源码目录内开发时使用可编辑安装，修改代码后重启适配器进程即可生效：
+在源码目录内开发时可使用可编辑安装，修改代码后重启适配器进程即可生效。安装命令如下：
 
 ```bash
 akaribot module add -e .
@@ -18,8 +20,8 @@ akaribot module add -e .
 
 ## 结构
 
-```
-pyproject.toml                                  # 分发元数据与 akaribot.adapters entry point
+```text
+pyproject.toml                                  # 包元数据与 akaribot.adapters entry point
 akaribot/adapters/[@module_name@]/
   __init__.py                                   # 包声明
   manifest.toml                                 # 包清单，包含配置表与登录信息字段（可选）
@@ -36,7 +38,7 @@ core 的发现层按 entry point 记录该包，运行时由守护进程导入 `
 ## 待完成
 
 1. `context.py` 的 17 个抽象方法均为空实现，请逐个接入平台 SDK。未实现的能力在 `features.py` 中保持 `False`，模块会自动回退。
-2. `bot.py` 的 `handle_message()` 需要完成平台事件到 `SessionInfo` 的字段映射，并在 `main()` 中启动平台 SDK 并注册回调。
+2. 在 `bot.py` 的 `handle_message()` 中完成平台事件到 `SessionInfo` 的字段映射，并在 `main()` 中启动平台 SDK、注册事件回调。
 3. `info.py` 的 `target_prefix_list` / `sender_prefix_list` 必须与实际场景类型一致，它们会写入 `target_id` / `sender_id` 前缀。
 
 {% if has_config | default(false) %}
@@ -46,7 +48,7 @@ core 的发现层按 entry point 记录该包，运行时由守护进程导入 `
 
 登录信息字段需要单独定义配置类，并在装饰器中传入 `secret=True`。`~config` 明文输出时默认隐藏该表，对应的配置注释表名带 `_secret` 后缀。
 
-`enable` 是守护进程的启动开关，保持 `False` 时该适配器不会上线。
+`enable` 是守护进程的启动开关，设为 `True` 后守护进程才会启动该适配器。
 {% endif %}
 {% if not (has_config | default(false)) %}
 ## 配置

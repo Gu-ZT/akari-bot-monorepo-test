@@ -14,8 +14,8 @@ from akaribot.core.logger import Logger
 from akaribot.core.utils.random import Random
 from akaribot.core.utils.timezone import core_now, core_tz
 
-# 花瓣余额关联在 Union 上，日额度也需要随之跨平台共享，因此存储不按客户端分桶。
-# 桶内同样按 Union 索引，防止同一发送者绑定多个平台账号后获取数倍的每日额度。
+# 花瓣余额关联在 Union 上，日额度同样跨平台共享，因此统一存入 Union 作用域。
+# 作用域内同样按 Union 索引，防止同一发送者绑定多个平台账号后获取数倍的每日额度。
 # 每日周期按触发场景的时区计算，记录中保存周期偏移量，跨场景共用同一条记录。
 PETAL_STORE_SCOPE = "Union"
 PETAL_CYCLE_STORE_KEY = f"{PETAL_STORE_SCOPE}|petalcycle"
@@ -48,12 +48,12 @@ async def gained_petal(msg: Bot.MessageSession, amount: int) -> I18NContextEleme
 
     :param msg: 消息会话。
     :param amount: 增加的花瓣数量。
-    :returns: 增加花瓣的提示消息。
+    :return: 增加花瓣的提示消息。
     """
     if CoreConfig.enable_petal and CoreConfig.enable_get_petal:
         limit = CoreConfig.petal_gained_limit
         amount = limit if amount > limit > 0 else amount
-        # 缺少发送者 Union 的会话不持有花瓣，并且 `union_id` 为空会污染存储桶的键。
+        # 缺少发送者 Union 的会话无法记录花瓣变动，且空的 `union_id` 会污染存储数据的键。
         sender_union_info = msg.session_info.sender_union_info
         union_id = msg.session_info.sender_union_id
         if not sender_union_info or not union_id:
@@ -102,7 +102,7 @@ async def lost_petal(msg: Bot.MessageSession, amount: int) -> I18NContextElement
 
     :param msg: 消息会话。
     :param amount: 减少的花瓣数量。
-    :returns: 减少花瓣的提示消息。
+    :return: 减少花瓣的提示消息。
     """
     if CoreConfig.enable_petal and CoreConfig.enable_get_petal:
         limit = CoreConfig.petal_lost_limit
@@ -157,7 +157,7 @@ async def cost_petal(msg: Bot.MessageSession, amount: int, send_prompt: bool = T
     :param msg: 消息会话。
     :param amount: 花费的花瓣数量。
     :param send_prompt: 花瓣不足时是否显示提示消息，默认为 True。
-    :returns: 是否成功处理。
+    :return: 是否成功处理。
     """
     if CoreConfig.enable_petal:
         sender_union_info = msg.session_info.sender_union_info

@@ -9,7 +9,7 @@ config_table = "module_maimai"
 config_schema_version = 1
 # 该包通过 module() 注册的全部模块名称。
 provides_modules = ["chunithm", "maimai", "maimai-regex"]
-# 供 --purge-data 使用。来源于 database/models.py 中的 Meta.table。
+# 供 --purge-data 使用，来自 database/models.py 中的 Meta.table。
 owned_tables = ["module_maimai_diving_prober_bind_info", "module_maimai_lxns_prober_bind_info"]
-# 用于去重校验的登录信息字段，对应舞萌查分服务密钥与令牌。
+# 用于去重校验的密钥与令牌字段，对应水鱼与落雪查分器的客户端密钥和开发者令牌。
 credential_fields = ["diving_fish_client_secret", "lxns_client_secret", "lxns_developer_token"]

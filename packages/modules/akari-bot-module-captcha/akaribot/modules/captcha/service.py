@@ -23,7 +23,7 @@ CAPTCHA_TIMEOUT_MINUTES_MIN = 1
 CAPTCHA_TIMEOUT_MINUTES_MAX = 7 * 24 * 60
 # 提醒节点按各场景的超时时长计算，分别在 10%、50%、90% 处提醒 1 次。
 CAPTCHA_REMINDER_PERCENTS = (10, 50, 90)
-# 移出前预留缓冲时间，使被移出的成员能够看到失败提示，避免消息随成员离群一并消失。
+# 移出成员前等待 5 秒，确保失败提示在成员被移出群聊前送达并可见。
 CAPTCHA_KICK_DELAY_SECONDS = 5
 KICK_REMOVED = "removed"
 KICK_FAILED = "failed"
@@ -52,13 +52,13 @@ async def trust_challenge(challenge: CaptchaChallenge) -> bool:
     try:
         async with union_mutation():
             # 等待平台解除禁止发言期间，账号或场景可能解绑。锁内按平台 ID 重新解析并重新读取验证记录，
-            # 避免旧 ORM 实例将信任记录写入旧 Union，或通过整行 save 撤销解绑 Hook 的重新关联。
-            # Trust 与 Challenge 必须在同一事务中更新，以免中途失败留下“已信任但仍待验证”的状态。
+            # 避免旧 ORM 实例将信任记录写入旧 Union，或通过整行保存撤销解绑 Hook 的重新关联。
+            # CaptchaTrust 与 CaptchaChallenge 必须在同一事务中更新，以免中途失败产生“已信任但仍待验证”的状态。
             async with in_transaction("default"):
                 fresh = await CaptchaChallenge.get_or_none(challenge_id=challenge.challenge_id)
                 if not fresh or fresh.status != "pending":
                     return False
-                # 事务内复用同一数据库连接，因此查询逐个 await 执行。
+                # 事务内复用同一数据库连接，因此各项查询按顺序等待完成。
                 target = await TargetUnionInfo.resolve_union(fresh.target_id, create=False)
                 sender = await SenderUnionInfo.resolve_union(fresh.sender_id, create=False)
                 if not target or not sender:
@@ -152,9 +152,9 @@ async def kick_challenge_member(challenge: CaptchaChallenge) -> str:
 
 
 async def expire_challenge(challenge: CaptchaChallenge, kick: bool) -> bool:
-    """将超时未完成的验证标记为超时。场景启用移出设置时继续移出成员。"""
-    # 先通过条件更新抢占 pending 状态，使同时发生的验证请求仅有一方成功，
-    # 避免成员刚通过验证又被按超时处理。抢占失败说明状态已被改写，直接放弃。
+    """将超时未完成的验证记录标记为超时。若场景启用移出设置，则继续移出成员。"""
+    # 先通过条件更新将 pending 状态更新为 timeout，确保并发的验证与超时处理仅有一方生效，
+    # 避免成员刚通过验证又被按超时处理。未更新任何记录说明状态已变更，直接返回。
     claimed = await CaptchaChallenge.filter(challenge_id=challenge.challenge_id, status="pending").update(
         status="timeout"
     )
@@ -205,7 +205,7 @@ async def process_pending_challenges() -> None:
     for challenge in challenges:
         minutes, kick = settings.get(challenge.target_union_id, (CAPTCHA_DEFAULT_TIMEOUT_MINUTES, False))
         timeout_seconds = minutes * 60
-        # 超时以投递时间为基准。验证记录可能因投递失败被复用，created_at 无法代表本次提醒的起始时间。
+        # 超时以投递时间为基准。验证记录可能因投递失败被复用，created_at 无法代表本次验证的起始时间。
         elapsed = (now - _as_utc(challenge.updated_at)).total_seconds()
         if elapsed >= timeout_seconds:
             await expire_challenge(challenge, kick)

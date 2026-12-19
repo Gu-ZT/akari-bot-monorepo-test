@@ -1,7 +1,6 @@
-""".agents/scripts/check_versions.py 的跳过豁免解析测试。
+""".agents/scripts/check_versions.py 的版本检查豁免解析测试。
 
-正文中提及 token 不视为声明，仅独立 trailer 才视为有效声明。豁免默认绑定至具体包名，
-避免正文中的说明文字意外关闭整段区间的检查。
+仅提交信息最后一段中的独立尾注（trailer）视为有效豁免声明，避免正文中的说明文字意外跳过整段区间的检查。豁免支持指定具体包名。
 """
 
 import importlib.util
@@ -16,7 +15,7 @@ from akaribot.testing import func_case, Tester
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL_PATH = REPO_ROOT / ".agents" / "scripts" / "check_versions.py"
 TOKEN = "Skip-Version"
-# 整段区间被放行的提交中，正文中 2 次提及历史标记，但从未包含独立 trailer。
+# 回归测试使用的真实提交哈希，其提交正文 2 次提及 `[skip-version]`，未包含独立尾注。
 POISONED_COMMIT = "b337364d3"
 # 版本检查依赖真实历史时易受区间内的豁免声明影响，因此用例创建独立仓库测试数据。
 FIXTURE_ROOT_PYPROJECT = '[tool.uv.workspace]\nmembers = ["packages/*"]\n'
@@ -171,12 +170,12 @@ def _test_downgrade_is_a_violation():
 @func_case
 async def test_check_versions(tester: Tester):
     """check_versions 版本检查豁免解析测试。"""
-    await tester.test(_test_prose_mention_is_not_an_exemption, "正文提到 token 不算声明")
-    await tester.test(_test_real_guard_commit_is_not_an_exemption, "真实事故提交不再放行区间")
-    await tester.test(_test_only_last_paragraph_counts, "只认最后一段的 trailer")
-    await tester.test(_test_exemption_can_name_packages, "豁免可绑定到具体分发")
-    await tester.test(_test_empty_exemption_value_is_an_error, "trailer 无取值时报错")
-    await tester.test(_test_guard_reports_unbumped_packages_after_split, "拆分后区间仍能抓出未升版本包")
-    await tester.test(_test_new_packages_do_not_count_as_unbumped, "新建包不报未升版本")
-    await tester.test(_test_downgrade_is_a_violation, "版本下调不能通过版本守卫")
+    await tester.test(_test_prose_mention_is_not_an_exemption, "正文中提及豁免标记不视为有效声明")
+    await tester.test(_test_real_guard_commit_is_not_an_exemption, "正文包含 [skip-version] 的真实提交不触发豁免")
+    await tester.test(_test_only_last_paragraph_counts, "仅识别最后一段中的尾注")
+    await tester.test(_test_exemption_can_name_packages, "豁免可绑定至具体包名")
+    await tester.test(_test_empty_exemption_value_is_an_error, "尾注缺少取值时抛出异常")
+    await tester.test(_test_guard_reports_unbumped_packages_after_split, "区间检查可识别未升级版本的包并支持豁免")
+    await tester.test(_test_new_packages_do_not_count_as_unbumped, "新增成员包无需升级版本")
+    await tester.test(_test_downgrade_is_a_violation, "版本下调时判定为违规")
     return tester

@@ -1,10 +1,12 @@
 # akari-bot-module-whois
 
-查询 WHOIS 信息。
+`akari-bot-module-whois` 提供 AkariBot 的 `whois` 模块，用于查询域名的 WHOIS 注册信息。
 
 ## 安装
 
 Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+
+请执行以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-whois

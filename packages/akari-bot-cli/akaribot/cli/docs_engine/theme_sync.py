@@ -30,7 +30,7 @@ class ThemeSyncResult:
 
     :param repo: 执行 git 的仓库根目录。
     :param path: 主题子模块目录。
-    :param before: 同步前的工作区提交，未初始化时为空字符串，回退为父仓库记录的提交。
+    :param before: 同步前的工作区提交，未初始化时回退为父仓库记录的提交。
     :param after: 同步后的工作区提交。
     :param changed: 提交是否变化或是否为首次初始化。
     :param log: git 输出。
@@ -77,12 +77,12 @@ def sync_theme_submodule(
     runner: Runner | None = None,
     log: LogSink | None = None,
 ) -> ThemeSyncResult:
-    """同步主题模板子模块至远端最新提交。
+    """同步主题模板子模块至远程最新提交。
 
     :param instance_root: 实例根目录。
     :param explicit_repo: 明确指定的仓库路径，默认从 CLI 源码目录或实例根目录定位。
-    :param runner: git 执行器，测试可注入。
-    :param log: git 输出行回调。
+    :param runner: git 执行器，可供测试注入。
+    :param log: git 输出行回调函数。
     :return: 同步结果。
     :raises DocsError: 仓库缺失、git 不可用或同步失败。
     """

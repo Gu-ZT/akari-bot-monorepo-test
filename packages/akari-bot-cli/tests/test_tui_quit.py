@@ -157,8 +157,8 @@ async def _test_fatal_exception_emits_traceback_and_crash_log() -> bool:
 async def test_tui_quit(tester: Tester):
     i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [i18n.locales_dir()], "akaribot-cli")
     i18n.connect_locale_snapshot("akaribot-cli")
-    await tester.test(_test_dirty_quit_keeps_or_discards, "退出确认保护配置编辑且连发不叠框")
-    await tester.test(_test_hidden_dirty_database_and_busy_quit, "退出同时提示隐藏页数据库编辑和后台任务")
+    await tester.test(_test_dirty_quit_keeps_or_discards, "退出确认保护配置编辑且连续触发仅保留单层确认框")
+    await tester.test(_test_hidden_dirty_database_and_busy_quit, "退出时同时提示隐藏页面数据库编辑和后台任务")
     await tester.test(_test_clean_quit_has_no_dialog, "无未保存内容和任务时直接退出")
     await tester.test(_test_cancel_quit_restores_edit_focus, "取消退出恢复字段输入焦点")
     await tester.test(

@@ -10,7 +10,7 @@ authors = [
     { name = "bugungu" },
     { name = "DoroWolf" },
 ]
-description = "获取一言。"
+description = "AkariBot 的一言模块，用于从一言 API 获取随机句子，支持指定类型与繁体中文转换。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

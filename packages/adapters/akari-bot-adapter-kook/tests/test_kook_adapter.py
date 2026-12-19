@@ -1,9 +1,9 @@
-"""KOOK 消息适配器的媒体可用性单元测试。"""
+"""KOOK 适配器的媒体可用性单元测试。"""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-# KOOK 客户端在导入阶段即构造 Bot，未配置有效令牌时会触发 ValueError，此处使用模拟 Bot 完成导入。
+# KOOK 客户端在导入阶段即构造 Bot，未配置有效令牌时会抛出 ValueError。此处使用模拟 Bot 完成导入。
 with patch("khl.Bot", return_value=SimpleNamespace()):
     import akaribot.adapters.kook.context as kook_context
     from akaribot.adapters.kook.context import KOOKContextManager

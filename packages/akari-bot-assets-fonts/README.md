@@ -1,6 +1,6 @@
 # akari-bot-assets-fonts
 
-提供 AkariBot 字体资源包，包含 Noto Sans CJK 与 Noto Sans Symbols2，供需要绘制图片的模块声明依赖后安装。
+`akari-bot-assets-fonts` 是 AkariBot 的字体资源包，提供 Noto Sans CJK 与 Noto Sans Symbols2 字体，供需要绘制图片的模块作为依赖安装。
 
 ## 安装
 

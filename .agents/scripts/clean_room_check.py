@@ -1,10 +1,8 @@
 """干净环境安装验证，使用正式发布的 wheel 验证用户实际安装体验。
 
-开发阶段的 workspace 覆盖会忽略内部版本约束（`[tool.uv.sources]` 会使任意约束都能通过安装），
-因此必须按“从 wheel 安装”的路径验证。
+开发阶段的 workspace 覆盖会忽略内部版本约束（`[tool.uv.sources]` 会使任意约束均能通过安装），因此必须按“从 wheel 安装”的路径验证。
 
-该工具构建全部包，再在全新 venv 中按组合安装，最后通过 `PackageRegistry.discover()` 检查发现结果与兼容性。
-发布前必须运行该工具。
+该工具构建全部包，再在全新虚拟环境（venv）中按组合安装，最后通过 `PackageRegistry.discover()` 检查发现结果与兼容性。发布前必须运行该工具。
 
 用法：
 
@@ -196,7 +194,7 @@ def fetch_url(url: str, attempts: int = 6) -> bytes:
 def download_release_files(index_url: str, manifest_path: Path, output: Path) -> bool:
     """从索引下载一批已发布产物，并按发行清单核验名称与 SHA256。
 
-    TestPyPI 试运行时先验证远端文件与本次构建产物是否完全一致，确保后续安装验证的是同一批产物。
+    TestPyPI 试运行时先验证远程文件与本次构建产物是否完全一致，确保后续安装验证的是同一批产物。
 
     :param index_url: 索引基础地址，例如 `https://test.pypi.org`。
     :param manifest_path: 批量发行清单。
@@ -242,8 +240,7 @@ def download_release_files(index_url: str, manifest_path: Path, output: Path) ->
 def verify_local_index(index_url: str) -> bool:
     """逐级确认静态索引可用，依次检查索引首页是否列出项目、项目页是否提供产物以及产物是否可下载。
 
-    安装阶段的 404 仅表现为“Failed to fetch”，无法区分索引首页、项目页或文件缺失，该检查会将
-    失败点连同地址写入日志。
+    安装阶段的 404 仅表现为“Failed to fetch”，无法区分索引首页、项目页或文件缺失，该检查会将失败点连同地址写入日志。
 
     :param index_url: 索引基础地址。
     :return: 3 级检查均通过时返回 True。
@@ -287,7 +284,7 @@ def verify_local_index(index_url: str) -> bool:
 
 
 def check_index_all_combo(index_url: str, offline: bool = False) -> bool:
-    """按索引地址安装本批全部内部成员包，验证索引可解析完整集合。
+    """按索引地址安装全部内部成员包，验证索引可解析完整集合。
 
     :param index_url: 索引基础地址（静态索引或 Warehouse 均可）。
     :param offline: 是否仅使用本机缓存。
@@ -460,7 +457,7 @@ def check_combo(
                     "install",
                     "--python",
                     str(venv_python(venv)),
-                    # 外部依赖从索引解析，内部约束同时限定至当前构建的 wheel，避免远端版本掩盖源码遗漏。
+                    # 外部依赖从索引解析，内部约束同时限定至当前构建的 wheel，避免远程版本掩盖源码遗漏。
                     "--find-links",
                     str(staged),
                     "--constraint",
@@ -604,7 +601,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="tools/build_local_index.py 生成的静态 PEP 503 索引地址，直接从该索引安装",
     )
-    parser.add_argument("--manifest", type=Path, help="批量发行清单路径，用于核验远端文件 SHA256（索引模式必填）")
+    parser.add_argument("--manifest", type=Path, help="批量发行清单路径，用于核验远程文件 SHA256（索引模式必填）")
     parser.add_argument("--download-dir", type=Path, default=Path("dist-indexed"), help="索引产物的下载目录")
     parser.add_argument(
         "--offline",

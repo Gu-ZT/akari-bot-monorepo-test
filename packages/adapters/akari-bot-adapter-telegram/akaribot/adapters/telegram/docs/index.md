@@ -22,11 +22,15 @@ akaribot module add akari-bot-adapter-telegram
 
 <ModuleConfig table="bot_telegram" secret instance="telegram" />
 
+公开配置表 `bot_telegram` 包含以下字段：
+
 <ModuleConfigFields table="bot_telegram" />
+
+密钥配置表 `bot_telegram_secret` 包含以下字段：
 
 <ModuleConfigFields table="bot_telegram_secret" />
 
-写入示例：
+以下示例通过 CLI 启用适配器并设置机器人令牌：
 
 ```sh
 akaribot config set enable true --table bot_telegram
@@ -35,22 +39,27 @@ akaribot config set telegram_token <令牌> --table bot_telegram_secret
 
 ## 必填信息
 
+配置机器人接入时涉及以下字段：
+
 - `telegram_token`：通过 BotFather 创建机器人后获取。
-- 机器人需要位于目标群组中，并具备读取消息、发送消息、删除消息与限制成员的权限。
-- 使用自建 Bot API 服务时填写 `telegram_api_url`，该地址作为 API 基础地址。
+- `telegram_api_url`：使用自建 Bot API 服务时填写，作为 API 基础地址。使用官方服务时可不填写。
+
+在群组中使用时，需要将机器人加入目标群组，并授予读取消息、发送消息、删除消息与限制成员的权限。
 
 ## 平台能力
 
 <AdapterCapabilities adapter="telegram" />
 
-- 文档附件按媒体类型（MIME 类型）归入图片、音频或视频。
+平台特性补充说明：
+
+- 文档附件按多用途互联网邮件扩展（MIME）类型归入图片、音频或视频。
 - 按钮回调与行内查询均可触发命令。
-- 群组管理覆盖禁止发言、踢出与封禁。
+- 群组管理支持禁止发言、踢出与封禁。
 
 ## 私聊与群聊
 
 - 私聊的目标前缀为 `Telegram|Private`，群组为 `Telegram|Group`，超级群组为 `Telegram|Supergroup`，频道为 `Telegram|Channel`。
-- 私聊不需要 `@` 机器人。其他聊天场景是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
+- 私聊中无需 `@` 机器人。其他聊天场景是否必须 `@` 机器人，由 core 的 `config.mention_required` 控制。
 - 以匿名管理员或频道身份发送的消息均缺少用户来源，适配器直接忽略。
 
 ## 外部依赖

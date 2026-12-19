@@ -2,14 +2,11 @@
 
 基准文件用于记录当前允许的既有失败条目，便于识别新增失败。
 
-测试运行器遇到任何失败都会返回非 0 退出码。CI 会将 JUnit 报告传入该工具与基准清单逐项比对，
-最终成败以退出码为准。
+测试运行器遇到任何失败均会返回非 0 退出码。CI 会将 JUnit 报告传入该工具与基准清单逐项对比，最终成败以退出码为准。
 
-新增失败、基准中已修复的残留条目，以及同名用例的失败类型或错误消息变化，均会判定为检查失败。
-既有失败修复后必须同步从基准清单中移除对应条目。
+新增失败、基准中已修复的残留条目，以及同名用例的失败类型或错误消息变化，均会判定为检查失败。既有失败修复后必须同步从基准清单中移除对应条目。
 
-CI 将用例拆分为多个分片并行执行，每个分片各生成 1 份 JUnit 报告。该工具会先合并多份报告再与基准对比，
-因此整个仓库仅需维护 1 份基准清单，与分片数量无关。
+CI 将用例拆分为多个分片并行执行，每个分片生成 1 份 JUnit 报告。该工具会先合并多份报告再与基准对比，因此整个仓库仅需维护 1 份基准清单，与分片数量无关。
 
 用法：
     python .agents/scripts/check_test_baseline.py --junit junit.xml --baseline .agents/scripts/test_baseline.txt
@@ -50,7 +47,7 @@ class Failure:
     message: str
 
     def line(self) -> str:
-        """基准文件中的一行记录。"""
+        """返回基准文件中的单行记录。"""
         return SEPARATOR.join((self.name, self.kind, self.message))
 
 
@@ -96,14 +93,13 @@ def read_baseline(path: Path) -> list[Failure]:
 def compare(baseline: list[Failure], actual: list[Failure]) -> tuple[list[str], list[str], list[str]]:
     """比较基准清单与实际失败记录。
 
-    对比结果分为 3 类，依次为仅存在于基准中的已修复条目、仅存在于实际结果中的新增失败，
-    以及同名但失败类型或错误消息有变化的条目。
+    对比结果分为 3 类，依次为仅存在于基准中的已修复条目、仅存在于实际结果中的新增失败，以及同名但失败类型或错误消息有变化的条目。
 
     同名用例的内容变化仅归入第 3 类，避免同一条变动同时出现在已修复和新增列表中。
 
     :param baseline: 基准记录。
     :param actual: 实际记录。
-    :return: 由已修复、新增失败与内容变化 3 组格式化文本行列表组成的三元组。
+    :return: 由已修复、新增失败与内容变化 3 组格式化文本行组成的三元组。
     """
     by_name_baseline: dict[str, list[Failure]] = {}
     by_name_actual: dict[str, list[Failure]] = {}
@@ -157,7 +153,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """主入口函数，返回进程退出码，0 表示清单一致或基准更新成功，1 表示清单不一致，2 表示文件不可读、格式无效或写入失败。"""
+    """命令行主入口。
+
+    :param argv: 命令行参数，省略时读取 `sys.argv[1:]`。
+    :return: 进程退出码。0 表示清单一致或基准更新成功，1 表示清单不一致，2 表示文件不可读、格式无效或写入失败。
+    """
     args = build_parser().parse_args(argv)
     junit_paths = args.junit or [DEFAULT_JUNIT]
     actual: list[Failure] = []

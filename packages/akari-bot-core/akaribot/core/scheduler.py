@@ -122,7 +122,7 @@ class SchedulerLifecycle:
             if current is None:
                 return None
 
-            # maintenance 先关闭任务入口，再获取该锁等待已调度协程进入检查点。
+            # `maintenance_window` 先关闭任务入口，再获取该锁等待已调度协程进入检查点。
             # 已提交但尚未开始执行的协程在此检测到关闭状态后直接退出。
             async with cls._launch_lock:
                 if not cls._accepting_jobs:
@@ -256,7 +256,7 @@ class SchedulerLifecycle:
 
     @classmethod
     def start(cls) -> None:
-        """启动全局 Scheduler。重复调用保持幂等。"""
+        """启动全局 Scheduler，重复调用具备幂等性。"""
         cls.prepare()
         try:
             Scheduler.start()
@@ -351,8 +351,8 @@ class SchedulerLifecycle:
 
                 Scheduler.add_listener(on_shutdown, EVENT_SCHEDULER_SHUTDOWN)
                 try:
-                    # AsyncIOScheduler.shutdown() 仅将实际的关闭回调排入事件循环。
-                    # 等待 shutdown event 才能确保业务协程完全退出。
+                    # `AsyncIOScheduler.shutdown()` 仅将实际的关闭回调排入事件循环。
+                    # 等待关闭事件才能确保业务协程完全退出。
                     Scheduler.shutdown(wait=False)
                     await stopped.wait()
                 finally:

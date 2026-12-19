@@ -1,4 +1,6 @@
-使用该模块前，请先在实例目录的 `data/module/ai/` 下创建 `llm_api_list.yaml`。缺少该文件时，模块无法正常运行。
+使用该模块前，请先在实例目录的 `data/module/ai/` 中创建 `llm_api_list.yaml`。缺少该文件时，模块无法正常运行。
+
+说明：
 
 - 实例目录由环境变量 `AKARI_INSTANCE_DIR` 指定，未设置时使用进程当前工作目录。
 - 需要启用图片生成与编辑功能时，在同一目录下创建 `image_api.yaml`。
@@ -18,6 +20,8 @@
 
 对于仅按 Token 数量计费的模型，价格字段直接填写在模型配置项顶层。
 
+以下为基础配置示例：
+
 ```yaml
 llm_api_list:
   - api_key: sk-1145141919810
@@ -35,6 +39,8 @@ llm_api_list:
 ### 计费配置示例
 
 对于采用按次计费、混合计费、阶梯计费或峰谷计费的模型，价格字段填写在 `billing` 中。
+
+以下为计费配置示例：
 
 ```yaml
 llm_api_list:
@@ -76,39 +82,41 @@ llm_api_list:
 
 ### 基础参数
 
-* `api_key`：大语言模型 API 的 API Key。
-* `api_url`：大语言模型 API 的 URL。
-* `model_name`：大语言模型的名称。
-* `endpoint`：大语言模型 API 的类型，支持以下取值：
+- `api_key`：大语言模型接口的 API 密钥。
+- `api_url`：大语言模型 API 的 URL。
+- `model_name`：大语言模型的名称。
+- `endpoint`：大语言模型 API 的类型，支持以下取值：
 
-  * `openai`（默认）：OpenAI Chat Completions API。
-  * `openai-response`：OpenAI Responses API。
-  * `anthropic`：Anthropic Messages API。
-  * `gemini`：Gemini GenerateContent API。
-  * `gemini-interaction`：Gemini Interactions API。
+  - `openai`（默认）：OpenAI Chat Completions API。
+  - `openai-response`：OpenAI Responses API。
+  - `anthropic`：Anthropic Messages API。
+  - `gemini`：Gemini GenerateContent API。
+  - `gemini-interaction`：Gemini Interactions API。
 
 ### 可选参数
 
-* `name`：向用户展示的名称。
+- `name`：向用户展示的名称。
 
-  * 若为空，默认与 `model_name` 相同。
-  * 多个配置项的 `name` 重复时，模块不加载这些配置项。
+  - 若为空，默认与 `model_name` 相同。
+  - 多个配置项的 `name` 重复时，模块不加载这些配置项。
 
-* `superuser`：是否仅限超级用户使用。
+- `superuser`：是否仅限超级用户使用。
 
-  * `true`：仅限超级用户使用。
-  * `false` 或 `null`：无需权限。
+  - `true`：仅限超级用户使用。
+  - `false` 或 `null`：所有用户均可使用。
 
 ### 生成参数
 
-以下参数用于覆盖模块配置中的同名默认值，未设置时沿用模块配置：
+以下参数用于覆盖模块配置中的对应默认值，未设置时沿用模块配置：
 
-* `temperature`：模型的采样温度参数。
-* `top_p`：模型的核采样概率阈值。
-* `top_logprobs`：模型返回对数概率的候选 Token 数量，取值范围为 0 到 20。
-* `reasoning_effort`：模型的思考强度。取值为 `none` 时不启用思维链。
+- `temperature`：模型的采样温度参数。
+- `top_p`：模型的核采样概率阈值。
+- `top_logprobs`：模型返回对数概率的候选 Token 数量，取值范围为 0 到 20。
+- `reasoning_effort`：模型的思考强度。取值为 `none` 时不启用思维链。
 
-`temperature`、`top_p` 与 `top_logprobs` 可明确设置为 `null`，表示不向模型传递该参数，适用于不支持相应参数的模型。
+将 `temperature`、`top_p` 或 `top_logprobs` 明确设为 `null` 时，请求中会省略对应字段，适用于不支持相应参数的模型。
+
+以下为生成参数配置示例：
 
 ```yaml
 llm_api_list:
@@ -133,7 +141,9 @@ llm_api_list:
 
 ## 计费配置
 
-`billing` 指定模型的计费方式：
+`billing` 用于指定模型的计费方式。
+
+示例：
 
 ```yaml
 billing:
@@ -152,6 +162,8 @@ billing:
 
 `token` 为默认的 Token 计费模式。
 
+示例：
+
 ```yaml
 billing:
   type: token
@@ -161,11 +173,13 @@ billing:
   price_out: 50
 ```
 
-该模式按照输入 Token、缓存命中 Token 与输出 Token 分别计算费用。
+该模式按照输入 Token、缓存命中 Token、缓存写入 Token 与输出 Token 分别计算费用。
 
 ### `per_call`
 
 `per_call` 按 API 调用次数收取固定费用。
+
+示例：
 
 ```yaml
 billing:
@@ -178,6 +192,8 @@ billing:
 ### `hybrid`
 
 `hybrid` 同时启用按次计费与 Token 计费。
+
+示例：
 
 ```yaml
 billing:
@@ -197,12 +213,12 @@ billing:
 
 以下参数的单位均为 **花瓣 / 1M Token**：
 
-* `price_in`：百万输入 Token 所需的花瓣数量。
-* `price_cache_read`：百万输入缓存命中 Token 所需的花瓣数量。
-* `price_cache_write`：百万输入缓存写入 Token 所需的花瓣数量。
-* `price_out`：百万输出 Token 所需的花瓣数量。
+- `price_in`：每 1M 输入 Token 所需的花瓣数量。
+- `price_cache_read`：每 1M 输入缓存命中 Token 所需的花瓣数量。
+- `price_cache_write`：每 1M 输入缓存写入 Token 所需的花瓣数量。
+- `price_out`：每 1M 输出 Token 所需的花瓣数量。
 
-计费仅读取 `price_cache_read` 与 `price_cache_write`，`price_cache` 不是有效字段。缓存写入价格仅在模型 API 返回缓存写入 Token 数量时生效。
+计费仅读取 `price_cache_read` 与 `price_cache_write`。缓存写入价格仅在模型 API 返回缓存写入 Token 数量时生效。
 
 若未设置，默认值为 `0`。
 
@@ -214,13 +230,17 @@ billing:
 
 `call_price` 表示每次 API 调用固定扣除的花瓣数量。
 
+示例：
+
 ```yaml
 billing:
   type: per_call
   call_price: 10
 ```
 
-在 `hybrid` 模式下，`call_price` 与 Token 费用同时计算：
+在 `hybrid` 模式下，`call_price` 与 Token 费用同时计算。
+
+示例：
 
 ```yaml
 billing:
@@ -237,6 +257,8 @@ billing:
 ## 阶梯计费
 
 `tiers` 按上下文长度设置不同的 Token 单价。
+
+示例：
 
 ```yaml
 tiers:
@@ -269,6 +291,8 @@ context_threshold: 131072
 
 `time_rules` 按实例时区的时间与星期设置不同的 Token 单价。
 
+示例：
+
 ```yaml
 time_rules:
   - time_range: "00:00-08:30"
@@ -295,19 +319,21 @@ time_range: "00:00-08:30"
 
 `week` 用于指定适用的星期。
 
+示例：
+
 ```yaml
 week: [1, 2, 3, 4, 5, 6, 7]
 ```
 
-其中：
+说明：
 
-* `1`：星期一
-* `2`：星期二
-* `3`：星期三
-* `4`：星期四
-* `5`：星期五
-* `6`：星期六
-* `7`：星期日
+- `1`：星期一
+- `2`：星期二
+- `3`：星期三
+- `4`：星期四
+- `5`：星期五
+- `6`：星期六
+- `7`：星期日
 
 ---
 
@@ -315,15 +341,17 @@ week: [1, 2, 3, 4, 5, 6, 7]
 
 `tiers` 与 `time_rules` **不能同时生效**。
 
-若同一个模型同时配置了 `tiers` 与 `time_rules`，二者均会失效，系统会直接忽略这 2 项规则。
+若同一模型同时配置了 `tiers` 与 `time_rules`，二者均会失效，计费回退至基础价格。
 
-因此，若需要使用阶梯计费，请勿同时配置 `time_rules`。若需要使用峰谷计费，请勿同时配置 `tiers`。
+因此，请勿在同一模型中同时配置 `tiers` 与 `time_rules`。
 
 ---
 
 ## 顶层价格字段
 
-价格字段也可直接配置在模型配置的顶层：
+价格字段也可直接配置在模型配置项的顶层。
+
+可配置的顶层价格字段示例如下：
 
 ```yaml
 price_in: 50
@@ -332,7 +360,7 @@ price_cache_write: 40
 price_out: 50
 ```
 
-例如：
+完整配置示例如下：
 
 ```yaml
 llm_api_list:
@@ -346,7 +374,7 @@ llm_api_list:
     price_cache_write: 40
 ```
 
-该方式等价于基础的 Token 计费配置：
+该方式等价于以下基础 Token 计费配置：
 
 ```yaml
 billing:
@@ -367,17 +395,17 @@ billing:
 
 例如 `deepseek-v4-pro` 模型的价格如下：
 
-* **输入**：¥9 / 1M Token
-* **缓存输入**：¥0.3 / 1M Token
-* **输出**：¥27 / 1M Token
+- **输入**：¥9 / 1M Token
+- **缓存输入**：¥0.3 / 1M Token
+- **输出**：¥27 / 1M Token
 
 计算方法：
 
-* **输入成本**：¥9 / 1M Token = 900 花瓣 / 1M Token
-* **缓存成本**：¥0.3 / 1M Token = 30 花瓣 / 1M Token
-* **输出成本**：¥27 / 1M Token = 2700 花瓣 / 1M Token
+- **输入成本**：¥9 / 1M Token = 900 花瓣 / 1M Token
+- **缓存成本**：¥0.3 / 1M Token = 30 花瓣 / 1M Token
+- **输出成本**：¥27 / 1M Token = 2700 花瓣 / 1M Token
 
-据此设置：
+对应的配置示例如下：
 
 ```yaml
 billing:
@@ -393,7 +421,9 @@ billing:
 
 ## 图片生成与编辑
 
-`image_api.yaml` 同样放在实例目录的 `data/module/ai/` 下。该文件存在且 `model_name` 非空时，模块会向模型注册 `generate_image` 与 `edit_image` 工具。
+`image_api.yaml` 同样保存在实例目录的 `data/module/ai/` 中。该文件存在且 `model_name` 非空时，模块会向模型注册 `generate_image` 与 `edit_image` 工具。
+
+配置示例：
 
 ```yaml
 image_api:
@@ -408,9 +438,11 @@ image_api:
     default: 8
 ```
 
-* `base_url`、`api_key` 为空时沿用当前对话模型的地址与密钥。
-* `costs` 以花瓣为单位表示单次调用费用，可填写固定数值或按参数查找的对照表。查找顺序为 `尺寸:品质` → 品质 → 尺寸 → `default` → `auto` → 第一个数值。
-* 修改配置后需要重启机器人或重新加载 `ai` 模块。
+说明：
+
+- `base_url`、`api_key` 为空时沿用当前对话模型的地址与密钥。
+- `costs` 以花瓣为单位表示单次调用费用，可填写固定数值或按参数查找的对照表。查找顺序为 `尺寸:品质` → 品质 → 尺寸 → `default` → `auto` → 第一个数值。
+- 修改配置后需要重启机器人或重新加载 `ai` 模块才能生效。
 
 ---
 
@@ -577,7 +609,7 @@ billing:
   price_cache_write: 40
 ```
 
-This mode calculates the cost based on input tokens, cached input tokens, and output tokens.
+This mode calculates the cost based on input tokens, cached input read tokens, cached input write tokens, and output tokens.
 
 ### `per_call`
 
@@ -618,7 +650,7 @@ The following parameters are measured in **petals per 1M tokens**:
 * `price_cache_write`: Number of petals required per 1M input tokens written to cache.
 * `price_out`: Number of petals required per 1M output tokens.
 
-Only `price_cache_read` and `price_cache_write` are read for billing; `price_cache` is not a valid field. Cache write pricing is applied when the model API reports cache creation token usage.
+Only `price_cache_read` and `price_cache_write` are read for billing. Cache write pricing is applied when the model API reports cache creation token usage.
 
 If omitted, the default value is `0`.
 

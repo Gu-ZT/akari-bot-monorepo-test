@@ -1,7 +1,8 @@
 """数据库页，提供已注册数据表与数据项的浏览功能，并通过模态框确认写入操作。
 
-本地默认运行时按需启动短驻 core ``data worker`` 子进程复用数据库连接，自定义执行器或外部 CLI 覆盖时通过
-``akaribot db`` 子进程执行。内容区不足 :data:`SIDE_BY_SIDE_MIN_WIDTH` 列时，表清单、数据项与编辑区分为 2 行显示。
+本机默认运行时按需启动短期驻留 core ``data worker`` 子进程以复用数据库连接，使用自定义执行器或外部 CLI 时通过 ``akaribot db`` 子进程执行。
+
+内容区不足 :data:`SIDE_BY_SIDE_MIN_WIDTH` 列时，表清单、数据项与编辑区分为 2 行显示。
 """
 
 from __future__ import annotations
@@ -35,9 +36,9 @@ from akaribot.cli.tui.client import (
 
 # 仅加载当前页，避免一次读取大量数据。分页与总数由 core 计算。
 PAGE_LIMIT = 50
-# 短驻数据工作进程空闲 60 秒后自动退出，释放数据库连接与内存。
+# 短期驻留数据工作进程空闲 60 秒后自动退出，释放数据库连接与内存。
 WORKER_IDLE_TIMEOUT_SECONDS = 60
-# 优雅停机等待上限，超时后由终止信号收尾，防止界面退出阻塞。
+# 工作进程平滑停止的最长等待时间（秒），超时后发送终止信号以防止界面退出阻塞。
 WORKER_STOP_SECONDS = 2.0
 # 3 栏并排所需的最小内容宽度为表清单 26 列、数据项 32 列（4 个翻页按钮的自然宽度）与编辑区 34 列。
 # 窄屏幕终端采用 2 行布局，为数据项和编辑区保留可读宽度。
@@ -99,8 +100,8 @@ _NARROW_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
 class ColumnInfo:
     """一个列的类型信息。
 
-    :param name: 列名，取自模型的字段名称。
-    :param type: 模型字段的类型名称，如 ``CharField``。
+    :param name: 列名，来自模型的字段名称。
+    :param type: 模型字段的类型名称，例如 ``CharField``。
     :param null: 是否允许空值。
     :param pk: 是否为主键列。
     :param default: 模型声明的默认值。由模型自行确定时为 ``None``。
@@ -124,7 +125,7 @@ class ColumnInfo:
 class TableInfo:
     """一张已注册模型对应的表。
 
-    :param name: 表标识，如 ``module_status``。
+    :param name: 表标识，例如 ``module_status``。
     :param model: 模型类名。
     :param rows: 表内数据项条数。
     :param package: 声明该表的已安装包。无法获取时为空字符串。
@@ -174,7 +175,7 @@ class RowQuery:
         return not self.filters and not self.search
 
     def with_filter(self, condition: str) -> RowQuery:
-        """追加一条筛选条件。重复的条件不重复添加。"""
+        """追加一条筛选条件。已存在相同条件时保持不变。"""
         text = condition.strip()
         if not text or text in self.filters:
             return self
@@ -185,7 +186,7 @@ class RowQuery:
         return replace(self, search=keyword.strip())
 
     def summary(self) -> str:
-        """返回供状态栏展示的一行说明。"""
+        """返回供状态栏展示的单行说明。"""
         separator = i18n.t("cli.common.list_separator")
         parts = list(self.filters)
         if self.search:
@@ -236,7 +237,7 @@ class WriteResult:
     """一次写入的结果。
 
     :param ok: 子进程是否成功。
-    :param message: 一行结论，用于状态栏与通知。
+    :param message: 单行结论，用于状态栏与通知。
     :param detail: 失败时的补充信息，通常为子进程输出或错误原因。
     """
 
@@ -263,7 +264,7 @@ class WritePlan:
     values: tuple[tuple[str, str], ...] = ()
 
     def summary(self) -> str:
-        """返回供状态栏展示的一行说明，列出将更改的列与新旧值。"""
+        """返回供状态栏展示的单行说明，列出将更改的列与新旧值。"""
         if self.kind == "delete":
             return i18n.t("cli.tui.database.confirm_delete", table=self.table, pk=self.key)
         if self.kind == "insert":
@@ -667,7 +668,7 @@ class _DataWorkerClient:
                     code = proc.poll()
                 detail = self._stderr_text()
                 self._close_locked(graceful=False)
-                # 旧版 core 不识别 worker 子命令时以退出码 2 结束，调用方据此回退单次子进程。
+                # 旧版 core 无法识别 `worker` 子命令时会返回退出码 2，调用方据此回退至单次子进程调用。
                 if code == 2:
                     raise _WorkerUnsupportedError(detail or "worker subcommand unsupported")
                 raise _WorkerBrokenError(code, detail)
@@ -782,18 +783,18 @@ _DB_ATEXIT_REGISTERED = False
 
 
 def close_database_workers() -> None:
-    """优雅停止当前进程内所有活跃的数据库短驻工作进程。"""
+    """平滑停止当前进程内所有活跃的数据库短期驻留工作进程。"""
     for source in list(_ACTIVE_DB_SOURCES):
         source.close()
 
 
 class SubprocessDatabaseSource:
-    """通过短驻 NDJSON core 工作进程或 CLI 子进程访问实例数据库，CLI 进程内不导入 core。
+    """通过短期驻留 NDJSON core 工作进程或 CLI 子进程访问实例数据库。
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param timeout: 单次查询或写入的超时秒数。
-    :param idle_timeout: 短驻工作进程空闲自动退出的秒数上限。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param idle_timeout: 短期驻留工作进程空闲自动退出的超时秒数。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -825,11 +826,11 @@ class SubprocessDatabaseSource:
 
     @property
     def worker_running(self) -> bool:
-        """返回当前短驻数据工作进程是否处于运行状态。"""
+        """返回当前短期驻留数据工作进程是否处于运行状态。"""
         return self._worker.running
 
     def close(self) -> None:
-        """优雅停止当前实例持有的短驻数据工作进程。"""
+        """平滑停止当前实例持有的短期驻留数据工作进程。"""
         self._worker.close(graceful=True)
 
     def tables(self) -> Sequence[TableInfo]:
@@ -864,7 +865,7 @@ class SubprocessDatabaseSource:
         return normalize_page(self._call("rows", worker_args, args), table)
 
     def set_values(self, table: str, key: str, values: Mapping[str, str]) -> WriteResult:
-        """参见 :meth:`DatabaseSource.set_values`，每行执行一次写入调用，各列通过重复的 ``--set`` 传递。"""
+        """参见 :meth:`DatabaseSource.set_values`，每行执行 1 次写入调用，各列通过重复的 ``--set`` 传递。"""
         self.calls["set"] += 1
         assignments = [f"{column}={value}" for column, value in values.items()]
         args = ["set", table, "--key", key]
@@ -934,7 +935,7 @@ class SubprocessDatabaseSource:
         cmd = " ".join(args)
         try:
             if self._client.is_local:
-                # CLI 的 db delete 子命令处理 --yes 开关，core 的 data 入口不接受该选项。
+                # CLI 的 db delete 子命令需要 --yes 开关，直接调用 core data 入口时移除该选项。
                 core_args = tuple(item for item in args if item != "--yes") if args and args[0] == "delete" else args
                 _, completed = run_local_core(self.root, "data", *core_args, "--json", timeout=self.timeout)
             else:
@@ -1009,7 +1010,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     """数据库页控件。
 
     :param source: 数据源，默认为 :class:`SubprocessDatabaseSource`。
-    :param cache_ttl: 表清单缓存有效期秒数。重新读取与写入成功后立即失效。
+    :param cache_ttl: 表清单缓存有效期（秒）。重新读取与写入成功后立即失效。
     """
 
     DEFAULT_CSS = """
@@ -1334,7 +1335,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         self._sync_pager()
 
     def on_unmount(self) -> None:
-        """页面卸载时停止数据源持有的短驻工作进程。"""
+        """页面卸载时停止数据源持有的短期驻留工作进程。"""
         close = getattr(self.source, "close", None)
         if callable(close):
             close()
@@ -1376,10 +1377,8 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
             compat.focus_first(self, "#table-list")
 
     async def wait_for_idle(self) -> None:
-        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页面发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)
-
-    # region 状态读取（供测试与 App 使用）
 
     @property
     def tables(self) -> tuple[TableInfo, ...]:
@@ -1435,7 +1434,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def pending(self) -> WritePlan | None:
-        """返回待确认的写入计划，没有待确认时为空。"""
+        """返回待确认的写入计划，无待确认计划时返回 ``None``。"""
         return self._pending
 
     @property
@@ -1490,14 +1489,10 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         """返回主键的只读展示文本。"""
         return _static_text(self.query_one("#editor-pk", compat.Static))
 
-    # endregion
-
-    # region 读取与渲染。
-
     def refresh_tables(self, *, force: bool = False) -> None:
         """读取表清单。
 
-        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内仅重绘不读取数据。
+        :param force: 为 ``True`` 时忽略缓存，否则在缓存有效期内仅重绘缓存内容。
         """
         if not force and self._tables and self.cache_age() < self.cache_ttl:
             self._render_tables()
@@ -1513,10 +1508,10 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         return time.monotonic() - self._loaded_at
 
     async def reload_tables(self) -> bool:
-        """后台读取表清单并载入当前表，返回是否成功。"""
+        """后台读取表清单并加载当前表，返回是否成功。"""
         try:
             tables = await asyncio.to_thread(self.source.tables)
-        except Exception as error:  # noqa: BLE001 - 数据源任意异常都不应中断界面。
+        except Exception as error:  # noqa: BLE001 - 数据源任意异常均不应中断界面。
             self._tables = ()
             self._loaded_at = time.monotonic()
             self.last_error = f"{type(error).__name__}: {error}"
@@ -1548,7 +1543,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         """切换当前表并加载第一页数据项。
 
         :param table: 目标表名。``None`` 表示清空。
-        :param force: 为 ``True`` 时忽略缓存重新读取。
+        :param force: 保留参数，供调用方统一传递刷新标记。
         :return: 是否成功。
         """
         if table is None:
@@ -1557,7 +1552,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
             self._set_status(i18n.t("cli.tui.database.status_no_tables"))
             return False
         if table != self._selected:
-            # 筛选列属于当前配置表，切换表时清空条件，避免引用不存在的列。
+            # 筛选列属于当前数据表，切换数据表时清空条件，避免引用不存在的列。
             self._row_query = RowQuery()
         self._selected = table
         info = self.selected_info
@@ -1576,7 +1571,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         """读取当前表的数据项并重绘列表。
 
         :param reset_offset: 为 ``True`` 时恢复为第一页。
-        :param count: 是否重新计算总条数。``None`` 表示按需确定，翻页时不重新计算，其余情况均重新计算。
+        :param count: 是否重新计算总条数。``None`` 表示按需确定，翻页时沿用已有总数，其余情况重新计算。
         :return: 是否成功。
         """
         if self._selected is None:
@@ -1594,7 +1589,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
                 query=self._row_query,
                 count=count,
             )
-        except Exception as error:  # noqa: BLE001 - 读取数据失败仅影响该页展示。
+        except Exception as error:  # noqa: BLE001 - 读取数据失败仅影响该页面展示。
             self.last_error = f"{type(error).__name__}: {error}"
             await self._clear_rows(i18n.t("cli.tui.database.rows_load_failed", error=error))
             self._set_status(
@@ -1797,7 +1792,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def on_filter_entered(self, text: str | None) -> None:
-        """输入框回调，包含运算符的输入按筛选条件提交，单个词的输入按全表搜索提交。
+        """输入框回调函数，包含运算符的输入按筛选条件提交，单个词的输入按全表搜索提交。
 
         :param text: 输入的文本。取消时为 ``None``。
         """
@@ -1819,7 +1814,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         if self._row_query.is_empty():
             self._set_status(i18n.t("cli.tui.database.filter_none"))
             return
-        # 清空筛选条件不影响排序。
+        # 清空筛选条件时保留当前排序规则。
         self._row_query = RowQuery(order_by=self._row_query.order_by)
         self._set_status(i18n.t("cli.tui.database.status_filters_cleared"))
         self.refresh_rows(reset_offset=True)
@@ -1870,7 +1865,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def on_order_entered(self, text: str | None) -> None:
-        """输入框回调，用于设定排序规则，空输入恢复为默认（主键降序排列）。
+        """输入框回调函数，用于设定排序规则，空输入恢复为默认（主键降序排列）。
 
         :param text: 输入的排序方式。取消时为 ``None``。
         """
@@ -1916,7 +1911,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     def goto_offset(self, offset: int) -> None:
         """跳转至指定偏移所在页。
 
-        :param offset: 目标偏移，范围限制在 ``0`` 至末页之间。
+        :param offset: 目标偏移，取值范围为 ``0`` 到末页偏移。
         """
         if self._selected is None:
             self._set_status(i18n.t("cli.tui.database.status_no_tables"))
@@ -1968,10 +1963,6 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
             self._render_tables()
         if self._page.rows:
             self._render_rows()
-
-    # endregion
-
-    # region 写入。
 
     def action_refresh(self) -> None:
         """使缓存失效并重新读取表与数据项的键位动作。"""
@@ -2057,7 +2048,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
         self._pending = None
 
     def dirty_note(self) -> str:
-        """返回未保存更改的说明。没有更改时返回空字符串。"""
+        """返回未保存更改的说明。无更改时返回空字符串。"""
         if self._insert_mode:
             filled = [name for name, text in self.editor_values().items() if text != ""]
             if filled:
@@ -2151,7 +2142,7 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
     async def _dispatch(self, plan: WritePlan) -> list[WriteResult]:
         try:
             if plan.kind == "set":
-                # 同一数据项的多列更改通过一次 UPDATE 写入，避免部分列更新。
+                # 同一数据项的多列更改通过 1 次 UPDATE 写入，避免部分列更新。
                 changed = {column: after for column, _, after in plan.changes}
                 return [await asyncio.to_thread(self.source.set_values, plan.table, plan.key, changed)]
             if plan.kind == "insert":
@@ -2174,10 +2165,6 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
             if info is not None and _text(row.get(info.pk_name)) == previous:
                 self._select_row(index)
                 return
-
-    # endregion
-
-    # region 交互。
 
     @compat.on(compat.Input.Changed, "#database-search")
     def _on_search_changed(self, event: compat.Input.Changed) -> None:
@@ -2227,5 +2214,3 @@ class DatabasePage(compat.StatusLogMixin, compat.Vertical):
             self.action_next_page()
         elif button_id == "db-last-page":
             self.action_last_page()
-
-    # endregion

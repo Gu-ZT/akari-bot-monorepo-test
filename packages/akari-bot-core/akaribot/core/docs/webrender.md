@@ -28,7 +28,7 @@ WebRender 通过 `akari-bot-webrender` 客户端将 HTML、网页或页面元素
 
 <ModuleConfigFields table="webrender" />
 
-可通过 CLI 修改配置：
+以下示例展示如何通过 CLI 修改配置：
 
 ```sh
 akaribot config schema --table webrender
@@ -36,13 +36,15 @@ akaribot config set enable true --table webrender
 akaribot config set browser_type firefox --table webrender
 ```
 
-修改配置后需要重启实例才能生效，`~webrender reload` 仅重启浏览器实例。
+修改配置后需要重启实例才能生效，<CommandInline command="webrender reload" /> 仅重启浏览器实例。
 
 远程渲染服务的部署方式参见独立项目 [`akari-bot-webrender`](https://github.com/Teahouse-Studios/akari-bot-webrender)。
 
 ## 在模块中调用
 
-模块通过 `akaribot.core.api` 导入 `web_render` 单例与选项类，调用前建议先检查状态：
+模块通过 `akaribot.core.api` 导入 `web_render` 单例与选项类，调用前建议先检查服务状态。
+
+示例：
 
 ```python
 from akaribot.core.api import (
@@ -91,13 +93,13 @@ Server 启动时在后台任务中调用 `init_web_render()`，并将 `check_web
 
 | 命令 | 说明 |
 | --- | --- |
-| `~webrender status` | 查看渲染服务状态 |
-| `~webrender start` | 按当前配置初始化（`remote_only` 模式下仅检查远程状态） |
-| `~webrender stop` | 关闭本机浏览器（`remote_only` 模式下仅更新状态标志） |
-| `~webrender reload` | 先关闭再重新初始化 |
+| <CommandInline command="webrender status" /> | 查看渲染服务状态 |
+| <CommandInline command="webrender start" /> | 按当前配置初始化（`remote_only` 模式下仅检查远程状态） |
+| <CommandInline command="webrender stop" /> | 关闭本机浏览器（`remote_only` 模式下仅更新状态标志） |
+| <CommandInline command="webrender reload" /> | 先关闭再重新初始化 |
 
 ## 相关文档
 
-- `~webrender` 命令的权限与示例，参见[内置工具](../../modules/core/docs/webrender.md)。
+- <CommandInline command="webrender" /> 命令的权限与示例，参见[内置工具](../../modules/core/docs/webrender.md)。
 - `web_render` 与图像辅助接口的完整导出，参见[公开 API](public-api.md)。
 - 配置分层与修改方式，参见[配置](config.md)。

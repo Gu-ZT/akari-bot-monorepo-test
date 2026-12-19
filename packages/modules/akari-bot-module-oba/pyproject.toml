@@ -9,7 +9,7 @@ readme = "README.md"
 authors = [
     { name = "WorldHim" },
 ]
-description = "获取 OpenBMCLAPI 相关数据。"
+description = "AkariBot 的 oba 模块，用于查询 OpenBMCLAPI 的实时仪表盘、节点排行榜与赞助商信息。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

@@ -151,7 +151,7 @@ class OneBotContextManager(ContextManager):
 
     @classmethod
     async def shutdown(cls) -> None:
-        """释放 OneBot 适配器持有的输入状态任务与生命周期缓存。"""
+        """停止 OneBot 适配器的输入状态任务并清理相关缓存。"""
         for flag in tuple(cls.typing_flags.values()):
             flag.set()
 
@@ -188,7 +188,7 @@ class OneBotContextManager(ContextManager):
         try:
             return await _check()
         except Exception:
-            # 被查询的成员可能已退出群聊，平台无法查询到成员记录时会直接抛出异常，按无权限处理。
+            # 查询指定成员时，若成员已退出群聊会引发接口异常，此时按无权限处理。
             if user_id is None:
                 raise
             Logger.exception(f"Failed to check native permission for {user_id} in {session_info.target_id}: ")
@@ -301,7 +301,7 @@ class OneBotContextManager(ContextManager):
                         parts = re.split(r"(\[CQ:[^\]]+\])", x.text)
                         parts = [part for part in parts if part]
                         previous_was_cq = False
-                        # 相连的 CQ 码消息段会触发自动转义，使用零宽字符 `\u200B` 分隔。
+                        # 相连的 CQ 码消息段会触发自动转义，使用零宽字符 `\u200b` 分隔。
                         for i, part in enumerate(parts):
                             if re.match(r"\[CQ:[^\]]+\]", part):
                                 try:
@@ -375,7 +375,7 @@ class OneBotContextManager(ContextManager):
                     count += 1
 
             if count == 0:
-                # 元素均因底层媒体不可用被跳过时不发送空消息。
+                # 无可发送的消息段时直接返回，避免发送空消息。
                 return []
 
             if session_info.target_from == target_group_prefix:
@@ -420,7 +420,7 @@ class OneBotContextManager(ContextManager):
 
         try:
             # 未添加机器人为好友时私聊必然无法送达，先查询好友列表以避免无效请求。
-            # 查询本身同样属于平台调用，网络错误等异常必须遵守私聊失败返回空列表的约定。
+            # 好友列表查询同样属于平台调用，放在 `try` 块内确保网络异常时也按约定返回空列表。
             private_list = await get_available_private_list()
             if private_list and int(uid) not in private_list:
                 Logger.warning(f"User {uid} not found in private list, skipping private message send.")
@@ -693,7 +693,7 @@ class OneBotContextManager(ContextManager):
                 async with asyncio.timeout(TYPING_MAX_LIFETIME):
                     Logger.debug(f"Start typing in session: {session_info.session_id}")
 
-                    if session_info.target_from == target_group_prefix:  # OneBot 11 以 target_from 前缀区分群聊会话。
+                    if session_info.target_from == target_group_prefix:
                         obi = Temp.data.get("onebot_impl")
                         if obi in ["llonebot", "napcat"]:
                             await aiocqhttp_bot.call_action(
@@ -806,8 +806,8 @@ class OneBotFetchedContextManager(OneBotContextManager):
         message: MessageChain | MessageNodes,
         quote: bool = True,
     ) -> list[str]:
-        # 主动消息必须按冷却排队发出，但调用方需要获取真实的消息 ID 才能判断本次发送是否送达，
-        # 因此入队的是“任务 + future”，待实际发送完成后再返回结果。
+        # 主动消息必须按冷却间隔排队发送，但调用方需要获取真实的消息 ID 以判断是否送达。
+        # 因此将任务与 `future` 一同入队，待实际发送完成后再返回结果。
         future = asyncio.get_running_loop().create_future()
         high_priority = session_info.target_union_info.target_data.get("in_post_whitelist", False)
         append_tsk = _tasks_high_priority if high_priority else _tasks
@@ -878,7 +878,7 @@ class OneBotFetchedContextManager(OneBotContextManager):
 
     @classmethod
     async def stop_task_processor(cls) -> None:
-        """停止主动消息工作任务，使尚未完成处理的调用方接收发送失败通知。"""
+        """停止主动消息处理任务，并为队列中未完成的发送任务返回空列表。"""
         task = cls._processor_task
         cls._processor_task = None
         if task is not None:

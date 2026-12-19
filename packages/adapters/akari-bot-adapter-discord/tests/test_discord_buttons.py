@@ -205,15 +205,15 @@ async def _test_action_text_submit_routes_edited_message():
 
 @func_case
 async def test_discord_buttons(tester: Tester):
-    """Discord 按钮组件。"""
+    """Discord 按钮组件测试。"""
     await tester.test(_test_view_layout_and_tokens, "按钮布局与 token")
     await tester.test(_test_link_buttons_use_native_urls, "链接使用原生 URL 按钮")
     await tester.test(_test_disables_only_selected, "仅停用当前按钮")
     await tester.test(_test_platform_capacity, "平台容量限制")
-    await tester.test(_test_many_action_texts_use_select, "大量 ActionText 使用下拉菜单")
-    await tester.test(_test_action_text_button_opens_prefilled_modal, "Modal 预填命令并保留引用设置")
-    await tester.test(_test_interaction_native_permission_uses_clicking_user, "原生权限使用点击用户")
-    await tester.test(_test_successful_click_routes_message, "合法点击回流消息")
-    await tester.test(_test_invalid_click_does_not_route_message, "无效点击不回流消息")
-    await tester.test(_test_action_text_submit_routes_edited_message, "Modal 提交编辑后的命令")
+    await tester.test(_test_many_action_texts_use_select, "操作文本数量较多时使用下拉菜单")
+    await tester.test(_test_action_text_button_opens_prefilled_modal, "模态框预先填充命令并保留引用设置")
+    await tester.test(_test_interaction_native_permission_uses_clicking_user, "原生权限校验使用交互发起者")
+    await tester.test(_test_successful_click_routes_message, "有效点击触发消息回调处理")
+    await tester.test(_test_invalid_click_does_not_route_message, "无效点击返回临时提示并拦截后续消息处理")
+    await tester.test(_test_action_text_submit_routes_edited_message, "模态框提交编辑后的命令")
     return tester

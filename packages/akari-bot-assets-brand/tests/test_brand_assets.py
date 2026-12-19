@@ -8,10 +8,10 @@ from akaribot.assets.brand import brand_dir
 from akaribot.assets.brand.tui_slot import PixelFrame, SlotDescriptor, create_mascot_slot
 from akaribot.testing import Tester, func_case
 
-# 原件规格为 2000×2000 全彩 RGBA，降采样或转换调色板均会导致画面明显模糊。
+# 原件规格为 2000 × 2000 全彩 RGBA，降采样或转换调色板均会导致画面明显模糊。
 CHARACTER_SIZE = (2000, 2000)
 CHARACTER_MODE = "RGBA"
-# 体积下限取原件的约七成，正常的重新导出会高于该值，有损压缩则远低于该值。
+# 体积下限设为原件的约 70%，正常重新导出高于该值，有损压缩远低于该值。
 CHARACTER_MIN_BYTES = 2 * 1024 * 1024
 
 REQUIRED_FILES = (
@@ -275,7 +275,7 @@ def _test_mascot_slot_interactions():
     if len(set(seen_perform)) != 22 or bool(non_showcase & set(seen_perform)):
         return False
 
-    # 演出期间悬停不打断当前演出，演出结束且经过冷却间隔后即可触发悬停反馈。
+    # 演出期间触发悬停会继续保持当前演出，演出结束并经过冷却间隔后即可触发悬停反馈。
     slot.interact("hover")
     if slot.render(28).mood != seen_perform[-1]:
         return False

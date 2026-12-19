@@ -1,4 +1,4 @@
-"""包变更 RPC 入口（`entrypoints/rpc.py`）的白名单、真实投递与失败分类。
+"""包变更 RPC 入口（`entrypoints/rpc.py`）的白名单、真实投递与失败分类测试。
 
 热加载与热卸载本身由 core 的 `post_package_install` 与 `post_package_remove` 实现，该文件
 验证 CLI 通过该入口将请求投递至运行中的 Server 并返回可区分的结果。
@@ -40,7 +40,7 @@ def _production_handlers() -> dict:
 
 @asynccontextmanager
 async def _stack(*, server: bool = True, handlers: dict | None = None):
-    # 入口按照实例配置选择后端。测试环境采用共享内存后端，并使“是否需要连接数据库”分支进入非 database
+    # 入口按照实例配置选择后端。测试环境采用共享内存后端，并使“是否需要连接数据库”分支进入非 `database`
     # 路径，避免访问测试进程已初始化的内存数据库。
     from akaribot.core.config.jobqueue import JobQueueConfig
     from akaribot.core.queue import backend as backend_module
@@ -97,7 +97,7 @@ async def _test_usage_rejects_unknown_remote():
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err):
         code = rpc.main(["server.post_package_nuke", "akari-bot-module-dice"])
-    # 白名单若失效，main 会在运行中的事件循环中调用 asyncio.run 而抛出异常，当前用例随之判定为失败。
+    # 白名单若失效，`main` 会在运行中的事件循环中调用 `asyncio.run` 而抛出异常，当前用例随之判定为失败。
     direct = await rpc._run("server.post_package_nuke", "akari-bot-module-dice")
     return (
         code == rpc.EXIT_USAGE
@@ -176,7 +176,7 @@ async def _test_delivered_to_production_handlers():
     finally:
         ModulesManager.install_package, ModulesManager.remove_package = originals
 
-    # 检查处理器接收到的是调用方传入的包对象，确保包元数据不会在中途丢失。
+    # 检查处理器接收到的是调用方传入的包对象，确保包元数据在传递过程中完整保留。
     return (
         install.status == rpc.STATUS_DELIVERED
         and install.result is True
@@ -223,8 +223,8 @@ async def _test_timeout_is_distinct():
 
 
 def _pick_hot_install_target() -> PackageEntry | None:
-    # 优先选用 arcaea_rss，因为它声明了一个计划任务，能一并验证 Scheduler 的注册与移除。缺失时回退至任意
-    # 声明了 `provides_modules` 的模块包，用例不依赖特定包名。
+    # 优先选用 `arcaea_rss`，因为它声明了 1 个计划任务，能一并验证 `Scheduler` 的注册与移除。缺失时回退至任意
+    # 声明了 `provides_modules` 的模块包，避免用例依赖特定包名。
     PackageRegistry.discover(force=True)
     candidates = [
         entry for entry in PackageRegistry.modules().values() if entry.dist_name and entry.manifest.provides_modules
@@ -234,7 +234,7 @@ def _pick_hot_install_target() -> PackageEntry | None:
 
 
 def _subprocess_env(instance: Path) -> dict[str, str]:
-    # 移除父进程传入的 AKARI_CONFIG_PATH，确保子进程读取临时实例内的配置目录。
+    # 移除父进程传入的 `AKARI_CONFIG_PATH`，确保子进程读取临时实例内的配置目录。
     env = {**os.environ, "AKARI_INSTANCE_DIR": str(instance), "PYTHONIOENCODING": "UTF-8"}
     env.pop("AKARI_CONFIG_PATH", None)
     return env
@@ -328,7 +328,7 @@ async def _test_end_to_end_hot_install_and_remove():
         finally:
             await server.close()
 
-    # 安装后注册表、sys.modules、Scheduler 与 module_status 必须与包声明保持一致。卸载后必须全部复原。
+    # 安装后注册表、`sys.modules`、`Scheduler` 与 `module_status` 必须与包声明保持一致。卸载后必须全部复原。
     return (
         before["registered"] == []
         and before["sys_modules"] == []
@@ -352,12 +352,12 @@ async def _test_end_to_end_hot_install_and_remove():
 
 @func_case
 async def test_entrypoint_rpc(tester: Tester):
-    """包变更 RPC 入口的白名单、真实投递与失败分类。"""
-    await tester.test(_test_usage_rejects_unknown_remote, "未知 remote 被白名单拒绝，且不触发投递")
+    """包变更 RPC 入口的白名单、真实投递与失败分类测试。"""
+    await tester.test(_test_usage_rejects_unknown_remote, "未知 remote 被白名单拒绝且跳过投递")
     await tester.test(_test_subprocess_entry_contract, "真实子进程入口的 --help 与未知 remote 退出码")
-    await tester.test(_test_not_running_without_server_peer, "没有在线 Server peer 时判为实例未运行")
-    await tester.test(_test_delivered_to_production_handlers, "经真实契约投递到生产处理器并回传结果")
+    await tester.test(_test_not_running_without_server_peer, "无在线 Server 节点时判定为实例未运行")
+    await tester.test(_test_delivered_to_production_handlers, "通过共享接口约定投递至生产处理器并返回结果")
     await tester.test(_test_rejected_when_package_not_registered, "包未注册时远端返回 False")
     await tester.test(_test_timeout_is_distinct, "超时与未运行、远端拒绝可区分")
-    await tester.test(_test_end_to_end_hot_install_and_remove, "真实 Server 进程的热装载与热拆卸改到运行态")
+    await tester.test(_test_end_to_end_hot_install_and_remove, "真实 Server 进程的热加载与热卸载更新运行状态")
     return tester

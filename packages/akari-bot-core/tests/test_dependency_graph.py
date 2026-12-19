@@ -1,6 +1,6 @@
 """模块依赖图单元测试。
 
-覆盖拓扑排序、发现阶段的 3 类校验（缺少依赖、版本不满足、循环依赖）、extra 标记过滤，
+覆盖拓扑排序、发现阶段的 3 类校验（缺少依赖、版本不满足、循环依赖）、可选依赖组（extra）标记过滤，
 以及 AST 扫描发现未声明依赖时的告警与依赖闭包保留。包元数据全部使用模拟对象。
 """
 
@@ -348,7 +348,7 @@ def _test_extra_marked_dependencies_follow_installed_extras():
             ("dev", "test"),
         ),
         "akari-bot-module-plain": _FakeDistribution("akari-bot-module-plain", "1.0.0"),
-        # optional 本身已完成安装，但其所属的 dev extra 缺失 ruff，仍然视作未安装状态。
+        # `optional` 本身已完成安装，但其所属的 `dev` extra 缺失 `ruff`，仍然视作未安装状态。
         "akari-bot-module-optional": _FakeDistribution("akari-bot-module-optional", "1.0.0"),
         "akari-bot-module-extra-dep": _FakeDistribution("akari-bot-module-extra-dep", "1.0.0"),
         "pytest": _FakeDistribution("pytest", "8.0.0"),
@@ -389,13 +389,13 @@ async def test_dependency_graph(tester: Tester):
     """core.registry 模块依赖图测试"""
     await tester.test(_test_load_order_is_dependency_first, "拓扑序被依赖者在前")
     await tester.test(_test_directory_scanned_package_has_no_dependencies, "目录扫描包无声明依赖")
-    await tester.test(_test_missing_dependency_is_rejected, "缺依赖的包被拒绝注册")
+    await tester.test(_test_missing_dependency_is_rejected, "缺少依赖的包被拒绝注册")
     await tester.test(_test_version_mismatch_is_rejected, "版本不满足的包被拒绝注册")
     await tester.test(_test_circular_dependencies_are_rejected, "成环的包全部被拒绝注册")
     await tester.test(_test_disjoint_cycles_are_all_rejected, "互不相交的环各自报出路径")
-    await tester.test(_test_load_order_reports_cycle, "load_order 遇环抛异常并列出环")
+    await tester.test(_test_load_order_reports_cycle, "load_order 遇环抛出异常并列出环")
     await tester.test(_test_dependency_on_api_rejected_package_cascades, "依赖被 API 拒绝的包级联拒绝")
-    await tester.test(_test_extra_marked_dependencies_follow_installed_extras, "extra 未装的依赖被忽略")
+    await tester.test(_test_extra_marked_dependencies_follow_installed_extras, "extra 未安装的依赖被忽略")
     await tester.test(
         _test_undeclared_ast_dependency_warns_and_stays_in_closure,
         "未声明依赖告警并保留在闭包",

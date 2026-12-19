@@ -1,10 +1,10 @@
-"""Parser / 出站生命周期入口点。"""
+"""Parser 与出站生命周期入口点。"""
 
 from enum import StrEnum
 
 
 class HookPoint(StrEnum):
-    """parser 与出站生命周期入口。"""
+    """Parser 与出站生命周期入口。"""
 
     # 会话信息刷新后、等待任务投递前，用于过滤消息或补充临时元数据。
     SESSION_READY = "session.ready"
@@ -14,7 +14,7 @@ class HookPoint(StrEnum):
     MESSAGE_NORMALIZED = "parser.message.normalized"
     # 命令候选选定后、模块处理前，用于冷却、临时封禁和模块策略校验。
     COMMAND_PREPARE = "parser.command.prepare"
-    # 模块权限处理后、模板解析前，用于 ToS 令牌桶计数。
+    # 模块权限处理后、模板解析前，用于服务条款（ToS）令牌桶计数。
     COMMAND_BEFORE_PARSE = "parser.command.before_parse"
     # 模板解析后、命令函数调用前，用于命令级权限与平台策略校验。
     COMMAND_BEFORE_EXECUTE = "parser.command.before_execute"
@@ -30,7 +30,7 @@ class HookPoint(StrEnum):
     CHANNEL_CLAIM = "parser.channel.claim"
     # 正则匹配并完成候选去重后，用于执行正则策略校验。
     REGEX_PREPARE = "parser.regex.prepare"
-    # 正则场景冷却之后、获取执行锁之前，用于正则的 ToS 计数。
+    # 正则场景冷却之后、获取执行锁之前，用于正则的服务条款计数。
     REGEX_BEFORE_EXECUTE = "parser.regex.before_execute"
     # 命令或正则实际调用结束后触发，用于统计观察。
     EXECUTION_FINISHED = "parser.execution.finished"

@@ -98,7 +98,7 @@ async def to_message_chain(event: nio.RoomMessageFormatted, reply_id: str | None
     if msgtype == "m.text":
         text = str(content.get("body", ""))
         if reply_id:
-            # redact the fallback line for rich reply
+            # 移除富回复中的回退引用行。
             # https://spec.matrix.org/v1.9/client-server-api/#fallbacks-for-rich-replies
             while text.startswith("> "):
                 text = "".join(text.splitlines(keepends=True)[1:])
@@ -157,16 +157,16 @@ async def on_message(room: nio.MatrixRoom, event: nio.RoomMessageFormatted):
     event_content = event.source.get("content", {})
     if "m.relates_to" in event_content:
         relatesTo = event_content.get("m.relates_to", {})
-        if "m.in_reply_to" in relatesTo:  # rich reply
+        if "m.in_reply_to" in relatesTo:
             reply_id = relatesTo.get("m.in_reply_to", {}).get("event_id")
         if "rel_type" in relatesTo:
             relType = relatesTo["rel_type"]
-            if relType == "m.replace":  # skip edited message
+            if relType == "m.replace":  # 忽略消息编辑事件。
                 return
-            if relType == "m.thread":  # reply in thread
+            if relType == "m.thread":
                 # https://spec.matrix.org/v1.9/client-server-api/#fallback-for-unthreaded-clients
                 if "is_falling_back" in relatesTo and relatesTo["is_falling_back"]:
-                    # we regard thread roots as reply target rather than last message in threads
+                    # 将线程根事件作为回复目标，而非线程中的最后一条消息。
                     reply_id = relatesTo["event_id"]
     resp = await matrix_bot.get_displayname(event.sender)
     if isinstance(resp, nio.ErrorResponse):

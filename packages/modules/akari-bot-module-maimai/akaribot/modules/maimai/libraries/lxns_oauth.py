@@ -25,8 +25,8 @@ LXNS_CLIENT_ID = MaimaiConfig.lxns_client_id
 LXNS_CLIENT_SECRET = MaimaiSecretConfig.lxns_client_secret
 LXNS_OAUTH_ENABLED = bool(LXNS_CLIENT_ID)
 
-# 开发者密钥属于应用本身，与特定用户无关，因此不随 OAuth 绑定变动。配置该密钥后才能按照好友码
-# 查询任意玩家的成绩。
+# 开发者令牌属于应用自身，与特定用户无关。
+# 配置该令牌后才能按好友码查询任意玩家的成绩。
 LXNS_DEVELOPER_TOKEN = MaimaiSecretConfig.lxns_developer_token
 LXNS_DEVELOPER_ENABLED = bool(LXNS_DEVELOPER_TOKEN)
 
@@ -141,7 +141,7 @@ async def exchange_code(code: str) -> dict:
 
 
 async def refresh_access_token(refresh_token: str) -> dict:
-    """以 refresh token 换取新的访问令牌。
+    """使用 refresh token 换取新的 access token。
 
     :param refresh_token: 当前持有的 refresh token。
     :return: 令牌响应，包含轮换后的 `refresh_token`。
@@ -174,7 +174,7 @@ def _cache_token(union_id: str, token: str, expires_in: float) -> None:
 def drop_access_token(union_id: str) -> None:
     """丢弃缓存的 access token，供资源服务器判定令牌失效后重新刷新。
 
-    :param union_id: 用户联合 ID。
+    :param union_id: 用户 Union ID。
     """
     _access_token_cache.pop(union_id, None)
 
@@ -223,7 +223,7 @@ async def request_player_data(
     :param bind_info: 该用户的绑定记录。
     :param url: 端点地址。
     :param method: 请求方法，`GET` 或 `POST`。
-    :param data: `POST` 请求体，将以 JSON 发送。
+    :param data: `POST` 请求体，序列化为 JSON 后发送。
     :param params: `GET` 查询参数。
     :return: 响应体解析所得的 JSON。
     """
@@ -251,12 +251,12 @@ async def request_player_data(
 
 
 async def request_developer_data(url: str, params: dict[str, Any] | None = None) -> Any:
-    """以开发者密钥请求落雪的开发者端点。
+    """使用开发者令牌请求落雪的开发者端点。
 
     :param url: 端点地址。
     :param params: 查询参数。
     :return: 响应体解析所得的 JSON。
-    :raises ConfigValueError: 未配置开发者密钥。
+    :raises ConfigValueError: 未配置开发者令牌。
     """
     if not LXNS_DEVELOPER_ENABLED:
         raise ConfigValueError("{I18N:error.config.secret.not_found}")
@@ -294,7 +294,7 @@ async def fetch_player_name(bind_info: LxnsProberBindInfo, url: str = LXNS_MAIMA
 
 
 async def bind_account(msg, code: str | None = None, cmd=None) -> None:
-    """以授权码流程完成一次落雪账号绑定。
+    """通过授权码流程完成落雪账号绑定。
 
     :param msg: 消息会话。
     :param code: 用户提交的授权码，或包含授权码的回调地址。为空时仅返回授权链接。

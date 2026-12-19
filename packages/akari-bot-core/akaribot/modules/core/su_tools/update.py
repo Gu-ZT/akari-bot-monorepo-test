@@ -83,7 +83,7 @@ def locate_cli(locale: Locale | None = None) -> CliLocation:
     """按顺序查找 CLI 可执行文件。
 
     查找顺序依次为 ``AKARIBOT_CLI_PATH``、与当前解释器同目录的 ``akaribot``、``akaribot.exe``
-    或 ``akari.exe``，以及 ``shutil.which("akaribot")``。无论是否找到，都会记录每一步的查找结果。
+    或 ``akari.exe``，以及 ``shutil.which("akaribot")``。无论是否找到，均会记录每一步的查找结果。
 
     :param locale: 用于生成查找记录的语言环境，省略时使用默认语言。
     :return: 查找到的路径与逐条查找记录。
@@ -179,7 +179,7 @@ def extract_update_payload(stdout: str) -> dict | None:
     与 CLI 的 ``extract_json`` 采用相同策略，从每个 ``{`` 位置尝试解码，容忍日志混入标准输出。
 
     :param stdout: CLI 的标准输出。
-    :return: 解析得到的 JSON 对象。无法解析时为 ``None``。
+    :return: 解析所得的 JSON 对象。无法解析时返回 ``None``。
     """
     decoder = json.JSONDecoder()
     for index, char in enumerate(stdout):
@@ -199,7 +199,7 @@ async def delegate_update(*, force: bool = False, locale: Locale | None = None) 
 
     :param force: 为 ``True`` 时追加 ``--force``，已是最新版本的包也会重新安装。
     :param locale: 用于生成提示文案的语言环境，省略时使用默认语言。
-    :return: 更新结果。所有失败都会捕获并记录在结果对象中，供调用方读取。
+    :return: 更新结果。所有失败均会捕获并记录在结果对象中，供调用方读取。
     """
     loc = _resolve_locale(locale)
     location = locate_cli(loc) if locale is not None else locate_cli()
@@ -252,7 +252,7 @@ def _reload_pending(payload: dict, updated: list[str]) -> list[str]:
 def format_update_report(outcome: UpdateOutcome, *, locale: Locale | None = None) -> str:
     """将更新结果格式化为面向会话的反馈文本。
 
-    成功、部分成功、全部失败、超时与未找到 CLI 均有对应文案，所有结果都会完整展示。
+    成功、部分成功、全部失败、超时与未找到 CLI 均有对应文案，所有结果均会完整展示。
 
     :param outcome: 更新结果对象。
     :param locale: 用于渲染文案的语言环境，省略时使用默认语言。

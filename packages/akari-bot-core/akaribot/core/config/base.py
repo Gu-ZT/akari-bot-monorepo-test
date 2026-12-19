@@ -5,8 +5,8 @@ from akaribot.core.constants.default import default_locale as default_locale_def
 from akaribot.core.constants.version import config_version as config_version_default
 
 
-# 以下为位于 config.toml 中配置表之外的顶层键值对。它们在首次运行时由 bot.py 写入初始结构，
-# 并由版本迁移逻辑维护，声明在此仅为提供带类型的读取入口。
+# 以下为 `config.toml` 中配置表之外的顶层键值对，声明在此仅为提供带类型的读取入口。
+# 初始结构在首次运行时写入，后续由版本迁移逻辑维护。
 @on_base_config()
 class BaseConfig:
     """配置模板的基类。"""

@@ -1,8 +1,8 @@
 """模块安装与全局加载。
 
 安装流程按固定顺序执行 7 个步骤，依次为解析、兼容性检查、uv 安装、config sync、db upgrade、热加载 RPC
-以及统计占位符。机器人与 server 进程均以只读方式访问配置，写入操作会被 ``CFGManager._ensure_writable()``
-拒绝，因此第 4 步必须由 CLI 子进程完成。
+以及统计占位符。机器人与 Server 进程均以只读方式访问配置，写入操作会被 ``CFGManager._ensure_writable()``
+拒绝，因此第 4 步（``config sync``）必须由 CLI 子进程完成。
 
 ``load`` 与 ``unload`` 仅切换 ``module_status.load`` 状态，由运行中的实例执行，因此通过
 ``akaribot.core.entrypoints.modules`` 子进程转换为 JobQueue RPC 调用。
@@ -74,7 +74,7 @@ def _resolve_git(
     ref: str | None,
     subdir: str | None,
 ) -> engine.InstallTarget:
-    # git 来源在安装完成前无法获取 manifest，除包名以外的字段先置为空，安装完成后由 _install 补充。
+    # git 来源在安装完成前无法获取 manifest，其余字段先设为空，安装完成后由 _install 识别实际包名并校验。
     if editable is not None:
         raise CliError(i18n.t("cli.module.git.editable_conflict"))
     if version:
@@ -194,7 +194,7 @@ class AvailablePackage:
     :param dist: 包名。
     :param version: 可安装的版本号。
     :param detail: 补充信息，registry 来源为包简介，工作区来源为包路径。
-    :param provides: 提供的模块名称，适配器则为 entry point 名称。
+    :param provides: 提供的模块名称，适配器或未声明时为空元组。
     :param developers: 模块作者列表，来自包的 ``pyproject.toml``。
     """
 
@@ -426,7 +426,7 @@ def _cascade_order(instance: Instance, root: PackageInfo) -> list[PackageInfo]:
 
 
 def _config_files(instance: Instance, package: PackageInfo) -> tuple[list[Path], list[Path]]:
-    # `CFGManager.load()` 仅扫描 `config/*.toml`，按 `provides_modules` 拼接的路径不在扫描范围内，因此基础配置表
+    # `CFGManager.load()` 仅扫描 `config/*.toml`，按 `provides_modules` 拼接的路径超出扫描范围，因此基础配置表
     # 使用 `manifest.config_table` 的扁平路径。适配器实例表名由基础配置表生成，仅能按前缀匹配。
     if not package.config_table:
         return [], []
@@ -619,7 +619,7 @@ def _perform_update(
     defer_runtime: bool = False,
 ) -> tuple[int, dict]:
     # --json 模式的 stdout 重定向由调用方处理，该函数正常将常规文本输出写入当前 stdout。
-    # json_mode 仅控制整体失败时直接报错退出还是返回结果数据。
+    # json_mode 仅控制整体失败时直接输出错误并退出，还是返回结果数据。
     target_instance = require_instance(instance_path)
     try:
         installed = target_instance.installed()
@@ -836,7 +836,7 @@ def module_status(
 ) -> None:
     """列出各模块的全局加载状态（``module_status.load``）。
 
-    状态数据来自实例数据库，实例未运行时读取的结果可能是上次退出前的记录，因此不要求实例处于运行状态。
+    状态数据来自实例数据库，因此不要求实例处于运行状态。实例未运行时读取的结果可能是上次退出前的记录。
     ``loaded`` 为 ``null`` 表示该模块尚无记录，说明实例尚未完成过启动。
     """
     instance = require_instance(instance_path)

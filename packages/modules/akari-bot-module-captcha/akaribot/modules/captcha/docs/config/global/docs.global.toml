@@ -1,6 +1,6 @@
 schema = 1
 title = "captcha"
-summary = "为新加入 QQ 群聊的成员执行按钮验证码校验。"
+summary = "通过按钮验证码验证新加入 QQ 群聊的成员。"
 order = 500
 category = "群组管理"
 category_order = 800

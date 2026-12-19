@@ -1,8 +1,4 @@
-"""html2text 独立包的输出与注入点测试。
-
-本包是上游 2020.1.16 的维护分支。用例锁定两件事：拆包不得改变既有输出；
-url_formatter 的默认值与注入行为须与拆包前一致。
-"""
+"""html2text 独立包输出格式与 url_formatter 注入行为测试。"""
 
 from akaribot.testing import func_case, Tester
 from html2text import HTML2Text, html2text
@@ -25,12 +21,10 @@ _MIRROR_REF_EXPECTED = (
 
 
 def _mirror_formatter(url: str) -> str:
-    """把示例域名改写为镜像域名，用于观察注入是否生效。"""
     return url.replace("example.com", "mirror.example.com")
 
 
 async def _test_link_and_image_output():
-    """测试默认输出 - 行内链接与图片按上游格式渲染"""
     try:
         return HTML2Text().handle(_LINK_IMG_HTML) == _LINK_IMG_EXPECTED
 
@@ -39,7 +33,6 @@ async def _test_link_and_image_output():
 
 
 async def _test_table_output():
-    """测试默认输出 - 表格按上游 pipe 格式渲染"""
     try:
         return HTML2Text().handle(_TABLE_HTML) == _TABLE_EXPECTED
 
@@ -48,7 +41,6 @@ async def _test_table_output():
 
 
 async def _test_url_formatter_rewrites_links():
-    """测试注入改写 - 链接与图片的 URL 均经过 url_formatter"""
     try:
         return HTML2Text(url_formatter=_mirror_formatter).handle(_LINK_IMG_HTML) == _MIRROR_LINK_IMG_EXPECTED
 
@@ -57,7 +49,6 @@ async def _test_url_formatter_rewrites_links():
 
 
 async def _test_url_formatter_rewrites_reference_links():
-    """测试注入改写 - 引用式链接定义中的 URL 同样经过 url_formatter"""
     try:
         h = HTML2Text(url_formatter=_mirror_formatter)
         h.inline_links = False
@@ -68,10 +59,6 @@ async def _test_url_formatter_rewrites_reference_links():
 
 
 async def _test_url_formatter_skipped_when_links_ignored():
-    """测试注入点边界 - 忽略链接与图片的配置不调用 url_formatter
-
-    wiki 模块即用此配置，故其行为与拆包前一致地不依赖注入对象。
-    """
     try:
         calls: list[str] = []
 
@@ -91,7 +78,6 @@ async def _test_url_formatter_skipped_when_links_ignored():
 
 
 async def _test_default_formatter_equals_str():
-    """测试默认值 - 不传 url_formatter 与显式传 str 等价，模块级入口亦然"""
     try:
         implicit = HTML2Text().handle(_LINK_IMG_HTML)
         explicit = HTML2Text(url_formatter=str).handle(_LINK_IMG_HTML)
@@ -104,7 +90,7 @@ async def _test_default_formatter_equals_str():
 
 @func_case
 async def test_html2text(tester: Tester):
-    """html2text 独立包：输出格式与 url_formatter 注入测试"""
+    """html2text 独立包输出格式与 url_formatter 注入测试"""
     await tester.test(_test_link_and_image_output, "链接与图片默认输出测试")
     await tester.test(_test_table_output, "表格默认输出测试")
     await tester.test(_test_url_formatter_rewrites_links, "链接与图片注入改写测试")

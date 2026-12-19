@@ -42,7 +42,7 @@ def _test_locale_snapshot_reload():
 
             if build_locale_snapshot(["zh_cn"], [directory], namespace):
                 return False
-            # Reader 会定期检查共享 manifest 并自动检测更新，无需队列广播或手动重连。
+            # Reader 会定期检查共享 manifest 并自动检测更新，推进时钟即可触发重载。
             clock.monotonic.return_value += 1.1
             if locale.t("snapshot.value", fallback=False, locale_failed_prompt=False) != "after!":
                 return False

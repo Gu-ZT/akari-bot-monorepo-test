@@ -249,11 +249,11 @@ async def _test_bad_image_and_conversion_failure_are_skipped():
 @func_case
 async def test_qqbot_image_format(tester: Tester):
     await tester.test(_test_supported_images_are_unchanged, "PNG、JPEG 和 GIF 保留原始内容及动画")
-    await tester.test(_test_unsupported_images_use_jpeg_content, "不支持的图片按实际内容转为 JPG")
-    await tester.test(_test_transparency_uses_white_background, "透明图片转 JPG 使用白色背景")
-    await tester.test(_test_animated_webp_uses_first_frame, "动态 WebP 转 JPG 使用首帧")
-    await tester.test(_test_supported_content_gets_matching_extension, "支持格式的图片校正后缀并保留内容")
-    await tester.test(_test_plain_send_uploads_converted_images, "普通图片发送覆盖群聊、C2C、频道和频道私信")
+    await tester.test(_test_unsupported_images_use_jpeg_content, "不支持格式的图片按实际内容转换为 JPG")
+    await tester.test(_test_transparency_uses_white_background, "透明图片转换为 JPG 时使用白色背景")
+    await tester.test(_test_animated_webp_uses_first_frame, "动态 WebP 转换为 JPG 时使用首帧")
+    await tester.test(_test_supported_content_gets_matching_extension, "支持格式的图片校正扩展名并保留内容")
+    await tester.test(_test_plain_send_uploads_converted_images, "常规图片发送覆盖群聊、C2C、频道和频道私聊")
     await tester.test(_test_markdown_and_s3_use_converted_image, "Markdown 上传及 S3 回退使用转换后的 JPG")
-    await tester.test(_test_bad_image_and_conversion_failure_are_skipped, "损坏图片和转换失败不上传且保留文本")
+    await tester.test(_test_bad_image_and_conversion_failure_are_skipped, "跳过损坏或转换失败的图片并保留文本")
     return tester

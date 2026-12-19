@@ -6,11 +6,13 @@
 
 ## 安装
 
+请运行以下命令安装此模块：
+
 ```bash
 akaribot module add akari-bot-module-[@module_name@]
 ```
 
-在源码目录内开发时使用可编辑安装，修改代码后重启即可生效：
+在源码目录内开发时可使用可编辑安装，修改代码后重启实例即可生效。安装命令如下：
 
 ```bash
 akaribot module add -e .
@@ -25,8 +27,8 @@ akaribot module add -e .
 
 ## 结构
 
-```
-pyproject.toml                 # 分发元数据与 akaribot.modules entry point
+```text
+pyproject.toml                 # 包元数据与 akaribot.modules entry point
 akaribot/modules/[@module_name@]/
   __init__.py                  # module() 注册与命令、组件模板
   config.py                    # 模块配置字段声明（可选）
@@ -38,14 +40,14 @@ tests/test_[@module_name@].py  # 集成测试（可选）
 .github/workflows/publish.yml  # 发布工作流
 ```
 
-`manifest.toml` 位于导入包目录内，由 core 的发现层从包根目录读取，用于声明 locale、资源、迁移与配置表等包级配置。
+`manifest.toml` 位于导入包目录内，由 core 的发现层读取，用于声明 locale、资源、迁移与配置表等包级配置。
 {% if has_config | default(false) %}
 
 ## 配置
 
 `config.py` 中以 `on_module_config` 声明的字段会生成实例配置文件中的 `[module_[@module_name@]]` 配置表。字段名称一律以模块名称作前缀，配置注释读取 `locales/zh_cn.json` 的 `config.comments.module_[@module_name@].<字段名称>`。
 
-登录信息字段需要单独定义配置类，并在装饰器中传入 `secret=True`。`~config` 明文输出时默认隐藏该表。
+密钥字段需要单独定义配置类，并在装饰器中传入 `secret=True`。`~config` 明文输出时默认隐藏该表。
 {% endif %}
 {% if has_database | default(false) %}
 
@@ -53,7 +55,7 @@ tests/test_[@module_name@].py  # 集成测试（可选）
 
 `database/models.py` 中的模型继承 `DBModel`，表名以 `module_[@module_name@]_` 作前缀。初始数据表由 core 的 `generate_schemas()` 创建，`migrations/0001_initial.py` 仅作为迁移链的起点。
 
-修改既有表结构时新增 `0002_*.py`，并在 `upgrade(ctx)` 中编写幂等的 DDL。新增模型后将表名补充至 `manifest.toml` 的 `owned_tables`，`akaribot module remove --purge-data` 才会清理对应数据表。
+修改既有表结构时新增 `0002_*.py`，并在 `upgrade(ctx)` 中编写幂等的数据定义语言（DDL）语句。新增模型后将表名补充至 `manifest.toml` 的 `owned_tables`，`akaribot module remove --purge-data` 才会清理对应数据表。
 {% endif %}
 {% if has_assets | default(false) %}
 
@@ -71,6 +73,8 @@ tests/test_[@module_name@].py  # 集成测试（可选）
 
 ## 测试
 
+请运行以下命令同步测试依赖并运行测试：
+
 ```bash
 uv sync --extra test
 uv run pytest
@@ -81,4 +85,4 @@ uv run pytest
 
 ## 发布
 
-推送 `v*` 标签触发 `.github/workflows/publish.yml`，构建 wheel 与 sdist 后通过 PyPI Trusted Publishing 发布。首次发布前需要在 PyPI 中为当前仓库注册受信发布者与该工作流，并将 `pyproject.toml` 中的 `version` 递增。
+推送 `v*` 标签触发 `.github/workflows/publish.yml`，构建 wheel 与源码包（sdist）后通过 PyPI Trusted Publishing 发布。首次发布前需要在 PyPI 中为当前仓库注册受信发布者与该工作流，并将 `pyproject.toml` 中的 `version` 递增。

@@ -369,28 +369,28 @@ def _test_new_release_requires_404_for_empty_remote():
 
 @func_case
 async def test_publish_registry(tester: Tester):
-    """发布产物、增量账本与渠道隔离验证。"""
+    """发布产物核验、增量账本与渠道隔离测试。"""
     for function, label in (
         (_test_verified_artifacts_provide_metadata, "索引元数据取自哈希核验后的 wheel"),
-        (_test_partial_upload_is_rejected, "部分上传不进入发布账本"),
+        (_test_partial_upload_is_rejected, "拒绝部分上传的产物写入发布账本"),
         (_test_corrupt_download_is_rejected, "下载文件哈希不符时拒绝发布记录"),
-        (_test_non_registry_distribution_is_recorded, "CLI 分发可以核验并记录"),
-        (_test_neighbor_release_is_preserved, "增量发布保留其他分发记录"),
-        (_test_old_version_and_changed_hash_are_rejected, "旧版本与同版本异哈希不能覆盖账本"),
-        (_test_same_release_is_idempotent, "同一发布记录重复执行不产生变更"),
-        (_test_prerelease_keeps_stable_index, "预发布不改变稳定索引"),
+        (_test_non_registry_distribution_is_recorded, "CLI 包可以核验并记录"),
+        (_test_neighbor_release_is_preserved, "增量发布保留其他包的记录"),
+        (_test_old_version_and_changed_hash_are_rejected, "拒绝旧版本及同版本但哈希不同的记录覆盖账本"),
+        (_test_same_release_is_idempotent, "同一发布记录重复合并具备幂等性"),
+        (_test_prerelease_keeps_stable_index, "合并预发布版本时保持稳定渠道索引不变"),
         (_test_index_requires_published_compatible_core, "索引仅提供与已发布 core 兼容的模块"),
-        (_test_build_manifest_rejects_mixed_packages, "上传目录不得混入其他分发"),
+        (_test_build_manifest_rejects_mixed_packages, "上传目录不得混入其他包"),
         (_test_missing_full_assets_delay_core_index, "core 的 full 资源齐备后才启用索引"),
         (_test_dependency_version_mismatch_delays_module, "内部依赖版本满足后才提供模块"),
         (_test_merge_uses_verified_record_without_network, "并发重试复用核验记录并合并当前账本"),
-        (_test_unready_core_upgrade_keeps_available_version, "core 升级依赖未齐时保留可安装版本"),
-        (_test_failed_index_calculation_does_not_write_ledger, "索引计算失败时不落盘发布账本"),
-        (_test_module_upgrade_keeps_installable_history, "模块升级依赖未齐时保留可安装版本"),
+        (_test_unready_core_upgrade_keeps_available_version, "core 升级依赖未齐备时保留可安装版本"),
+        (_test_failed_index_calculation_does_not_write_ledger, "索引计算失败时中止写入发布账本"),
+        (_test_module_upgrade_keeps_installable_history, "模块升级依赖未齐备时保留可安装版本"),
         (_test_historical_dependency_keeps_core_installable, "内部依赖可以使用符合约束的已发布历史版本"),
-        (_test_partial_upload_selects_only_missing, "部分上传仅补传缺失文件"),
-        (_test_existing_changed_hash_blocks_upload, "已存在异哈希产物拒绝补传"),
-        (_test_complete_existing_upload_is_noop, "文件全部存在且同哈希时无需上传"),
+        (_test_partial_upload_selects_only_missing, "部分上传仅补充上传缺失文件"),
+        (_test_existing_changed_hash_blocks_upload, "已存在哈希不同的产物时拒绝补充上传"),
+        (_test_complete_existing_upload_is_noop, "文件全部存在且哈希相同时无需上传"),
         (_test_new_release_requires_404_for_empty_remote, "新版本仅允许明确的 PyPI 404 作为空发布状态"),
     ):
         await tester.test(function, label)

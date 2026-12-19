@@ -114,7 +114,7 @@ async def _test_translation_notice_disabled_for_non_weblate():
 @func_case
 async def test_locale_action_text(tester: Tester):
     await tester.test(_test_locale_list_action_texts, "语言列表 ActionText 测试")
-    await tester.test(_test_locale_list_plain_fallback, "语言列表纯文本降级测试")
+    await tester.test(_test_locale_list_plain_fallback, "语言列表纯文本回退测试")
     await tester.test(_test_locale_contribute_uses_url_element, "协助翻译链接 Url 元素测试")
     await tester.test(_test_weblate_api_url_derivation, "Weblate 接口地址推导测试")
     await tester.test(_test_translation_notice_disabled_for_non_weblate, "非 Weblate 网址停用翻译进度测试")

@@ -1,6 +1,6 @@
 schema = 1
 title = "chemical-code"
-summary = "根据化合物结构图回答分子式的猜谜游戏。"
+summary = "此模块用于生成化合物结构图供玩家猜测分子式。"
 order = 500
 category = "娱乐互动"
 category_order = 500

@@ -256,11 +256,11 @@ async def _test_lxns_friend_code_route():
         patch.object(lxns_apidata, "get_record_lx_dev", fake_dev),
         patch.object(lxns_apidata, "get_record_lx_oauth", fake_oauth),
     ):
-        # 未配置开发者密钥时，指定好友码仍然使用开发者端点，查询自身则回退至用户端点。
+        # 未配置开发者令牌时，指定好友码仍然使用开发者端点，查询自身则回退至用户端点。
         with patch.object(lxns_apidata, "LXNS_DEVELOPER_ENABLED", False):
             explicit = await get_record_lx(empty, None, "1234567890", use_cache=False)
             fallback = await get_record_lx(empty, bind, use_cache=False)
-        # 配置密钥后优先使用资料中的好友码，通过开发者端点查询。测试直接通过覆盖开关常量模拟配置。
+        # 配置开发者令牌后优先使用资料中的好友码，通过开发者端点查询。测试直接通过覆盖开关常量模拟配置。
         with (
             patch.object(lxns_apidata, "LXNS_DEVELOPER_ENABLED", True),
             patch.object(lxns_apidata, "fetch_player_field", fake_field),
@@ -347,15 +347,15 @@ async def _test_plate_versions():
 @func_case
 async def test_maimai_lxns(tester: Tester):
     await tester.test(_test_lxns_id_conversion, "落雪与水鱼曲目 ID 对称换算")
-    await tester.test(_test_map_score_with_local_music, "成绩换算（有本地曲目）")
-    await tester.test(_test_map_score_without_local_music, "成绩换算（本地缺曲）")
+    await tester.test(_test_map_score_with_local_music, "成绩换算（有本机曲目）")
+    await tester.test(_test_map_score_without_local_music, "成绩换算（缺少本机曲目）")
     await tester.test(_test_score_rating_fallback, "单曲 Rating 缺失时推算")
     await tester.test(_test_map_bests_keeps_official_pools, "落雪 Best 的新旧曲划分")
     await tester.test(_test_source_selection, "数据源选择与切换")
     await tester.test(_test_lxns_bind_usable, "落雪绑定可用性判断")
-    await tester.test(_test_lxns_record_route, "落雪取分路由选择（无开发者密钥）")
-    await tester.test(_test_lxns_friend_code_route, "落雪按好友码取分的路由")
-    await tester.test(_test_lxns_developer_required, "未配置开发者密钥时的按好友码查询")
+    await tester.test(_test_lxns_record_route, "落雪成绩查询路由选择（未配置开发者令牌）")
+    await tester.test(_test_lxns_friend_code_route, "落雪按好友码查询成绩的路由")
+    await tester.test(_test_lxns_developer_required, "未配置开发者令牌时按好友码查询")
     await tester.test(_test_fetch_player_field, "落雪个人资料字段读取")
     await tester.test(_test_authorize_url_params, "授权链接参数")
     await tester.test(_test_extract_bind_code, "授权码提取")

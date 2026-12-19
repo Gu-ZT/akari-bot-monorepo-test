@@ -1,4 +1,4 @@
-"""JobQueue 停机清理与热重载维护窗口状态机。"""
+"""JobQueue 进程停止清理与热重载维护窗口状态机。"""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ class QueueDrainTimeout(TimeoutError):
 
 
 class MaintenanceMixin:
-    """封装 JobQueueBase 的停机清理与可重入维护窗口状态机。"""
+    """封装 JobQueueBase 的停止清理与可重入维护窗口状态机。"""
 
     name: str
     identity: PeerIdentity | None
@@ -69,8 +69,7 @@ class MaintenanceMixin:
         deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
         while True:
             current = asyncio.current_task()
-            # 等待维护锁的任务仅在当前维护窗口释放后才会继续执行，等待其完成会导致死锁。
-            # 这类任务在此之前不会执行模块代码，因此不纳入本轮等待范围。
+            # 等待维护锁的任务仅在当前维护窗口释放后继续执行，将其排除在等待列表外以避免死锁。
             tasks = [
                 task
                 for task in cls._process_tasks

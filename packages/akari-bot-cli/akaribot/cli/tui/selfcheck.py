@@ -153,7 +153,7 @@ def _smoke_first_screen(app_instance: Any) -> str:
 
     try:
         return asyncio.run(probe())
-    except Exception as error:  # noqa: BLE001 - 检查失败必须转为非零退出码。
+    except Exception as error:  # noqa: BLE001 - 检查失败必须转换为非零退出码。
         return f"{type(error).__name__}: {error}"
 
 
@@ -170,7 +170,7 @@ def _smoke_modules(app_instance: Any) -> tuple[str, int]:
 
     try:
         return asyncio.run(probe())
-    except Exception as error:  # noqa: BLE001 - 检查失败必须转为非零退出码。
+    except Exception as error:  # noqa: BLE001 - 检查失败必须转换为非零退出码。
         return f"{type(error).__name__}: {error}", 0
 
 
@@ -406,7 +406,7 @@ def _check_page_navigation(sources: dict[str, Any] | None = None) -> CheckResult
 
 
 async def _page_failure(page: Any, pilot: Any) -> str:
-    # 已完成的 worker 会从 app.workers 移除，需要提前保留任务对象以读取错误状态。
+    # 已完成的后台任务会从 app.workers 移除，需要提前保留任务对象以读取错误状态。
     workers = list(page.app.workers)
     failure = ""
     try:
@@ -421,12 +421,12 @@ async def _page_failure(page: Any, pilot: Any) -> str:
                 break
     if not failure:
         failure = str(getattr(page, "last_error", ""))
-    # 子进程错误可能包含多行输出，需要合并以维持每项诊断一行的格式。
+    # 子进程错误可能包含多行输出，合并为单行以维持每项诊断占 1 行的输出格式。
     return " ".join(failure.split())
 
 
 async def _settle(pilot: Any, done: Any, timeout: float = 5.0) -> bool:
-    # 单次 pause 仅推进一帧，低速平台上 worker 可能尚未写入结果，立即按读数检查会误判定为失败。
+    # 单次 pause 仅推进 1 帧，低速平台上后台任务可能尚未写入结果，立即检查条件会误判定为失败。
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         await pilot.pause()
@@ -595,7 +595,7 @@ def _check_adapter_install() -> CheckResult:
             await pilot.pause()
             order = page._records_in_row_order()
             label = str(page.query_one("#install", compat.Button).label)
-            # 未安装且未启用的平台不显示在实例列表中，可通过安装对话框选择后安装。
+            # 实例列表仅显示已安装或已启用的平台，未安装平台通过安装对话框选择后安装。
             await pilot.press("i")
             await pilot.pause()
             await pilot.press("enter")

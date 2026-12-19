@@ -75,7 +75,7 @@ class DiscordSlashContextManager(DiscordContextManager):
             }
             send_ = await ctx.respond(**kwargs) if index == 0 else await ctx.send(**kwargs)
             # py-cord 的首次 Interaction 响应返回 Interaction 本身，其 id 为交互 ID，
-            # 无法用于撤回、Callback 或后续消息操作。后续响应则直接返回 WebhookMessage。
+            # 无法用于撤回、回调或后续消息操作。后续响应会直接返回 WebhookMessage。
             if isinstance(send_, discord.Interaction):
                 send_ = await send_.original_response()
             if send_:

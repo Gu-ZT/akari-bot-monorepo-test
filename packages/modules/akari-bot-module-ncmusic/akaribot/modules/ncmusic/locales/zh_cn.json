@@ -1,20 +1,20 @@
 {
     "ncmusic.help": "通过 ID 获取音乐。",
-    "ncmusic.help.desc": "网易云音乐相关工具。",
-    "ncmusic.help.info": "获取音乐详细信息。",
-    "ncmusic.help.search": "搜索网易云音乐。",
+    "ncmusic.help.desc": "搜索网易云音乐歌曲并查询歌曲详情。",
+    "ncmusic.help.info": "获取歌曲详细信息。",
+    "ncmusic.help.search": "搜索网易云音乐歌曲。",
     "ncmusic.message.info": "歌曲名称：${name}（${id}）\n歌手：${artists}\n专辑名称：${album}（${album_id}）",
-    "ncmusic.message.info.not_found": "未找到对应的音乐。",
-    "ncmusic.message.search.confirm": "是否查看音乐详细信息？",
+    "ncmusic.message.info.not_found": "未找到对应的歌曲。",
+    "ncmusic.message.search.confirm": "是否查看歌曲详细信息？",
     "ncmusic.message.search.invalid.non_digital": "无效的编号，必须为数字。",
     "ncmusic.message.search.invalid.out_of_range": "编号超出范围。",
     "ncmusic.message.search.not_found": "未找到结果。",
-    "ncmusic.message.search.prompt": "回复对应序号以查看歌曲详细信息。",
+    "ncmusic.message.search.prompt": "回复对应编号以查看歌曲详细信息。",
     "ncmusic.message.search.result": "搜索结果：",
     "ncmusic.message.search.table.header.album": "专辑名称",
     "ncmusic.message.search.table.header.artists": "歌手",
     "ncmusic.message.search.table.header.id": "编号",
     "ncmusic.message.search.table.header.name": "歌曲名称",
-    "config.comments.module_ncmusic_secret.ncmusic_api": "网易云音乐 API 的服务地址，用于 ncmusic 模块。",
-    "config.comments.module_ncmusic.ncmusic_enable_card": "ncmusic 模块是否启用卡片消息，仅在 QQ 客户端有效。"
+    "config.comments.module_ncmusic_secret.ncmusic_api": "网易云音乐 API 的服务地址。",
+    "config.comments.module_ncmusic.ncmusic_enable_card": "是否启用音乐卡片，仅在 QQ 平台生效。"
 }

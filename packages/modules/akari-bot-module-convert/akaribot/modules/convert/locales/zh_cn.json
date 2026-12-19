@@ -1,5 +1,5 @@
 {
-    "convert.help": "单位转换，区分大小写。",
-    "convert.help.desc": "通用物理量单位转换。",
-    "convert.message.invalid": "无法转换单位，请检查输入。"
+    "convert.help": "换算物理量单位，区分大小写。",
+    "convert.help.desc": "此模块用于换算各类物理量单位。",
+    "convert.message.invalid": "无法换算单位，请检查输入。"
 }

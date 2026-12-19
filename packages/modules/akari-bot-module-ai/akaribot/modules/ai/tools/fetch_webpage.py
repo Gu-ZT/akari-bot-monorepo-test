@@ -89,7 +89,7 @@ def _cache_set(url: str, text: str):
 
 
 def _to_plain_text(html: str) -> str:
-    # 优先提取正文，正文识别失败时转为无标记的纯文本，确保模型无法获取 HTML 标记。
+    # 优先提取正文，正文识别失败时转换为无标记的纯文本，确保模型无法获取 HTML 标记。
     try:
         text = trafilatura.extract(html, include_comments=False) or ""
     except Exception as e:

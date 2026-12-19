@@ -1,8 +1,8 @@
 """配置模板与既有导入路径。
 
-配置项的存取实现位于 :mod:`akaribot.core.builtins.config`。该模块保留模板类与
-``akaribot.core.config`` 下的导入路径，并在导入时完成配置加载，保证既有调用方
-在导入后即可直接读取配置。新增代码应直接使用 ``akaribot.core.builtins.config``。
+配置项的存取实现位于 :mod:`akaribot.core.builtins.config`。
+
+该模块保留模板类与 ``akaribot.core.config`` 下的导入路径，并在导入时完成配置加载，确保既有调用方导入后即可直接读取配置。新增代码应直接使用 :mod:`akaribot.core.builtins.config`。
 """
 
 from akaribot.core.builtins.config import (

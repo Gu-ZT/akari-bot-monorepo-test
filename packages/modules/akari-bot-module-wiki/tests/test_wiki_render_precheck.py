@@ -307,13 +307,13 @@ async def _test_langlinks_section_checks_renderable_with_target_wiki():
 @func_case
 async def test_wiki_render_precheck(tester: Tester):
     """Wiki 跨 Wiki 跳转后判定目标页面可渲染性测试。"""
-    await tester.test(_test_interwiki_checks_renderable_on_target_wiki, "Interwiki 跳转后在目标 wiki 上判定可渲染性")
-    await tester.test(_test_langlinks_checks_renderable_on_target_wiki, "语言版本跳转后在目标 wiki 上判定可渲染性")
+    await tester.test(_test_interwiki_checks_renderable_on_target_wiki, "InterWiki 跳转后在目标 Wiki 上判定可渲染性")
+    await tester.test(_test_langlinks_checks_renderable_on_target_wiki, "语言版本跳转后在目标 Wiki 上判定可渲染性")
     await tester.test(
-        _test_interwiki_section_checks_renderable_with_target_wiki, "Interwiki 章节查询在目标 wiki 上判定可渲染性"
+        _test_interwiki_section_checks_renderable_with_target_wiki, "InterWiki 章节查询在目标 Wiki 上判定可渲染性"
     )
-    await tester.test(_test_interwiki_invalid_section_stays_unrenderable, "Interwiki 章节不存在时不挂渲染按钮")
+    await tester.test(_test_interwiki_invalid_section_stays_unrenderable, "InterWiki 章节不存在时判定为不可渲染")
     await tester.test(
-        _test_langlinks_section_checks_renderable_with_target_wiki, "语言版本章节查询在目标 wiki 上判定可渲染性"
+        _test_langlinks_section_checks_renderable_with_target_wiki, "语言版本章节查询在目标 Wiki 上判定可渲染性"
     )
     return tester

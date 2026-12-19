@@ -22,7 +22,7 @@ class gameKey03:
     """极星卫收藏品阅读进度（解锁 S.A.T.E.L.L.I.T.E. 的 AT）。"""
 
     sideStory4BeginReadKey: Byte
-    """解锁支线 4。"""
+    """支线 4 解锁标记。"""
 
     oldScoreClearedV390: Byte
     """是否已清除改谱之前的成绩（为 0 时会清除）。"""

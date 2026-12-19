@@ -122,7 +122,7 @@ async def _test_rpc_rejects_offline_client():
     alive = Alive.values.copy()
     try:
         Alive.values.clear()
-        # 离线目的地必须立即抛出异常，避免创建无人处理的请求或结果等待对象。
+        # 向离线客户端发起调用时必须立即抛出异常，避免创建无人处理的请求或结果等待对象。
         try:
             await JobQueueServer.call("POSTD", PlatformAPI.send_message.name, {})
         except RpcUnavailableError:
@@ -200,14 +200,14 @@ async def _test_private_exception_returns_empty():
 async def test_post_message(tester: Tester):
     """core.builtins.bot 主动推送测试"""
     try:
-        await tester.test(_test_channel_posts_once_with_next_hops, "同通道只推一次测试")
-        await tester.test(_test_offline_client_skipped, "掉线客户端避让测试")
-        await tester.test(_test_all_offline_posts_nothing, "全部掉线放弃推送测试")
+        await tester.test(_test_channel_posts_once_with_next_hops, "同通道仅推送 1 次测试")
+        await tester.test(_test_offline_client_skipped, "离线客户端跳过测试")
+        await tester.test(_test_all_offline_posts_nothing, "全部离线放弃推送测试")
         await tester.test(_test_muted_target_posts_nothing, "机器人被禁止发言时，场景不接收主动推送")
         await tester.test(_test_muted_direct_message_skipped, "机器人被禁止发言时，直发消息被拦截")
-        await tester.test(_test_rpc_rejects_offline_client, "掉线时不入队测试")
-        await tester.test(_test_post_exception_uses_next_hop, "平台异常时主动推送继续下一跳测试")
-        await tester.test(_test_private_exception_returns_empty, "平台异常时私信返回空消息 ID 测试")
+        await tester.test(_test_rpc_rejects_offline_client, "离线时不入队测试")
+        await tester.test(_test_post_exception_uses_next_hop, "平台异常时主动推送尝试备用会话测试")
+        await tester.test(_test_private_exception_returns_empty, "平台异常时私聊返回空消息 ID 测试")
     finally:
         await JobQueuePeersTable.filter(peer_id__startswith="TEST-PEER-POST").delete()
 

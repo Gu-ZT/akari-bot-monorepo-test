@@ -8,7 +8,7 @@
 
 开发新适配器按以下 4 步推进：
 
-1. 建立包结构与 `info.py`，声明平台标识、ID 前缀与 `akaribot.adapters` 入口点。
+1. 创建包结构与 `info.py`，声明平台标识、ID 前缀与 `akaribot.adapters` 入口点。
 2. 在 `features.py` 中声明平台能力，并按需返回机器人权限快照 `BotState`。
 3. 在 `context.py` 中继承 `ContextManager`，实现收发、撤回与管理操作。
 4. 在 `bot.py` 中注册上下文管理器、初始化客户端，并将平台事件交由 `Bot.process_message()` 处理。
@@ -29,19 +29,23 @@ akari-bot-adapter-<平台>/
     manifest.toml   包清单与登录字段声明
 ```
 
-在 `pyproject.toml` 中通过入口点注册平台键（目录名与平台键保持一致）：
+在 `pyproject.toml` 中通过入口点注册平台键，目录名与平台键保持一致。
+
+示例：
 
 ```toml
 [project.entry-points."akaribot.adapters"]
 telegram = "akaribot.adapters.telegram"
 ```
 
-在 `manifest.toml` 中声明配置表与登录字段，供守护进程在启动前执行多实例冲突检查：
+在 `manifest.toml` 中声明配置表与登录信息字段，供守护进程在启动前执行多实例冲突检查：
 
 - `config_table = "bot_telegram"`：指向 `config.py` 中声明的配置表。
 - `credential_fields = ["telegram_token"]`：列出用于检查重复的登录信息字段。
 
-在 `info.py` 中声明平台名称与会话 ID 前缀：
+在 `info.py` 中声明平台名称与会话 ID 前缀。
+
+示例：
 
 ```python
 from akaribot.core.constants import Info
@@ -58,19 +62,23 @@ target_prefix_list = [f"{client_name}|Private", f"{client_name}|Group"]
 
 说明：
 
-- `platform_name` 为平台展示名称，`client_name` 在多实例部署时附带实例后缀（如 `Telegram-alt`）。
+- `platform_name` 为平台展示名称，`client_name` 在多实例部署时附带实例后缀（例如 `Telegram-alt`）。
 - 2 个前缀列表传入 `client_init()`，用于校验会话 ID 与建立平台路由映射。
 - 守护进程在导入适配器前设置 `instance_id`，当 `bot_<平台>.toml` 中 `enable = true` 时启动该实例。
 
 ## 声明平台能力
 
-在 `features.py` 中创建 `Features` 实例，并在 `ContextManager` 中作为类属性引用：
+在 `features.py` 中创建 `Features` 实例，并在 `ContextManager` 中作为类属性引用。
+
+示例：
 
 ```python
 from akaribot.core.api.adapters import Features
 
 features = Features(support_image=True, support_delete=True, support_private_msg=True)
 ```
+
+常用能力字段按类别分组如下：
 
 | 分组 | 字段 |
 | --- | --- |
@@ -93,7 +101,7 @@ features = Features(support_image=True, support_delete=True, support_private_msg
 `ContextManager` 通过类属性维护 `session_id` 到平台上下文的映射，并提供 3 组生命周期方法：
 
 - `add_context()` / `del_context()`：记录与移除上下文。
-- `activate_context()` / `deactivate_context()`：标记入站消息处理区间，区间内不释放上下文。
+- `activate_context()` / `deactivate_context()`：标记入站消息处理区间，区间内保持上下文存活。
 - `hold_context()` / `release_context()`：跨消息保持上下文，支持多层嵌套。
 
 适配器必须实现以下抽象方法：
@@ -113,7 +121,9 @@ features = Features(support_image=True, support_delete=True, support_private_msg
 
 ## 绑定平台入口
 
-在 `bot.py` 中注册客户端与上下文管理器，并将平台 SDK 的入站消息与事件转发给 `Bot`：
+在 `bot.py` 中注册客户端与上下文管理器，并将平台 SDK 的入站消息与事件转发给 `Bot`。
+
+示例：
 
 ```python
 from akaribot.core.api import Bot
@@ -147,7 +157,7 @@ async def on_shutdown():
 
 - 指定实例 ID 时，`Info.resolve_client_name(platform_name)` 返回 `平台-实例ID`，`platform_name` 保持不变。
 - 实例配置表控制该实例的启用状态与差异配置，缺失项自动回退至平台基础配置表。
-- 启动前守护进程按 `manifest.toml` 中的 `credential_fields` 检查同平台其他实例的登录信息与监听端口，发现冲突时拒绝启动。
+- 启动前，守护进程按 `manifest.toml` 中的 `credential_fields` 检查同平台其他实例的登录信息与监听端口，发现冲突时拒绝启动。
 
 ### 配置与本地化
 

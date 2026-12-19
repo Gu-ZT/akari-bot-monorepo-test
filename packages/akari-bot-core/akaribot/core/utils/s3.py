@@ -18,7 +18,7 @@ from akaribot.core.logger import Logger
 from akaribot.core.config.s3 import S3Config, S3SecretConfig
 
 if TYPE_CHECKING:
-    # botocore 属于可选依赖（extra `s3`），仅在类型标注中引用。
+    # botocore 属于可选依赖组（extra `s3`），仅在类型标注中引用。
     from botocore.exceptions import ClientError
 
     S3Storage: S3StorageAPI | None
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 
 def _load_sdk() -> tuple[Any, Any, type[Exception]]:
-    # 默认不需要安装 boto3（extra `s3`），因此导入阶段不引入。仅在实际创建客户端时才需要导入。
+    # boto3 属于可选依赖组 `s3`，仅在实际创建客户端时按需导入。
     try:
         import boto3
         from botocore.config import Config as botocore_config
@@ -51,7 +51,7 @@ class S3StorageAPI:
     PERSIST_PREFIX = "persist"
     TEMP_PREFIX = "temp"
     DEFAULT_TEMP_MAX_COUNT = 20
-    HASH_LENGTH = 12  # first N hex chars of SHA256 embedded in filename
+    HASH_LENGTH = 12  # 嵌入文件名的 SHA-256 十六进制前缀长度。
 
     def __init__(
         self,
@@ -139,7 +139,7 @@ class S3StorageAPI:
         return await self._build_result(key, expires)
 
     async def upload_temp(self, file_path: str | Path, object_key: str | None = None, expires: int = 3600) -> dict:
-        """上传文件至 temp 目录，上传前会清理超出配额的文件。
+        """上传文件至 temp 目录，上传完成后异步清理超出配额的旧文件。
 
         自动将文件 hash 嵌入文件名。若已存在同 hash 文件，则跳过上传并直接返回链接。
 
@@ -178,7 +178,7 @@ class S3StorageAPI:
     async def list_files(self, prefix: str = "") -> list[dict]:
         """列出指定目录下的所有文件（仅从 manifest 读取，跳过 list_objects API 调用）。
 
-        :param prefix: 目录前缀，例如 "persist" 或 "temp"。
+        :param prefix: 目录前缀，例如 ``persist`` 或 ``temp``。
         :return: 文件信息列表，每项包含 key、size、last_modified。
         """
         p = prefix.rstrip("/") if prefix else self.TEMP_PREFIX
@@ -223,8 +223,8 @@ class S3StorageAPI:
     async def get_presigned_url(self, object_key: str, expires: int = 3600, internal: bool = True) -> str:
         """为指定文件生成预签名链接。
 
-        :param object_key: 对象在桶中的完整 key。
-        :param expires: 链接有效期（秒）。
+        :param object_key: 对象在存储桶中的完整 key。
+        :param expires: 链接有效期（单位为秒）。
         :param internal: True 返回内网链接，False 返回公网链接。
         """
         url = await self._run_sync(
@@ -265,9 +265,9 @@ class S3StorageAPI:
         return success
 
     async def delete_file(self, object_key: str) -> bool:
-        """删除桶中的指定对象。
+        """删除存储桶中的指定对象。
 
-        :param object_key: 对象在桶中的完整 key。
+        :param object_key: 对象在存储桶中的完整 key。
         :return: 成功返回 True，失败返回 False。
         """
         try:
@@ -414,7 +414,7 @@ def _build_default_storage(spec: tuple[Any, ...] | None = None) -> S3StorageAPI 
 
 
 def get_default_storage() -> S3StorageAPI | None:
-    """按当前 S3 配置按需获取默认对象存储客户端，配置变更时重新构建。"""
+    """根据当前 S3 配置按需获取默认对象存储客户端，配置变更时重新构建。"""
     global _default_storage_cache
     spec = _current_storage_spec()
     if _default_storage_cache is not None and _default_storage_cache[0] == spec:

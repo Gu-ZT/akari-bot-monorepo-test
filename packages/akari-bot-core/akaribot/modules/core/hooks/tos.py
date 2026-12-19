@@ -1,4 +1,4 @@
-"""ToS 频率限制、临时封禁与滥用上报。"""
+"""服务条款（ToS）频率限制、临时封禁与滥用上报。"""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def _enforce_tos(function):
     return enforced
 
 
-# 同版本热重载时保留频率限制与临时封禁状态，版本变化时重新构建。
+# 同版本热重载时保留频率限制状态，版本变化时重新构建。
 _buckets_same = tos.state(
     "buckets_same",
     default_factory=ExpiringTempDict,
@@ -89,7 +89,7 @@ _buckets_all = tos.state(
     preserve=True,
     version=1,
 )
-# 临时限制计数在同版本热重载时保留，版本发生变化时重新构建。
+# 同版本热重载时保留临时封禁计数，版本变化时重新构建。
 temp_ban_counter = tos.state(
     "temp_ban_counter",
     default_factory=lambda: ExpiringTempDict(exp=_temp_ban_time()),
@@ -139,7 +139,7 @@ async def abuse_warn_target(msg, reason: str):
 
     issue_url = CoreConfig.issue_url
     warning_counts = _warning_counts()
-    # 缺少发送者 Union 的会话（如主动推送）不存在可警告对象，直接跳过。
+    # 缺少发送者 Union 的会话（例如主动推送）不存在可警告对象，直接跳过。
     sender_union_info = msg.session_info.sender_union_info
     sender_id = msg.session_info.sender_id
     if warning_counts >= 1 and not msg.check_super_user() and sender_union_info and sender_id:
@@ -206,7 +206,7 @@ async def _temp_ban_check(msg):
             message=MessageChain.assign(I18NContext("tos.message.tempbanned.warning", ban_time=remaining)),
             scope=StopScope.MESSAGE,
         )
-    # 升级限制时已生成拒绝结果，通知失败不得将其误判定为放行。
+    # 升级限制时已生成拒绝结果，通知失败后仍必须保持拒绝结果。
     await _apply_abuse_safely(msg, "{I18N:tos.message.reason.ignore}")
     return Stop(scope=StopScope.MESSAGE, data={"handled": True, "penalty": True})
 
@@ -244,7 +244,7 @@ async def _msg_counter(msg, command: str, *, candidate_scope: bool = False):
     if reason is None:
         return None
 
-    # 超限后已确定拒绝当前请求，先固定返回 Stop 再尝试发送通知，上报或提示失败不得放行已超限的命令。
+    # 超限后已确定拒绝当前请求，通知发送异常在内部捕获，确保始终返回 `Stop`，避免放行已超限的命令。
     await _apply_abuse_safely(msg, reason)
     return Stop(scope=scope, data={"reason": reason, "handled": True})
 
@@ -265,7 +265,7 @@ async def _apply_abuse_safely(msg, reason: str):
     try:
         await _apply_abuse(msg, reason)
     except (Exception, SendMessageFailed, SessionFinished, WaitCancelException):
-        # 发送失败等框架控制流继承 BaseException。已生成的拒绝结果不可因通知失败而被 executor
+        # 发送失败等框架控制流继承 `BaseException`。已生成的拒绝结果不可因通知失败而被 `executor`
         # 误判定为检查失败后放行。外部取消与进程退出仍然必须向外传播。
         Logger.exception("Failed to deliver ToS penalty notification; rejection still applies.")
 
@@ -334,9 +334,6 @@ async def _(ctx: "Bot.ParserHookContext"):
         return Handled(data={"reason": str(error), "tos_disabled": True})
     await _apply_abuse(ctx.msg, str(error))
     return Handled(data={"reason": str(error)})
-
-
-# 供管理命令与 Client RPC（OneBot 等）使用的命名功能。
 
 
 @tos.hook("check_temp_ban")

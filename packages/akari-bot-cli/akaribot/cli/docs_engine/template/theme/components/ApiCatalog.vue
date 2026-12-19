@@ -26,7 +26,7 @@ function kindLabel(entry: Entry): string {
 <template>
   <div class="akari-api-catalog">
     <p v-if="!groups.length" class="akari-api-catalog__empty">
-      当前构建没有生成 API 目录。
+      当前构建未生成 API 目录。
     </p>
     <section v-for="group in groups" :key="group.name" class="akari-api-catalog__group">
       <h2>{{ group.name }}</h2>

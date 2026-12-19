@@ -14,7 +14,7 @@ from akaribot.modules.phigros.libraries.assets import (
     to_difficulty_table,
 )
 
-# 历史版本 update.py 生成的曲目 ID 规范化为小写，字段名称为 composer，定数为字符串。
+# 旧版曲目信息中的曲目 ID 规范化为小写，作曲字段名称为 composer，定数以字符串存储。
 LEGACY_SONG_INFO = {
     "glaciaxion.sunsetray": {
         "name": "Glaciaxion",
@@ -98,7 +98,7 @@ async def test_phigros_legacy_assets(tester: Tester):
     """phigros 历史版本曲目信息的容错与识别测试。"""
     await tester.test(_test_to_difficulty_table_tolerates_legacy_values, "旧版字符串定数容错")
     await tester.test(_test_is_legacy_song_info, "旧版结构识别")
-    await tester.test(_test_parse_difficulty_tsv_skips_non_numeric, "TSV 占位符跳过")
-    await tester.test(_test_require_song_info_rejects_legacy, "旧版结构拦截并引导重建")
-    await tester.test(_test_require_song_info_accepts_current, "现行结构照常放行")
+    await tester.test(_test_parse_difficulty_tsv_skips_non_numeric, "跳过 TSV 中的非数值占位符")
+    await tester.test(_test_require_song_info_rejects_legacy, "拦截旧版结构并提示重新生成")
+    await tester.test(_test_require_song_info_accepts_current, "当前结构正常放行")
     return tester

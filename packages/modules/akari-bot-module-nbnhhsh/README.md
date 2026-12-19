@@ -1,10 +1,12 @@
 # akari-bot-module-nbnhhsh
 
-查询拼音首字母缩写对应的中文含义。
+`akari-bot-module-nbnhhsh` 提供 AkariBot 的 `nbnhhsh` 模块，用于查询拼音首字母缩写对应的中文含义。
 
 ## 安装
 
 Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+
+请运行以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-nbnhhsh

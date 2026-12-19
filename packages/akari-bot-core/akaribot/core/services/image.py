@@ -45,7 +45,7 @@ def cb64imglst(b64imglst: list[str], bot_img: bool = False) -> list[PILImage.Ima
 
     :param b64imglst: base64 编码的图片列表。
     :param bot_img: 是否将图片转换为机器人 ImageElement 对象。
-    :return: PIL Image 或机器人 Image 对象列表。
+    :return: PIL Image 或 ImageElement 对象列表。
     """
     img_lst: list[Any] = []
     for x in b64imglst:
@@ -77,9 +77,9 @@ async def msgchain2image(
 ) -> list[ImageElement] | None:
     """使用 WebRender 将消息链转换为图片。
 
-    :param message_chain: 消息链或消息链列表。
+    :param message_chain: 消息链或消息元素列表。
     :param session: 消息会话信息，用于转换消息链为可发送格式时使用。
-    :return: 机器人 Image 对象。
+    :return: ImageElement 列表，渲染失败时返回 ``False``。
     """
 
     if isinstance(message_chain, list):
@@ -89,7 +89,7 @@ async def msgchain2image(
     # SessionInfo 未包含该属性，原样返回。
     resolved_session = cast("SessionInfo", getattr(session, "session_info", session)) if session is not None else None
 
-    # 图片不支持可点击的行内交互元素，关闭 Markdown 渲染可将操作文本等元素转为纯文本，避免模板无法识别而丢失内容。
+    # 图片不支持可点击的行内交互元素，关闭 Markdown 渲染可将操作文本等元素转换为纯文本，避免模板无法识别而丢失内容。
     message_list = message_chain.as_sendable(session, enable_markdown=False)
     renderable_list = []
     for m in message_list:

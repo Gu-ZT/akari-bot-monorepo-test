@@ -143,15 +143,15 @@ async def test_venv_recreate(tester: Tester):
         wheel = _wheel(Path(wheel_dir))
         await tester.test(
             lambda: _test_recreated_console_script_runs_after_swap(wheel),
-            "重建并换位后真实 console script 可执行",
+            "重建并替换原环境后真实控制台脚本可执行",
         )
         await tester.test(
             lambda: _test_first_rename_failure_keeps_old_environment(wheel),
-            "备份换位失败时旧环境可执行",
+            "备份替换原环境失败时旧环境保持可用",
         )
         await tester.test(
             lambda: _test_second_rename_failure_restores_old_environment(wheel),
-            "新环境换位失败时恢复旧环境",
+            "新环境替换失败时恢复旧环境",
         )
         await tester.test(
             lambda: _test_final_verification_failure_restores_old_environment(wheel),

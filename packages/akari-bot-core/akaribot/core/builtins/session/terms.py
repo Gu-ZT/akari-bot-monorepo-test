@@ -17,7 +17,7 @@ def _normalize_token(part: str) -> str:
 def build_term_candidates(target_from: str | None, is_private: bool) -> tuple[str, ...]:
     """将场景前缀与私聊标志转换为术语候选链。
 
-    :param target_from: 场景前缀，如 ``Discord|DM|Channel``。
+    :param target_from: 场景前缀，例如 ``Discord|DM|Channel``。
     :param is_private: 该会话是否为私聊。
     :return: 候选链，最具体在前。无法解析时返回空元组，改用基础术语。
     """

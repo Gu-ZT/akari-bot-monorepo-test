@@ -1,7 +1,6 @@
 """包结构化数据采集。
 
-文档站点在构建阶段渲染配置字段、适配器能力、包元数据及源码枚举。解析仅通过静态语法树与配置文件
-读取源码，避免导入目标包触发配置加载等副作用。
+文档站点在构建阶段渲染配置字段、适配器能力、包元数据及源码枚举。解析仅通过静态语法树与配置文件读取源码，避免导入目标包触发配置加载等副作用。
 """
 
 from __future__ import annotations
@@ -147,7 +146,7 @@ def _resolve_cache_dir() -> Path | None:
         return Path(cache_override.strip()).expanduser() / "doc_facts"
     instance = Path(os.environ.get(_INSTANCE_DIR_ENV) or ".").expanduser().resolve()
     cache_root = instance / "cache"
-    # 未初始化的临时目录不自动创建缓存目录，避免向该目录写入无关文件。
+    # 仅在已初始化的实例目录中启用缓存目录，避免向临时目录写入无关文件。
     if cache_root.is_dir() or (instance / "config" / "config.toml").is_file() or (instance / "akaribot.toml").is_file():
         return cache_root / "doc_facts"
     return None
@@ -409,12 +408,12 @@ def collect_package_facts(package_dir: Path, warnings: list[str]) -> dict[str, A
 
     :param package_dir: 包的导入目录，配置、清单与能力文件位于该目录下。
     :param warnings: 用于追加采集过程中的失败说明。
-    :return: 包含 ``config`` 与 ``features`` 的字典，按需附带 ``features_dynamic``、
-        ``manifest``、``aliases``、``core_enums``、``brand_catalog`` 或 ``color_catalog``。
+    :return: 包含 ``config`` 与 ``features`` 的字典，按需附带 ``features_dynamic``、``manifest``、
+        ``aliases``、``core_enums``、``brand_catalog`` 或 ``color_catalog``。
     """
     if not package_dir.is_dir():
         return {"config": [], "features": {}}
-    # 品牌目录依赖动态导入，测试补丁替换 import_module 时跳过磁盘缓存以反映当前环境。
+    # 品牌目录依赖动态导入，测试补丁替换 `import_module` 时跳过磁盘缓存以反映当前环境。
     use_cache = importlib.import_module is _STDLIB_IMPORT_MODULE
     cache_dir = _resolve_cache_dir() if use_cache else None
     cache_file: Path | None = None
@@ -564,7 +563,7 @@ def _resolve_table(
         table_type = _decorator_table_type(call)
         table_name = f"{table_type}_{base}" if table_type else base
         if table_name == _CORE_CONFIG_TABLE:
-            # 核心密钥保存在 config.toml 的 [secret] 表内，此处直接返回固定表名，避免拼接 _secret 后缀。
+            # 核心密钥保存在 `config.toml` 的 `[secret]` 配置表内，此处直接返回固定表名，避免拼接 `_secret` 后缀。
             return (_CORE_SECRET_TABLE if secret else _CORE_CONFIG_TABLE), _CORE_CONFIG_TABLE
         target = f"{table_name}{_SECRET_SUFFIX}" if secret else table_name
         return target, table_name
@@ -665,7 +664,7 @@ def _match_table(names: list[str], comments: dict[str, dict[str, str]], secret: 
 
 
 def _fallback_table(package_dir: Path, base: str, secret: bool) -> str:
-    # 注释缺失时按目录约定推断表名，适配器目录下为平台表，其余为模块表。
+    # 注释缺失时按目录约定推断表名，适配器目录下为平台配置表，其余为模块配置表。
     prefix = "bot" if package_dir.parent.name == _ADAPTER_DIR else "module"
     table = f"{prefix}_{base}"
     return f"{table}{_SECRET_SUFFIX}" if secret else table
@@ -724,7 +723,7 @@ def _resolve_manifest_path(package_dir: Path) -> Path | None:
     direct = package_dir / _MANIFEST_FILE
     if direct.is_file():
         return direct
-    # akari-bot-core 的清单文件存放在内置模块目录，核心运行时目录沿用同一份元数据。
+    # `akari-bot-core` 的清单文件存放在内置模块目录，核心运行时目录沿用同一份元数据。
     if package_dir.name == "core" and (package_dir / "builtins").is_dir():
         sibling = package_dir.parent / "modules" / "core" / _MANIFEST_FILE
         if sibling.is_file():

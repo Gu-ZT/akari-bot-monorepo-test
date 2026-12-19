@@ -9,7 +9,7 @@ readme = "README.md"
 authors = [
     { name = "Dianliang233" },
 ]
-description = "GitHub 查询工具。"
+description = "AkariBot 的 GitHub 查询模块，用于查询仓库、用户与组织信息，并支持按关键词搜索仓库。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

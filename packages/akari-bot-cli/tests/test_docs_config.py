@@ -312,7 +312,7 @@ async def _test_footer_defaults():
         and footer.text
         == (
             "小可是由 Teahouse Studios 出品的多功能、跨平台、可自由扩展的聊天机器人助手，基于 AGPL-3.0 协议开源。",
-            "请支持我们的工作以便持续开发与维护。",
+            "请支持开发团队的工作，以便持续开发与维护。",
         )
         and tuple((link.text, link.link, link.icon) for link in footer.links or ())
         == (
@@ -398,26 +398,28 @@ def _use_cli_locale() -> None:
 
 @func_case
 async def test_docs_config(tester: Tester):
-    """cli.docs.config 站点品牌、分组与分类图标、资源路径测试"""
+    """cli.docs_engine.config 站点品牌、分组与分类图标、资源路径测试"""
     _use_cli_locale()
-    await tester.test(_test_loads_branding_and_icons, "读取 Logo、favicon、一级图标与分类图标")
+    await tester.test(_test_loads_branding_and_icons, "读取 Logo、favicon、顶层图标与分类图标")
     await tester.test(_test_theme_color_must_be_hex, "主题色必须是 #rrggbb")
     await tester.test(_test_icons_must_be_non_empty_strings, "图标值必须是非空字符串，错误指出所在表")
-    await tester.test(_test_site_asset_path_resolves_and_rejects_unsafe_files, "本地资源解析与越界拒绝")
+    await tester.test(_test_site_asset_path_resolves_and_rejects_unsafe_files, "本机资源解析与越界拒绝")
     await tester.test(_test_labels_and_group_titles_override, "文案与分组标题可由 docs.toml 覆盖，未覆盖项沿用默认值")
     await tester.test(_test_labels_must_be_non_empty_strings, "文案值必须是非空字符串，错误指出所在表")
     await tester.test(_test_assets_are_overridable, "站点素材可由 docs.toml 覆盖")
-    await tester.test(_test_command_prefix_comes_from_instance_config, "命令前缀取自实例核心配置")
+    await tester.test(_test_command_prefix_comes_from_instance_config, "命令前缀读取自实例核心配置")
     await tester.test(_test_command_prefix_override_and_missing_config, "站点配置覆盖前缀，缺失时为空")
-    await tester.test(_test_command_prefix_merges_global, "命令前缀先读全局默认值，再由用户配置覆盖")
-    await tester.test(_test_site_title_defaults_and_override, "站点标题默认取自随包默认值，可由 docs.toml 覆盖")
-    await tester.test(_test_site_defaults_cover_lang_base_and_out_dir, "语言、基路径与输出目录的默认值同样来自随包配置")
-    await tester.test(_test_locales_declare_languages_and_inherit_defaults, "语言清单声明语言并继承默认文案")
-    await tester.test(_test_locales_reject_undefined_and_invalid_tags, "语言缺少配置或标签非法时报错")
-    await tester.test(_test_footer_defaults, "页脚关于区块的出厂文案与按钮来自随包默认值")
+    await tester.test(_test_command_prefix_merges_global, "命令前缀先读取全局默认值，再由用户配置覆盖")
+    await tester.test(_test_site_title_defaults_and_override, "站点标题使用内置默认值，可由 docs.toml 覆盖")
     await tester.test(
-        _test_footer_sections_override_and_can_be_emptied, "页脚文字与按钮可由 docs.toml 覆盖，空数组表示不显示"
+        _test_site_defaults_cover_lang_base_and_out_dir, "语言、基础路径与输出目录的默认值同样来自内置配置"
     )
-    await tester.test(_test_footer_rejects_bad_values, "页脚取值类型错误时报错并指出位置")
+    await tester.test(_test_locales_declare_languages_and_inherit_defaults, "语言清单声明语言并继承默认文案")
+    await tester.test(_test_locales_reject_undefined_and_invalid_tags, "语言缺少配置或标签无效时抛出异常")
+    await tester.test(_test_footer_defaults, "页脚关于区块使用内置默认文案与按钮")
+    await tester.test(
+        _test_footer_sections_override_and_can_be_emptied, "页脚文字与按钮可由 docs.toml 覆盖，空数组隐藏对应区块"
+    )
+    await tester.test(_test_footer_rejects_bad_values, "页脚取值类型错误时抛出异常并指出位置")
     await tester.test(_test_pyodide_url_config_and_env_override, "Pyodide 镜像地址支持配置与环境变量覆盖")
     return tester

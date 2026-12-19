@@ -9,7 +9,9 @@
 
 ## 在模块中定义数据模型
 
-模块自有模型放在 `database/models.py` 中，继承 `akaribot.core.api.DBModel` 并在 `Meta.table` 声明表名：
+模块自有模型放在 `database/models.py` 中，继承 `akaribot.core.api.DBModel` 并在 `Meta.table` 声明表名。
+
+示例：
 
 ```python
 from tortoise import fields
@@ -29,7 +31,7 @@ class MyModuleData(DBModel):
 
 - 继承 `DBModel` 后，可直接通过 `get_by_target_id()` 与 `get_by_sender_id()` 按会话或 Union 查询记录。
 - 新增数据表必须在所属成员包 `manifest.toml` 的 `owned_tables` 中声明，以便清理数据时识别数据表所属的包。
-- 框架启动时会自动收集各成员包中的 `DBModel` 并注册至 `models` 应用，`~database` 命令据此展示表结构。
+- 框架启动时会自动收集各成员包中的 `DBModel` 并注册至 `models` 应用，<CommandInline command="database" /> 命令据此展示表结构。
 
 ## Union 实体与并发写入
 
@@ -49,7 +51,9 @@ class MyModuleData(DBModel):
 - **同通道去重**：同一 Union 下共享 `channel_id` 的场景属于同一消息通道，主动推送按通道仅投递一次。
 - **清理关联数据**：`delete_union()` 会先校验外部引用，再清理该 Union 作用域下的全部记录。
 
-跨表写入同一 Union 时，必须先进入 `union_mutation()`，再在 `default` 事务中锁定 Union 行，且查询与写入必须共用同一 `connection`：
+跨表写入同一 Union 时，必须先进入 `union_mutation()`，再在 `default` 事务中锁定 Union 行，且查询与写入必须共用同一 `connection`。
+
+示例：
 
 ```python
 from tortoise.transactions import in_transaction
@@ -94,7 +98,9 @@ async def bind(union_id: str, username: str) -> bool:
 
 ### 数据库迁移
 
-成员包将迁移脚本存放于 `migrations/` 目录（或 `manifest.toml` 的 `migrations` 字段指定路径），每个脚本对应一条迁移记录（revision）：
+成员包将迁移脚本存放于 `migrations/` 目录（或 `manifest.toml` 的 `migrations` 字段指定路径），每个脚本对应一条迁移记录（revision）。
+
+示例：
 
 ```python
 REVISION = "0003_union_core"

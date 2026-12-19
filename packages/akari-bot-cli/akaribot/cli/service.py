@@ -1,8 +1,8 @@
 """将本机 CLI 安装为常驻服务并守护实例。
 
 服务进程为 ``akaribot service supervise``，由系统服务管理器（macOS 的 launchd、Linux 的 systemd
-user unit）常驻启动，每轮读取实例注册表，按记录中的 ``desired`` 与 ``restart_on_crash`` 恢复、重启
-或跳过各个实例。注册表仅存储策略，运行时观测状态保留在守护进程内存中。
+user unit）常驻启动。守护进程每轮读取实例注册表，按记录中的 ``desired`` 与 ``restart_on_crash``
+恢复、重启或跳过各个实例。注册表仅存储策略，运行时观测状态保留在守护进程内存中。
 
 单元文件的渲染为纯函数，系统命令通过可注入的命令执行器与工具查找函数执行。
 在无对应系统工具的计算机上也能核对生成结果，测试通过模拟对象即可完成验证。
@@ -120,16 +120,16 @@ def default_log_dir(backend: str, *, home: Path | None = None) -> Path:
 
 
 def default_cli_argv() -> tuple[str, ...]:
-    """返回调用当前 CLI 的基础 argv 前缀（省略子命令）。"""
+    """返回调用当前 CLI 的基础 argv 前缀（不包含子命令）。"""
     return tuple(invocation.cli_argv())
 
 
 def service_env() -> dict[str, str]:
     """服务进程需要明确携带的环境变量。
 
-    launchd 与 systemd 均不继承登录 shell 的环境。若注册表位置仅存在于安装时的 shell 中，守护
-    进程会回退至 ``~/.akaribot`` 读取其他注册表，导致无法恢复任何实例。安装时将注册表位置写入
-    单元文件，确保服务与 ``service status`` 读取同一份注册表。
+    launchd 与 systemd 均不继承登录 shell 的环境。若注册表位置仅存在于安装时的 shell 中，
+    守护进程会回退至 ``~/.akaribot`` 读取其他注册表，导致无法恢复任何实例。安装时将注册表位置
+    写入单元文件，确保服务与 ``service status`` 读取同一份注册表。
     """
     return {HOME_ENV: str(registry_home())}
 
@@ -146,9 +146,9 @@ def render_unit(
 
     :param backend: :func:`detect_backend` 的返回值之一。
     :param cli_argv: 调用该 CLI 的 argv 前缀，子命令由该函数追加。
-    :param workdir: 服务工作目录，``None`` 表示不在单元文件中声明。
+    :param workdir: 服务工作目录，仅在非 ``None`` 时写入单元文件。
     :param log_dir: 控制台输出的保存目录。
-    :param env: 服务进程的环境变量，``None`` 或空表示不在单元文件中声明。
+    :param env: 服务进程的环境变量，仅在非空时写入单元文件。
     :return: 单元文件的完整文本。
     :raises ServiceError: 平台不受支持。
     """
@@ -272,7 +272,7 @@ class ServiceBackend:
 
     :param kind: ``launchd`` / ``systemd`` / ``unsupported``。
     :param home: 用户主目录，单元文件与默认日志目录均相对于该目录定位。
-    :param workdir: 服务的工作目录，默认使用注册表目录，``None`` 表示不在单元文件中声明。
+    :param workdir: 服务的工作目录，默认使用注册表目录，仅在非 ``None`` 时写入单元文件。
     :param env: 服务进程的环境变量，默认携带当前注册表位置。
     :param runner: 系统命令执行器，测试注入模拟对象后可跳过实际系统工具调用。
     :param which: 系统工具查找器。
@@ -318,7 +318,7 @@ class ServiceBackend:
         """写入单元文件并注册服务。
 
         :param dry_run: 仅生成内容，跳过磁盘写入与系统工具调用。
-        :param force: 单元文件已存在时覆盖它。
+        :param force: 单元文件已存在时覆盖原有文件。
         :return: 安装后的状态，``enabled`` 为 ``None`` 表示系统工具不可用、尚未注册。
         :raises ServiceError: 平台不受支持，或单元文件已存在而未指定 ``force``。
         """

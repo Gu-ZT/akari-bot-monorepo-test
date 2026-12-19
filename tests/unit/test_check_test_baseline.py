@@ -1,8 +1,8 @@
 """.agents/scripts/check_test_baseline.py 的失败用例清单对比测试。
 
-失败用例清单必须与基准按名称一一对应，仅在完全一致时通过，新增、消失与错误文本变化均判定失败。
+失败用例清单必须与基准按名称一一对应，仅在完全一致时通过。出现新增失败、既有失败消失或错误文本变化时，均判定为失败。
 
-仅比对数量会遗漏新增与修复相互抵消的情况，也会使第二轮测试因退出码非零而中断执行。
+仅对比失败数量会遗漏新增失败与已修复用例相互抵消的情况。
 """
 
 import importlib.util
@@ -149,13 +149,13 @@ def _test_malformed_baseline_line_is_an_input_error():
 @func_case
 async def test_check_test_baseline(tester: Tester):
     """check_test_baseline 失败用例清单对比测试。"""
-    await tester.test(_test_identical_sets_pass, "逐名一致时通过")
-    await tester.test(_test_new_failure_fails, "新增失败判失败")
-    await tester.test(_test_vanished_failure_fails, "基线残留判失败")
-    await tester.test(_test_changed_message_fails_even_when_count_matches, "数量不变但文本变化判失败")
-    await tester.test(_test_kind_change_is_reported_as_changed, "failure 变 error 属文本变化")
-    await tester.test(_test_update_rewrites_baseline, "--update 重写基线后可通过对拍")
-    await tester.test(_test_multiple_junit_files_are_unioned, "多份 junit 合并后对比")
-    await tester.test(_test_missing_junit_is_an_input_error, "缺 junit 报输入错误")
-    await tester.test(_test_malformed_baseline_line_is_an_input_error, "基线格式错误报输入错误")
+    await tester.test(_test_identical_sets_pass, "按名称一一对应时通过")
+    await tester.test(_test_new_failure_fails, "新增失败时判定为失败")
+    await tester.test(_test_vanished_failure_fails, "基准存在残留条目时判定为失败")
+    await tester.test(_test_changed_message_fails_even_when_count_matches, "失败数量不变但错误文本变化时判定为失败")
+    await tester.test(_test_kind_change_is_reported_as_changed, "failure 变为 error 判定为变更")
+    await tester.test(_test_update_rewrites_baseline, "指定 --update 重写基准后可通过对比")
+    await tester.test(_test_multiple_junit_files_are_unioned, "多份 JUnit 文件合并后对比")
+    await tester.test(_test_missing_junit_is_an_input_error, "缺少 JUnit 文件时返回输入错误")
+    await tester.test(_test_malformed_baseline_line_is_an_input_error, "基准格式错误时返回输入错误")
     return tester

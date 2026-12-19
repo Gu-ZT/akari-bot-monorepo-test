@@ -1,6 +1,6 @@
 schema = 1
 title = "langconv"
-summary = "在简体中文、繁体（香港）与繁体（台湾）之间转换文本。"
+summary = "此模块用于在简体中文、繁体中文（香港）与繁体中文（台湾）之间转换文本。"
 order = 500
 category = "实用工具"
 category_order = 400

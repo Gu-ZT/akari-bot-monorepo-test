@@ -138,9 +138,9 @@ __all__ = [
 
 
 TEXTUAL_PIN = "8.2.8"
-"""与 ``pyproject.toml`` 中 ``textual==8.2.8`` 一致的期望版本。
+"""与 ``pyproject.toml`` 中 ``textual`` 版本要求一致的固定版本。
 
-兼容接口以此版本为依据，版本不匹配时自检报告错误。
+兼容接口以此版本为依据，版本不匹配时自检会返回失败结果。
 """
 
 KEY_ALIASES = {
@@ -149,9 +149,9 @@ KEY_ALIASES = {
     "esc": "escape",
     "return": "enter",
 }
-"""键名别名表。
+"""按键名称别名表。
 
-Textual 的键名以 ``slash`` 表示 ``/``，绑定时将 Unicode 名称等别名统一为该键名。
+Textual 以 ``slash`` 表示 ``/``，绑定时将 Unicode 名称等别名统一为该按键名称。
 """
 
 
@@ -171,9 +171,7 @@ def check_textual_version(pin: str = TEXTUAL_PIN) -> tuple[bool, str]:
     return found == pin, i18n.t("cli.tui.selfcheck.textual_version", pin=pin, found=found)
 
 
-# region 宽度计算（中文宽字符对齐）
-
-# 码点数量与终端列宽不同。宽度计算使用与 Textual 一致的 rich.cells。
+# 码点数量与终端列宽不同，宽度计算使用与 Textual 一致的 rich.cells。
 
 
 def cell_width(char: str) -> int:
@@ -187,7 +185,7 @@ def display_width(text: str) -> int:
 
 
 def truncate_cells(text: str, width: int, ellipsis: str = "…") -> str:
-    """按终端列宽截断，保持宽字符完整。被截断时补省略号。
+    """按终端列宽截断文本并保持宽字符完整，发生截断时在末尾补充省略号。
 
     :param text: 原始文本。
     :param width: 可用的终端列数，小于等于 0 时返回空字符串。
@@ -208,12 +206,12 @@ def truncate_cells(text: str, width: int, ellipsis: str = "…") -> str:
 
 
 def pad_cells(text: str, width: int, align: str = "left") -> str:
-    """按终端列宽补空格。
+    """按终端列宽填充空格。
 
-    :param text: 原始文本，超宽时不截断，由调用方确定是否先通过 :func:`truncate_cells` 截断。
+    :param text: 原始文本，超宽时保持原样，由调用方确定是否先通过 :func:`truncate_cells` 截断。
     :param width: 目标终端列数。
     :param align: ``left`` / ``right`` / ``center``。
-    :return: 补齐到 ``width`` 列的文本。
+    :return: 填充至 ``width`` 列的文本。
     """
     padding = width - display_width(text)
     if padding <= 0:
@@ -242,25 +240,20 @@ def align_rows(rows: Sequence[tuple[str, str]], gap: int = 2, align: str = "left
     :param rows: 二元组序列，依次为左列（标签）与右列（值）。
     :param gap: 2 列之间的空格数。
     :param align: 左列对齐方式。
-    :return: 每行一条、左列已补齐的文本。
+    :return: 左列已补齐的文本行列表。
     """
     label_width = column_width(label for label, _ in rows)
     return [f"{pad_cells(label, label_width, align)}{' ' * gap}{value}" for label, value in rows]
 
 
-# endregion
-
-
-# region 包内资源与样式表。
-
-# 用 Nuitka 打包后源文件路径不可用，样式表通过包内资源读取，缺失时使用内联样式。
+# 使用 Nuitka 打包后源文件路径不可用，样式表通过包内资源读取，缺失时回退至内联样式。
 
 
 def read_resource_text(package: str, resource: str) -> str | None:
     """读取包内文本资源。
 
-    :param package: 包名，如 ``akaribot.cli.tui``。
-    :param resource: 包内相对路径，如 ``app.tcss``。
+    :param package: 包名，例如 ``akaribot.cli.tui``。
+    :param resource: 包内相对路径，例如 ``app.tcss``。
     :return: 资源文本。资源缺失或当前打包方式不提供可读资源时返回 ``None``。
     """
     try:
@@ -291,7 +284,7 @@ def resource_inventory(package: str) -> list[str]:
 
 
 def load_stylesheet(package: str, resource: str, fallback: str) -> tuple[str, str]:
-    """加载样式表文本，优先包内资源，缺失时回退内联常量。
+    """加载样式表文本，优先读取包内资源，缺失时回退至内联常量。
 
     :param package: 资源所在包。
     :param resource: 包内资源名称。
@@ -317,11 +310,6 @@ def parse_stylesheet(css: str, path: str = "<tui>", app: App[Any] | None = None)
     sheet.parse()
     return sheet
 
-
-# endregion
-
-
-# region 品牌主题。
 
 # 调色板取自品牌立绘 character_marked.png，并分别适配深色与浅色背景。
 AKARI_THEME_DARK = "akari-dark"
@@ -389,16 +377,10 @@ def toggle_akari_theme(app: App[Any]) -> str:
     return chosen
 
 
-# endregion
-
-
-# region 应用、键位与消息。
-
-
 def bind(key: str, action: str, description: str, *, show: bool = True) -> BindingType:
-    """构造快捷键绑定并规范键名。
+    """构造快捷键绑定并规范化按键名称。
 
-    :param key: 键名，如 ``q``、``ctrl+r``。
+    :param key: 按键名称，例如 ``q``、``ctrl+r``。
     :param action: 对应的键位动作名称。
     :param description: 快捷键说明。
     :param show: 是否在页脚显示。
@@ -408,7 +390,7 @@ def bind(key: str, action: str, description: str, *, show: bool = True) -> Bindi
 
 
 def key_display(key: str) -> str:
-    """将键名格式化为按钮与页脚展示用的简短提示，如将 ``ctrl+r`` 转换为 ``^r``。"""
+    """将按键名称格式化为按钮与页脚展示用的简短提示，例如将 ``ctrl+r`` 转换为 ``^r``。"""
     modifiers, name = Binding(KEY_ALIASES.get(key, key), "", "").parse_key()
     name = format_key(name)
     if "ctrl" in modifiers:
@@ -418,7 +400,7 @@ def key_display(key: str) -> str:
 
 
 def key_hint(label: str, key: str) -> str:
-    """在按钮文本后附带快捷键提示，如“安装 i”。"""
+    """在按钮文本后附带快捷键提示，例如“安装 i”。"""
     return f"{label} {key_display(key)}"
 
 
@@ -426,7 +408,7 @@ def bindings(*items: tuple[str, str, str] | tuple[str, str, str, bool]) -> list[
     """批量构造快捷键绑定。
 
     :param items: 三元组 ``(key, action, description)`` 或包含 ``show`` 的四元组。
-    :return: 绑定列表。``show=False`` 的快捷键不在页脚显示。
+    :return: 绑定列表。``show=False`` 的快捷键在页脚中隐藏。
     """
     result: list[BindingType] = []
     for item in items:
@@ -435,17 +417,17 @@ def bindings(*items: tuple[str, str, str] | tuple[str, str, str, bool]) -> list[
     return result
 
 
-# 双击与键盘连续触发可能重复发起同一请求，防抖窗口用于防止确认框重复打开。
+# 确认框防抖间隔（单位为秒），防止双击或键盘连续触发重复打开确认框。
 CONFIRM_DEBOUNCE_SECONDS = 0.4
 
 
 class PendingConfirm:
     """确认请求的防抖记录。
 
-    同一目标在防抖窗口内仅接受一次请求。切换页面、刷新或选择变化时应清除记录。
+    同一目标在防抖间隔内仅接受 1 次请求。切换页面、刷新或选择变化时应清除记录。
     """
 
-    # 允许测试调整防抖窗口，避免依赖固定的实际等待时间。
+    # 允许测试调整防抖间隔，避免依赖固定的实际等待时间。
     debounce: float = CONFIRM_DEBOUNCE_SECONDS
 
     def __init__(self) -> None:
@@ -476,11 +458,11 @@ def rebuild_rows(list_view: ListView, labels: Sequence[str], index: int | None) 
     """重建列表条目并恢复高亮至 ``index`` 行。
 
     ``clear()`` 的移除为异步操作。若未等待完成即挂载新条目，``index`` 赋值会作用于待移除的旧条目，
-    导致新条目失去高亮。此处将 3 步放入 worker 顺序执行，并复用 :func:`highlight_row`。
+    导致新条目失去高亮。此处将 3 步放入后台任务按顺序执行，并复用 :func:`highlight_row`。
 
     :param list_view: 目标列表。
     :param labels: 新的条目文本，按显示顺序。
-    :param index: 要高亮的行下标。``None`` 表示不高亮。
+    :param index: 要高亮的行下标，``None`` 表示取消高亮。
     """
     list_view.run_worker(_rebuild_rows(list_view, labels, index), group="rebuild-rows", exclusive=True)
 
@@ -494,7 +476,7 @@ async def _rebuild_rows(list_view: ListView, labels: Sequence[str], index: int |
 
 
 def highlight_row(list_view: ListView, index: int | None) -> None:
-    """将高亮恢复到指定行，供重建列表之后调用。
+    """将高亮恢复至指定行，供重建列表之后调用。
 
     ``ListView`` 仅在 ``index`` 变化时更新高亮（``watch_index``）。
     列表重建后新条目均无高亮，且下标常与重建前相同，因此选中行不会自动高亮。
@@ -502,7 +484,7 @@ def highlight_row(list_view: ListView, index: int | None) -> None:
     此处明确设置目标条目的 ``highlighted`` 并同步 ``index``，下标越界时按未选中处理。
 
     :param list_view: 目标列表。
-    :param index: 要高亮的行下标。``None`` 表示不高亮任何行。
+    :param index: 要高亮的行下标，``None`` 表示取消高亮。
     """
     items = [child for child in list_view.children if isinstance(child, ListItem)]
     if index is not None and not 0 <= index < len(items):
@@ -577,7 +559,7 @@ def focus_first(page: Widget, *selectors: str) -> bool:
 
 
 def plain_text(value: str, style: str | None = None) -> Text:
-    """构造不解析标记的富文本。
+    """构造禁用标记解析的富文本对象。
 
     :param value: 原始文本。
     :param style: 可选的 Rich 样式名称。
@@ -609,7 +591,7 @@ def notify(app: App[Any], message: str, *, severity: str = "information", title:
 
 
 def push_screen(app: App[Any], screen: Screen[Any] | str, callback: Callable[[Any], None] | None = None) -> Any:
-    """打开页面，并通过可选回调传递关闭结果。"""
+    """打开页面，并通过可选回调函数传递关闭结果。"""
     if callback is None:
         return app.push_screen(screen)
     return app.push_screen(screen, callback)

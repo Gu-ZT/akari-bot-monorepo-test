@@ -300,13 +300,13 @@ async def _test_summary_flag_and_legacy_fallback():
 
 @func_case
 async def test_docs_catalog(tester: Tester):
-    """cli.docs.catalog 文档目录解析与回退测试"""
-    await tester.test(_test_parse_docs_payload, "解析 docs list 清单与告警并按 order 排序")
+    """cli.docs_engine.catalog 文档目录解析与回退测试"""
+    await tester.test(_test_parse_docs_payload, "解析 docs list 清单与警告并按 order 排序")
     await tester.test(_test_summary_flag_and_legacy_fallback, "summary 选项传递 --summary 并在不支持时重试常规调用")
-    await tester.test(_test_locale_pages_are_excluded_from_default_catalog, "语言目录不进入默认页面清单")
+    await tester.test(_test_locale_pages_are_excluded_from_default_catalog, "默认页面清单排除语言子目录")
     await tester.test(_test_select_filters_and_rejects_unknown, "select 过滤并拒绝未知 key")
-    await tester.test(_test_local_cli_docs_merge, "CLI 本地文档覆盖同名远端条目")
-    await tester.test(_test_registry_fallback_builds_minimal_entries, "docs 入口不可用时回退 registry")
-    await tester.test(_test_unsupported_schema_falls_back, "清单版本不支持时回退 registry")
-    await tester.test(_test_registry_failure_keeps_warnings, "两个入口都失败时返回空目录并保留警告")
+    await tester.test(_test_local_cli_docs_merge, "CLI 本机文档覆盖同名远程条目")
+    await tester.test(_test_registry_fallback_builds_minimal_entries, "docs 入口不可用时回退至 registry")
+    await tester.test(_test_unsupported_schema_falls_back, "清单版本不支持时回退至 registry")
+    await tester.test(_test_registry_failure_keeps_warnings, "2 个入口均失败时返回空目录并保留警告")
     return tester

@@ -106,9 +106,9 @@ def _test_collect_external_usage_omits_uss():
 @func_case
 async def test_process_usage_metrics(tester: Tester):
     """core.queue.diagnostics 内存指标统计方式测试"""
-    await tester.test(_test_build_usage_prefers_uss, "优先取 uss 测试")
-    await tester.test(_test_build_usage_falls_back_to_rss, "回落 rss 测试")
-    await tester.test(_test_build_usage_rejects_empty_payload, "空载荷无效测试")
+    await tester.test(_test_build_usage_prefers_uss, "优先使用 uss 测试")
+    await tester.test(_test_build_usage_falls_back_to_rss, "回退至 rss 测试")
+    await tester.test(_test_build_usage_rejects_empty_payload, "空数据无效测试")
 
     return tester
 
@@ -116,10 +116,10 @@ async def test_process_usage_metrics(tester: Tester):
 @func_case
 async def test_process_usage_summary(tester: Tester):
     """core.queue.diagnostics 逐实例结果汇总测试"""
-    await tester.test(_test_summarize_resolves_service_names, "服务名还原与排序测试")
-    await tester.test(_test_summarize_falls_back_to_peer_id, "快照缺失回退 peer_id 测试")
+    await tester.test(_test_summarize_resolves_service_names, "服务名称还原与排序测试")
+    await tester.test(_test_summarize_falls_back_to_peer_id, "快照缺失回退至 peer_id 测试")
     await tester.test(_test_summarize_reports_errors, "未响应实例可见测试")
-    await tester.test(_test_summarize_reports_invalid_payload, "无效载荷可见测试")
+    await tester.test(_test_summarize_reports_invalid_payload, "无效数据可见测试")
 
     return tester
 
@@ -146,8 +146,8 @@ async def test_process_usage_payload(tester: Tester):
 @func_case
 async def test_process_usage_collection(tester: Tester):
     """core.queue.diagnostics 进程指标采集测试"""
-    await tester.test(_test_collect_self_usage_reports_own_pid, "自测本进程指标测试")
-    await tester.test(_test_collect_external_usage_handles_missing_pid, "缺失进程降级测试")
-    await tester.test(_test_collect_external_usage_omits_uss, "跨进程不取 uss 测试")
+    await tester.test(_test_collect_self_usage_reports_own_pid, "采集当前进程指标测试")
+    await tester.test(_test_collect_external_usage_handles_missing_pid, "缺失进程回退测试")
+    await tester.test(_test_collect_external_usage_omits_uss, "跨进程忽略 uss 测试")
 
     return tester

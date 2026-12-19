@@ -1,4 +1,4 @@
-"""``akaribot doctor`` 命令的本地检查、严格模式与 JSON 输出测试。"""
+"""``akaribot doctor`` 命令的本机检查、严格模式与 JSON 输出测试。"""
 
 import io
 import json
@@ -142,8 +142,10 @@ def _test_human_output_renders_summary():
 async def test_doctor_cli(tester: Tester):
     """cli.commands.doctor 多实例冲突检查测试"""
     _use_cli_locale()
-    await tester.test(_test_clean_instance_json_uses_local_implementation, "正常实例仅使用 CLI 本地检查")
-    await tester.test(_test_detects_port_credential_orphan_and_config_conflicts, "检出端口、登录信息、孤立与损坏配置")
+    await tester.test(_test_clean_instance_json_uses_local_implementation, "正常实例仅使用 CLI 本机检查")
+    await tester.test(
+        _test_detects_port_credential_orphan_and_config_conflicts, "检测端口、登录信息、孤立与损坏配置冲突"
+    )
     await tester.test(_test_strict_treats_warnings_as_failure, "指定 --strict 时警告触发非零退出码")
-    await tester.test(_test_human_output_renders_summary, "常规文本输出包含摘要且不暴露内部实现标识")
+    await tester.test(_test_human_output_renders_summary, "常规文本输出包含摘要且不包含内部实现标识")
     return tester

@@ -1,9 +1,9 @@
 """组装二进制发布包的源码目录。
 
-源路径按 monorepo 布局（`packages/adapters`、`packages/modules` 与 core 包内 `locales`），输出使用兼容的根目录结构。
+源路径采用 monorepo 布局（`packages/adapters`、`packages/modules` 与 core 包内的 `locales`），输出目录采用兼容的根目录结构。
 
-`data/` 与 `config/` 属于实例可写数据，成员包的可写数据位于实例目录的 `data/<种类>/<名称>/`
-下，均不参与打包分发。此处仅确保输出目录存在，配置在首次启动写入初始结构后补全。
+`data/` 与 `config/` 属于实例可写数据，成员包的可写数据位于实例目录的 `data/<种类>/<名称>/` 下，均排除在打包范围之外。
+此处仅确保输出目录存在，配置在首次启动写入初始结构后补全。
 """
 
 import shutil

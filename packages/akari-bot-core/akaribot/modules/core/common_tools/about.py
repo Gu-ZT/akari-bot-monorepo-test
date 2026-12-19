@@ -40,10 +40,10 @@ QQBOT_PERMISSIONS_URL_TEMPLATE = (
 
 
 def read_credits(path: Path | None = None) -> str | None:
-    """读取制作人员名单。文件缺失、无法读取或内容为空时不展示。
+    """读取制作人员名单，文件缺失、无法读取或内容为空时返回 ``None``。
 
-    :param path: 名单文件路径，默认按品牌资产顺序查找，2 处均未找到时为 ``None``。
-    :return: 名单正文。无法获取时返回 ``None``。
+    :param path: 名单文件路径，为 ``None`` 时按品牌资产查找顺序定位 ``credits.txt``。
+    :return: 名单正文，无法获取时返回 ``None``。
     """
     resolved = find_brand_asset("credits.txt") if path is None else path
     if resolved is None or not resolved.is_file():
@@ -68,7 +68,7 @@ def build_credits_message(msg: Bot.MessageSession) -> MessageChain:
 
 
 def build_about_message(msg: Bot.MessageSession) -> MessageChain:
-    """根据平台能力构建 `~about` 菜单。"""
+    """根据平台能力构建 ``~about`` 菜单。"""
     locale = msg.session_info.locale
     support_markdown = msg.session_info.support_markdown
     result = MessageChain.create()

@@ -26,6 +26,5 @@ test = ["akari-bot-testing>=0.1.0,<1.0"]
 [tool.hatch.build.targets.wheel]
 packages = ["akaribot"]
 
-# locales 与 assets / migrations 位于导入包目录内，随 wheel 一并分发。
-# locales/assets/migrations 已由上面的 packages 自动收录，可省略 force-include。
-# 重复收录同一路径会导致 hatchling 抛出 'A second file is being added to the wheel archive at the same path' 异常。
+# locales、assets 与 migrations 位于导入包目录内，随 packages 自动收录至 wheel，可省略 force-include。
+# 重复收录同一路径会导致 hatchling 抛出 "A second file is being added to the wheel archive at the same path" 异常。

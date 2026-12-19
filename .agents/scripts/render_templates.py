@@ -1,7 +1,6 @@
 """使用样例值渲染 CLI 包内 templates/ 目录的全部模板，并校验产物语法。
 
-模板以 `.j2` 后缀存放，ruff 等工具默认不会读取，因此通过该脚本保证模板与接口约定
-同步，便于及时发现占位符名称失效、括号错误或语法错误。
+模板以 `.j2` 后缀存放，ruff 等工具默认不会读取，因此通过该脚本保证模板与接口约定同步，便于及时发现占位符名称失效、括号错误或语法错误。
 
 用法：
     uv run python .agents/scripts/render_templates.py
@@ -31,8 +30,8 @@ SAMPLE_CONTEXT = {
     "license": "AGPL-3.0",
 }
 
-# 占位符形式为 `[@name@]`，2 处替换均必须执行。路径占位符在复制目录时替换，
-# 文本占位符在渲染内容时替换。
+# 占位符形式为 `[@name@]`，2 处替换均必须执行。
+# 路径占位符在复制目录时替换，文本占位符在渲染内容时替换。
 PLACEHOLDER_PATTERN = re.compile(r"\[@([a-z_]+)@\]")
 
 # 未替换占位符的识别规则宽于替换规则，任何 `[@ ... @]` 均视为残留，包括名称不合规的拼写错误。
@@ -48,8 +47,7 @@ VALIDATORS = {
 def fill_placeholders(text: str) -> str:
     """还原模板转义并替换占位符，未声明的名称原样保留。
 
-    模板中的命令语法标记写为 HTML 实体（`&#123;&#123;I18N:...&#125;&#125;`），
-    以免被 Jinja2 当作变量表达式。此处统一还原为 `{{I18N:...}}`。
+    模板中的命令语法标记写为 HTML 实体（`&#123;&#123;I18N:...&#125;&#125;`），以免被 Jinja2 当作变量表达式。此处统一还原为 `{{I18N:...}}`。
 
     :param text: 模板路径或渲染后的文本。
     :return: 还原并替换后的文本。
@@ -106,8 +104,7 @@ class RenderError(Exception):
 def unresolved_placeholders(rendered: str) -> list[str]:
     """列出产物中尚未替换的占位符。
 
-    语法校验不足以发现漏替换。拼错的占位符若出现在字符串中，产物仍是有效的 Python 代码，
-    会静默传递给模块作者，此处将其单独识别并报告。
+    语法校验不足以发现遗漏替换。拼错的占位符若出现在字符串中，产物仍是有效的 Python 代码，会静默传递给模块作者，此处将其单独识别并报告。
 
     :param rendered: 渲染并还原后的文本。
     :return: 去重并排序后的占位符原文。
@@ -133,7 +130,10 @@ def validate_render(name: str, rendered: str, label: str, check) -> None:
 
 
 def main() -> int:
-    """主入口函数，返回进程退出码，0 表示全部模板的渲染产物语法均正确。"""
+    """命令行主入口。
+
+    :return: 进程退出码。0 表示全部模板的渲染产物语法均正确，1 表示模板目录缺失、无模板或存在校验失败。
+    """
     if not TEMPLATE_ROOT.is_dir():
         print(f"未找到模板目录：{TEMPLATE_ROOT}", file=sys.stderr)
         return 1
@@ -141,7 +141,7 @@ def main() -> int:
     environment = Environment(
         loader=FileSystemLoader(str(TEMPLATE_ROOT)),
         undefined=StrictUndefined,
-        # Jinja2 默认会移除模板末尾的换行符，开启此项以符合仓库的 ruff format 规范。
+        # Jinja2 默认会移除模板末尾的换行符，启用此项以符合仓库的 ruff format 规范。
         keep_trailing_newline=True,
     )
 

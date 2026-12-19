@@ -2,7 +2,7 @@
 
 本文介绍 AkariBot 文档引擎（实现于 `akaribot/cli/docs_engine/`），面向文档作者、主题维护者与部署运维人员。
 
-文档引擎负责将实例中所有已安装包的 `docs/` 汇总为一个 VitePress 站点，支持构建缓存、静态预览、热更新开发预览与远端部署。
+文档引擎负责将实例中所有已安装包的 `docs/` 汇总为一个 VitePress 站点，支持构建缓存、静态预览、热更新开发预览与远程部署。
 
 ## 快速开始
 
@@ -24,6 +24,8 @@
 
 <CliCommandList group="docs" />
 
+说明：
+
 - `list` 优先通过 core 入口读取包清单，入口不可用时回退至注册表并输出警告。CLI 自身文档始终参与汇总。
 - 未指定 `--json` 时，`build`、`serve` 与 `deploy` 会实时输出阶段进度与子进程日志（在 TUI 文档页按 `l` 键可查看同一日志流）。
 - 指定 `--json` 时，标准输出（stdout）仅输出结果或事件行，日志统一写入标准错误（stderr）。
@@ -39,7 +41,7 @@
 
 ## 站点配置与部署
 
-默认配置由包内内置的 `akaribot/cli/docs_engine/defaults.toml` 提供。
+默认配置由包内 `akaribot/cli/docs_engine/defaults.toml` 提供。
 
 实例根目录下的 `docs.toml` 为用户覆盖层，文档引擎仅以只读方式读取该文件，未配置的键使用默认值。文件格式无效或配置表类型错误时，命令输出配置异常提示并退出。
 
@@ -77,7 +79,7 @@ module = "模块"
 title = "关于小可"
 text = [
     "小可是由 Teahouse Studios 出品的多功能、跨平台、可自由扩展的聊天机器人助手，基于 AGPL-3.0 协议开源。",
-    "请支持我们的工作以便持续开发与维护。",
+    "请支持开发团队的工作，以便持续开发与维护。",
 ]
 
 [[footer.links]]
@@ -117,7 +119,7 @@ color = "#d69cdd"
 
 - **站点基础（`[site]`）**：
   - `title`、`lang` 与 `base`：分别表示站点标题、语言标签与部署基础路径。环境变量 `AKARIBOT_DOCS_BASE` 的优先级高于 `site.base`，引擎会自动将基础路径规范化为 `/.../` 形式。
-  - `command_prefix`：命令用法前缀，为空时读取核心配置 `[config].command_prefix` 首项。
+  - `command_prefix`：命令前缀，同时用于 `CommandUsage` 与构建阶段展开的 `CommandInline`。为空时读取核心配置 `[config].command_prefix` 首项，无可用前缀时 `CommandInline` 回退至默认前缀 `~`。
   - `pyodide_url`：像素动画预览组件使用的 Pyodide 镜像基础地址，为空时使用内置公共镜像列表。环境变量 `AKARIBOT_DOCS_PYODIDE_URL` 的优先级高于配置文件。
   - `locales` 与 `[locales.<标签>]`：多语言清单，首项必须与 `site.lang` 一致。非默认语言读取 `docs/<标签>/`，缺失页面自动复制默认语言版本。
 - **品牌插槽与页脚**：
@@ -154,7 +156,7 @@ addressing = "auto"       # auto / path / virtual
 cache_control = ""        # 为空时 HTML 使用 no-cache，assets/ 使用 immutable
 ```
 
-- 密钥仅从环境变量读取（Vercel 为 `VERCEL_TOKEN`，S3 为 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 与可选 `AWS_SESSION_TOKEN`），配置文件与状态文件均不保存密钥。
+- 密钥仅从环境变量读取（Vercel 为 `VERCEL_TOKEN`，S3 为 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 与可选 `AWS_SESSION_TOKEN`），保持配置文件与状态文件无敏感信息。
 - 每次部署都会向 `.docs/state.json` 追加记录。`[deploy.s3]` 缺少 `bucket`、`endpoint` 或 `region` 字段时，命令会在上传前输出配置异常提示并退出。
 - 仓库 GitHub Pages 工作流在临时实例 `.ci-docs` 中构建并通过 `AKARIBOT_DOCS_BASE` 注入项目前缀，要求仓库 Pages Source 设为 GitHub Actions。
 
@@ -198,21 +200,22 @@ cache_control = ""        # 为空时 HTML 使用 no-cache，assets/ 使用 immu
 
 - 文件变动在 0.6 秒防抖间隔内合并处理（可通过 `--interval` 调整）。指定 `--package` 可限定监听的包范围，其余已安装包仍参与跨包链接解析。
 - 开发服务器默认使用端口 `5173`，端口被占用或传入 `--port 0` 时交由系统自动分配。运行期间会写入 `.dev.lock`，与 `clean`、`install-deps` 及 `serve` 静态预览互斥。
-- 指定 `--json` 时逐行输出 `stage`、`ready`、`sync`、`warn`、`error` 与 `stopped` 事件。开发模式不会修改 `.docs/state.json` 与 `cache/docs/site`。
+- 指定 `--json` 时逐行输出 `stage`、`ready`、`sync`、`warn`、`error` 与 `stopped` 事件。开发模式输出独立于正式构建，保持 `.docs/state.json` 与 `cache/docs/site` 不变。
 
 ### 主题清单与组件
 
 外部主题通过根目录 `docs-theme.json` 声明 `name`、`version`、`theme_dir`、`vitepress`、`node`、`dependencies`、`install_mode` 与 `config`。
 
 - **页脚插槽**：若主题提供 `composables/useAkariConfig.ts`，生成器将原入口 `index.ts` 重命名为 `theme-entry.ts`，通过新入口调用 `provideAkariComponents()` 覆盖 `Footer` 插槽，模板仓库目录保持原样。
-- **主题更新**：仓库通过 `vendor/akari-bot-docs-template` 子模块管理外部主题，克隆仓库后请执行 `git submodule update --init --recursive`。更新主题时请执行 `akaribot docs sync-theme`，依赖项变化后请执行 `akaribot docs install-deps`。
+- **主题更新**：仓库通过 `vendor/akari-bot-docs-template` 子模块（submodule）管理外部主题，克隆仓库后需要执行 `git submodule update --init --recursive`。更新主题可运行 `akaribot docs sync-theme`，依赖项变化后运行 `akaribot docs install-deps`。
 - **可用组件与片段**：
   - 外部模板与内置 `bundled` 主题各自注册 `ModuleMeta`、`ModuleAlias`、`ModuleConfig`、`ModuleData`、`ModuleConfigFields`、`AdapterCapabilities`、`CliCommandOptions`、`CommandUsage`、`ChatExample`、`NoticeBox`、`ApiCatalog`、`SupportedLanguages`、`PackageDependencies` 与 `PixelPreview`。
-  - 文档引擎还会为 2 套主题统一注册 `DocMetric`、`PackageCatalog`、`CliCommandList` 与 `FactList`，用于自动渲染动态计数、包目录、CLI 命令清单与源码静态枚举。`ModuleData` 与 `ModuleAlias` 在省略 `tables` 或 `names` 时由引擎在编译期自动补齐属性。
-  - 其中 `PackageDependencies` 按包元数据 `Requires-Dist` 过滤 `extra` 后自动渲染。外部模板的 `PixelPreview` 基于 `@m3e/web` 组件实现，内置 `bundled` 主题提供原始样式回退。
+  - 文档引擎还会为 2 套主题统一注册 `DocMetric`、`PackageCatalog`、`CliCommandList` 与 `FactList`，用于自动渲染动态计数、包目录、CLI 命令清单与源码静态枚举。`ModuleData` 与 `ModuleAlias` 在省略 `tables` 或 `names` 时由引擎在构建阶段自动补齐属性。
+  - 正文行内会话命令使用 `<CommandInline command="module enable <模块名称>" />`（可通过 `prefix` 属性覆盖前缀）。文档引擎在构建阶段按 `site.command_prefix` 或核心配置 `[config].command_prefix` 首项将其展开为行内代码，无可用前缀时回退至 `~`。
+  - 其中 `PackageDependencies` 按包元数据 `Requires-Dist` 过滤可选依赖组（`extra`）后自动渲染。外部模板的 `PixelPreview` 基于 `@m3e/web` 组件实现，内置 `bundled` 主题提供原始样式回退。
   - `akaribot/cli/docs_engine/snippets/` 下的公共 Markdown 片段在生成阶段复制至 `_snippets/`，页面通过 `<!-- @include: @/_snippets/<文件名>.md -->` 复用。
-- **`ChatExample` 编译期 i18n 与扩展**：
-  - 机器人回复支持在 `:messages` 与 `:buttons` 中传入 `key`、`params`、`parts`、`lines` 与 `scope`，由文档引擎在编译期按目标语言读取对应包的 `locales/<语言>.json` 与核心术语表生成最终文本，同时保留 `:log` 与纯 `{ role, text }` 用于动态计算结果。
+- **`ChatExample` 构建阶段 i18n 与扩展**：
+  - 机器人回复支持在 `:messages` 与 `:buttons` 中传入 `key`、`params`、`parts`、`lines` 与 `scope`。文档引擎会在构建阶段按目标语言读取对应包的 `locales/<语言>.json` 与核心术语表生成文本，同时保留 `:log` 与纯 `{ role, text }` 用于动态结果。
   - 外部模板支持 `markdown: true`、图片预览浮层与 `{natural}` 原始尺寸、`image-width`、波浪号与带居中文字的分隔线（`〰〰〰` / `--- 文字 ---`），以及尾部图片合并气泡、`:card` 机器人卡片、嵌套按钮、`dismiss: true` 与 `:one-shot="true"`。
 
 ### 文档编写约定

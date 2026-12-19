@@ -1,10 +1,9 @@
 """输出指定分片应当执行的测试文件。
 
-CI 将全量用例拆分为多个 job 并行执行。分片按加权最长耗时优先（LPT）策略分配，
-优先使用历史 JUnit 报告中的耗时，缺失时按内置启发式权重估算，使各分片耗时均衡。
+CI 将全量用例拆分为多个 job 并行执行。
+分片按加权最长耗时优先（LPT）策略分配，优先使用历史 JUnit 报告中的耗时，缺失时按内置启发式权重估算，使各分片耗时均衡。
 
-收集范围与 runner 的 `_test_roots` 一致（仓库根目录的 `tests/` 与各成员包的 `tests/`），
-确保分片完整覆盖默认运行收集的全部测试文件。
+收集范围与 runner 的 `_test_roots` 一致（仓库根目录的 `tests/` 与各成员包的 `tests/`），确保分片完整覆盖默认运行收集的全部测试文件。
 
 用法：
     python .github/scripts/test_shard.py --shard 1 --total 8
@@ -85,7 +84,7 @@ def _count_lines(path: Path) -> int:
 
 
 def load_junit_durations(paths: Sequence[Path]) -> dict[str, float]:
-    """从一份或多份 JUnit XML 报告中提取各用例入口的历史耗时。
+    """从 1 份或多份 JUnit XML 报告中提取各用例入口的历史耗时。
 
     缺失或格式损坏的报告会被跳过，以便首次运行或缓存失效时自动回退至静态权重。
 
@@ -124,7 +123,7 @@ def estimate_file_weight(
 ) -> float:
     """估算单个测试文件的分片权重。
 
-    提供历史 JUnit 耗时且命中该文件中的 `@func_case` 入口时，累加命中入口的耗时作为权重。
+    提供历史 JUnit 耗时且匹配到该文件中的 `@func_case` 入口时，累加对应入口的耗时作为权重。
     否则按文件名前缀与行数计算静态启发式权重（`test_tui_*` 高于重型集成测试，其余按行数估算）。
 
     :param relative_path: 相对仓库根目录的测试文件路径。
@@ -189,12 +188,12 @@ def assign_shards(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """输出当前分片的文件路径，空分片返回非 0 状态码使调用方明确失败。
+    """输出当前分片的文件路径，空分片返回非 0 退出码使调用方明确失败。
 
     :param argv: 可选的命令行参数列表，省略时读取进程参数。
     :return: 进程退出码。
     """
-    parser = argparse.ArgumentParser(description="输出某一分片应当执行的测试文件")
+    parser = argparse.ArgumentParser(description="输出指定分片应当执行的测试文件")
     parser.add_argument("--shard", type=int, required=True, help="分片序号，从 1 开始")
     parser.add_argument("--total", type=int, required=True, help="分片总数")
     parser.add_argument(
@@ -202,7 +201,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=Path,
         action="append",
         default=[],
-        help="可选的历史 JUnit XML 报告路径，可重复指定用于按耗时加权分片",
+        help="可选的历史 JUnit XML 报告路径，可多次指定用于按耗时加权分片",
     )
     args = parser.parse_args(argv)
     if args.total < 1 or not 1 <= args.shard <= args.total:
@@ -212,7 +211,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     shards = assign_shards(collect_test_files(), args.total, durations=durations)
     selected = shards[args.shard - 1]
     if not selected:
-        print("分片没有选中任何测试文件，分片数多于文件数。", file=sys.stderr)
+        print("该分片未选中任何测试文件，分片数多于文件数。", file=sys.stderr)
         return 1
     for path in selected:
         print(path)

@@ -1,6 +1,6 @@
 """``akaribot docs deploy`` 的部署提供方解析、确认流程、结果格式约定与部署记录测试。
 
-部署提供方与构建步骤均使用模拟对象，跳过真实登录信息读取以及 Vercel 与 S3 网络请求。
+部署提供方与构建步骤均使用模拟对象，跳过真实部署密钥读取以及 Vercel 与 S3 网络请求。
 """
 
 import json
@@ -278,9 +278,9 @@ async def test_docs_deploy_cli(tester: Tester):
     """cli.docs.deploy 部署提供方解析、确认、结果格式约定与部署记录测试"""
     _use_cli_locale()
     await tester.test(_test_deploy_confirms_and_records, "确认后部署并记录目标")
-    await tester.test(_test_deploy_yes_dry_run_delete_skips_record, "--yes 跳过确认，试运行不写记录")
-    await tester.test(_test_deploy_delete_confirmation_mentions_removal, "--delete 的确认文案说明删除远端文件")
-    await tester.test(_test_deploy_human_reports_target_and_counts, "人类输出展示目标与文件统计")
-    await tester.test(_test_deploy_provider_errors_are_rendered, "provider 错误键渲染为文案")
-    await tester.test(_test_deploy_no_build_requires_site, "--no-build 且站点缺失时报错")
+    await tester.test(_test_deploy_yes_dry_run_delete_skips_record, "--yes 跳过确认，试运行跳过写入部署记录")
+    await tester.test(_test_deploy_delete_confirmation_mentions_removal, "--delete 的确认文案说明删除远程文件")
+    await tester.test(_test_deploy_human_reports_target_and_counts, "常规文本输出展示目标与文件统计")
+    await tester.test(_test_deploy_provider_errors_are_rendered, "部署提供方错误键渲染为文案")
+    await tester.test(_test_deploy_no_build_requires_site, "--no-build 且站点缺失时返回错误")
     return tester

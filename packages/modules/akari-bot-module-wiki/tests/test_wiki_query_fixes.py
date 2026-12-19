@@ -741,22 +741,25 @@ async def _test_redirect_limit_only_counts_explicit_chains():
 @func_case
 async def test_wiki_query_fixes(tester: Tester):
     for function, note in [
-        (_test_redirect_fragments, "归一化与连续重定向保留章节，显式章节优先"),
-        (_test_language_url_without_interwiki_mapping, "语言链接不要求同名 Interwiki"),
+        (_test_redirect_fragments, "标题规范化与连续重定向保留章节，明确指定的章节优先"),
+        (_test_language_url_without_interwiki_mapping, "语言链接无需同名 InterWiki 映射"),
         (_test_revision_content_and_sections, "历史摘要、目录、链接与回调固定修订号"),
-        (_test_invalid_revision_and_hidden_content, "无效与隐藏历史版本不混用当前内容"),
-        (_test_interwiki_revision_uses_target_site, "Interwiki 修订号在目标站点查询"),
+        (_test_invalid_revision_and_hidden_content, "无效与隐藏历史版本与当前内容隔离"),
+        (_test_interwiki_revision_uses_target_site, "InterWiki 修订号在目标站点查询"),
         (_test_api_errors_warnings_and_invalid_response, "API 错误区分、警告保留结果与格式校验"),
         (_test_media_dispatch, "视频、SVG、未知类型和无媒体能力分派"),
         (_test_url_target_keeps_revision_and_fragment, "URL 目标保留修订号、参数及章节"),
-        (_test_url_render_modes, "URL 遵守 off、button、auto 且章节无重复摘要"),
-        (_test_card_style_query_output, "Wiki 卡片样式遵守平台能力、偏好及链接策略"),
-        (_test_card_page_images, "卡片使用最终页面的 100px 代表图，缺图、查询失败及历史内容使用无图卡片"),
+        (_test_url_render_modes, "URL 遵循 off、button、auto 渲染模式且章节无重复摘要"),
+        (_test_card_style_query_output, "Wiki 卡片样式遵循平台能力、偏好与链接策略"),
+        (_test_card_page_images, "卡片使用最终页面的 100 px 代表图，缺少代表图、查询失败及历史版本使用无图卡片"),
         (_test_search_limit_callback_and_more_link, "短搜索列表、网页入口与严格序号校验"),
-        (_test_partial_query_failure_keeps_success, "多页查询失败不丢失成功结果"),
-        (_test_search_error_is_not_empty_result, "搜索错误不会显示为未找到结果"),
+        (_test_partial_query_failure_keeps_success, "多页查询部分失败时保留成功结果"),
+        (_test_search_error_is_not_empty_result, "搜索错误返回错误提示而非未找到结果"),
         (_test_interwiki_search_link_and_mode, "跨站搜索保留搜索类型并提供目标站网页入口"),
-        (_test_redirect_limit_only_counts_explicit_chains, "重定向上限仅统计显式请求，跨站重定向不告警"),
+        (
+            _test_redirect_limit_only_counts_explicit_chains,
+            "重定向上限仅统计用户明确指定的跨站跳转，站点自动重定向直接返回超限提示",
+        ),
         (_test_query_cancellation_propagates, "查询取消正确传播并释放会话"),
     ]:
         await tester.test(function, note)

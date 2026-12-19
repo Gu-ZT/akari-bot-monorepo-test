@@ -1,4 +1,4 @@
-"""Process-local view of the authoritative JobQueue peer directory."""
+"""进程内的 JobQueue 节点注册表视图。"""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 
 class Alive:
-    """Synchronous routing cache keyed by unique process ``peer_id``."""
+    """按进程唯一 ``peer_id`` 索引的同步节点路由缓存。"""
 
     values: dict[str, dict] = {}
     _state_rank = {"starting": 0, "ready": 1, "maintenance": 2, "draining": 3, "stopped": 4}

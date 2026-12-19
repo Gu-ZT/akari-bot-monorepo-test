@@ -48,7 +48,7 @@ class CaptchaTrust(DBModel):
 
 
 class CaptchaChallenge(DBModel):
-    """待处理的入群验证码及其平台操作路由快照。"""
+    """入群验证记录及其用于执行平台操作的平台 ID 快照。"""
 
     challenge_id = fields.CharField(max_length=64, primary_key=True)
     target_union_id = fields.CharField(max_length=512, db_index=True)
@@ -59,7 +59,7 @@ class CaptchaChallenge(DBModel):
     answer = fields.IntField()
     choices = fields.JSONField(default=[])
     status = fields.CharField(max_length=32, default="preparing", db_index=True)
-    # 已发出的提醒阶段（0 为未提醒，1、2、3 分别对应超时时长的 10%、50%、90%），避免重复提醒。
+    # 已发送的提醒阶段（0 为未提醒，1、2、3 分别对应超时时长的 10%、50%、90%），用于避免重复提醒。
     reminder_stage = fields.IntField(default=0)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
@@ -69,7 +69,7 @@ class CaptchaChallenge(DBModel):
         abstract = False
         table = "module_captcha_challenge"
 
-    # timeout 仍计入活跃状态。成员仍处于禁止发言状态，Union 解绑或清理前必须先解除平台限制。
+    # timeout 仍计入未完成状态。该状态下成员仍被禁止发言，删除或清理 Union 前必须先解除平台限制。
     ACTIVE_STATUSES: ClassVar[set[str]] = {"preparing", "pending", "failed", "timeout"}
 
     @classmethod
@@ -97,7 +97,7 @@ class CaptchaChallenge(DBModel):
         from_union: str,
         to_union: str,
     ) -> None:
-        """将已解绑平台成员的未完成验证记录重新关联至新 Union。"""
+        """将已解绑平台成员或场景的未完成验证记录重新关联至新 Union。"""
         if scope == UNION_SCOPE_SENDER:
             await cls.filter(
                 sender_union_id=from_union,

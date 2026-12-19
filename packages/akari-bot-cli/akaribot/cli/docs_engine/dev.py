@@ -1,6 +1,6 @@
 """文档开发模式，先生成至暂存目录再增量同步变更文件至镜像目录，并在镜像目录中运行 VitePress dev。
 
-生成器每次都会清空目标目录并重写全部文件，直接写入 dev 服务器正在读取的镜像目录会导致 Vite 每轮都重新编译整站。
+生成器每次均会清空目标目录并重写全部文件，直接写入 dev 服务器正在读取的镜像目录会导致 Vite 每轮均重新编译整站。
 
 因此开发模式先生成至 ``cache/docs/.dev-staging``，再按文件内容增量同步至 ``cache/docs/dev``，仅更新内容
 发生变化的文件，以保留 VitePress 的模块热替换与页面滚动位置。
@@ -32,7 +32,7 @@ import psutil
 from akaribot.cli import i18n
 
 from .catalog import load_catalog
-from .config import CONFIG_FILENAME, DocsConfig, load_config, site_asset_path
+from .config import CONFIG_FILENAME, CORE_CONFIG_FILENAME, DocsConfig, load_config, site_asset_path
 from .generator import FOOTER_DIR, HOME_DIR, SNIPPETS_DIR, TEMPLATE_COMPONENTS_DIR, generate
 from .model import DocCatalog, DocsError
 from .theme import THEME_FILENAME, ThemeSpec, resolve_theme
@@ -182,10 +182,10 @@ class DevSession:
     :param port: 首选端口，``0`` 表示每轮均由系统分配。
     :param open_browser: 就绪后打开浏览器。
     :param offline: 设为 ``True`` 时跳过在线安装 Node 依赖。
-    :param keys: 仅监听这些包，``None`` 表示全部。
+    :param keys: 仅监听指定的包，``None`` 表示监听全部包。
     :param debounce: 文件变更后的防抖等待秒数。
-    :param emit: 结构化事件回调。
-    :param log: 子进程输出行回调。
+    :param emit: 结构化事件回调函数。
+    :param log: 子进程输出行回调函数。
     :param ready_timeout: 等待 dev 服务器可用的秒数。
     :param opener: 打开浏览器的函数，供测试替换。
     """
@@ -330,6 +330,12 @@ class DevSession:
         targets.append(WatchTarget(path=theme.theme_dir, kind=THEME))
         targets.append(WatchTarget(path=theme.root / THEME_FILENAME, kind=MANIFEST, recursive=False))
         targets.append(WatchTarget(path=config.root / CONFIG_FILENAME, kind=CONFIG, recursive=False))
+        for core_config in (
+            config.root / CORE_CONFIG_FILENAME,
+            config.root / "config" / "global" / "config.global.toml",
+            config.root / "config" / "global" / "config.global.json",
+        ):
+            targets.append(WatchTarget(path=core_config, kind=CONFIG, recursive=False))
         targets.append(WatchTarget(path=HOME_DIR, kind=CONFIG))
         targets.append(WatchTarget(path=FOOTER_DIR, kind=THEME))
         targets.append(WatchTarget(path=TEMPLATE_COMPONENTS_DIR, kind=THEME))
@@ -409,7 +415,7 @@ class DevSession:
             options: dict[str, Any] = {}
             if os.name != "nt":
                 options["start_new_session"] = True
-            process = subprocess.Popen(  # noqa: S603 - argv 由固定组件拼接而成。
+            process = subprocess.Popen(  # noqa: S603 - argv 由固定参数组装而成。
                 argv,
                 cwd=str(docs_dir),
                 stdin=subprocess.DEVNULL,

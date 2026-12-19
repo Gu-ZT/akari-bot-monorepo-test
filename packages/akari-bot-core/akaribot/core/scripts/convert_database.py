@@ -32,7 +32,7 @@ def _load_module_models() -> None:
 _load_module_models()
 
 
-# 该部分类定义旧数据库的模型，用于连接旧数据表并完成数据迁移。
+# 以下类定义旧数据库模型，用于连接旧数据表并完成数据迁移。
 
 
 class SenderInfoL(Model):
@@ -68,8 +68,6 @@ class GroupBlockList(Model):
 
 
 class StoredDataL(Model):
-    """旧版本的通用存储数据表模型，用于存储各模块的键值对数据。"""
-
     name = fields.CharField(max_length=512, primary_key=True)
     value = fields.CharField(max_length=512)
 
@@ -78,8 +76,6 @@ class StoredDataL(Model):
 
 
 class Analytics(Model):
-    """旧版本的命令执行统计数据表模型。"""
-
     id = fields.IntField(primary_key=True)
     moduleName = fields.CharField(max_length=512)
     moduleType = fields.CharField(max_length=512)
@@ -93,8 +89,6 @@ class Analytics(Model):
 
 
 class UnfriendlyActionsTable(Model):
-    """旧版本的不当行为记录数据表模型。"""
-
     id = fields.CharField(max_length=512, primary_key=True)
     targetId = fields.CharField(max_length=512)
     senderId = fields.CharField(max_length=512)
@@ -187,7 +181,7 @@ class WikiLogTargetSetInfoL(Model):
 async def rename_old_tables():
     """为旧版本数据表添加 ``_old`` 前缀，以便创建新数据表并保留待迁移数据。
 
-    若部分旧表不存在，相关异常会被捕获并忽略。
+    若部分旧数据表不存在，相关异常会被捕获并忽略。
     """
     Logger.warning("Renaming old tables...")
     await Tortoise.init(db_url=get_db_link(), modules={"models": ["akaribot.core.scripts.convert_database"]})
@@ -220,7 +214,7 @@ async def rename_old_tables():
         await conn.execute_query("ALTER TABLE job_queues RENAME TO _old_job_queues;")
         await conn.execute_query("ALTER TABLE DBVersion RENAME TO _old_DBVersion;")
     except Exception:
-        # 目标旧表可能不存在或已完成重命名，此处忽略异常。
+        # 目标旧数据表可能不存在或已完成重命名，此处忽略异常。
         pass
 
     await Tortoise.close_connections()
@@ -310,7 +304,7 @@ async def convert_database():
     stored_data_records = await StoredDataL.all()
     for r in stored_data_records:
         v = r.value.strip()
-        # 旧表中的非数组 JSON 值需要包裹为数组，以符合新表格式。
+        # 旧数据表中的非数组 JSON 值需要包裹为数组，以符合新数据表格式。
         if not (v.startswith("[") and v.endswith("]")):
             v = f"[{v}]"
         try:
@@ -451,7 +445,7 @@ async def convert_database():
 
     Logger.info("Converting WikiBlockList to the global URL blocklist...")
 
-    # 旧 Wiki API 黑名单按精确规则或带 regex: 前缀的正则规则导入全局规则文件。
+    # 旧 Wiki API 黑名单按精确规则或带 `regex:` 前缀的正则规则导入全局规则文件。
     wiki_block_list_record = await WikiBlockListL.all()
     GlobalURLBlocklist.import_user_rules(r.apiLink for r in wiki_block_list_record)
     await conn.execute_query("DROP TABLE IF EXISTS _old_module_wiki_WikiBlockList;")

@@ -1,8 +1,8 @@
 name: CLI binary (Nuitka)
 
-# 仅打包 CLI（参数解析、TUI、子进程调度、HTTP 与 TOML 读写），机器人本体不打包进二进制文件。
-# 运行时由 CLI 通过子进程调用实例 venv 中的 `python -m akaribot.core.entrypoints.run`，因此 multiprocessing、
-# Tortoise ORM、各平台 SDK 与各模块依赖均无需打包，打包范围仅限 CLI 自身依赖。
+# 仅打包 CLI（参数解析、TUI、子进程调度、HTTP 与 TOML 读写）及其自身依赖。
+# 运行时由 CLI 通过子进程调用实例 venv 中的 `python -m akaribot.core.entrypoints.run`，
+# 因此无需打包机器人本体、multiprocessing、Tortoise ORM、各平台 SDK 与各模块依赖。
 permissions:
   contents: read
 
@@ -43,8 +43,8 @@ jobs:
       - name: Select workspace interpreter
         shell: bash
         run: |
-          # Nuitka 在后续步骤中会使用 PATH 中的 python。若未切换至工作区 venv，它无法获取依赖，
-          # 会提示 "failed to locate package 'akaribot.cli'"。
+          # Nuitka 在后续步骤中会使用 PATH 中的 python。
+          # 若未切换至工作区 venv，Nuitka 无法找到依赖，并会提示 `failed to locate package 'akaribot.cli'`。
           root="$(pwd -W 2>/dev/null || pwd)"
           if [ "$RUNNER_OS" = "Windows" ]; then
             venv_dir="$root/.venv/Scripts"
@@ -54,8 +54,8 @@ jobs:
             python_exe="$venv_dir/python"
           fi
           echo "$venv_dir" >> "$GITHUB_PATH"
-          # uv 创建的 venv 不包含 pip，而后续步骤会用 `pip install` 安装 Nuitka。未提前向 venv 补充安装 pip 时，
-          # 命令会调用 PATH 更靠后的系统 pip 并安装至系统解释器，使 `python -m nuitka` 无法找到模块。
+          # uv 创建的 venv 不包含 pip，而后续步骤会通过 `pip install` 安装 Nuitka。
+          # 未提前向 venv 补充安装 pip 时，命令会调用 PATH 更靠后的系统 pip 并安装至系统解释器，使 `python -m nuitka` 无法找到模块。
           uv pip install --python "$python_exe" pip
           "$python_exe" -c "import akaribot.cli, akari_bot_i18n, textual, rich, typer, tomlkit, httpx, packaging"
           echo "解释器：$("$python_exe" -c 'import sys; print(sys.executable)')"
@@ -63,8 +63,8 @@ jobs:
       - name: Bundle uv binary
         shell: bash
         run: |
-          # 内置 uv，供 CLI 创建与维护实例 venv，用户环境中无需预先安装。复制时直接使用包内最终文件名，
-          # 可直接复用默认目标文件名（Windows 的可执行后缀必须是 .exe）。
+          # 内置 uv 供 CLI 创建与维护实例 venv，用户环境无需预先安装。
+          # 复制时采用包内最终文件名（Windows 可执行后缀必须为 .exe），以便复用默认目标文件名。
           mkdir -p bundle
           if [ "$RUNNER_OS" = "Windows" ]; then
             cp "$(command -v uv)" bundle/uv.exe
@@ -81,8 +81,8 @@ jobs:
           script-name: packages/akari-bot-cli/akaribot/cli/main.py
           mode: onefile
           output-dir: cli-build
-          # 缺少包内资源会导致 TUI 在目标计算机上崩溃（textual 的 .tcss、rich 的内置主题）。手动列举必然
-          # 会遗漏，唯一可靠的方案是在不包含 Python 的环境中运行基本检查。当前仓库尚无该环境，属于已知限制。
+          # 缺少包内资源（textual 的 .tcss、rich 的内置主题）会导致 TUI 在目标计算机上崩溃。
+          # 手动列举容易遗漏，需要在无 Python 环境中通过基本检查验证（当前仓库尚无该环境，属于已知限制）。
           include-data-dir: |
             packages/akari-bot-cli/akaribot/cli/locales=akaribot/cli/locales
             packages/akari-bot-cli/akaribot/cli/templates=akaribot/cli/templates
@@ -96,8 +96,8 @@ jobs:
           include-data-files: |
             packages/akari-bot-cli/akaribot/cli/docs_engine/defaults.toml=akaribot/cli/docs_engine/defaults.toml
             bundle/uv*=./
-          # tui 包仅包含说明文件，由 package-data 收集。自检命令据此在打包产物中通过 importlib.resources
-          # 枚举包内资源。其余 CLI 资源已在上方按目录声明，重复声明仅会触发 "Duplicate data file" 告警。
+          # tui 包仅包含说明文件，由 package-data 收集，自检命令据此在打包产物中通过 importlib.resources 枚举包内资源。
+          # 其余 CLI 资源已在上方按目录声明，重复声明仅会触发 `Duplicate data file` 告警。
           include-package-data: |
             akaribot.cli.tui
             akari_bot_i18n

@@ -1,16 +1,17 @@
 """实例目录抽象。
 
-确定进程运行所在实例的唯一来源。产物路径由实例目录生成，与进程的 cwd 无关，因此进程可在任意目录启动。
+确定进程运行所在实例的唯一来源。产物路径由实例目录生成，与进程的当前工作目录（cwd）无关，因此进程可在任意目录启动。
+
 各目录路径在导入阶段确定一次，之后保持只读，所有目录均在调用 :meth:`Paths.ensure` 时按需创建。
 """
 
 import os
 from pathlib import Path
 
-# 实例目录。未设置时使用进程当前工作目录（cwd）。
+# 实例目录，未设置时使用进程当前工作目录（cwd）。
 INSTANCE_DIR_ENV = "AKARI_INSTANCE_DIR"
 
-# 配置目录。优先级高于实例目录下的 config。
+# 配置目录，优先级高于实例目录下的 `config`。
 CONFIG_PATH_ENV = "AKARI_CONFIG_PATH"
 
 # 测试用例目录位于源码仓库中，独立于实例目录单独指定。
@@ -25,7 +26,7 @@ def _env_path(name: str) -> Path | None:
 
 
 def _repository_root() -> Path:
-    # 向上查找同时包含 packages/ 与 pyproject.toml 的最近祖先目录，避免因目录层级差异错误定位。
+    # 向上查找同时包含 `packages/` 与 `pyproject.toml` 的最近祖先目录，避免因目录层级差异错误定位。
     # 打包安装后若未找到该目录，则回退至当前包目录，由调用方检查测试目录是否存在。
     current = Path(__file__).resolve()
     for candidate in current.parents:
@@ -37,7 +38,7 @@ def _repository_root() -> Path:
 class Paths:
     """实例目录及其子目录。"""
 
-    # as_dict() 仅返回目录路径，锁为文件因此单独排除。
+    # `as_dict()` 仅返回目录路径，锁为文件因此单独排除。
     _FILES = ("lock",)
 
     instance: Path = _env_path(INSTANCE_DIR_ENV) or Path(".").resolve()

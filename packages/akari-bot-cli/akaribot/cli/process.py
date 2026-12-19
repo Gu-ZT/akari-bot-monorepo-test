@@ -3,7 +3,8 @@
 运行中的实例持有 ``<实例根目录>/.bot.lock`` 锁文件，记录进程号与启动时间。
 
 控制器据此定位进程并按以下步骤停止：
-- 先向主进程发送温和终止信号，使其按自身顺序停止适配器与 Server。
+
+- 先向主进程发送正常终止信号，使其按自身顺序停止适配器与 Server。
 - 主进程退出后，再清理其自建进程组中可能残留的子进程。
 - 若由终端前台启动，实例与控制器同属一个进程组，此时仅按进程号发送信号，避免误伤控制器自身。
 """
@@ -58,7 +59,7 @@ class LockRecord:
 
     @classmethod
     def parse(cls, text: str) -> LockRecord | None:
-        """解析锁文件内容。内容缺失或非该模块写入的记录时返回 ``None``。"""
+        """解析锁文件内容。内容缺失或格式不符合锁记录约定时返回 ``None``。"""
         raw = text.strip()
         if not raw:
             return None
@@ -136,7 +137,7 @@ class ProcessControl(Protocol):
     """进程控制原语，测试时支持注入模拟对象。"""
 
     def process_group(self, pid: int) -> int | None:
-        """仅当该进程为组长时返回其所在进程组，否则返回 ``None``。"""
+        """返回可安全整组终止的进程组标识，与控制器同组或无法定位时返回 ``None``。"""
         ...
 
     def group_alive(self, pgid: int) -> bool:
@@ -327,7 +328,7 @@ def stop_process(
     reap_grace: float = DEFAULT_REAP_GRACE,
     control: ProcessControl | None = None,
 ) -> StopOutcome:
-    """停止实例进程，先温和终止主进程，再清理其自建的进程组。
+    """停止实例进程，先正常终止主进程，再清理其自建的进程组。
 
     :param pid: 主进程号，来自锁文件记录。
     :param running: 返回实例是否仍在运行的探测函数（通常检查锁是否仍被持有）。

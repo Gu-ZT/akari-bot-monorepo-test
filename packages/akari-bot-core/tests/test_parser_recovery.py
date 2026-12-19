@@ -1,4 +1,4 @@
-"""生产命令模板解析失败后的恢复与提示边界。"""
+"""生产路径命令模板解析失败后的恢复与提示边界测试。"""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -139,7 +139,7 @@ async def _test_execution_format_error_does_not_retry():
 
 @func_case
 async def test_parser_recovery(tester: Tester):
-    await tester.test(_test_template_recovery_executes_after_confirmation, "模板未匹配经 hook 确认后执行")
+    await tester.test(_test_template_recovery_executes_after_confirmation, "模板未匹配通过 Hook 确认后执行")
     await tester.test(_test_template_recovery_prompt_boundaries, "模板恢复与静默、拒绝、默认提示边界")
     await tester.test(_test_execution_format_error_does_not_retry, "已执行命令的格式错误不进入恢复重试")
     return tester

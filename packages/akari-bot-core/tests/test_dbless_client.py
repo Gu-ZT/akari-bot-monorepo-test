@@ -1,4 +1,4 @@
-"""无数据库客户端底座、Union 轻量快照与服务端 Union RPC 测试。"""
+"""无数据库客户端初始化、Union 轻量快照与服务端 Union RPC 单元测试。"""
 
 from __future__ import annotations
 
@@ -177,7 +177,7 @@ async def _test_dbless_session_assign_uses_rpc_and_3s_cache() -> bool:
             if second.target_union_info.target_data.get("in_post_whitelist") is not True:
                 return False
 
-            # EventInfo 在无数据库模式下同样复用短期缓存。
+            # `EventInfo` 在无数据库模式下同样复用短期缓存。
             event_info = await EventInfo.assign("member_join", target_id=target_id, sender_id=sender_id)
             if resolve_rpc.await_count != 1 or event_info.target_union_id != "UTID|dbless-target":
                 return False
@@ -228,7 +228,7 @@ async def _test_converter_roundtrip_preserves_snapshot_and_legacy_payload() -> b
             and restored.has_populated_unions() is False
         )
 
-        # 兼容仅包含 _type 与 union_id 的旧格式测试或跨进程数据。
+        # 兼容仅包含 `_type` 与 `union_id` 的旧格式测试或跨进程数据。
         legacy_payload = dict(wire_payload)
         legacy_payload["target_union_info"] = {"_type": "TargetUnionInfo", "union_id": "UTID|legacy-only"}
         legacy_payload["sender_union_info"] = {"_type": "SenderUnionInfo", "union_id": "USID|legacy-only"}
@@ -272,7 +272,7 @@ async def _test_server_api_union_rpcs_end_to_end() -> bool:
         await s_normal.edit_attr("trusted", True)
         await s_su.edit_attr("superuser", True)
 
-        # 验证 resolve_session_unions 的正常解析以及 create=False 时缺失场景的返回值。
+        # 验证 `resolve_session_unions` 的正常解析以及 `create=False` 时缺失场景的返回值。
         resolved = await _dispatch_server_rpc(
             ServerAPI.resolve_session_unions,
             server.resolve_session_unions,
@@ -298,7 +298,7 @@ async def _test_server_api_union_rpcs_end_to_end() -> bool:
         ):
             return False
 
-        # 验证 query_union_policy 返回权限标志，且 create_target=False 不创建记录。
+        # 验证 `query_union_policy` 返回权限标志，且 `create_target=False` 时保持数据库无新增记录。
         policy = await _dispatch_server_rpc(
             ServerAPI.query_union_policy,
             server.query_union_policy,
@@ -319,7 +319,7 @@ async def _test_server_api_union_rpcs_end_to_end() -> bool:
         ):
             return False
 
-        # 验证 check_mute=True 且未达阈值时不触发封禁。
+        # 验证 `check_mute=True` 且未达阈值时保持未封禁状态。
         mute_res = await _dispatch_server_rpc(
             ServerAPI.record_unfriendly_action,
             server.record_unfriendly_action,
@@ -347,7 +347,7 @@ async def _test_server_api_union_rpcs_end_to_end() -> bool:
         ):
             return False
 
-        # 验证普通用户执行 kick 且 check_mute=False 时触发封禁与取消信任。
+        # 验证常规发送者执行 `kick` 且 `check_mute=False` 时触发封禁与取消信任。
         kick_res = await _dispatch_server_rpc(
             ServerAPI.record_unfriendly_action,
             server.record_unfriendly_action,
@@ -375,7 +375,7 @@ async def _test_server_api_union_rpcs_end_to_end() -> bool:
         ):
             return False
 
-        # 验证 target_prefix 批量记录生效，且超级用户不触发封禁。
+        # 验证 `target_prefix` 批量记录生效，且超级用户保持未封禁状态。
         su_prefix_res = await _dispatch_server_rpc(
             ServerAPI.record_unfriendly_action,
             server.record_unfriendly_action,
@@ -399,7 +399,7 @@ async def _test_server_api_union_rpcs_end_to_end() -> bool:
         ):
             return False
 
-        # 验证无匹配前缀时直接返回空结果，不创建用户记录。
+        # 验证无匹配前缀时直接返回空结果，保持发送者记录表不变。
         empty_prefix_res = await _dispatch_server_rpc(
             ServerAPI.record_unfriendly_action,
             server.record_unfriendly_action,
@@ -441,7 +441,7 @@ async def test_dbless_client(tester: Tester):
     await tester.test(_test_client_init_needs_db_resolution, "client_init needs_db 判定逻辑测试")
     await tester.test(
         _test_dbless_session_assign_uses_rpc_and_3s_cache,
-        "无数据库 SessionInfo.assign 走 RPC 与 3 s 快照缓存测试",
+        "无数据库 SessionInfo.assign 通过 RPC 与 3 s 快照缓存测试",
     )
     await tester.test(
         _test_converter_roundtrip_preserves_snapshot_and_legacy_payload,

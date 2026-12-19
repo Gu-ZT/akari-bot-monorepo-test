@@ -185,7 +185,6 @@ async def auth(request: Request):
             backup_code = body.get("backup_code", "")
 
             if backup_code:
-                # 使用恢复代码替代 TOTP 完成两步验证。
                 if not _verify_backup_code(password_data, backup_code):
                     now = datetime.now(UTC)
                     login_failed_attempts[ip] = [
@@ -203,7 +202,7 @@ async def auth(request: Request):
 
                     Logger.warning(f"[WebUI] {ip} login failed: invalid backup code.")
                     raise HTTPException(status_code=403, detail="Invalid backup code")
-                # 持久化保存已使用的恢复代码。
+                # 一次性恢复代码核销后必须立即写回文件，防止重复使用。
                 await _write_password_data(password_data)
             else:
                 if not totp_code:
@@ -279,7 +278,6 @@ async def change_password(request: Request, response: Response):
             backup_code = body.get("backup_code", "")
 
             if backup_code:
-                # 使用恢复代码替代 TOTP 完成两步验证。
                 if not _verify_backup_code(password_data, backup_code):
                     now = datetime.now(UTC)
                     login_failed_attempts[ip] = [
@@ -297,7 +295,7 @@ async def change_password(request: Request, response: Response):
 
                     Logger.warning(f"[WebUI] {ip} login failed: invalid backup code.")
                     raise HTTPException(status_code=403, detail="Invalid backup code")
-                # 持久化保存已使用的恢复代码。
+                # 一次性恢复代码核销后必须立即写回文件，防止重复使用。
                 await _write_password_data(password_data)
             else:
                 if not totp_code:
@@ -337,7 +335,6 @@ async def clear_password(request: Request):
         with open(PASSWORD_PATH, "rb") as file:
             password_data = orjson.loads(file.read())
 
-        # 2FA 启用时不允许清除密码。
         if _is_2fa_enabled(password_data):
             raise HTTPException(
                 status_code=400, detail="Cannot clear password while 2FA is enabled. Please disable 2FA first."

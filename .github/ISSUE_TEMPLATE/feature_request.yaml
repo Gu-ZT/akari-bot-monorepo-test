@@ -1,5 +1,5 @@
 name: 功能建议
-description: 提出新的建议。
+description: 提交新功能或功能改进建议。
 title: "[FEATURE]: "
 labels: ["enhancement"]
 assignees:
@@ -9,30 +9,30 @@ body:
   - type: markdown
     attributes:
       value: |
-        想要让小可做更多事情？欢迎提出建议！
+        如果你希望为机器人新增功能或改进现有体验，请在下方填写建议。
 
-        另外，此处不接受关于本地化（简体中文除外）的问题和建议，如有需要请移步 [Weblate](https://hosted.weblate.org/engage/akaribot)。
+        简体中文以外的本地化问题与建议，请前往 [Weblate](https://hosted.weblate.org/engage/akaribot) 提交。
   - type: checkboxes
     id: preflight
     attributes:
-      label: 开始之前……
-      description: 让我们看看你的登机牌准备好了吗
+      label: 提交前确认
+      description: 提交建议前，请确认以下事项。
       options:
-        - label: 我已在 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues) 中搜索过我的建议，确定没有人提出过此建议。
+        - label: 我已在 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues) 列表中搜索过，确认尚未有人提出过相同建议。
           required: true
   - type: textarea
     id: description
     attributes:
       label: 建议描述
       description: 请描述你的建议。
-      placeholder: 建议给小可添加 GitHub 搜索功能。
+      placeholder: 建议为机器人添加 GitHub 搜索功能。
     validations:
       required: true
   - type: textarea
     id: reproducing
     attributes:
       label: 实现方法
-      description: 你认为可以实现的方法。
+      description: 如果你有可行的实现思路，可在此说明。
       placeholder: 查询 GitHub API。
     validations:
       required: false
@@ -40,7 +40,7 @@ body:
     id: api
     attributes:
       label: 接口
-      description: 你是否有便于实现这个功能的接口链接/文档？
+      description: 若有便于实现该功能的接口文档或参考链接，可在此填写。
       placeholder: https://docs.github.com/cn/rest/reference/search
     validations:
       required: false
@@ -48,7 +48,7 @@ body:
     id: other
     attributes:
       label: 备注
-      description: 还想告诉我们什么？
-      placeholder: 什么都可以哦，没有就算了吧。
+      description: 可在此补充其他需要说明的信息。
+      placeholder: 可补充使用场景、参考案例或其他说明。
     validations:
       required: false

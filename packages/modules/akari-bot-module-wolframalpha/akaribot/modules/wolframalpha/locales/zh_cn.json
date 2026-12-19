@@ -1,7 +1,7 @@
 {
-    "wolframalpha.help": "输入问题或公式以搜索 WolframAlpha。",
-    "wolframalpha.help.ask": "通过 WolframAlpha 回答问题。",
-    "wolframalpha.help.desc": "使用 WolframAlpha。",
+    "wolframalpha.help": "向 WolframAlpha 提交问题或公式，以结果图片形式返回解答。",
+    "wolframalpha.help.ask": "向 WolframAlpha 提交问题，以简短文本形式返回解答。",
+    "wolframalpha.help.desc": "向 WolframAlpha 提交问题或公式，返回结果图片或简短文本解答。",
     "wolframalpha.message.incomprehensible": "WolframAlpha 无法理解你的问题，请尝试使用英语提问。",
-    "config.comments.module_wolframalpha_secret.wolfram_alpha_appid": "WolframAlpha 的 AppID。"
+    "config.comments.module_wolframalpha_secret.wolfram_alpha_appid": "WolframAlpha 应用 ID（AppID），用于调用查询接口。"
 }

@@ -1,5 +1,5 @@
 {
-    "mojang_status.help.desc": "检查 Mojang 与 Minecraft 后端各服务的实时在线情况。",
+    "mojang_status.help.desc": "查询 Mojang 与 Minecraft 后端各服务的实时在线状态。",
     "mojang_status.message.entry": "${api}：${status}",
     "mojang_status.message.failed": "获取失败，请稍后重试。",
     "mojang_status.message.title": "当前 Mojang 各服务状态：",

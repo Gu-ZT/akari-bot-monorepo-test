@@ -11,8 +11,8 @@
 - **命令行工具（CLI）**：`akaribot` 命令与 TUI。CLI 安装在实例环境之外，负责创建、启动与检查实例。
 - **实例**：保存配置、数据库、日志、缓存与独立 Python 环境的目录，各实例可单独升级。
 - **core**：机器人的核心运行时。
-- **适配器**：连接具体聊天平台（如 Telegram、QQ、Discord、Web）。
-- **模块**：提供具体命令与功能（如查询、订阅、小游戏）。
+- **适配器**：连接具体聊天平台（例如 Telegram、QQ、Discord、Web）。
+- **模块**：提供具体命令与功能（例如查询、订阅、小游戏）。
 
 ### 环境要求
 
@@ -26,14 +26,14 @@
 
 ### 安装 CLI
 
-请将 CLI 安装为独立工具，避免安装至实例虚拟环境中：
+请将 CLI 安装为独立工具，避免安装至实例虚拟环境中。执行以下命令完成安装并核对版本：
 
 ```sh
 uv tool install akari-bot-cli
 akaribot --version
 ```
 
-如果直接从仓库源码运行，在仓库根目录执行以下命令，后续步骤中的 `akaribot` 替换为 `.venv/bin/akaribot` 即可：
+如果直接从仓库源码运行，请先在仓库根目录执行以下命令（后续步骤中的 `akaribot` 替换为 `.venv/bin/akaribot` 即可）：
 
 ```sh
 uv sync --all-extras --dev
@@ -63,7 +63,7 @@ uv sync --all-extras --dev
 
 进入“配置”页，在左侧选中 `config` 配置表，右侧会展示对应的表单字段。
 
-![配置页的表 config：左侧为配置表清单，右侧为表单字段与字段说明](assets/tui-config-form.png)
+![配置页中的 config 配置表：左侧为配置表清单，右侧为表单字段与字段说明](assets/tui-config-form.png)
 
 首次部署建议优先核对 3 项配置：
 
@@ -82,7 +82,7 @@ uv sync --all-extras --dev
 默认安装的 Telegram 适配器尚未创建实例。进入“适配器”页，按以下步骤完成接入：
 
 1. 按 `n` 键新建实例并选择 Telegram。
-2. 填写实例 ID（如 `main`）。实例 ID 仅限使用小写字母、数字与下划线，长度为 1 到 24 个字符，创建后不可修改。
+2. 填写实例 ID（例如 `main`）。实例 ID 仅限使用小写字母、数字与下划线，长度为 1 到 24 个字符，创建后不可修改。
 3. 在弹出的配置表单中填写 `telegram_token`（Bot Token），并将 `enable` 设为 `true`。
 4. 按 `Ctrl+S` 键保存。
 
@@ -90,7 +90,7 @@ uv sync --all-extras --dev
 
 <ModuleConfigFields table="bot_telegram" />
 
-![配置页中的 Telegram 表：左侧为配置表清单，右侧为 enable、API 地址与 Bot Token 等字段](assets/tui-config.png)
+![配置页中的 Telegram 配置表：左侧为配置表清单，右侧为 enable、API 地址与 Bot Token 等字段](assets/tui-config.png)
 
 若需要接入 Web、Discord、QQ 等其他平台，请先在“适配器”页按 `i` 键安装对应平台，再按 `n` 键创建实例并填写配置。
 
@@ -104,7 +104,7 @@ uv sync --all-extras --dev
 
 ![运行页：表格列出实例的运行状态、PID 与启动时间，下方为启动、停止、重启与刷新操作](assets/tui-run.png)
 
-在群聊或私聊中发送 `~help`，收到回复即表示连通成功。按 `x` 键可停止实例，按 `Ctrl+R` 键可重启实例。退出 TUI 后，机器人仍在后台继续运行。
+在群聊或私聊中发送 <CommandInline command="help" />，收到回复即表示连通成功。按 `x` 键可停止实例，按 `Ctrl+R` 键可重启实例。退出 TUI 后，机器人仍在后台继续运行。
 
 ### 安装与启用模块
 
@@ -116,7 +116,7 @@ uv sync --all-extras --dev
 
 1. **安装**：按 `i` 键将代码写入实例环境。
 2. **全局加载**：选中模块后按 `e` 键切换加载状态，使其参与命令匹配。
-3. **场景启用**：在目标群聊或频道中发送 `~module enable <模块名称>`。
+3. **场景启用**：在目标群聊或频道中发送 <CommandInline command="module enable <模块名称>" />。
 
 ## 长期运维：常驻服务、更新、备份与故障排查
 
@@ -173,7 +173,7 @@ Windows 不支持系统服务后端，请使用任务计划程序或容器编排
 
 ## 高阶命令行用法
 
-自动化脚本、批量部署与容器环境可直接使用 CLI 子命令：
+自动化脚本、批量部署与容器环境可直接使用 CLI 子命令。常用命令示例如下：
 
 ```sh
 # 创建实例并指定适配器或模块

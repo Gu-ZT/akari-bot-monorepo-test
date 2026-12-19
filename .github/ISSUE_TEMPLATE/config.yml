@@ -2,10 +2,10 @@ blank_issues_enabled: true
 contact_links:
   - name: 在线文档
     url: https://bot.teahouse.team
-    about: 对机器人有疑问？欢迎查看文档。
+    about: 若对机器人的使用有疑问，请查阅在线文档。
   - name: 本地化
     url: https://hosted.weblate.org/engage/akaribot
-    about: 欢迎前往 Weblate 贡献本地化翻译。
+    about: 前往 Weblate 参与本地化翻译。
   - name: QQ 群
     url: https://qm.qq.com/q/ZMUTRaa3ao
-    about: 加入社区 QQ 群，可以更快捷地获取开发者的帮助。
+    about: 加入社区 QQ 群，更快捷地获取开发者的帮助。

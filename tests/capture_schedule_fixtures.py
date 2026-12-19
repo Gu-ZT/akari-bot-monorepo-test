@@ -1,4 +1,4 @@
-"""定时任务语料捕获工具。"""
+"""定时任务 Fixture 捕获工具。"""
 
 import asyncio
 import json
@@ -14,14 +14,12 @@ from akaribot.testing.mock.random import Random
 from akaribot.testing.mock.scheduler import get_scheduled_tasks
 from akaribot.testing.mock.webrender import save_webrender_fixture
 
-# 此类模块的定时任务无法在录制环境中产生有效语料，跳过以避免超时等待。
+# 此类模块的定时任务无法在录制环境中生成有效 Fixture，跳过以避免超时等待。
 SKIPPED = {
-    # 多页内容提取与图片渲染耗时较长，跳过测试录制。
-    "weekly-rss": "抓取页数多且需图片渲染，耗时过长",
-    # 依赖 Google Play 数据检索，且在 ip_country 未配置时直接退出。
-    "mcbv-rss": "依赖 Google Play 抓取，测试环境直接早退",
-    # 需要真实 Wiki 机器人账号的登录信息。
-    "wiki-bot": "需要真实 wiki 账号登录信息",
+    "weekly-rss": "抓取页数多且需要图片渲染，耗时过长",
+    # 该模块在 ip_country 未配置时会直接退出。
+    "mcbv-rss": "依赖 Google Play 网页抓取，测试环境中直接退出",
+    "wiki-bot": "需要真实 Wiki 机器人账号的登录信息",
 }
 
 _http: dict[tuple, dict] = {}

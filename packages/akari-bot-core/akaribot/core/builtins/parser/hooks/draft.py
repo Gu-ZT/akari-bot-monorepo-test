@@ -48,7 +48,7 @@ class SessionDraft:
 
     def __init__(self, session_info: "SessionInfo"):
         self._source = session_info
-        # 字段按写时复制延迟克隆，未触碰草稿的 Hook 跳过容器深拷贝与消息链复制。
+        # 字段按写时复制延迟克隆，未访问草稿的 Hook 跳过容器深拷贝与消息链复制。
         self._tmp: Any = _UNSET
         self._prefixes: Any = _UNSET
         self._messages: Any = _UNSET
@@ -61,7 +61,7 @@ class SessionDraft:
 
     @property
     def session_info(self):
-        """只读视图。请勿通过该视图写入正式对象。"""
+        """只读视图，修改字段必须通过草稿提交。"""
         from .context import SessionInfoView
 
         return SessionInfoView(self._source)
@@ -99,7 +99,7 @@ class SessionDraft:
             self._messages = _copy_messages(getattr(self._source, "messages", None))
         return self._messages
 
-    # 可写容器，就地修改在提交时统一执行快照。
+    # 可写容器允许就地修改，因此在读取属性时即标记为已修改，并在提交时统一生成快照。
 
     @property
     def tmp(self) -> dict[str, Any]:

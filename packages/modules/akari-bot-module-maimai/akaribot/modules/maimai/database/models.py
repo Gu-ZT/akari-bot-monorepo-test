@@ -10,7 +10,7 @@ class DivingProberBindInfo(DBModel):
     """
     maimai 水鱼绑定信息数据表。
 
-    :param union_id: 用户联合 ID。
+    :param union_id: 用户 Union ID。
     :param username: 用户名。
     :param refresh_token: 该用户的水鱼账号 refresh token。
     :param subject: 水鱼用户 ID，即令牌响应中的 `sub`。
@@ -58,7 +58,7 @@ class DivingProberBindInfo(DBModel):
     async def update_refresh_token(cls, union_id: str, refresh_token: str, subject: str | None = None):
         """更新数据库中轮换后的 refresh token。
 
-        :param union_id: 用户联合 ID。
+        :param union_id: 用户 Union ID。
         :param refresh_token: 新签发的 refresh token。
         :param subject: 水鱼用户 ID，仅在响应中包含时更新。
         """
@@ -83,7 +83,7 @@ class DivingProberBindInfo(DBModel):
 class LxnsProberBindInfo(DBModel):
     """maimai 落雪绑定信息数据表。
 
-    :param union_id: 用户联合 ID。
+    :param union_id: 用户 Union ID。
     :param refresh_token: 该用户的落雪账号 refresh token，仅在 OAuth 授权后存在。
     """
 
@@ -122,7 +122,7 @@ class LxnsProberBindInfo(DBModel):
     async def update_refresh_token(cls, union_id: str, refresh_token: str):
         """更新数据库中轮换后的 refresh token。
 
-        :param union_id: 用户联合 ID。
+        :param union_id: 用户 Union ID。
         :param refresh_token: 新签发的 refresh token。
         """
         return await cls.filter(union_id=union_id).update(refresh_token=refresh_token)

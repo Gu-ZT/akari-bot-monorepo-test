@@ -440,7 +440,7 @@ def _book_portal_in(grid, pose, paint):
             sy = _clamp_row(66.0 - 26.0 * burst + 12.0 * sin(theta), 4.0)
             front.spark(sx, sy, 3.0 * burst)
 
-    # 魔法书在左侧合拢化作金色星尘，两只蝴蝶分别飞向画布左右外角。
+    # 魔法书在左侧合拢化作金色星尘，2 只蝴蝶分别飞向画布左右外角。
     if 2160 < time < 3320:
         poof = _arc(time, 2240, 440)
         if poof > 0.08:
@@ -618,7 +618,7 @@ def _petal_drop_in(grid, pose, paint):
     front = Stage(grid)
     large = grid.size >= 42
 
-    # 40 至 520 ms 间单瓣樱花从画布顶部旋落至中心闪光，两只蝴蝶俯冲引导花瓣聚集旋转。
+    # 40 至 520 ms 间单瓣樱花从画布顶部旋落至中心闪光，2 只蝴蝶俯冲引导花瓣聚集旋转。
     if time < 520:
         drop_p = smooth(time / 340.0)
         hx = 54.0 - 4.0 * drop_p + 7.5 * sin(pi * drop_p * 1.5)
@@ -658,7 +658,7 @@ def _petal_drop_in(grid, pose, paint):
                 target = front if idx % 2 == 0 else backdrop
                 _petal(target, px, py, spin_ang + 0.9, (3.2 - 0.7 * vortex_p) * vortex_fade, idx % 4)
 
-    # 两只蝴蝶在 200 ms 俯冲入场，在化形阶段环绕飞舞，并在 3460 ms 后飞远消隐。
+    # 2 只蝴蝶在 200 ms 俯冲入场，在化形阶段环绕飞舞，并在 3460 ms 后飞远消隐。
     bf_show = _window(time, 200, 180, 3160, 340)
     if bf_show > 0.14:
         gather = smooth((time - 200) / 480.0)
@@ -673,7 +673,7 @@ def _petal_drop_in(grid, pose, paint):
             front if sin(orb) >= 0 else backdrop, max(8.0, min(92.0, rx)), ry, time + 100, 0.92 * bf_show, sakura=False
         )
 
-    # 第二、三幕期间绘制旋转樱粉魔力环与剪影边缘飘散碎瓣，呈现剪影逐步凝实的效果。
+    # 第 2、3 幕期间绘制旋转樱粉魔力环与剪影边缘飘散碎瓣，呈现剪影逐步凝实的效果。
     if 680 <= time < 1980:
         aura_w = _window(time, 680, 220, 1740, 240)
         if aura_w > 0.12:

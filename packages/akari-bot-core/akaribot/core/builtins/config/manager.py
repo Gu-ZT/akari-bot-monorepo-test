@@ -90,7 +90,7 @@ class ConfigManager:
             return table_name
         suffix = f"-{Info.instance_id}"
         if table_name.endswith(suffix):
-            # 调用方已明确指定实例表（如实例发现或 CLI）时直接返回，避免重复拼接后缀。
+            # 调用方已明确指定实例表（例如实例发现或 CLI）时直接返回，避免重复拼接后缀。
             return table_name
         scoped = f"{table_name}{suffix}"
         if fallback and scoped not in cls._store.values:
@@ -131,7 +131,7 @@ class ConfigManager:
     def bot_enable(cls, name: str) -> bool | None:
         """读取平台配置中的 enable 开关。
 
-        :param name: 平台名称，与 ``bots/`` 下的目录名一致。
+        :param name: 适配器名称，与适配器包在发现层注册的名称一致。
         :return: 开关取值，对应的配置文件或 enable 键不存在时为 None。
         """
         document = cls._store.values.get(f"bot_{name}")
@@ -250,7 +250,7 @@ class ConfigManager:
         :param table_name: 配置项表名。
         :param _global: 内部变量，是否在所有配置表中查找配置项，默认为 False。
         :param _generate: 内部变量，生成配置文件时使用，默认为 False。
-        :param _fallback: 内部参数，控制实例表缺失时是否回退至基础表。实例发现读取 ``enable`` 时传入 False，避免误用其他实例的开关。
+        :param _fallback: 内部参数，控制实例表缺失时是否回退至基础配置表。实例发现读取 ``enable`` 时传入 False，避免误用其他实例的开关。
         :param standalone_comment_keys: 生成字段前独立注释块所使用的 i18n 键。
         :return: 配置文件中对应配置项的值。
         """
@@ -437,7 +437,7 @@ class ConfigManager:
         if table_name:
             table_name, secret = normalize_table(table_name, secret)
             # 写入路径均作用于实例表（`fallback=False`），因为实例进程处于只读模式，仅 CLI 会写入并指定目标实例。
-            # 若回退至基础表，修改会影响其他实例。
+            # 若回退至基础配置表，修改会影响其他实例。
             table_name = cls._resolve_table(table_name, fallback=False)
 
         # “重新加载 → 修改 → 保存”必须在同一临界区内完成，
@@ -464,8 +464,7 @@ class ConfigManager:
 
     @classmethod
     def delete(cls, q: str, table_name: str | None = None) -> bool:
-        """
-        删除配置文件中的配置项。
+        """删除配置文件中的配置项。
 
         :param q: 配置项键名。
         :param table_name: 配置项表名。

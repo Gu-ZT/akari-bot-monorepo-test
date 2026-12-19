@@ -13,7 +13,7 @@ from akaribot.core.constants.info import Info
 def digest_request_body(data: Any) -> str | None:
     """计算请求体的摘要，用于区分同一 URL 上的不同请求。
 
-    :param data: 请求体，可能为 bytes、str 或可转为字符串的对象。
+    :param data: 请求体，可能为 bytes、str 或可转换为字符串的对象。
     :return: 请求体的 SHA256 摘要。请求体为空时返回 None。
     """
     if data is None:
@@ -104,8 +104,8 @@ class HTTPMock:
 
         :param url_pattern: URL 正则表达式模式。
         :param response: 模拟响应对象。
-        :param method: 限定的 HTTP 方法，None 表示不限。
-        :param body_digest: 限定的请求体摘要，None 表示不限。
+        :param method: 限定的 HTTP 方法，为 None 时不限制方法。
+        :param body_digest: 限定的请求体摘要，为 None 时不限制请求体。
         """
         cls._responses.append(_Registration(re.compile(url_pattern), response, method, body_digest))
 
@@ -121,8 +121,8 @@ class HTTPMock:
 
         :param url: 精确的 URL。
         :param response: 模拟响应对象。
-        :param method: 限定的 HTTP 方法，None 表示不限。
-        :param body_digest: 限定的请求体摘要，None 表示不限。
+        :param method: 限定的 HTTP 方法，为 None 时不限制方法。
+        :param body_digest: 限定的请求体摘要，为 None 时不限制请求体。
         """
         cls.register(re.escape(url), response, method, body_digest)
 
@@ -135,7 +135,7 @@ class HTTPMock:
     def enable(cls, strict: bool | None = None):
         """启用 HTTP 模拟。
 
-        :param strict: 是否禁止未命中的请求回退至真实网络。None 表示保持当前设置。
+        :param strict: 是否禁止未匹配的请求回退至真实网络，为 None 时保持当前设置。
         """
         Info.http_mock_enabled = True
         if strict is not None:
@@ -143,7 +143,7 @@ class HTTPMock:
 
     @classmethod
     def disable(cls):
-        """禁用 HTTP 模拟。"""
+        """停用 HTTP 模拟。"""
         Info.http_mock_enabled = False
         Info.http_mock_strict = False
 
@@ -159,7 +159,7 @@ class HTTPMock:
         :param url: 请求的 URL。
         :param method: 请求方法，用于区分同一 URL 上的不同方法。
         :param data: 请求体，用于区分同一 URL 上请求体不同的调用。
-        :returns: 匹配的模拟响应，无匹配时返回 None。
+        :return: 匹配的模拟响应，无匹配时返回 None。
         """
         body_digest = digest_request_body(data)
         best: _Registration | None = None
@@ -174,7 +174,7 @@ class HTTPMock:
     def get_all_responses(cls) -> list[tuple[str, MockHTTPResponse]]:
         """获取全部已注册的模拟响应。
 
-        :returns: ``(模式字符串, 响应)`` 列表。
+        :return: 由 ``(模式字符串, 响应)`` 组成的列表。
         """
         return [(r.pattern.pattern, r.response) for r in cls._responses]
 

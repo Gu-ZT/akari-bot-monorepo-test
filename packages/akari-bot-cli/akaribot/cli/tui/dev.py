@@ -128,13 +128,13 @@ def _name_rejection(name: str) -> str:
 class DevPackage:
     """已安装包的来源与可编辑状态。
 
-    :param dist: 分发名，如 ``akari-bot-module-wiki``。
-    :param name: 简称，如 ``wiki``。
+    :param dist: 分发名，例如 ``akari-bot-module-wiki``。
+    :param name: 简称，例如 ``wiki``。
     :param kind: ``module`` / ``adapter`` / ``core`` / ``testing``。
     :param version: 已安装版本。
     :param editable: ``module list --json`` 返回的 editable 标记。
     :param source: ``workspace`` / ``editable`` / ``registry`` / ``unknown``。
-    :param path: 本地路径。仅工作区成员有值。
+    :param path: 本机路径。仅工作区成员有值。
     :param requires_core_api: 声明的 core API 区间。
     :param provides_modules: 该包注册的模块名称。
     :param summary: 包简介。
@@ -174,7 +174,7 @@ class DevPackage:
 
     @property
     def path_text(self) -> str:
-        """本地路径列的展示文本。"""
+        """本机路径列的展示文本。"""
         return self.path or EMPTY_CELL
 
     @property
@@ -190,12 +190,12 @@ class DevSnapshot:
     :param instance_root: 实例根目录文本。
     :param meta_path: ``akaribot.toml`` 路径文本。
     :param mode: ``workspace`` / ``installed``。读取失败时为空字符串。
-    :param workspace_root: ``[dev] workspace_root`` 原值。
+    :param workspace_root: ``[dev] workspace_root`` 原始值。
     :param workspace_exists: 工作区根目录是否为存在的目录。
     :param registry_sources: ``[registry] sources``。
     :param packages: 已安装包记录。
     :param errors: 数据读取错误。
-    :param notes: 其他说明，如工作区未配置。
+    :param notes: 其他说明，例如工作区未配置。
     """
 
     instance_root: str = ""
@@ -223,7 +223,7 @@ class DevSnapshot:
         return i18n.t(key, path=self.workspace_root)
 
     def source_counts(self) -> dict[str, int]:
-        """按来源统计包数。"""
+        """按来源统计包数量。"""
         counts: dict[str, int] = {}
         for package in self.packages:
             counts[package.source] = counts.get(package.source, 0) + 1
@@ -234,9 +234,9 @@ class DevSnapshot:
 class ActionResult:
     """操作执行结果。
 
-    :param ok: 子进程是否以退出码 0 结束。
+    :param ok: 子进程退出码是否为 0。
     :param returncode: 子进程退出码。被终止时为信号值。
-    :param message: 状态栏显示的一行结论，由数据源按操作与结果生成。
+    :param message: 状态栏显示的单行结论，由数据源按操作与结果生成。
     :param detail: 本次操作的完整输出，供程序化诊断使用。界面按行回显在输出区。
     :param cancelled: 是否由终止请求结束。
     """
@@ -318,7 +318,7 @@ class StaticDevSource:
         return True
 
     def cancel_action(self, kind: str) -> bool:
-        """参见 :meth:`DevSource.cancel_action`。模拟对象记录请求并放行被挂起的操作。"""
+        """参见 :meth:`DevSource.cancel_action`。模拟对象记录请求并放行等待中的操作。"""
         self.calls["cancel"] += 1
         self.cancelled.append(kind)
         self.gate.set()
@@ -336,7 +336,7 @@ class DevSource(Protocol):
     """开发环境状态与操作的数据源接口。"""
 
     def load_snapshot(self) -> DevSnapshot:
-        """返回 workspace 配置与已安装包清单。读取错误记录在快照中，由调用方按字段展示。"""
+        """返回工作区配置与已安装包清单。读取错误记录在快照中，由调用方按字段展示。"""
 
     async def stream_action(self, kind: str, params: Mapping[str, Any], on_line: Callable[[str], None]) -> ActionResult:
         """执行 CLI 操作，通过 ``on_line`` 逐行返回输出。
@@ -344,7 +344,7 @@ class DevSource(Protocol):
         :param kind: :data:`ACTION_TEST` 或 :data:`ACTION_NEW`。
         :param params: 操作参数，``test`` 使用 ``args``（追加到 ``test`` 之后的参数）与 ``cwd``，
             ``new`` 使用 ``name`` / ``target`` / ``directory`` 与 ``cwd``。
-        :param on_line: 每行输出的回调。
+        :param on_line: 每行输出的回调函数。
         :return: 操作结果。
         """
 
@@ -363,7 +363,7 @@ def normalize_packages(payload: Any, members: Mapping[str, str] | None = None) -
     """将包清单输出转换为包记录，优先按工作区成员索引判定来源。
 
     :param payload: ``json.loads`` 的结果。支持对象与数组。
-    :param members: 规范化分发名到本地路径的映射。
+    :param members: 规范化分发名到本机路径的映射。
     :return: 按类型与分发名排序的包记录。
     """
     index = dict(members or {})
@@ -388,7 +388,7 @@ def normalize_packages(payload: Any, members: Mapping[str, str] | None = None) -
         dist = as_text(pick(entry, "dist", "dist_name", "distribution", "package"))
         name = as_text(pick(entry, "name", "module", "short_name"))
         editable = as_flag(pick(entry, "editable", default=False))
-        # uv workspace 安装不一定标记为 editable，来源判定优先采用成员索引。
+        # `uv workspace` 安装不一定标记为 editable，来源判定优先采用成员索引。
         path = index.get(_canonical_dist(dist or name), "")
         if path:
             source = SOURCE_WORKSPACE
@@ -426,8 +426,8 @@ class SubprocessDevSource:
     :param root: 实例根目录。默认使用当前实例。
     :param timeout: 子进程的超时秒数。
     :param action_timeout: 单次操作的超时秒数。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
-    :param meta_reader: 实例元数据读取回调，默认读取 ``akaribot.toml``，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
+    :param meta_reader: 实例元数据读取回调函数，默认读取 ``akaribot.toml``，可供测试注入。
     """
 
     def __init__(
@@ -578,7 +578,7 @@ class SubprocessDevSource:
                 "--config" if as_flag(params.get("config")) else "--no-config",
             ]
             if target != TARGET_ADAPTER:
-                # new adapter 仅支持 --config，跳过模块专用参数。
+                # `new adapter` 仅支持 `--config`，跳过模块专用参数。
                 args.append("--database" if as_flag(params.get("database")) else "--no-database")
                 args.append("--tests" if as_flag(params.get("tests")) else "--no-tests")
             directory = as_text(params.get("directory"))
@@ -680,14 +680,14 @@ class SubprocessDevSource:
 
 @dataclass(frozen=True)
 class PackageLayout:
-    """包列表列宽，单位为终端列。宽度为 0 的列不渲染。
+    """包列表列宽，单位为终端列。仅渲染宽度大于 0 的列。
 
     :param name_width: 包名列。
     :param kind_width: 类型列。
     :param version_width: 版本列。
     :param editable_width: editable 列。
     :param source_width: 来源列。
-    :param path_width: 本地路径列。
+    :param path_width: 本机路径列。
     """
 
     name_width: int
@@ -713,7 +713,7 @@ class NewPackageScreen(compat.Screen):
     """新建包对话框，用于填写名称、类型、目录与生成选项。
 
     确认时校验名称，有效时返回 ``akaribot new`` 的参数，无效时在对话框内显示提示并保持打开。
-    Esc 或“关闭”返回 ``None``。
+    按 Esc 键或点击“关闭”按钮时返回 ``None``。
 
     :param kind: 初始脚手架类型，``module`` 或 ``adapter``。
     """
@@ -813,7 +813,7 @@ class NewPackageScreen(compat.Screen):
             self.dismiss(None)
 
     def on_input_submitted(self, event: compat.Input.Submitted) -> None:
-        """任一输入框按 Enter 键即提交。"""
+        """在任一输入框中按 Enter 键时提交表单。"""
         self.submit()
 
     def key_ctrl_k(self) -> None:
@@ -821,7 +821,7 @@ class NewPackageScreen(compat.Screen):
         self._toggle_kind()
 
     def key_escape(self) -> None:
-        """Esc 关闭对话框，放弃输入。"""
+        """按 Esc 键关闭对话框并放弃当前输入。"""
         self.dismiss(None)
 
     def submit(self) -> None:
@@ -849,7 +849,7 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
     """开发页面，提供包清单、测试与脚手架操作。
 
     :param source: 数据源，默认为 :class:`SubprocessDevSource`。
-    :param cache_ttl: 缓存有效期秒数。超期后按 ``r`` 重新读取数据。
+    :param cache_ttl: 缓存有效期（秒）。超期后调用 :meth:`refresh_snapshot` 时重新读取数据。
     """
 
     can_focus = True
@@ -1045,7 +1045,6 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         return widget if isinstance(widget, compat.DockWorkspace) else None
 
     def on_mount(self) -> None:
-
         compat.set_text_selection(self, False)
         self._mount_status_log()
         self._render_action_panel()
@@ -1084,7 +1083,7 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def workspace_text(self) -> str:
-        """返回顶部 workspace 面板当前文本。"""
+        """返回顶部工作区面板当前文本。"""
         return self._workspace_rendered
 
     @property
@@ -1118,17 +1117,14 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def action_kind(self) -> str:
-
         return self._action_kind
 
     @property
     def action_result(self) -> ActionResult | None:
-
         return self._action_result
 
     @property
     def action_output_text(self) -> str:
-
         return self._action_rendered
 
     @property
@@ -1148,7 +1144,6 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         return screen.hint_text if isinstance(screen, NewPackageScreen) else ""
 
     def action_lines(self) -> tuple[str, ...]:
-
         return tuple(self._action_lines)
 
     def test_args(self) -> tuple[str, ...]:
@@ -1156,9 +1151,9 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         return self._split_args(self._input_text("#test-path"))
 
     def refresh_snapshot(self, *, force: bool = False) -> None:
-        """读取 workspace 配置与包清单。
+        """读取工作区配置与包清单。
 
-        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内仅重绘不读取数据。
+        :param force: 为 ``True`` 时忽略缓存，否则在缓存有效期内仅重绘缓存内容。
         """
         if not force and self._loaded_at and self.cache_age() < self.cache_ttl:
             self._render_all()
@@ -1213,7 +1208,7 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
     def run_tests(self, args: Sequence[str] | None = None) -> None:
         """运行 ``akaribot test``。已有操作在运行时拒绝重复启动。
 
-        :param args: 追加到 ``test`` 之后的参数。默认使用输入框内容，为空表示不带参数。
+        :param args: 追加到 ``test`` 之后的参数。默认使用输入框内容，为空时无附加参数。
         """
         if not self._action_ready():
             return
@@ -1221,7 +1216,7 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         self._start_action(ACTION_TEST, {"args": tokens, "cwd": self._snapshot.workspace_root})
 
     def open_new_form(self) -> None:
-        """打开新建包对话框。该操作执行期间不可用。"""
+        """打开新建包对话框。有操作正在运行时拒绝打开并更新状态栏。"""
         if self._action_kind:
             self._set_status(i18n.t("cli.tui.dev.status_action_busy", label=_action_label(self._action_kind)))
             return
@@ -1274,13 +1269,13 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         if not written:
             self._set_status(i18n.t("cli.tui.dev.workspace_failed", detail=message))
             return
-        # 工作区变化会影响包来源判定，重新读取清单后再报告写入结果。
+        # 工作区变化会影响包来源判定，重新读取清单后再显示写入结果。
         self.invalidate_cache()
         await self._load()
         self._set_status(message)
 
     def cancel_running_action(self) -> None:
-        """请求终止运行中的操作。处于空闲状态时不调用数据源。"""
+        """请求终止运行中的操作。仅在存在运行中的操作时通知数据源终止。"""
         if not self._action_kind:
             return
         if self._cancel_requested:
@@ -1588,7 +1583,6 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
-
         if self._snapshot.packages or self._loaded_at:
             self._render_all()
 
@@ -1623,19 +1617,15 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
         self.refresh_snapshot(force=True)
 
     def action_run_tests(self) -> None:
-
         self.run_tests()
 
     def action_new_package(self) -> None:
-
         self.open_new_form()
 
     def action_set_workspace(self) -> None:
-
         self.open_workspace_form()
 
     def action_focus_output(self) -> None:
-
         self.focus_output()
 
     def focus_output(self) -> None:
@@ -1647,10 +1637,9 @@ class DevPage(compat.StatusLogMixin, compat.Vertical):
             compat.focus_now(pane)
 
     def action_cancel_action(self) -> None:
-
         if self._action_kind:
             self.cancel_running_action()
 
     async def wait_for_idle(self) -> None:
-        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页面发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: bool(self._action_kind))

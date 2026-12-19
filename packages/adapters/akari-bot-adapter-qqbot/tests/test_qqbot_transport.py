@@ -37,7 +37,7 @@ def _test_webhook_transport_uses_configured_endpoint() -> bool:
 
 
 def _test_webhook_endpoint_values_are_coerced() -> bool:
-    # 配置文件类型填写错误时仅记录告警并保留原值，传递至 SDK 前必须先转换类型。
+    # 配置项值的类型填写错误时仅记录告警并保留原始值，传递至 SDK 前必须先转换类型。
     with (
         patch.object(QQBotConfig, "qq_use_webhook", True),
         patch.object(QQBotConfig, "qq_webhook_host", "0.0.0.0"),

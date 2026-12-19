@@ -189,6 +189,6 @@ async def test_wiki_disambiguation(tester: Tester):
     await tester.test(_test_particle_html_keeps_internal_targets, "粒子消歧义样本保留内部目标")
     await tester.test(_test_wikilib_marks_pageprops_disambiguation, "pageprops 消歧义识别与完整正文解析")
     await tester.test(_test_short_page_uses_action_text, "短消歧义页使用 ActionText")
-    await tester.test(_test_long_qqbot_payload_keeps_table_and_actions, "QQBot 表格载荷保留全部 ActionText")
-    await tester.test(_test_qqbot_without_markdown_table_uses_render_only, "QQBot 关闭 Markdown 后仅使用页面渲染")
+    await tester.test(_test_long_qqbot_payload_keeps_table_and_actions, "QQBot 表格消息内容保留全部 ActionText")
+    await tester.test(_test_qqbot_without_markdown_table_uses_render_only, "QQBot 停用 Markdown 后仅使用页面渲染")
     return tester

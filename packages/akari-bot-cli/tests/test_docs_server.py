@@ -86,8 +86,8 @@ async def _test_stop_is_idempotent():
 
 @func_case
 async def test_docs_server(tester: Tester):
-    """cli.docs.server 本机静态预览测试"""
+    """cli.docs_engine.server 本机静态预览测试"""
     await tester.test(_test_serve_clean_urls_and_404, "clean URL、目录索引、404 与路径穿越")
     await tester.test(_test_missing_without_404_page, "无 404 页时返回纯文本")
-    await tester.test(_test_stop_is_idempotent, "重复 stop 不报错")
+    await tester.test(_test_stop_is_idempotent, "重复调用 stop 安全无副作用")
     return tester

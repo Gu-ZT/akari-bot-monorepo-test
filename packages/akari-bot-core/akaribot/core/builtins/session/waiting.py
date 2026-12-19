@@ -97,19 +97,18 @@ class SessionWaitingMixin:
     ) -> bool:
         """一次性模板，用于等待触发对象确认。
 
-        :param message_chain: 需要发送的确认消息，可不填（默认为通用确认提示）
-        :param quote: 是否引用原始消息（默认为 True）
-        :param delete: 是否在触发后删除消息（默认为 True）
-        :param timeout: 超时时间（秒），默认为 120 秒
-        :param append_instruction: 是否在发送的消息中附加提示（默认为 True）
-        :param no_confirm_action: 在 `no_confirm` 配置项启用后的默认行为（默认为 True）
+        :param message_chain: 需要发送的确认消息，可不填写，默认为通用确认提示。
+        :param quote: 是否引用原始消息，默认为 True。
+        :param delete: 是否在触发后删除消息，默认为 True。
+        :param timeout: 超时时间（秒），默认为 120 秒。
+        :param append_instruction: 是否在发送的消息中附加提示，默认为 True。
+        :param no_confirm_action: 在 `no_confirm` 配置项启用后的默认行为，默认为 True。
         :param release_execution_lock: 等待期间是否释放执行锁。Union 合并在双方建立
                                        预留范围后必须保持锁，避免冲突选择期间重新并发。
         :param consume_any_message: 是否将下一条任意消息作为否定结果取走。为 False 时仅取走确认词。
         :param confirm_token: 要求原样回复的口令，传入非 None 值时启用严格确认模式。
-        :return: 若对象发送确认词返回 True，反之返回 False
-
-        :raises WaitCancelException: 如果超时或用户未确认
+        :return: 收到确认词时返回 True，否则返回 False。
+        :raises WaitCancelException: 超时、等待被取消或无法重新获取执行锁时抛出。
         """
         strict_mode = confirm_token is not None
         if CoreConfig.no_confirm and not strict_mode:
@@ -121,7 +120,7 @@ class SessionWaitingMixin:
             else:
                 chain = MessageChain.assign(I18NContext("core.message.confirm"))
             token = normalize_confirm_token(self.session_info, confirm_token) if strict_mode else None
-            # 合并转发消息无法追加提示行，此时略过。
+            # 合并转发消息无法追加提示行，此时跳过。
             if isinstance(chain, MessageChain):
                 if strict_mode:
                     chain.append(I18NContext("message.wait.confirm.prompt.strict", token=token))
@@ -182,16 +181,15 @@ class SessionWaitingMixin:
         timeout: float | None = 120,
         append_instruction: bool = True,
     ) -> MessageSession:
-        """一次性模板，用于等待对象的下一条消息。
+        """一次性模板，用于等待触发对象的下一条消息。
 
-        :param message_chain: 需要发送的提示消息，可不填
-        :param quote: 是否引用原始消息（默认为 True）
-        :param delete: 是否在触发后删除消息（默认为 False）
-        :param timeout: 超时时间（秒），默认为 120 秒
-        :param append_instruction: 是否在发送的消息中附加提示（默认为 True）
-        :return: 用户下一条消息的 MessageSession 对象
-
-        :raises WaitCancelException: 如果超时或出错
+        :param message_chain: 需要发送的提示消息，可不填写。
+        :param quote: 是否引用原始消息，默认为 True。
+        :param delete: 是否在触发后删除消息，默认为 False。
+        :param timeout: 超时时间（秒），默认为 120 秒。
+        :param append_instruction: 是否在发送的消息中附加提示，默认为 True。
+        :return: 用户下一条消息的 MessageSession 对象。
+        :raises WaitCancelException: 超时、等待被取消或无法重新获取执行锁时抛出。
         """
         send = None
         released_lease = ExecutionLockList.release(self)
@@ -202,7 +200,7 @@ class SessionWaitingMixin:
             try:
                 if message_chain:
                     chain = get_message_chain(self.session_info, message_chain)
-                    # 合并转发消息无法追加提示行，此时略过。
+                    # 合并转发消息无法追加提示行，此时跳过。
                     if append_instruction and isinstance(chain, MessageChain):
                         chain.append(I18NContext("message.wait.next_message.prompt"))
                     send = await self.send_message(chain, quote)
@@ -231,13 +229,12 @@ class SessionWaitingMixin:
     ) -> MessageSession:
         """一次性模板，用于等待触发对象所属场景内任意成员的消息。
 
-        :param message_chain: 需要发送的消息，可不填
-        :param quote: 是否引用原始消息（默认为 False）
-        :param delete: 是否在触发后删除消息（默认为 False）
-        :param timeout: 超时时间（秒），默认为 120 秒
-        :return: 任意用户发送的消息的 MessageSession 对象
-
-        :raises WaitCancelException: 如果超时或出错
+        :param message_chain: 需要发送的消息，可不填写。
+        :param quote: 是否引用原始消息，默认为 False。
+        :param delete: 是否在触发后删除消息，默认为 False。
+        :param timeout: 超时时间（秒），默认为 120 秒。
+        :return: 任意用户发送的消息的 MessageSession 对象。
+        :raises WaitCancelException: 超时、等待被取消或无法重新获取执行锁时抛出。
         """
         send = None
         released_lease = ExecutionLockList.release(self)
@@ -282,15 +279,14 @@ class SessionWaitingMixin:
     ) -> MessageSession:
         """一次性模板，用于等待触发对象回复消息。
 
-        :param message_chain: 需要发送的消息
-        :param quote: 是否引用原始消息（默认为 True）
-        :param delete: 是否在触发后删除消息（默认为 False）
-        :param timeout: 超时时间（秒），默认为 120 秒
-        :param all_: 是否等待任意用户的回复（默认为 False，仅等待触发者）
-        :param append_instruction: 是否在发送的消息中附加提示（默认为 True）
-        :return: 用户回复消息的 MessageSession 对象
-
-        :raises WaitCancelException: 如果超时或出错
+        :param message_chain: 需要发送的消息。
+        :param quote: 是否引用原始消息，默认为 True。
+        :param delete: 是否在触发后删除消息，默认为 False。
+        :param timeout: 超时时间（秒），默认为 120 秒。
+        :param all_: 是否等待任意用户的回复，默认为 False（仅等待触发者）。
+        :param append_instruction: 是否在发送的消息中附加提示，默认为 True。
+        :return: 用户回复消息的 MessageSession 对象。
+        :raises WaitCancelException: 超时、等待被取消或无法重新获取执行锁时抛出。
         """
         if not self.session_info.support_quote:
             chain = get_message_chain(self.session_info, message_chain)

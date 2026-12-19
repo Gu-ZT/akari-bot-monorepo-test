@@ -27,7 +27,6 @@ class Module:
 
         return None
 
-    # If your modules require specific extra info for error ranges, add it here
     def get_summary(self, summary: int):
         value = self.summaries.get(summary, None)
         if value:
@@ -105,7 +104,6 @@ class ConsoleErrorInfo:
         self.fields.append(field)
 
 
-# Helper constants
 REPORT_DETAILS = str(I18NContext("nintendo_err.message.report_details")) + str(
     Url("https://github.com/nh-server/Kurisu/issues", trusted=True)
 )

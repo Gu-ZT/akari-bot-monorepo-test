@@ -193,7 +193,7 @@ async def test_session_draft_outgoing(tester: Tester):
     await tester.test(_test_outgoing_message_nodes_isolated, "outgoing MessageNodes isolated")
     await tester.test(_test_apply_from_detaches_draft_reference, "apply_from detaches draft reference")
     await tester.test(_test_draft_messages_type_validated, "draft messages type validated")
-    await tester.test(_test_draft_copy_on_write_skips_unused_clones, "SessionDraft 写时复制跳过未触碰字段克隆测试")
+    await tester.test(_test_draft_copy_on_write_skips_unused_clones, "SessionDraft 写时复制跳过未访问字段克隆测试")
 
 
 def _test_readonly_containers_detached():
@@ -293,7 +293,7 @@ def _test_draft_locale_requires_nonempty_string():
     draft.commit()
     assert msg.session_info.locale.locale == "en_us"
 
-    # 默认语言仍可读取为 None，修改其他字段不要求补充语言。
+    # 默认语言可保持为 None，修改其他字段时无需设置语言。
     msg.session_info.locale = None
     untouched_locale = SessionDraft(msg.session_info)
     assert untouched_locale.locale_lang is None
@@ -424,7 +424,7 @@ def _test_draft_copy_on_write_skips_unused_clones():
             patch.object(draft_module, "deepcopy", side_effect=tracked_deepcopy),
             patch.object(draft_module, "_copy_messages", side_effect=tracked_copy_messages),
         ):
-            # 未读取或修改任何字段时，构造与提交均不触发深拷贝或消息链克隆。
+            # 未读取或修改任何字段时，构造与提交跳过深拷贝与消息链克隆。
             untouched = build_session_draft(msg.session_info)
             untouched.commit()
             assert deepcopy_calls == 0
@@ -442,7 +442,7 @@ def _test_draft_copy_on_write_skips_unused_clones():
             partial._tmp["after"] = "3"
             assert "after" not in msg.session_info.tmp
 
-            # 触碰 messages 后按写时复制隔离，撤销草稿不污染原始消息链。
+            # 访问 messages 时按写时复制隔离，撤销草稿后原始消息链保持不变。
             msg_draft = build_session_draft(msg.session_info)
             msg_draft.messages.values[0].text = "mutated"
             msg_draft.revoke()

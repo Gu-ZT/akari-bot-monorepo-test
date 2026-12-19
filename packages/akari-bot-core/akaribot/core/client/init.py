@@ -123,7 +123,7 @@ async def _client_init_once(
                 "sender_prefix_list": sender_prefix_list or [],
                 "ctx_slot_index": Bot.fetched_session_ctx_slot,
                 "features": feature_data,
-                # 多实例下 client_name 包含实例后缀，平台展示名称仅能由客户端在此声明。
+                # 多实例下 `client_name` 包含实例后缀，平台展示名称仅能由客户端在此声明。
                 # Server 端构造主动会话时进程无平台身份，必须从目标节点元数据中获取。
                 "platform_name": Info.platform_name,
             },
@@ -167,7 +167,7 @@ async def client_init(
 ) -> None:
     """初始化平台客户端。
 
-    :param needs_db: 是否初始化本地数据库连接。为 ``None`` 时仅在加载模块表或队列后端为 ``database`` 时启用。
+    :param needs_db: 是否初始化数据库连接。为 ``None`` 时仅在加载模块数据表或队列后端为 ``database`` 时启用。
     """
     global _initialization_task
 

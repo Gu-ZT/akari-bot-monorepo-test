@@ -1,13 +1,11 @@
 """适配器作者的公开接口。
 
-收录平台适配器专用的内部工具（独立于模块公开接口）。模块包导入该模块通常意味着其承担了本应由
-适配器处理的职责。
+收录平台适配器专用的内部工具，独立于模块公开接口。模块包导入该模块通常意味着其承担了本应由适配器处理的职责。
 
-模块公开接口参见 :mod:`core.api`，两者共享的名称（``Bot``、``SessionInfo``、消息元素等）
-仅在 :mod:`core.api` 导出，适配器同时依赖 2 个公开接口模块。
+模块公开接口参见 :mod:`akaribot.core.api`。
+两者共享的名称（``Bot``、``SessionInfo``、消息元素等）仅在 :mod:`akaribot.core.api` 导出，适配器同时依赖 2 个公开接口模块。
 
-全部导出名称由 ``__getattr__`` 在首次访问时按需导入并缓存，导入阶段不依赖实例配置或可选依赖。
-``core.utils.s3`` 依赖可选的 boto3，仅在访问对应名称时检查并抛出缺失错误。
+全部导出名称由 ``__getattr__`` 在首次访问时按需导入并缓存。``akaribot.core.utils.s3`` 依赖可选的 boto3，仅在访问对应名称时检查并抛出依赖缺失异常。
 """
 
 from __future__ import annotations
@@ -15,7 +13,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
-# 适配器接口导出的全部名称。新增导出需要同时更新 __all__ 与 LAZY_MODULES。
+# 适配器接口导出的全部名称，新增导出需要同时更新 `__all__` 与 `LAZY_MODULES`。
 __all__ = [
     "BUTTON_TOKEN_PREFIX",
     "BotState",
@@ -64,7 +62,7 @@ if TYPE_CHECKING:
     # 客户端生命周期，供适配器启动与退出时初始化、清理平台资源。
     from akaribot.core.client.init import check_queue, client_cleanup, client_init
 
-    # 实例路径与 WebRender 配置，供本地状态持久化与管理面板适配器访问。
+    # 实例路径与 WebRender 配置，供本机状态持久化与管理面板适配器访问。
     from akaribot.core.config import format_url
     from akaribot.core.config.webrender import WebRenderConfig
     from akaribot.core.constants.path import (
@@ -80,7 +78,7 @@ if TYPE_CHECKING:
     # 队列接口约定，供适配器实现 PlatformAPI 以支持服务端跨进程调用平台操作。
     from akaribot.core.queue.contracts import PlatformAPI
 
-    # 按钮与媒体，包括平台按钮注册、媒体压缩与长图分片。
+    # 按钮与媒体，包括平台按钮注册、媒体压缩与长图切分。
     from akaribot.core.services.button_runtime import (
         BUTTON_TOKEN_PREFIX,
         ButtonConsumeResult,
@@ -101,9 +99,9 @@ if TYPE_CHECKING:
     )
 
     # 对象存储依赖可选的 boto3，放在导入块末尾，缺失时仅影响这 2 个名称。
-    # S3Storage 为按 core 配置创建的单例，S3StorageAPI 供适配器自行创建客户端（缺少依赖时提供安装指引）。
+    # `S3Storage` 为按 core 配置创建的单例，`S3StorageAPI` 供适配器自行创建客户端（缺少依赖时提供安装指引）。
     from akaribot.core.utils.s3 import S3Storage, S3StorageAPI
-# 名称到来源模块的映射，运行时由 __getattr__ 按需导入。
+# 名称到来源模块的映射，运行时由 `__getattr__` 按需导入。
 LAZY_MODULES: dict[str, tuple[str, ...]] = {
     "akaribot.core.builtins.session.bot_state": ("BotState",),
     "akaribot.core.builtins.session.context": ("ContextManager",),

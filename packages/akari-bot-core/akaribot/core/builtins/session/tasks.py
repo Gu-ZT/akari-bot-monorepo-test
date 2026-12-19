@@ -45,7 +45,7 @@ class SessionTaskManager:
         matcher: Callable[["MessageSession"], bool] | None = None,
         allow_fallthrough: bool = False,
     ):
-        """添加一个等待任务到管理器。
+        """将等待任务添加至管理器。
 
         :param msg: 消息会话对象。
         :param flag: 用于同步的 asyncio.Event 对象，任务完成时触发。
@@ -86,7 +86,7 @@ class SessionTaskManager:
             "reply_ready": asyncio.Event(),  # 平台发送完成后才能确定的物理消息 ID。
             "ts": time.time(),
             "timeout": timeout,
-            "order": cls._task_sequence,  # 跨用户专属 / all 索引的稳定记录顺序。
+            "order": cls._task_sequence,  # 跨用户专属与 all 索引的稳定记录顺序。
             # reply 的物理 message_id 仅在发送它的客户端或平台场景中有意义，
             # 即使 2 个入口属于同一现实通道，也不能跨平台误匹配偶然相同的 ID。
             "reply_scope": cls._callback_scope(msg) if task_type == "reply" else None,
@@ -141,7 +141,7 @@ class SessionTaskManager:
         """
         if timeout is not None and timeout <= 0:
             raise ValueError("Callback timeout must be positive or None.")
-        # 将同一次发送的全部消息 ID、虚拟按钮 ID 与备用 ID 合并为元组，避免平台 ID 含逗号时产生歧义。
+        # 将同一次发送的全部消息 ID、虚拟按钮 ID 与备用 ID 合并为元组，避免平台 ID 包含逗号时产生歧义。
         if isinstance(message_id, list):
             primary_ids = tuple(str(mid) for mid in message_id)
         else:
@@ -209,11 +209,10 @@ class SessionTaskManager:
 
     @classmethod
     def get_result(cls, msg: "MessageSession"):
-        """
-        获取指定任务的执行结果。
+        """获取指定任务的执行结果。
 
-        :param msg: 消息会话对象
-        :return: 任务完成后的结果（通常是一个 MessageSession 对象），若无结果则返回 None
+        :param msg: 消息会话对象。
+        :return: 任务完成后的结果（通常为 MessageSession 对象），无结果时返回 None。
         """
         task_info = cls._task_list.get(msg.session_info.target_id, {}).get(msg.session_info.sender_id, {}).get(msg)
         if task_info and "result" in task_info:
@@ -244,10 +243,9 @@ class SessionTaskManager:
 
     @classmethod
     def get(cls):
-        """
-        获取完整的任务列表。
+        """获取完整的任务列表。
 
-        :return: 任务列表字典
+        :return: 任务列表字典。
         """
         return cls._task_list
 
@@ -458,7 +456,7 @@ class SessionTaskManager:
         if handled:
             return True
 
-        # 若无引用目标，则无法匹配回调。直接调用 str(None) 会得到字面量 "None"，
+        # 若无引用目标，则无法匹配回调。直接调用 str(None) 会生成字面量 "None"，
         # 若平台或测试注册了同名消息 ID，常规消息也会错误取走该回调。
         if session.session_info.reply_id is None:
             return False

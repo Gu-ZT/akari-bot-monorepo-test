@@ -10,7 +10,7 @@ authors = [
     { name = "OasisAkari" },
     { name = "DoroWolf" },
 ]
-description = "化学式回答小游戏。"
+description = "此模块用于生成化合物结构图供玩家猜测分子式。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

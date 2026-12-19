@@ -48,8 +48,8 @@ ignored_sender = CoreConfig.ignored_sender
 enable_tos = CoreConfig.enable_tos
 mention_required = CoreConfig.mention_required
 
-# 该平台退役后不再追究针对机器人自身的不友好行为。新旧平台的账号与场景同属同一 Union，
-# 若在此处封禁会连带波及新平台身份。
+# 平台处于退役状态时跳过针对机器人的不友好行为记录。
+# 新旧平台的账号与场景同属同一 Union，在此处封禁会影响新平台身份。
 client_retired = is_retired_client(client_name)
 
 enable_listening_self_message = SatoriConfig.satori_enable_listening_self_message
@@ -282,8 +282,8 @@ async def shutdown() -> None:
         Logger.exception("Failed to stop Satori typing tasks: ")
 
     for connection in getattr(satori_app, "connections", []):
-        # SDK 将网络层作为 sideload 组件注入，其持有局部的 manager 状态，
-        # 仅当同时设置该状态并关闭连接时，重连循环才会退出以避免再次发起连接。
+        # SDK 将网络层作为 sideload 组件注入，连接对象持有局部的 manager 状态。
+        # 仅当同时将其标记为退出并关闭连接时，重连循环才会终止。
         local_manager = getattr(connection, "manager", None)
         if local_manager is not None:
             local_manager.status.exiting = True

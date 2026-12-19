@@ -1,4 +1,4 @@
-"""Telegram 消息入口的可选字段兼容测试。"""
+"""Telegram 适配器消息处理与发送异常测试。"""
 
 import importlib
 from types import SimpleNamespace
@@ -84,7 +84,7 @@ async def _test_send_failure_returns_empty() -> bool:
 
 @func_case
 async def test_telegram_adapter(tester: Tester):
-    await tester.test(_test_document_without_mime_type_is_ignored, "Telegram 未知 MIME 文档不崩溃")
-    await tester.test(_test_message_without_from_user_is_ignored, "Telegram 无发送者消息安全忽略")
-    await tester.test(_test_send_failure_returns_empty, "Telegram 发送异常返回空消息 ID")
+    await tester.test(_test_document_without_mime_type_is_ignored, "忽略缺少 MIME 类型的 Telegram 文档")
+    await tester.test(_test_message_without_from_user_is_ignored, "忽略缺少发送者的 Telegram 消息")
+    await tester.test(_test_send_failure_returns_empty, "Telegram 发送异常时返回空列表")
     return tester

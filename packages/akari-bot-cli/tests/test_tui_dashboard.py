@@ -126,7 +126,7 @@ async def _wait_until(predicate, timeout: float = 1.0) -> bool:
     return False
 
 
-# 记录写入操作的 argv。on_run 暂停首条命令，用于验证忙碌状态。
+# 记录写入操作的命令参数。on_run 暂停首条命令，用于验证忙碌状态。
 class _RecordingRunner:
     def __init__(self, result: OperationResult | None = None, on_run=None) -> None:
         self.calls: list[tuple[str, ...]] = []
@@ -143,7 +143,7 @@ class _RecordingRunner:
 
 
 class _ChangingListSource(StaticInstanceListSource):
-    # 模拟轮询更新实例运行状态，验证待确认操作不受显示更新影响。
+    # 模拟轮询更新实例运行状态，验证显示刷新期间待确认状态保持不变。
     def list_instances(self) -> tuple[InstanceRow, ...]:
         rows = list(super().list_instances())
         if self.calls["list"] > 1 and rows:
@@ -210,7 +210,7 @@ async def _with_page(
         boot_note=boot_note,
         mascot_provider=None,
     )
-    # 屏蔽 2 秒周期轮询，避免并发负载下覆盖状态栏，轮询路径由专项用例显式调用。
+    # 屏蔽 2 秒周期轮询，避免并发执行时覆盖状态栏，轮询路径由专项用例明确调用。
     with mock.patch.object(DashboardPage, "_on_tick", lambda self: None):
         async with compat.app_test(app, size=size) as pilot:
             page = app.page("dashboard")
@@ -651,7 +651,7 @@ async def _test_busy_rejects_second_action():
 
 
 async def _test_cli_failure_is_reported():
-    # 子进程抛出异常时状态栏显示 CLI 的结论与输出尾部。
+    # 子进程执行失败时状态栏显示 CLI 的结论与输出尾部。
     runner = _RecordingRunner(OperationResult(False, "移出 alpha 失败（退出码 1）", "instance not found"))
 
     async def body(app, page, pilot, source, listed, control):
@@ -789,7 +789,7 @@ async def _test_unregister_opens_confirm_modal():
 
 
 async def _test_remove_modal_cancel_keeps_registry():
-    # 取消后关闭确认框并更新状态，跳过子进程启动。
+    # 取消后仅关闭确认框并更新状态栏。
     runner = _RecordingRunner()
 
     async def body(app, page, pilot, source, listed, control):
@@ -808,7 +808,7 @@ async def _test_remove_modal_cancel_keeps_registry():
 
 
 async def _test_remove_repeat_press_keeps_single_modal():
-    # 防抖窗口内的重复请求不得叠加确认框。
+    # 防抖间隔内的重复请求不得叠加确认框。
     runner = _RecordingRunner()
 
     async def body(app, page, pilot, source, listed, control):
@@ -992,7 +992,7 @@ async def _test_service_confirmation_offers_dry_run():
 
 
 async def _test_service_repeat_press_keeps_single_modal():
-    # 防抖窗口内的重复请求不得叠加确认框。
+    # 防抖间隔内的重复请求不得叠加确认框。
     control = StaticServiceControl(ServiceRow(backend="launchd", installed=False))
 
     async def body(app, page, pilot, source, listed, control):
@@ -1258,7 +1258,7 @@ async def _test_subprocess_cli_runner_builds_argv():
 
 
 async def _test_accept_window():
-    # accept 在防抖窗口内拒绝重复确认请求。
+    # accept 在防抖间隔内拒绝重复确认请求。
     gate = compat.PendingConfirm()
     return (
         gate.accept("x", now=100.0) is True
@@ -1950,7 +1950,7 @@ async def _test_compact_layout_and_resize():
 
 
 async def _test_setup_buttons_wrap_when_narrow():
-    # 窄屏幕终端下按钮折行后不得越出页面边界。
+    # 窄屏幕终端下按钮折行后不得超出页面边界。
     async def body(app, page, pilot, source, listed, control):
         page_region = page.region
         boxes = {button_id: page.query_one(f"#{button_id}", compat.Button).region for button_id in SETUP_IDS}
@@ -2161,28 +2161,28 @@ async def _test_setup_actions_follow_busy_state():
 async def test_tui_dashboard(tester: Tester):
     """cli.tui.dashboard 实例信息、防抖校验与基础切换测试"""
     _use_cli_locale()
-    await tester.test(_test_accept_window, "一次触发的闸门挡重复触发")
-    await tester.test(_test_subprocess_init_runner_builds_argv, "init 子进程按命令层开关拼装")
-    await tester.test(_test_subprocess_cli_runner_builds_argv, "写动作子进程按命令层 argv 拼装")
-    await tester.test(_test_bindings_follow_key_convention, "键位约定：破坏性动作带修饰键")
-    await tester.test(_test_service_repeat_press_keeps_single_modal, "连发第二次不叠模态框")
-    await tester.test(_test_service_confirm_resets_on_status_reread, "服务状态重读后闸门作废")
-    await tester.test(_test_remove_repeat_press_keeps_single_modal, "移出列表连发第二次不叠模态框")
+    await tester.test(_test_accept_window, "防抖校验拦截防抖间隔内的重复触发")
+    await tester.test(_test_subprocess_init_runner_builds_argv, "init 子进程按命令选项组装参数")
+    await tester.test(_test_subprocess_cli_runner_builds_argv, "写入操作子进程按命令格式组装参数")
+    await tester.test(_test_bindings_follow_key_convention, "破坏性操作快捷键使用组合键")
+    await tester.test(_test_service_repeat_press_keeps_single_modal, "连续触发第 2 次服务操作仅保留单层模态框")
+    await tester.test(_test_service_confirm_resets_on_status_reread, "重新读取服务状态后重置待确认状态")
+    await tester.test(_test_remove_repeat_press_keeps_single_modal, "移出列表连续触发第 2 次仅保留单层模态框")
     # 将防抖延迟设为 0，使交互用例无需等待。防抖行为由专项用例验证。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_fields_show_instance_facts, "展示实例根、名称与版本")
-        await tester.test(_test_state_follows_probe, "运行状态跟着探测结果")
+        await tester.test(_test_fields_show_instance_facts, "展示实例根目录、名称与版本")
+        await tester.test(_test_state_follows_probe, "运行状态随锁文件探测结果更新")
         await tester.test(_test_refresh_rereads_snapshot, "刷新重新读取快照")
         await tester.test(_test_refresh_keeps_instance_highlighted, "刷新后选中实例仍然高亮")
-        await tester.test(_test_load_failure_degrades_to_status, "读取失败只降级到状态栏")
-        await tester.test(_test_instance_list_marks_state_and_policy, "实例清单带状态与策略标记")
-        await tester.test(_test_enter_switches_instance, "在清单里切换实例")
-        await tester.test(_test_switch_sends_default_write, "切换实例下发默认项写入")
-        await tester.test(_test_switch_does_not_wait_for_cli, "切换不等子进程且不占忙标志")
-        await tester.test(_test_switch_default_rewrites_after_return, "切回原实例仍写默认项")
-        await tester.test(_test_switch_skips_default_for_unregistered, "未添加实例不改写默认项")
+        await tester.test(_test_load_failure_degrades_to_status, "读取失败时仅在状态栏显示错误")
+        await tester.test(_test_instance_list_marks_state_and_policy, "实例清单包含状态与策略标记")
+        await tester.test(_test_enter_switches_instance, "在实例清单中切换实例")
+        await tester.test(_test_switch_sends_default_write, "切换实例时通过 CLI 写入默认实例")
+        await tester.test(_test_switch_does_not_wait_for_cli, "切换实例即时生效且不占用忙碌标志")
+        await tester.test(_test_switch_default_rewrites_after_return, "切换回原实例时仍写入默认实例")
+        await tester.test(_test_switch_skips_default_for_unregistered, "未添加的实例保持默认实例不变")
     with mock.patch.object(compat.PendingConfirm, "debounce", 10.0):
-        await tester.test(_test_remove_gate_reset_on_page_reset, "reset_pending() 后同一目标可重新弹框")
+        await tester.test(_test_remove_gate_reset_on_page_reset, "调用 reset_pending() 后同一目标可重新弹出确认框")
     return tester
 
 
@@ -2191,51 +2191,53 @@ async def test_tui_dashboard_instances(tester: Tester):
     """cli.tui.dashboard 实例注册、新建、移出与策略操作测试"""
     _use_cli_locale()
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_switch_default_result_is_notified, "默认项成功以通知报出")
-        await tester.test(_test_switch_default_failure_is_reported, "默认项失败以通知报出并允许重试")
+        await tester.test(_test_switch_default_result_is_notified, "默认实例写入成功时通过通知提示")
+        await tester.test(_test_switch_default_failure_is_reported, "默认实例写入失败时通过通知提示并允许重试")
         await tester.test(_test_switch_refused_for_missing_directory, "目录无 akaribot.toml 时拒绝切换")
-        await tester.test(_test_policy_toggle_sends_cli_flags, "自启与崩溃重启经 CLI 下发")
-        await tester.test(_test_busy_rejects_second_action, "上一条命令未完成时拒绝新动作")
-        await tester.test(_test_register_instance_from_prompt, "输入框添加实例")
-        await tester.test(_test_add_prompt_prefills_active_root, "添加框预填当前实例目录")
-        await tester.test(_test_new_instance_runs_init, "新建实例经 init 并刷新清单")
-        await tester.test(_test_new_instance_current_env_skips_managed_venv, "用当前环境时不建托管 venv")
-        await tester.test(_test_new_instance_failure_is_reported, "新建失败不添加且报出原因")
-        await tester.test(_test_boot_note_is_announced, "进界面时的自动添加以通知报出")
-        await tester.test(_test_local_source_follows_switched_instance, "概览页描述跟着切换后的实例")
-        await tester.test(_test_unregister_opens_confirm_modal, "移出列表一次触发即弹确认框")
-        await tester.test(_test_remove_modal_cancel_keeps_registry, "取消移出列表不动注册表")
-        await tester.test(_test_cli_failure_is_reported, "CLI 报错时状态栏给出原因")
-        await tester.test(_test_remove_modal_resets_on_highlight_change, "高亮换过再回来要重新弹框")
-        await tester.test(_test_polling_keeps_pending_confirm, "周期轮询不作废待确认")
-        await tester.test(_test_policy_refused_for_unregistered, "未添加实例不设策略")
+        await tester.test(_test_policy_toggle_sends_cli_flags, "自动启动与崩溃重启策略通过 CLI 提交")
+        await tester.test(_test_busy_rejects_second_action, "上一条命令执行期间拒绝新操作")
+        await tester.test(_test_register_instance_from_prompt, "通过输入框添加实例")
+        await tester.test(_test_add_prompt_prefills_active_root, "添加实例输入框预先填充当前实例目录")
+        await tester.test(_test_new_instance_runs_init, "新建实例通过 init 执行并刷新清单")
+        await tester.test(_test_new_instance_current_env_skips_managed_venv, "选择当前环境时传入 --no-venv")
+        await tester.test(_test_new_instance_failure_is_reported, "新建实例失败时在状态栏显示原因")
+        await tester.test(_test_boot_note_is_announced, "进入界面时的自动添加结果通过通知显示")
+        await tester.test(_test_local_source_follows_switched_instance, "本机数据源随切换后的实例同步更新")
+        await tester.test(_test_unregister_opens_confirm_modal, "触发移出列表时立即弹出确认框")
+        await tester.test(_test_remove_modal_cancel_keeps_registry, "取消移出列表时保持注册表不变")
+        await tester.test(_test_cli_failure_is_reported, "CLI 执行失败时状态栏显示原因")
+        await tester.test(_test_remove_modal_resets_on_highlight_change, "切换高亮项后再返回时重新弹出确认框")
+        await tester.test(_test_polling_keeps_pending_confirm, "周期轮询保留待确认状态")
+        await tester.test(_test_policy_refused_for_unregistered, "未添加的实例拒绝修改服务策略")
     return tester
 
 
 @func_case
 async def test_tui_dashboard_service(tester: Tester):
-    """cli.tui.dashboard 服务控制、按钮动作与行布局测试"""
+    """cli.tui.dashboard 服务控制、按钮操作与行布局测试"""
     _use_cli_locale()
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_service_row_reports_state, "服务行展示后端与单元文件")
         await tester.test(_test_service_row_reports_unsupported, "平台不支持时如实说明")
-        await tester.test(_test_service_install_opens_confirm_modal, "一次触发即弹服务确认框")
+        await tester.test(_test_service_install_opens_confirm_modal, "触发服务切换时立即弹出确认框")
         await tester.test(_test_service_install_confirms_overwrite_before_force, "单元文件已存在时写明覆盖")
-        await tester.test(_test_service_confirmation_offers_dry_run, "确认框可先试运行再决定")
-        await tester.test(_test_service_uninstall_when_installed, "已安装时按键走卸载")
-        await tester.test(_test_button_switch_matches_key, "按钮切换实例与键位同效")
-        await tester.test(_test_button_new_instance_runs_init, "添加实例菜单的新建项弹输入框并执行 init")
-        await tester.test(_test_button_add_instance_registers_directory, "添加实例菜单的添加项弹输入框并下发")
-        await tester.test(_test_button_remove_instance_opens_confirm_modal, "按钮移出列表一次触发即弹确认框")
-        await tester.test(_test_button_policy_toggles_send_cli_flags, "服务与策略菜单翻转自启与崩溃重启")
-        await tester.test(_test_button_service_opens_confirm_modal, "服务与策略菜单的服务项弹确认框")
-        await tester.test(_test_button_refresh_rereads_snapshot, "按钮刷新重新读取快照")
-        await tester.test(_test_action_buttons_follow_state, "按钮禁用与服务菜单选项跟着数据走")
-        await tester.test(_test_action_buttons_disable_while_busy, "忙时禁用全部按钮")
-        await tester.test(_test_action_buttons_share_one_row_when_wide, "宽终端下按钮只占一行")
-        await tester.test(_test_action_buttons_fit_eighty_columns, "80 列下按钮都在页面内且附带快捷键")
+        await tester.test(_test_service_confirmation_offers_dry_run, "服务确认框支持先试运行再执行安装")
+        await tester.test(_test_service_uninstall_when_installed, "服务已安装时触发卸载流程")
+        await tester.test(_test_button_switch_matches_key, "点击切换按钮与按 Enter 键效果一致")
+        await tester.test(_test_button_new_instance_runs_init, "添加实例菜单的新建项弹出输入框并执行 init")
+        await tester.test(
+            _test_button_add_instance_registers_directory, "添加实例菜单的添加项弹出输入框并调用 instance add"
+        )
+        await tester.test(_test_button_remove_instance_opens_confirm_modal, "点击移出列表按钮时立即弹出确认框")
+        await tester.test(_test_button_policy_toggles_send_cli_flags, "服务与策略菜单切换自动启动与崩溃重启策略")
+        await tester.test(_test_button_service_opens_confirm_modal, "服务与策略菜单的服务项弹出确认框")
+        await tester.test(_test_button_refresh_rereads_snapshot, "点击刷新按钮重新读取快照")
+        await tester.test(_test_action_buttons_follow_state, "按钮禁用状态与服务菜单选项随实例状态更新")
+        await tester.test(_test_action_buttons_disable_while_busy, "写入操作执行期间禁用全部按钮")
+        await tester.test(_test_action_buttons_share_one_row_when_wide, "宽屏幕终端下按钮仅占 1 行")
+        await tester.test(_test_action_buttons_fit_eighty_columns, "80 列宽度下按钮均在页面内且附带快捷键")
         await tester.test(_test_instances_caption_points_to_buttons, "说明行按条数插值后指向按钮")
-        await tester.test(_test_instances_caption_drops_key_list, "说明行新文案不再逐条列键位")
+        await tester.test(_test_instances_caption_drops_key_list, "说明行文案引导至底部按钮且不包含逐条快捷键列表")
     return tester
 
 
@@ -2244,21 +2246,21 @@ async def test_tui_dashboard_setup(tester: Tester):
     """cli.tui.dashboard 启动准备摘要、页面跳转与紧凑布局测试"""
     _use_cli_locale()
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_setup_summary_renders_four_items, "首次使用摘要四项各自渲染")
-        await tester.test(_test_setup_state_follows_snapshot, "摘要里的运行状态跟着探测结果")
-        await tester.test(_test_setup_missing_values_say_missing, "取不到的摘要项写未取到并附原因")
-        await tester.test(_test_setup_estimated_placeholders_are_labelled, "估算口径在摘要里标明并附原因")
-        await tester.test(_test_setup_load_failure_degrades, "摘要取数失败只降级为逐项说明")
-        await tester.test(_test_setup_loads_lazily_on_first_display, "摘要首次显示时取一次")
-        await tester.test(_test_setup_buttons_jump_pages, "行动区按钮切到配置、运行与体检页")
-        await tester.test(_test_setup_buttons_disabled_rules, "前提不满足时按钮置灰并写明原因")
-        await tester.test(_test_setup_buttons_enabled_when_stopped, "实例停止时三个按钮都可用")
-        await tester.test(_test_setup_layout_at_80x24, "80×24 下清单留 4 行且按钮与状态栏不出页")
-        await tester.test(_test_compact_layout_and_resize, "短屏可读详情且全部按钮可见，放大后恢复布局")
-        await tester.test(_test_setup_buttons_wrap_when_narrow, "窄终端下按钮按宽度折行")
-        await tester.test(_test_setup_actions_follow_busy_state, "写动作进行时摘要按钮不跟着置灰")
-        await tester.test(_test_local_setup_source_reads_doctor_and_placeholders, "默认数据源取体检统计与占位符")
-        await tester.test(_test_local_setup_source_falls_back_to_estimate, "统计命令失败后退化为标明口径的估算")
-        await tester.test(_test_local_setup_source_marks_uncounted_tables, "未纳入统计的表写进口径说明")
-        await tester.test(_test_local_setup_source_degrades_per_item, "默认数据源逐项降级说明原因")
+        await tester.test(_test_setup_summary_renders_four_items, "启动准备摘要 4 项分别渲染")
+        await tester.test(_test_setup_state_follows_snapshot, "摘要中的运行状态随探测结果同步更新")
+        await tester.test(_test_setup_missing_values_say_missing, "无法读取的摘要项显示未获取并附带原因")
+        await tester.test(_test_setup_estimated_placeholders_are_labelled, "估算值在摘要中使用估算标签并注明依据")
+        await tester.test(_test_setup_load_failure_degrades, "摘要读取失败时逐项显示失败原因")
+        await tester.test(_test_setup_loads_lazily_on_first_display, "摘要仅在首次显示页面时读取 1 次")
+        await tester.test(_test_setup_buttons_jump_pages, "引导区按钮分别切换至配置、运行与诊断页面")
+        await tester.test(_test_setup_buttons_disabled_rules, "条件不满足时禁用按钮并注明原因")
+        await tester.test(_test_setup_buttons_enabled_when_stopped, "实例停止运行时 3 个按钮均可用")
+        await tester.test(_test_setup_layout_at_80x24, "80×24 终端下实例清单至少保留 4 行且按钮与状态栏均在页面内")
+        await tester.test(_test_compact_layout_and_resize, "终端高度受限时可滚动查看详情且按钮可见，放大后恢复布局")
+        await tester.test(_test_setup_buttons_wrap_when_narrow, "窄屏幕终端下按钮按可用宽度自动折行")
+        await tester.test(_test_setup_actions_follow_busy_state, "写入操作执行期间摘要导航按钮保持原有可用状态")
+        await tester.test(_test_local_setup_source_reads_doctor_and_placeholders, "默认数据源读取诊断统计与占位符计数")
+        await tester.test(_test_local_setup_source_falls_back_to_estimate, "统计命令失败时回退为注明依据的文本估算")
+        await tester.test(_test_local_setup_source_marks_uncounted_tables, "未纳入统计的配置表写入覆盖范围说明")
+        await tester.test(_test_local_setup_source_degrades_per_item, "默认数据源在部分失败时逐项回退并说明原因")
     return tester

@@ -17,12 +17,11 @@ _at_code_SPAN_PATTERN = re.compile(r"<(?:AT|@):[^\|>]+\|(?:[^\|>]*\|)?[^\|>]+>")
 
 @define(frozen=True)
 class InlineMention:
-    """
-    文本流中的一处 AT 码。
+    """文本流中的一处 AT 码。
 
     :param client: AT 码声明的平台标识。
     :param id: 被提及的用户 ID。
-    :param raw: AT 码原文，如 `<AT:QQ|123>`。
+    :param raw: AT 码原文，例如 `<AT:QQ|123>`。
     :param start: 在所属文本中的起始下标。
     :param end: 在所属文本中的结束下标（开区间上限）。
     """
@@ -65,7 +64,7 @@ def render_at_code(text: str, client: str, render: Callable[[InlineMention], str
     """将当前平台的 AT 码替换为平台特定的提及语法。
 
     :param text: 包含 AT 码的文本。
-    :param client: 当前平台标识（如 `QQ`、`Discord`）。
+    :param client: 当前平台标识（例如 `QQ`、`Discord`）。
     :param render: 渲染当前平台 AT 码的回调。
     :return: 替换后的文本。
     """
@@ -91,12 +90,12 @@ def wrap_sender_id(text: str, sender_prefix: str) -> str:
     """将文本中的用户 ID 引用包装为 AT 码。
 
     :param text: 包含用户 ID 的文本。
-    :param sender_prefix: 用户 ID 的前缀（如 `QQ`）。
+    :param sender_prefix: 用户 ID 的前缀（例如 `QQ`）。
     :return: 包装后的文本。
     """
-    # 转义前缀中的特殊字符（如 `|`），避免其被视为正则元字符。
+    # 转义前缀中的特殊字符（例如 `|`），避免其被视为正则元字符。
     sender_prefix = re.escape(sender_prefix)
-    # 负向后瞻确保不会重复包装已有的 AT 码。\g<0> 引用整个匹配的字符串。
+    # 负向后瞻避免重复包装已有的 AT 码。\g<0> 引用整个匹配的字符串。
     return re.sub(rf"(?<!<AT:)(?<!<@:){sender_prefix}\|\w+", r"<AT:\g<0>>", text)
 
 

@@ -1,6 +1,6 @@
 {
     "mcmod.help.desc": "从 MC 百科获取 Minecraft Mod 信息。",
-    "mcmod.help.details": "通过 Mod 内容的名称获取 Mod 简介与链接，支持使用物品、方块或实体的 ID 或准确名称。",
-    "mcmod.help.mod_name": "通过 Mod 名称获取 Mod 简介与链接，支持使用无歧义缩写与准确名称。",
+    "mcmod.help.details": "通过 Mod 内容获取 Mod 简介与链接，支持使用物品、方块或实体的 ID 或准确名称。",
+    "mcmod.help.mod_name": "通过 Mod 名称获取 Mod 简介与链接，支持使用无歧义缩写或准确名称。",
     "mcmod.message.not_found": "未找到结果。"
 }

@@ -64,7 +64,7 @@ class MessageSession(
         - `sent`：已发送消息链列表，用于记录消息历史。
         - `trigger_msg`：触发当前会话的原始消息文本。
         - `matched_msg`：正则表达式或其他匹配的结果。
-        - `parsed_msg`：已解析的消息内容（如命令参数）。
+        - `parsed_msg`：已解析的消息内容（例如命令参数）。
     """
 
     session_info: SessionInfo
@@ -80,7 +80,7 @@ class MessageSession(
     # 本次解析命中的选项组字面量，按模板出现顺序排列，供参数注入使用。
     parsed_choices: list[str] = field(factory=list, repr=False, eq=False)
 
-    # 别名改写前实际输入的命令首词。模块别名可能将白名单命令并入其他模块（如 merge 指向 bind），
+    # 别名改写前实际输入的命令首词。模块别名可能将白名单命令并入其他模块（例如 merge 指向 bind），
     # 退役策略解析后仍需要据此判断是否放行。
     command_original_word: str = field(default="", repr=False, eq=False)
 
@@ -88,7 +88,7 @@ class MessageSession(
     # 嵌套等待据此释放或重新获取同一租约，并由原始解析器统一释放平台上下文。
     _execution_state: ExecutionState = field(factory=ExecutionState, repr=False, eq=False)
     _execution_state_owner: bool = field(default=True, repr=False, eq=False)
-    # 当前会话在本次解析执行中获取的租约令牌。等待结果会话与根命令共享 ExecutionState，
+    # 当前会话在本次解析执行中获取的租约令牌。等待结果会话与外层命令共享 ExecutionState，
     # 必须通过该令牌区分当前会话获取的租约与共享状态中其他会话的租约，避免误释放其他会话的执行锁。
     _execution_lock_token: str | None = field(default=None, repr=False, eq=False)
 
@@ -111,8 +111,8 @@ class MessageSession(
             return
         pending = held_contexts
         failures: list[tuple[MessageSession, BaseException]] = []
-        # release_context 是跨进程操作，一次瞬时队列或平台异常不应将已经持有的上下文永久遗留。
-        # 成功项仅释放一次，失败项稍后重试。
+        # release_context 属于跨进程操作，遇到瞬时队列或平台异常时重试 1 次，防止已持有的上下文永久残留。
+        # 成功项仅释放 1 次，仅对失败项重试。
         for attempt in range(2):
             results = await asyncio.gather(*(result.release() for result in pending), return_exceptions=True)
             failures = [

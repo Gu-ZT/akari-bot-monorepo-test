@@ -1,4 +1,4 @@
-# https://github.com/XeroAlpha/caidlist/blob/master/backend/API.md
+# 查询接口文档参见 https://github.com/XeroAlpha/caidlist/blob/master/backend/API.md
 import urllib.parse
 
 from akaribot.core.api import Bot, MessageChain, I18NContext, Plain, Url, module, get_url

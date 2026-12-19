@@ -10,7 +10,7 @@ KOOK 适配器以机器人身份连接 KOOK 开放平台，接入服务器频道
 
 ## 安装
 
-在实例目录中执行以下命令：
+请在实例目录中执行以下命令：
 
 ```sh
 akaribot module add akari-bot-adapter-kook
@@ -26,7 +26,7 @@ akaribot module add akari-bot-adapter-kook
 
 <ModuleConfigFields table="bot_kook_secret" />
 
-写入示例：
+以下为启用适配器并设置机器人令牌的命令示例：
 
 ```sh
 akaribot config set enable true --table bot_kook
@@ -36,11 +36,14 @@ akaribot config set kook_token <令牌> --table bot_kook_secret
 ## 必填信息
 
 - `kook_token`：在 KOOK 开发者平台的机器人页面获取。
-- 首先将机器人邀请至目标服务器。机器人需要读取消息、发送消息以及撤回消息的权限。
+
+使用前，请将机器人邀请至目标服务器。机器人需要读取消息、发送消息和撤回消息的权限。
 
 ## 平台能力
 
 <AdapterCapabilities adapter="kook" />
+
+说明：
 
 - 出站支持发送图片、音频与视频，入站仅处理文本与图片。
 - 消息按 KMD 格式渲染，链接按 Markdown 格式发送。
@@ -52,9 +55,10 @@ akaribot config set kook_token <令牌> --table bot_kook_secret
 - 服务器频道的目标前缀是 `KOOK|Group`。
 - 私聊的目标前缀是 `KOOK|Person`。
 - 服务器事件的目标前缀是 `KOOK|Guild`。
-- 私聊不需要 `@` 机器人。频道消息是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
+
+私聊无需 `@` 机器人。频道消息是否必须 `@` 机器人由 core 配置 `config.mention_required` 控制。
 
 ## 外部依赖
 
-- KOOK 开放平台 API 与 Gateway。
+- KOOK 开放平台 API 与网关。
 <!-- @include: @/_snippets/adapter-proxy.md -->

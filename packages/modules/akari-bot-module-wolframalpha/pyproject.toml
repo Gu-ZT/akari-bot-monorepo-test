@@ -9,7 +9,7 @@ readme = "README.md"
 authors = [
     { name = "DoroWolf" },
 ]
-description = "向 WolframAlpha 提交问题并返回图片或简短文本解答。"
+description = "AkariBot 的 wolframalpha 模块，用于向 WolframAlpha 提交问题或公式，返回结果图片或简短文本解答。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

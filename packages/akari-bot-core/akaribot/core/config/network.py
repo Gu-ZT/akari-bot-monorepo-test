@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 
 def get_proxy() -> str | None:
-    """读取当前配置的出站代理地址，未填写时返回 None 表示直接连接。"""
+    """读取当前配置的出站代理地址，未填写时返回 ``None`` 表示直接连接。"""
     return CoreSecretConfig.proxy or None
 
 

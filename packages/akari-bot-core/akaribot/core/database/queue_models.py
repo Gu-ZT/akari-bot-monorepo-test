@@ -45,7 +45,7 @@ class JobQueuesTable(DBModel):
     class Meta(DBModel.Meta):
         abstract = False
         table = "job_queues"
-        # 每个进程每 100 ms 依据这 2 列轮询一次，缺少索引时开销将随表内行数线性增长。
+        # 每个进程每 100 ms 依据这 2 列轮询一次，缺少索引时开销会随表内行数线性增长。
         # status 与 timestamp 索引用于低成本回收调用方异常退出后遗留的已结束任务记录。
         indexes = (("target_peer", "status"), ("status", "timestamp"))
 
@@ -94,7 +94,7 @@ class JobQueuesTable(DBModel):
         :param task_ids: 候选任务 ID 集合。
         :param peer_id: 认领节点标识。
         :param lease_seconds: 预留租约时长参数，任务活跃状态由节点租约统一管理。
-        :return: 本节点成功认领的任务记录列表，按传入顺序排列。
+        :return: 当前节点成功认领的任务记录列表，按传入顺序排列。
         """
         _ = lease_seconds
         unique_ids = list(dict.fromkeys(task_ids))
@@ -151,8 +151,8 @@ class JobQueuesTable(DBModel):
             await cls.filter(timestamp__lt=timestamp).delete()
             return True
 
-        # 定时清理仅删除已执行完毕且超过保留期的任务。pending 与 processing 状态最长可执行 2 小时，
-        # 若无条件删除，对应任务将在等待方与执行方超时机制生效前被提前清理。
+        # 定时清理仅删除已执行完毕且超过保留时长的任务。pending 与 processing 状态最长可执行 2 小时，
+        # 若无条件删除，对应任务会在等待方与执行方超时机制生效前被提前清理。
         await cls.filter(timestamp__lt=timestamp, status__in=["done", "failed", "timeout"]).delete()
 
         # 超过全局执行上限的活跃任务已无法正常完成，无响应需求的任务直接删除。
@@ -175,8 +175,8 @@ class JobQueuesTable(DBModel):
         """获取全部任务记录。"""
         if isinstance(target_peers, str):
             target_peers = [target_peers]
-        # 此处不附加 ORDER BY 排序，复用既有 (target_peer, status) 索引可在匹配至 limit 阈值后提前终止扫描。
-        # JobQueue 本身不保证严格 FIFO 顺序，以此避免在获取候选批次时对全量积压记录生成临时排序表。
+        # 复用既有 (target_peer, status) 索引可在匹配至 limit 数量后提前终止扫描，
+        # 且 JobQueue 不保证严格 FIFO 顺序，因此无需排序以避免对全量积压记录生成临时排序表。
         query = cls.filter(target_peer__in=target_peers, status="pending")
         if limit is not None:
             query = query.limit(limit)
@@ -184,7 +184,7 @@ class JobQueuesTable(DBModel):
 
 
 class JobQueuePeersTable(DBModel):
-    """JobQueue 进程注册表。租约是在线状态的唯一来源。"""
+    """JobQueue 节点注册表。租约是在线状态的唯一来源。"""
 
     peer_id = fields.CharField(max_length=128, primary_key=True)
     node_id = fields.CharField(max_length=128, null=True, index=True)

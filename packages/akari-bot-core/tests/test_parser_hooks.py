@@ -272,7 +272,7 @@ async def _test_timeout_discards_result():
             },
         )
         outcome = await ParserHookExecutor(mm).dispatch(HookPoint.FINISHED, _FakeMsg(), timeout=0.01)
-        # after 仍应执行，超时的 slow 返回的 Stop 结果不被采纳。
+        # 执行器仍应执行 after，并丢弃超时的 slow 返回的 Stop 结果。
         assert "after" in called
         assert isinstance(outcome.result, Continue)
         return True
@@ -475,7 +475,7 @@ async def _test_named_hook_skips_point_and_disabled():
             result = await Bot.Hook.trigger(f"{module_name}.cap")
             assert result == "named-ok" and called == ["named"]
 
-            # 停用后带名称的 Hook 不再执行。
+            # 停用模块后，触发带名称的 Hook 时直接返回 None。
             module._db_load = False
             called.clear()
             assert await Bot.Hook.trigger(f"{module_name}.cap") is None
@@ -661,7 +661,7 @@ async def _test_command_allows_without_enable():
         assert command_allows_without_enable(msg, allowed, "awne_allowed")
         assert not command_allows_without_enable(msg, denied, "awne_denied")
 
-        # 模板未命中时不能仅凭模块内存在免启用命令就放行。
+        # 仅在命令模板匹配成功时才允许免启用放行。
         msg.trigger_msg = "awne_allowed"
         assert not command_allows_without_enable(msg, allowed, "awne_allowed")
 
@@ -692,7 +692,7 @@ def _test_looks_like_command_detection():
         msg.as_display = lambda **_kwargs: "~nosuchmodule"
         assert not _looks_like_command(msg, modules)
 
-        # `~~` 是删除线格式，parser 不按命令前缀处理。
+        # `~~` 属于删除线格式，parser 将其视为普通文本。
         msg.as_display = lambda **_kwargs: "~~ping"
         assert not _looks_like_command(msg, modules)
 
@@ -760,20 +760,19 @@ async def _test_reload_failure_keeps_old_hooks():
             our = [s for s in subs if s.module_name == module_name]
             assert our and our[0].generation == old_gen
 
-            # 模拟重载失败流程。先 prepare 生成新版本的 staging，再 restore 恢复原注册并重建索引，
-            # 随后通过 abort 撤销 staging 并再次重建索引。
+            # 模拟重载失败流程，依次调用 `prepare_reload` 生成暂存版本、重建索引并调用 `abort_reload` 撤销暂存。
             snapshot = ModuleRuntimeManager.prepare_reload({module_name})
             staged_gen = ModuleRuntimeManager._staging[module_name].generation
             assert staged_gen == old_gen + 1
-            ModulesManager.refresh_modules_hooks()  # 模拟 restore_registrations 内部执行的索引重建。
+            ModulesManager.refresh_modules_hooks()  # 模拟 `restore_registrations` 内部执行的索引重建。
             mid = [
                 s
                 for s in ModulesManager.parser_hook_subscriptions.get(HookPoint.FINISHED, [])
                 if s.module_name == module_name
             ]
-            assert mid and mid[0].generation == staged_gen  # abort 执行前仍绑定 staging 版本。
+            assert mid and mid[0].generation == staged_gen  # 调用 `abort_reload` 前仍绑定暂存版本。
             await ModuleRuntimeManager.abort_reload(snapshot, {module_name})
-            ModulesManager.refresh_modules_hooks()  # abort 执行后再次重建索引。
+            ModulesManager.refresh_modules_hooks()  # 调用 `abort_reload` 后再次重建索引。
             final = [
                 s
                 for s in ModulesManager.parser_hook_subscriptions.get(HookPoint.FINISHED, [])
@@ -811,8 +810,8 @@ async def test_parser_hooks(tester: Tester):
     await tester.test(_test_stale_generation_skipped, "stale generation skipped")
     await tester.test(_test_per_subscription_timeout, "per-subscription timeout")
     await tester.test(_test_named_hook_skips_point_and_disabled, "named hook skip point/disabled")
-    await tester.test(_test_named_hook_uses_shared_execution_contract, "具名 hook 共享执行契约测试")
-    await tester.test(_test_named_hook_timeout_is_enforced, "具名 hook 超时约束测试")
+    await tester.test(_test_named_hook_uses_shared_execution_contract, "带名称的 Hook 共享执行规则测试")
+    await tester.test(_test_named_hook_timeout_is_enforced, "带名称的 Hook 超时约束测试")
     await tester.test(_test_event_handler_isolation, "event handler isolation")
     await tester.test(_test_recovery_target_revalidated, "recovery target revalidated")
     await tester.test(_test_command_allows_without_enable, "免启用命令与纠错目标校验测试")
@@ -839,7 +838,7 @@ async def _test_cleanup_cancellation_propagates():
                 await asyncio.sleep(10)
             except asyncio.CancelledError:
                 cleanup_entered.set()
-                # 收尾时间超过 50 ms 收尾窗口，模拟清理期间父任务被取消的场景。
+                # 清理耗时超过 50 ms 窗口，模拟清理期间父任务被取消的场景。
                 await asyncio.sleep(0.2)
                 raise
 
@@ -854,7 +853,7 @@ async def _test_cleanup_cancellation_propagates():
             },
         )
         dispatch_task = asyncio.ensure_future(ParserHookExecutor(mm).dispatch(HookPoint.FINISHED, _FakeMsg()))
-        # 等待 Hook 超时并进入异步收尾阶段。
+        # 等待 Hook 超时并进入异步清理阶段。
         await asyncio.wait_for(cleanup_entered.wait(), timeout=2)
         await asyncio.sleep(0.02)
         dispatch_task.cancel()
@@ -1146,7 +1145,7 @@ async def _test_hook_fast_path_creates_zero_tasks_and_caches_sort():
             assert outcome2.executed == 2
             assert sort_calls == 0
 
-            # 列表更新后自动失效缓存并按最新顺序执行。
+            # 列表更新后自动清除旧缓存并按最新顺序执行。
             mm.parser_hook_subscriptions[HookPoint.MESSAGE_NORMALIZED] = [sub_second]
             seen.clear()
             outcome3 = await executor.dispatch(HookPoint.MESSAGE_NORMALIZED, _FakeMsg())
@@ -1154,7 +1153,7 @@ async def _test_hook_fast_path_creates_zero_tasks_and_caches_sort():
             assert outcome3.executed == 1
             assert sort_calls == 1
 
-        # 超时后即使 Hook 捕获 CancelledError 并返回结果，框架仍丢弃迟到结果。
+        # 超时后即使 Hook 捕获 CancelledError 并返回结果，框架仍会丢弃该结果。
         mm_timeout = SimpleNamespace(
             modules={"a": _make_module("a")},
             parser_hook_subscriptions={

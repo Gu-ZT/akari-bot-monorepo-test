@@ -511,7 +511,7 @@ async def _test_inline_batch_limit_and_registry_failure():
 @func_case
 async def test_wiki_magic(tester: Tester):
     for function, note in [
-        (_test_aliases_and_template_conflicts, "站点别名、大小写与显式模板命名空间识别"),
+        (_test_aliases_and_template_conflicts, "站点别名、大小写与明确指定的模板命名空间识别"),
         (_test_outer_expressions_and_ignored_markup, "仅识别外层表达式，忽略注释、代码和参数占位符"),
         (_test_validation_and_context, "限制嵌套与普通模板展开，页面变量要求上下文"),
         (_test_registry_cache_and_invalid_response, "能力缓存按 API 隔离，过期和异常响应重新请求"),
@@ -519,15 +519,15 @@ async def test_wiki_magic(tester: Tester):
         (_test_expansion_errors_and_bounds, "区分求值错误、复杂与长结果、空值及无效响应"),
         (_test_cancellation_is_not_swallowed, "求值取消正确传播"),
         (_test_routing_templates_and_magic, "普通模板保持文档查询，魔术字和混合消息正确分流"),
-        (_test_explicit_shorthand_and_context, "显式入口支持短写表达式和页面上下文"),
-        (_test_output_is_literal_and_url_policy, "结果不解析消息标记，外站链接保持 URL 策略"),
+        (_test_explicit_shorthand_and_context, "命令入口支持简写表达式和页面上下文"),
+        (_test_output_is_literal_and_url_policy, "输出结果按纯文本处理，外站链接遵循 URL 策略"),
         (_test_inline_batch_limit_and_registry_failure, "内联结果合并限量，能力发现失败保留普通模板查询"),
         (
             _test_extension_aliases_and_read_only_validation,
             "按站点注册启用扩展、井号别名与大小写规则，拒绝有副作用的函数",
         ),
         (_test_site_variables_and_registry_isolation, "站点扩展变量按 API 隔离，页面属性要求明确上下文"),
-        (_test_long_result_confirmation, "长文本结果确认后转为图片发送"),
+        (_test_long_result_confirmation, "长文本结果确认后转换为图片发送"),
         (_test_long_result_rejection_and_url_policy, "长文本拒绝确认与长链接保持短提示"),
     ]:
         await tester.test(function, note)

@@ -9,7 +9,7 @@ readme = "README.md"
 authors = [
     { name = "Dianliang233" },
 ]
-description = "查询 IP 信息。"
+description = "AkariBot 的 IP 地址查询模块，用于查询 IP 地址的类型、归属地、网络属性与反向 DNS 解析结果。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

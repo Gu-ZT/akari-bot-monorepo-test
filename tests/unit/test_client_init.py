@@ -229,14 +229,14 @@ async def _test_slash_session_waits_for_initialization():
 
 @func_case
 async def test_client_init(tester: Tester):
-    """客户端初始化仅执行一次，并阻止 Discord 事件提前触发。"""
+    """客户端初始化仅执行 1 次，并阻止 Discord 事件提前触发。"""
     await tester.test(_test_concurrent_discord_events_share_initialization, "并发事件共享初始化任务")
     await tester.test(_test_failed_discord_initialization_can_retry, "初始化失败后允许重试")
-    await tester.test(_test_database_failure_cleanup_allows_retry, "数据库失败清理后允许重试")
-    await tester.test(_test_client_background_tasks_are_idempotent, "客户端后台任务幂等")
+    await tester.test(_test_database_failure_cleanup_allows_retry, "数据库初始化失败清理后允许重试")
+    await tester.test(_test_client_background_tasks_are_idempotent, "客户端后台任务具备幂等性")
     await tester.test(
         _test_failed_ready_barrier_unregisters_peer_before_closing_database,
-        "ready 屏障失败时先注销 peer 再关闭数据库",
+        "就绪等待失败时先注销节点再关闭数据库",
     )
-    await tester.test(_test_slash_session_waits_for_initialization, "Slash 会话等待初始化完成")
+    await tester.test(_test_slash_session_waits_for_initialization, "斜杠命令会话等待初始化完成")
     return tester

@@ -39,7 +39,7 @@ order: 43
 
 ### Markdown 表格（QQBot）
 
-平台支持 Markdown 扩展时，模块清单排列为表格，QQBot 采用该样式。点击模块名称会自动填入对应的 `~help` 命令。
+平台支持 Markdown 扩展时，模块清单排列为表格，QQBot 采用该样式。点击模块名称会自动填入对应的 <CommandInline command="help" /> 命令。
 
 <ChatExample
   scope="qq.group"
@@ -100,6 +100,6 @@ Markdown 表格不可用、图片渲染失败或指定 `--legacy` 时，模块�
 
 指定 `--img` 时优先渲染图片，图片渲染不可用时回退至文本模式。指定 `--legacy` 时以文本模式输出。
 
-模块顺序与启用状态读取自场景的 `modules` 列，基础模块始终显示为已启用。未启用的模块可以通过清单按钮或 `~module enable <module>` 启用。
+模块顺序与启用状态读取自场景的 `modules` 列，基础模块始终显示为已启用。未启用的模块可以通过清单按钮或 <CommandInline command="module enable <module>" /> 启用。
 
-模块的帮助文案来自命令模板末尾的 `I18N:key`，简介来自 `module(desc=...)`。当模块包内存在 `docs/index.md` 时，`~help` 会自动附加在线文档链接。
+模块的帮助文案来自命令模板末尾的 `I18N:key`，简介来自 `module(desc=...)`。当模块包内存在 `docs/index.md` 时，<CommandInline command="help" /> 会自动附加在线文档链接。

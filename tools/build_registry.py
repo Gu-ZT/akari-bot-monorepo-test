@@ -1,17 +1,19 @@
 """从各成员包元数据生成 registry.json 索引。
 
-汇总 workspace 全部成员包的静态文件，生成 CLI 安装模块所需的在线清单：
+汇总 workspace 全部成员包的静态文件，生成 CLI 安装模块与适配器所需的在线清单：
 
-- pyproject.toml：分发名、版本、简介（[project].description）、entry point 名称与导入路径
-- manifest.toml：requires_core_api、locales 路径、provides_modules，以及可选的平台与分类声明
-- locales/<code>.json：`<entry point 名称>.help.desc`，缺失时回退至 `<entry point 名称>.help`
-- core/registry.py：CORE_API_VERSION，registry 顶层 core.api_version 的取值来源
+- `pyproject.toml`：分发名、版本、简介（`[project].description`）、entry point 名称与导入路径
+- `manifest.toml`：`requires_core_api`、`locales` 路径、`provides_modules`，以及可选的平台与分类声明
+- `locales/<code>.json`：`<entry point 名称>.help.desc`，缺失时回退至 `<entry point 名称>.help`
+- `core/registry.py`：`CORE_API_VERSION`，registry 顶层 `core.api_version` 的取值来源
 
-成员清单与包名的判定标准与 .agents/scripts/lint_versions.py 一致，根据根目录 pyproject.toml 的 [tool.uv.workspace].members
-配置匹配展开。工具仅读取静态文件，因此在未配置的实例与未安装 akaribot 的 CI 环境中均可运行。
+成员清单与包名的判定标准与 `.agents/scripts/lint_versions.py` 一致，按根目录 `pyproject.toml` 的 `[tool.uv.workspace].members` 配置展开。
 
-generated_at 默认使用 HEAD 提交时间（SOURCE_DATE_EPOCH 与 --generated-at 可覆盖），因此输入未变更时 2 次
-运行的输出完全一致，registry.json 的 diff 仅反映包元数据的真实变更。
+该工具仅读取静态文件，因此在未配置的实例与未安装 akaribot 的 CI 环境中均可运行。
+
+`generated_at` 默认使用 HEAD 提交时间，可通过 `SOURCE_DATE_EPOCH` 或 `--generated-at` 覆盖。
+
+输入未变更时 2 次运行的输出完全一致，`registry.json` 的 diff 仅反映包元数据的真实变更。
 
 用法：
     uv run python tools/build_registry.py                     # 写入仓库根目录的 registry.json
@@ -58,13 +60,13 @@ DEFAULT_LOCALES_DIR = "locales"
 
 REGISTRY_SCHEMA = 1
 DEFAULT_LOCALE = "zh_cn"
-# 模块简介的 locale 键按照顺序选取首个匹配项，其中 desc 为 module() 的 desc= 所指向的键，help 为模块级帮助首行。
+# 读取模块简介时按顺序从以下 locale 键模板选取首个匹配项，其中 desc 对应 module() 的 desc=，help 对应模块级帮助首行。
 SUMMARY_KEY_TEMPLATES = ("{name}.help.desc", "{name}.help")
 
-# manifest 中未收录于 PackageManifest 的字段，若清单已声明则直接读取，未声明则保留为空。
+# manifest 中未收录于 PackageManifest 的字段，若清单已声明则直接读取，未声明则为空列表。
 OPTIONAL_MANIFEST_SEQUENCE_FIELDS = ("available_for", "exclude_from", "categories")
 
-# 用于记录构建产物定位信息的扩展字段。
+# 记录构建产物下载地址与校验和的扩展字段。
 ARTIFACT_FIELDS = ("url", "sha256")
 ENTRY_REQUIRED_FIELDS = (
     "name",
@@ -100,13 +102,13 @@ class Package:
 
     :param kind: `module` 或 `adapter`，取决于 entry point 所在分组。
     :param name: entry point 名称，也是 registry 条目的 `name`。
-    :param dist: pyproject.toml 中声明的分发名。
+    :param dist: `pyproject.toml` 中声明的分发名。
     :param version: 静态版本。
     :param description: `[project].description`，简介的最后回退来源。
     :param import_path: entry point 指向的导入路径。
-    :param path: 该包 pyproject.toml 相对仓库根目录的 POSIX 路径，用于错误报告。
-    :param root: import_path 对应的包目录。
-    :param manifest: manifest.toml 的原始内容，文件缺失时为空字典。
+    :param path: 该包 `pyproject.toml` 相对仓库根目录的 POSIX 路径，用于错误提示。
+    :param root: `import_path` 对应的包目录。
+    :param manifest: `manifest.toml` 的原始内容，文件缺失时为空字典。
     """
 
     kind: PackageKind
@@ -127,7 +129,7 @@ def load_toml(path: Path) -> dict[str, Any]:
 
 
 def workspace_pyprojects() -> list[Path]:
-    """按照根目录 pyproject.toml 的 members glob 展开成员清单，排除 exclude 项。"""
+    """按照根目录 `pyproject.toml` 的 `members` glob 展开成员清单，排除 `exclude` 项。"""
     workspace = load_toml(ROOT_PYPROJECT).get("tool", {}).get("uv", {}).get("workspace", {})
     excluded = {path for pattern in workspace.get("exclude", []) for path in PROJECT_ROOT.glob(pattern)}
     found: set[Path] = set()
@@ -148,7 +150,7 @@ def entry_points(project: dict[str, Any], group: str, path: str) -> dict[str, st
 
     :param project: 解析后的 `[project]` 表。
     :param group: 分组名称，例如 `akaribot.modules`。
-    :param path: 出错信息中用于定位的 pyproject.toml 路径。
+    :param path: 出错信息中用于定位的 `pyproject.toml` 路径。
     :return: 名称到导入路径的映射。分组不存在时为空字典。
     """
     groups = project.get("entry-points", {})
@@ -163,9 +165,9 @@ def entry_points(project: dict[str, Any], group: str, path: str) -> dict[str, st
 def package_root(pyproject: Path, import_path: str) -> Path:
     """根据 entry point 的导入路径定位包目录。
 
-    依次检查分发包根目录及其下的 `src` 目录，兼容平铺布局与 `src/` 布局。
+    依次检查分发包根目录及其下的 `src/` 目录，兼容平铺布局与 `src/` 布局。
 
-    :param pyproject: 该成员包的 pyproject.toml 路径。
+    :param pyproject: 该成员包的 `pyproject.toml` 路径。
     :param import_path: entry point 的导入路径。
     :return: 导入包目录。
     """
@@ -181,7 +183,7 @@ def package_root(pyproject: Path, import_path: str) -> Path:
 
 
 def read_manifest(package_path: str, root: Path) -> dict[str, Any]:
-    """读取包内 manifest.toml，文件不存在时与运行时保持一致，使用全部默认值。
+    """读取包内 `manifest.toml`，文件不存在时与运行时保持一致，使用全部默认值。
 
     运行时遇到未知 schema 会回退至默认值，生成阶段则会直接抛出异常，防止清单字段被静默忽略。
     """
@@ -238,7 +240,7 @@ def discover_packages() -> tuple[list[Package], list[str]]:
 
 
 def provides(package: Package) -> list[str]:
-    """返回条目声明的可安装单元。若为模块包则读取清单中的 provides_modules，若为适配器则使用自身名称。"""
+    """返回条目声明的可安装单元。若为模块包则读取清单中的 `provides_modules`，若为适配器则使用自身名称。"""
     if package.kind == "adapter":
         return [package.name]
     declared = package.manifest.get("provides_modules", [])
@@ -250,8 +252,7 @@ def provides(package: Package) -> list[str]:
 def locale_summaries(package: Package) -> dict[str, str]:
     """读取包内 locales 的逐语言简介。
 
-    键使用 entry point 名称而非分发名，因为 `module()` 的 desc= 指向 `<名称>.help.desc`，
-    无该键的模块回退至 `<名称>.help`（模块级帮助首行）。
+    键使用 entry point 名称而非分发名，因为 `module()` 的 `desc=` 指向 `<名称>.help.desc`。无该键的模块回退至 `<名称>.help`（模块级帮助首行）。
     """
     directory = package.root / str(package.manifest.get("locales") or DEFAULT_LOCALES_DIR)
     if not directory.is_dir():
@@ -282,10 +283,9 @@ def order_summaries(summaries: dict[str, str]) -> dict[str, str]:
 
 
 def entry_summary(package: Package) -> dict[str, str]:
-    """按 manifest 简介、locales 描述键、pyproject description 的顺序合成一句话简介。
+    """依次从 manifest 简介、`locales` 描述键与 `pyproject.toml` 的 `description` 获取一句话简介。
 
-    pyproject.toml 的 description 仅包含 1 种语言，写入默认 locale。其余语言未提供时直接省略，
-    以免将中文写入 en_us 等键。
+    `pyproject.toml` 的 `description` 仅包含 1 种语言，写入默认 locale。其余语言未提供时直接省略，以免将中文写入 `en_us` 等键。
     """
     declared = package.manifest.get("summary")
     if isinstance(declared, dict) and declared:
@@ -306,7 +306,7 @@ def legacy_module_map(package: Package) -> list[str]:
 
 
 def as_str_list(value: Any) -> list[str]:
-    """将清单中的序列字段规范化为字符串列表，单个字符串会包装为单元素列表。"""
+    """将清单中的序列字段规范化为字符串列表，单个字符串会包装为仅包含该元素的列表。"""
     if isinstance(value, str):
         return [value]
     return [str(item) for item in value] if isinstance(value, list) else []
@@ -368,7 +368,7 @@ def build_entry(package: Package, artifacts: dict[str, tuple[str, str]]) -> dict
 
 
 def core_api_version(packages: list[Package]) -> int:
-    """从 core 源码静态读取 CORE_API_VERSION，作为 `api_version` 的唯一来源。"""
+    """从 core 源码静态读取 `CORE_API_VERSION`，作为 `api_version` 的唯一来源。"""
     core = next((item for item in packages if canonicalize_name(item.dist) == CORE_NAME), None)
     if core is None:
         raise ConfigError(f"workspace 中未找到 {CORE_DISTRIBUTION}，无法生成 registry 的 core 段")
@@ -446,7 +446,7 @@ def source_module_names(package: Package) -> set[str]:
 
 
 def check_manifest_sources(packages: list[Package]) -> list[str]:
-    """核对清单中的 provides_modules 与源码中实际注册的模块名称，防止清单未同步。"""
+    """核对清单中的 `provides_modules` 与源码中实际注册的模块名称，防止清单未同步。"""
     problems: list[str] = []
     for package in packages:
         if package.kind != "module" or canonicalize_name(package.dist) == CORE_NAME:
@@ -463,7 +463,7 @@ def check_manifest_sources(packages: list[Package]) -> list[str]:
 
 
 def self_check(registry: dict[str, Any]) -> list[str]:
-    """校验 registry 结构，检查顶层键序、core 段字段、条目必填项、模块或适配器列表非空以及分发名唯一性。"""
+    """校验 registry 的顶层键序、core 字段、条目必填项、提供的模块或适配器列表以及分发名唯一性。"""
     problems: list[str] = []
     if tuple(registry) != TOP_LEVEL_FIELDS:
         problems.append(f"顶层键序不符合约定：{tuple(registry)}")

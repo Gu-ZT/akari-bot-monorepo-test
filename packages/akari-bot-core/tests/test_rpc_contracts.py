@@ -276,7 +276,9 @@ async def _test_server_queries_encode_real_module_metadata():
 
 @func_case
 async def test_rpc_contracts(tester: Tester):
-    await tester.test(_test_server_queries_encode_real_module_metadata, "真实模块查询结果经过共享契约和 JSON 编解码")
+    await tester.test(
+        _test_server_queries_encode_real_module_metadata, "真实模块查询结果经过共享接口约定和 JSON 编解码"
+    )
     await tester.test(_test_arguments_and_native_results, "RPC 签名绑定、默认值、参数校验与原生返回值")
     await tester.test(_test_domain_codec_roundtrip, "会话、消息节点、i18n 和平台特性的 JSON 往返")
     await tester.test(_test_dynamic_hook_values_are_safe_and_lossless, "动态 hook 参数无损往返和类型白名单")
@@ -285,7 +287,7 @@ async def test_rpc_contracts(tester: Tester):
         _test_platform_routes_context_to_originating_instance,
         "平台上下文操作路由回原始 Client 实例",
     )
-    await tester.test(_test_submission_and_signature_drift, "仅提交操作与执行等待分离并拒绝签名漂移")
+    await tester.test(_test_submission_and_signature_drift, "仅提交操作与执行等待分离并拒绝签名不一致")
     await tester.test(
         _test_error_reporting_deduplicates_delivery_failures, "配置错误报告保留并阻断重复发送失败的报告循环"
     )

@@ -57,7 +57,7 @@ class ExpiringTempDict:
     __slots__ = ("exp", "ts", "data", "_lock", "_is_root", "__weakref__")
 
     # 此处仅保存弱引用，因为记录表仅用于定期清理。
-    # 若持有强引用，冷却、绑定码这类不断新建的容器将无法被垃圾回收，导致记录表无限增长。
+    # 若持有强引用，冷却、绑定码这类不断新建的容器会无法被垃圾回收，导致记录表无限增长。
     _registry: ClassVar[list] = []
     _registry_lock: ClassVar[threading.Lock] = threading.Lock()
     _clear_lock: ClassVar[asyncio.Lock] = asyncio.Lock()
@@ -254,7 +254,7 @@ class ExpiringTempDict:
             self.data.clear()
 
     def copy(self):
-        """返回浅拷贝。"""
+        """返回当前容器的副本，嵌套的子容器会同步复制。"""
         with self._lock:
             new_obj = ExpiringTempDict(exp=self.exp, ts=self.ts, root=self._is_root)
             for k, v in self.data.items():

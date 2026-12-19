@@ -81,8 +81,8 @@ class Bot:
 
     fetched_session_ctx_slot = 0
 
-    # 平台 SDK 的消息回调不可被 Server 的处理耗时阻塞，因此消息以后台任务投递。
-    # 明确持有任务既避免异常无人获取，也便于平台关闭时统一取消。
+    # 为避免 Server 处理耗时阻塞平台 SDK 的消息回调，消息通过后台任务投递。
+    # 持有任务引用可防止任务被提前回收，也便于平台关闭时统一取消。
     _message_tasks: set[asyncio.Task[None]] = set()
 
     @_ClassProperty
@@ -96,10 +96,10 @@ class Bot:
     async def process_message(cls, session_info: SessionInfo, ctx: Any, features_override: Features | None = None):
         """处理接收到的消息。
 
-        :param session_info: 会话信息对象，包含消息、用户、平台等信息
-        :param ctx: 平台特定的上下文对象（如 QQ 机器人实例）
-        :param features_override: 可选的功能特性覆盖对象，用于替代平台默认特性
-        :raises TypeError: 如果 session_info 不是 SessionInfo 类型
+        :param session_info: 会话信息对象，包含消息、用户、平台等信息。
+        :param ctx: 平台特定的上下文对象（例如 QQ 机器人实例）。
+        :param features_override: 可选的功能特性覆盖对象，用于替代平台默认特性。
+        :raises TypeError: 若 `session_info` 不是 `SessionInfo` 实例。
         """
         if not isinstance(session_info, SessionInfo):
             raise TypeError("session_info must be a SessionInfo")
@@ -112,7 +112,7 @@ class Bot:
 
         async def _process_msg():
             ctx_manager.add_context(session_info, ctx)
-            # 处理期间设置存活状态标记，避免 Server 端的 hold 与 send 操作与删除操作发生并发冲突。
+            # 处理期间设置存活状态标记，避免 Server 端的 hold、send 操作与上下文删除发生并发冲突。
             ctx_manager.activate_context(session_info)
             try:
                 await ServerAPI.receive_message(session_info)
@@ -146,7 +146,11 @@ class Bot:
 
     @classmethod
     async def process_event(cls, event_info: EventInfo):
-        """将平台事件发送到服务器并交给已绑定该事件的模块处理。"""
+        """将平台事件发送至 Server，并交由已绑定该事件的模块处理。
+
+        :param event_info: 平台事件信息对象。
+        :raises TypeError: 若 `event_info` 不是 `EventInfo` 实例。
+        """
         if not isinstance(event_info, EventInfo):
             raise TypeError("event_info must be an EventInfo")
 
@@ -158,10 +162,10 @@ class Bot:
         session_list: list[FetchedSessionInfo] | None = None,
         **kwargs: dict[str, Any],
     ):
-        """发送全局消息到所有场景。
+        """发送全局消息至所有场景。
 
         :param message: 消息内容。
-        :param session_list: 目标会话列表，为 None 时发送到所有启用此模块的场景。
+        :param session_list: 目标会话列表，为 None 时发送至所有启用全局推送的场景。
         :param kwargs: 传递给 post_message 的其他参数。
         """
         await Bot.post_message("*", message=message, session_list=session_list, **kwargs)
@@ -191,12 +195,11 @@ class Bot:
 
     @classmethod
     async def fetch_target_list(cls, target_list: list[str], create: bool = False) -> list[FetchedSessionInfo]:
-        """
-        批量获取多个场景的会话信息。
+        """批量获取多个场景的会话信息。
 
-        :param target_list: 场景 ID 列表
-        :param create: 若场景不存在是否创建
-        :return: 成功获取的会话列表
+        :param target_list: 场景 ID 列表。
+        :param create: 场景不存在时是否创建。
+        :return: 成功获取的会话列表。
         """
         fetched = []
         for x in target_list:
@@ -218,8 +221,7 @@ class Bot:
         union_ids = []
         for value in target_list:
             if value.startswith(f"{UNION_ID_PREFIXES[UNION_SCOPE_TARGET]}|"):
-                # 场景组 ID 本身属于场景组而非平台场景，此处直接保留原值，
-                # 避免传入 resolve_union 后由自动修复分支误建映射记录。
+                # 场景组 ID 本身表示场景组而非平台场景，直接保留原值，避免调用 resolve_union 时误创建映射记录。
                 union_id = value
             else:
                 union_info = await TargetUnionInfo.resolve_union(value, create=False)
@@ -235,8 +237,8 @@ class Bot:
         """将场景 ID 按场景组展开后，批量获取会话信息。
 
         :param target_list: 场景组 ID 或平台场景 ID，2 种写法可以混用，可一次传入多个。
-        :param create: 如果场景不存在是否创建
-        :return: 成功获取的会话列表
+        :param create: 场景不存在时是否创建。
+        :return: 成功获取的会话列表。
         """
         union_ids = await cls.resolve_union_targets(convert_list(target_list))
         # 退役客户端停止一切主动推送，与 get_enabled_this_module() 使用同一判断标准。
@@ -249,8 +251,8 @@ class Bot:
     ) -> list[list[FetchedSessionInfo]]:
         """将待推送的会话按“场景组 + 消息通道”合并。
 
-        :param session_list: 待推送的会话列表
-        :return: 分组后的会话列表，每组内部按推送优先级排列
+        :param session_list: 待推送的会话列表。
+        :return: 分组后的会话列表，每组内部按推送优先级排列。
         """
         channel_maps: dict[str, dict[str, int]] = {}
         order_maps: dict[str, dict[str, int]] = {}
@@ -302,10 +304,10 @@ class Bot:
         session_list: list[FetchedSessionInfo] | None = None,
         **kwargs: dict[str, Any],
     ):
-        """发送消息到启用此模块的场景。
+        """发送消息至启用此模块的场景。
 
         :param module_name: 模块名称，用于权限检查和分析统计，"*" 表示全局。
-        :param message: 消息内容，支持字符串或按客户端名称映射的字典，字典模式下以 "default" 键作为默认消息。
+        :param message: 消息内容，支持可转换为消息链的对象或按客户端名称映射的字典，字典模式下以 "default" 键作为默认消息。
         :param session_list: 目标会话列表，为 None 时自动获取启用该模块的所有场景。
         :param kwargs: 保留的扩展参数。
         """
@@ -333,7 +335,7 @@ class Bot:
             if post_message is None:
                 continue
 
-            # 出站策略（如机器人被禁止发言时停止主动发言）与常规发送共用同一 Hook 链。
+            # 出站策略（例如机器人被禁止发言时停止主动发言）与常规发送共用同一 Hook 流程。
             outgoing_payload = OutgoingPayload(chain=post_message, quote=False)
             stop_send = await dispatch_outgoing_before_send(
                 FetchedMessageSession(session_info=session_), outgoing_payload
@@ -352,7 +354,7 @@ class Bot:
                 await ServerAPI.post_next_hop.submit(session_.next_hops, post_message, module_name)
                 continue
 
-            # 若启用分析功能，则记录统计数据。一条消息通道计为一次推送，因此每组仅记录一条。
+            # 若启用分析功能，则记录统计数据。1 条消息通道计为 1 次推送，因此每组仅记录 1 条。
             if _enable_analytics() and module_name:
                 await AnalyticsData.create(
                     target_id=session_.target_id,
@@ -369,11 +371,10 @@ class Bot:
 
     @classmethod
     async def start_typing(cls, session_info: SessionInfo) -> None:
-        """
-        在指定会话中显示“正在输入……”状态。
+        """在指定会话中显示“正在输入……”状态。
 
-        :param session_info: 会话信息
-        :raises TypeError: 若 session_info 不是 SessionInfo 类型
+        :param session_info: 会话信息。
+        :raises TypeError: 若 `session_info` 不是 `SessionInfo` 实例。
         """
         if not isinstance(session_info, SessionInfo):
             raise TypeError("session_info must be a SessionInfo")
@@ -381,11 +382,10 @@ class Bot:
 
     @classmethod
     async def end_typing(cls, session_info: SessionInfo) -> None:
-        """
-        结束“正在输入……”状态。
+        """结束“正在输入……”状态。
 
-        :param session_info: 会话信息
-        :raises TypeError: 若 session_info 不是 SessionInfo 类型
+        :param session_info: 会话信息。
+        :raises TypeError: 若 `session_info` 不是 `SessionInfo` 实例。
         """
         if not isinstance(session_info, SessionInfo):
             raise TypeError("session_info must be a SessionInfo")
@@ -393,12 +393,11 @@ class Bot:
 
     @classmethod
     def register_context_manager(cls, ctx_manager: Any, fetch_session: bool = False) -> int:
-        """
-        注册一个上下文管理器（通常是某个通讯平台的实现）。
+        """注册上下文管理器（通常为通讯平台适配器的实现）。
 
-        :param ctx_manager: 上下文管理器实例（应继承 ContextManager）
-        :param fetch_session: 是否将此管理器用于获取会话
-        :return: 该管理器在 ContextSlots 中的索引
+        :param ctx_manager: 上下文管理器实例（应继承 `ContextManager`）。
+        :param fetch_session: 是否将该管理器用于主动获取会话。
+        :return: 该管理器在 `ContextSlots` 中的索引。
         """
         cls.ContextSlots.append(ctx_manager)
         slot_num = len(cls.ContextSlots) - 1
@@ -412,9 +411,8 @@ class Bot:
     def register_bot(cls, client_name: str, private_data_path: str | None = None):
         """注册机器人实例。
 
-        :param client_name: 客户端名称（如 "qq"、"discord" 等）
-        :param private_data_path: 私有资源文件夹路径
-                                  如果为 None，自动使用 `data/private/{client_name}` 路径
+        :param client_name: 客户端名称（例如 "qq"、"discord"）。
+        :param private_data_path: 私有资源目录路径，为 None 时自动使用 `data/private/{client_name}` 路径。
         """
         if private_data_path:
             PrivateData.set(private_data_path)
@@ -430,12 +428,11 @@ class Bot:
         message: Chainable,
         disable_secret_check: bool = False,
     ):
-        """
-        发送直接消息到场景。
+        """直接发送消息至目标场景。
 
-        :param target: 会话信息或场景 ID
-        :param message: 消息内容
-        :param disable_secret_check: 是否禁用敏感内容检查
+        :param target: 会话信息或场景 ID。
+        :param message: 消息内容。
+        :param disable_secret_check: 是否禁用敏感内容检查。
         """
         if isinstance(target, str):
             target = await cls.fetch_target(target)
@@ -498,7 +495,7 @@ class Bot:
         :param message: 消息内容。
         :param user_id: 带平台前缀的目标用户 ID，未传入时默认发送给该会话的发送者。
         :return: 消息 ID 列表，为空表示发送失败。
-        :raises TypeError: 如果 session_info 不是 SessionInfo 类型。
+        :raises TypeError: 若 `session_info` 不是 `SessionInfo` 实例。
         """
         if not isinstance(session_info, SessionInfo):
             raise TypeError("session_info must be a SessionInfo")
@@ -554,7 +551,7 @@ class Bot:
             :param args: 传递给钩子的参数字典。
             :param timeout: 覆盖订阅默认的最长执行时间，传入 <= 0 时不限制执行时间。
             :return: 钩子函数的返回值。
-            :raises ValueError: 如果模块或钩子名称无效。
+            :raises ValueError: 若模块或钩子名称无效。
             """
             from akaribot.core.builtins.hooks import dispatch_module_hook
 

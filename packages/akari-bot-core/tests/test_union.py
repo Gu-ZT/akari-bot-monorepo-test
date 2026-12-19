@@ -200,8 +200,8 @@ async def _test_unbind_keeps_block_and_binding():
         fresh = await SenderUnionInfo.resolve_union("UNIONTEST|unbindban|1")
         split = await fresh.unbind_id("UNIONTEST|unbindban|2")
 
-        # 映射行通过重新关联更新，确保拆分出的账号在任一时刻均能解析到已封禁的分组。
-        # 这样可避免因短暂缺少映射行而被视为新账号并创建空白分组。
+        # 映射行通过重新关联更新，确保拆分出的账号在任一时刻均能解析至已封禁的分组。
+        # 以此避免因短暂缺少映射行而被视为新账号并创建空白分组。
         bind = await SenderUnionBind.get_or_none(sender_id="UNIONTEST|unbindban|2")
         again = await SenderUnionInfo.resolve_union("UNIONTEST|unbindban|2")
         return split.blocked and again.blocked and bind.union_id == split.union_id
@@ -293,7 +293,7 @@ async def _test_merge_union_rewrites_permission_refs():
 
         merged = await keep.merge_union(drop)
 
-        # 两方的原 ID 均需要改写至新分组，遗漏任何一方均会导致管理员身份丢失。
+        # 双方的原 ID 均需要改写至新分组，遗漏任何一方均会导致管理员身份丢失。
         after = await TargetUnionInfo.resolve_union("UNIONTEST|Group|refs")
         return after.custom_admins == [merged.union_id] and after.banned_users == [merged.union_id]
 
@@ -1372,7 +1372,7 @@ async def _test_union_cache_hits_and_write_invalidations():
     target = await TargetUnionInfo.resolve_union(target_id)
     sender = await SenderUnionInfo.resolve_union(sender_id)
     try:
-        # 首次读取后短缓存命中，重复查询不执行 SQL。
+        # 首次读取后命中短缓存，重复查询直接返回缓存结果。
         _, q_target_hit = await _count_sql(TargetUnionInfo.get_by_target_id(target_id, create=False))
         _, q_sender_hit = await _count_sql(SenderUnionInfo.get_by_sender_id(sender_id, create=False))
         if q_target_hit or q_sender_hit:
@@ -1393,7 +1393,7 @@ async def _test_union_cache_hits_and_write_invalidations():
         if "local_only" in again_sender.sender_data:
             return False
 
-        # 通过 save、QuerySet.update 与 edit_attr 写入均立即清除缓存并推进代数。
+        # 通过 save、QuerySet.update 与 edit_attr 写入均立即清除缓存并递增缓存版本。
         gen_before = get_union_cache_generation()
         target.locale = "en_us"
         await target.save(update_fields=["locale"])
@@ -1473,29 +1473,29 @@ async def _test_policies_authorized_batch_in_query():
 @func_case
 async def test_union(tester: Tester):
     """core.database.models 的 Union 绑定测试"""
-    await tester.test(_test_resolve_union_creates_bind, "resolve_union 建出 union 与映射测试")
+    await tester.test(_test_resolve_union_creates_bind, "resolve_union 创建 Union 与映射测试")
     await tester.test(_test_resolve_union_concurrent_same_id, "resolve_union 同 ID 并发解析测试")
     await tester.test(_test_bind_id_shares_data, "bind_id 数据共享测试")
-    await tester.test(_test_bind_id_rejects_other_union, "bind_id 拒绝跨 union 测试")
+    await tester.test(_test_bind_id_rejects_other_union, "bind_id 拒绝跨 Union 测试")
     await tester.test(_test_bind_id_concurrent_claim_returns_boolean, "bind_id 并发争用返回值测试")
     await tester.test(_test_counter_updates_are_atomic, "用户计数器并发增量测试")
     await tester.test(_test_json_updates_preserve_concurrent_keys, "Union JSON 并发更新测试")
     await tester.test(_test_permission_lists_preserve_concurrent_members, "场景权限列表并发更新测试")
     await tester.test(_test_block_applies_to_whole_union, "封禁作用于整组测试")
-    await tester.test(_test_merge_keeps_block, "合并不稀释封禁测试")
+    await tester.test(_test_merge_keeps_block, "合并后封禁状态保持生效测试")
     await tester.test(_test_unbind_keeps_block_and_binding, "解绑转移封禁且映射不断测试")
     await tester.test(_test_switch_identity_unblocks, "switch_identity 解封测试")
     await tester.test(_test_merge_union_creates_new_union, "merge_union 生成新组测试")
     await tester.test(_test_merge_union_merges_data, "merge_union 数据合并测试")
-    await tester.test(_test_sender_merge_rolls_back_on_failure, "用户 union 合并失败回滚测试")
-    await tester.test(_test_target_merge_rolls_back_on_failure, "场景 union 合并失败回滚测试")
-    await tester.test(_test_sender_unbind_rolls_back_on_failure, "用户 union 解绑失败回滚测试")
-    await tester.test(_test_target_unbind_rolls_back_on_failure, "场景 union 解绑失败回滚测试")
+    await tester.test(_test_sender_merge_rolls_back_on_failure, "用户 Union 合并失败回滚测试")
+    await tester.test(_test_target_merge_rolls_back_on_failure, "场景 Union 合并失败回滚测试")
+    await tester.test(_test_sender_unbind_rolls_back_on_failure, "用户 Union 解绑失败回滚测试")
+    await tester.test(_test_target_unbind_rolls_back_on_failure, "场景 Union 解绑失败回滚测试")
     await tester.test(_test_merge_union_rewrites_permission_refs, "merge_union 权限名单改写测试")
-    await tester.test(_test_merge_union_moves_module_rows, "merge_union 模块表改挂测试")
+    await tester.test(_test_merge_union_moves_module_rows, "merge_union 模块表重新关联测试")
     await tester.test(_test_merge_union_module_conflict_keeps_self, "merge_union 模块表冲突保留自身测试")
     await tester.test(_test_merge_union_module_conflict_keeps_other, "merge_union 模块表冲突保留对方测试")
-    await tester.test(_test_merge_target_union_moves_module_rows, "merge_union 场景模块表改挂测试")
+    await tester.test(_test_merge_target_union_moves_module_rows, "merge_union 场景模块表重新关联测试")
     await tester.test(_test_channel_id_concurrent_bind_is_unique, "消息通道并发分配测试")
     await tester.test(_test_merge_union_renumbers_channels, "消息通道合并重新编号测试")
     await tester.test(_test_merge_union_keeps_push_priority, "合并保留推送优先级测试")
@@ -1506,7 +1506,7 @@ async def test_union(tester: Tester):
     await tester.test(_test_unbind_id_splits_account, "unbind_id 拆分账号测试")
     await tester.test(_test_unbind_id_rejects_last, "unbind_id 拒绝解绑最后一个测试")
     await tester.test(_test_target_id_list_expands_union, "推送展开为全部平台场景测试")
-    await tester.test(_test_subscription_module_alias_migration, "订阅模块旧主名无缝迁移测试")
+    await tester.test(_test_subscription_module_alias_migration, "订阅模块旧主名称迁移测试")
     await tester.test(_test_delete_sender_union_cleans_current_state, "删除用户 Union 清理当前状态测试")
     await tester.test(_test_delete_target_union_cleans_current_state, "删除场景 Union 清理当前状态测试")
     await tester.test(_test_delete_union_rejects_active_captcha, "活跃验证码阻止 Union 删除测试")
@@ -1519,10 +1519,10 @@ async def test_union(tester: Tester):
         "场景 Union 并发解绑保留最后映射测试",
     )
     await tester.test(_test_stale_scalar_updates_preserve_fresh_json, "旧实例标量更新不覆盖新数据测试")
-    await tester.test(_test_stale_sender_cannot_mutate_deleted_union, "旧用户实例不可复活已删除 Union 测试")
-    await tester.test(_test_stale_target_cannot_mutate_deleted_union, "旧场景实例不可复活已删除 Union 测试")
-    await tester.test(_test_stale_sender_merge_ignores_deleted_side, "旧用户实例不合并已删除一侧测试")
-    await tester.test(_test_stale_target_merge_ignores_deleted_side, "旧场景实例不合并已删除一侧测试")
+    await tester.test(_test_stale_sender_cannot_mutate_deleted_union, "旧用户实例不可重新创建已删除 Union 测试")
+    await tester.test(_test_stale_target_cannot_mutate_deleted_union, "旧场景实例不可重新创建已删除 Union 测试")
+    await tester.test(_test_stale_sender_merge_ignores_deleted_side, "旧用户实例不合并已删除一方测试")
+    await tester.test(_test_stale_target_merge_ignores_deleted_side, "旧场景实例不合并已删除一方测试")
     await tester.test(_test_module_create_rechecks_union_after_resolve, "模块创建重查核心 Union 测试")
     await tester.test(_test_bind_models_reject_deleted_union, "模块绑定拒绝已删除 Union 测试")
     await tester.test(_test_wiki_mutations_use_fresh_row, "Wiki 旧实例定向更新测试")

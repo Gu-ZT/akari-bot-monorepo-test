@@ -171,10 +171,10 @@ def _test_failed_revision_leaves_file_untouched():
 @func_case
 async def test_config_migration(tester: Tester):
     """core.config.migration 配置迁移端到端测试"""
-    await tester.test(_test_revisions_are_discovered_in_order, "迁移脚本按号段发现")
+    await tester.test(_test_revisions_are_discovered_in_order, "迁移脚本按迁移编号发现")
     await tester.test(_test_upgrade_applies_and_bumps_version, "应用迁移并推进版本号")
-    await tester.test(_test_second_run_is_noop, "二次执行 no-op")
-    await tester.test(_test_pending_lists_unapplied_revisions, "pending 列出未应用号段")
+    await tester.test(_test_second_run_is_noop, "重复执行具备幂等性")
+    await tester.test(_test_pending_lists_unapplied_revisions, "pending 列出未应用迁移编号")
     await tester.test(_test_versionless_file_starts_before_first_revision, "无版本号文件从头迁移")
     await tester.test(_test_stamp_writes_schema_version, "stamp 写入表结构版本")
     await tester.test(_test_failed_revision_leaves_file_untouched, "脚本失败时文件保持原样")

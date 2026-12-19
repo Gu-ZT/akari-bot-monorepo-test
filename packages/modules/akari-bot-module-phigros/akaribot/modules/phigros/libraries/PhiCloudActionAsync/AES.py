@@ -8,7 +8,7 @@ aes_iv = b64decode("Kk/wisgNYwcAV8WVGMgyUw==")
 
 
 def encrypt(data: bytes):
-    """对数据进行 AES-CBC 加密。
+    """使用 AES-CBC 算法加密数据。
 
     :param data: 待加密的数据。
     :return: 加密后的数据。
@@ -18,7 +18,7 @@ def encrypt(data: bytes):
 
 
 def decrypt(data: bytes):
-    """对数据进行 AES-CBC 解密。
+    """使用 AES-CBC 算法解密数据。
 
     :param data: 待解密的数据。
     :return: 解密后的数据。

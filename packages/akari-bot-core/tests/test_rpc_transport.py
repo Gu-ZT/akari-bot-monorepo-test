@@ -237,7 +237,7 @@ async def _test_handler_deadline_allows_cleanup_rpc():
                 # 即使外层请求已过期，清理调用仍使用独立的超时时间。
                 await receiver.call(caller.name, "cleanup", None, timeout=RPC_TEST_TIMEOUT)
 
-        # 轮询间隔为 2 ms，0.3 s 超时足以让接收端先认领任务并在执行中触发过期取消。
+        # 轮询间隔为 2 ms，0.3 s 超时足以使接收端先认领任务并在执行中触发过期取消。
         request = caller._request(receiver.name, "deadline", None, timeout=0.3)
         await caller.transport.send(request)
         await asyncio.wait_for(handler_started.wait(), RPC_TEST_TIMEOUT)
@@ -594,9 +594,9 @@ def _test_json_payload_validation_rejects_invalid_values():
 @func_case
 async def test_rpc_transport(tester: Tester):
     await tester.test(
-        _test_json_payload_validation_rejects_invalid_values, "JSON 载荷校验拒绝非有限浮点、循环与非法类型"
+        _test_json_payload_validation_rejects_invalid_values, "JSON 数据校验拒绝非有限浮点、循环与无效类型"
     )
-    await tester.test(_test_roundtrip_preserves_json_and_registry_isolation, "RPC 空值与 peer 状态隔离")
+    await tester.test(_test_roundtrip_preserves_json_and_registry_isolation, "RPC 空值与节点状态隔离")
     await tester.test(_test_bidirectional_nested_calls, "双向嵌套 RPC 并发响应")
     await tester.test(_test_remote_errors_and_invalid_method_are_distinct, "远端异常与未知方法独立错误")
     await tester.test(_test_remote_error_keeps_originating_call_context, "远端异常保留调用方上下文")
@@ -605,15 +605,15 @@ async def test_rpc_transport(tester: Tester):
     await tester.test(_test_handler_deadline_allows_cleanup_rpc, "执行超时仍能完成清理 RPC")
     await tester.test(_test_expired_requests_skip_effects_and_global_limit_applies, "过期请求不执行且限制全局上限")
     await tester.test(_test_shutdown_failure_wakes_remote_caller, "接收方关闭唤醒调用方")
-    await tester.test(_test_stopping_result_pump_wakes_local_waiters, "结果泵关闭释放本地等待")
-    await tester.test(_test_maintenance_pumps_nested_results_before_entering, "维护前排空双向在途调用")
-    await tester.test(_test_bad_protocol_and_late_success_are_not_silent, "旧协议明确失败且终态不被覆盖")
+    await tester.test(_test_stopping_result_pump_wakes_local_waiters, "结果接收器关闭释放进程内等待对象")
+    await tester.test(_test_maintenance_pumps_nested_results_before_entering, "维护前处理完双向执行中的调用")
+    await tester.test(_test_bad_protocol_and_late_success_are_not_silent, "旧协议明确失败且完成状态不被覆盖")
     await tester.test(_test_ambiguous_send_failure_discards_possible_insert, "投递结果未知时清理可能已写入的任务")
     await tester.test(_test_response_cleanup_failure_does_not_hide_result, "结果删除失败不掩盖已读取结果")
-    await tester.test(_test_nested_maintenance_window_is_reentrant_for_owner, "同任务嵌套维护窗口不会自锁")
+    await tester.test(_test_nested_maintenance_window_is_reentrant_for_owner, "同任务嵌套维护窗口避免死锁")
     await tester.test(_test_concurrent_maintenance_windows_are_serialized, "并发维护窗口串行执行")
     await tester.test(
-        _test_maintenance_drain_ignores_tasks_waiting_for_the_window, "处理完队列不等待同样在等维护锁的 handler"
+        _test_maintenance_drain_ignores_tasks_waiting_for_the_window, "处理完队列任务时不等待同样在等维护锁的处理器"
     )
-    await tester.test(_test_maintenance_drain_timeout_names_blocking_handlers, "排空超时报告阻塞的 handler")
+    await tester.test(_test_maintenance_drain_timeout_names_blocking_handlers, "处理队列超时报告阻塞的处理器")
     return tester

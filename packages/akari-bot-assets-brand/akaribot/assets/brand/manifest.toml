@@ -1,4 +1,4 @@
-# akari-bot-assets-brand 的包清单。
-# 该包为纯资源包，无 registry 条目，清单仅提供包说明，资源根目录即包根目录。
+# akari-bot-assets-brand 的包说明清单。
+# 该包为纯资源包，清单仅声明包元数据，资源根目录与包根目录相同。
 schema = 1
 requires_core_api = ">=1,<2"

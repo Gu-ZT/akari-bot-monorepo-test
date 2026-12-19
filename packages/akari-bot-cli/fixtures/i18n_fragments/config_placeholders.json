@@ -3,8 +3,8 @@
   "cli.config.placeholders.column_table": "配置表",
   "cli.config.placeholders.column_total": "总项数",
   "cli.config.placeholders.failed_item": "${name}（${reason}）",
-  "cli.config.placeholders.failed_line": "有 ${count} 张表未能统计：${detail}",
-  "cli.config.placeholders.help": "统计各表的待填写占位符（core 判定）",
+  "cli.config.placeholders.failed_line": "有 ${count} 张配置表未能统计：${detail}",
+  "cli.config.placeholders.help": "统计各配置表中待填写的占位符。",
   "cli.config.placeholders.none": "无可统计的配置表",
-  "cli.config.placeholders.table_title": "待填写占位符：共 ${count} 项，${tables} 张表"
+  "cli.config.placeholders.table_title": "待填写占位符：共 ${count} 项，${tables} 张配置表"
 }

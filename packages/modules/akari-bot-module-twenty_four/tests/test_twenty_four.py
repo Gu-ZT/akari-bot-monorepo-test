@@ -1,4 +1,4 @@
-"""twenty_four 求解器单元测试，覆盖表达式枚举与结果校验。"""
+"""twenty_four 模块单元测试，覆盖表达式求解、结果校验与 Markdown 乘号转义。"""
 
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -9,7 +9,7 @@ from akaribot.core.loader import ModulesManager
 from akaribot.testing import func_case, Tester
 from akaribot.modules.twenty_four import calc, check_valid, contains_all_numbers, find_solution
 
-# 需要借助除法与括号才能组合为 24 的典型数值，用于检验求解器不仅支持整数四则运算。
+# 需要借助分数除法与括号才能组合为 24 的典型输入，用于检验求解器对小数中间结果的处理。
 TRICKY_NUMBERS = (3, 3, 8, 8)
 # 4 个 1 最多计算得出 4，必定无解。
 NO_SOLUTION_NUMBERS = (1, 1, 1, 1)
@@ -136,9 +136,9 @@ async def _test_markdown_escapes_asterisks():
 
 @func_case
 async def test_twenty_four_solver(tester: Tester):
-    """twenty_four 求解器的输入参数类型、解的正确性、无解判定与 Markdown 转义测试。"""
-    await tester.test(_test_accepts_tuple, "元组入参测试")
-    await tester.test(_test_solves_with_division, "含除法组合求解测试")
+    """twenty_four 模块的求解器输入参数类型、解的正确性、无解判定与 Markdown 乘号转义测试。"""
+    await tester.test(_test_accepts_tuple, "元组输入参数测试")
+    await tester.test(_test_solves_with_division, "包含除法的组合求解测试")
     await tester.test(_test_no_solution_returns_none, "无解返回 None 测试")
     await tester.test(_test_markdown_escapes_asterisks, "Markdown 场景乘号转义测试")
 

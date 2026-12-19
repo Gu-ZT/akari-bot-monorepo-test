@@ -1,4 +1,4 @@
-"""检查字符串是否合规，支持阿里云内容安全与自定义关键词过滤。"""
+"""通过阿里云内容安全审核文本合规性。"""
 
 import asyncio
 import base64
@@ -424,8 +424,8 @@ async def check(
     """通过阿里云内容安全审核文本。
 
     :param text: 待审核的文本、消息元素、消息链或其列表。
-    :param session: 消息会话，若指定则会在返回的消息中附加会话信息。
-    :param additional_text: 附加文本，若指定则会在返回的消息中附加此文本。
+    :param session: 消息会话，用于检查当前会话是否启用文本审核。
+    :param additional_text: 附加文本，若指定则追加在每条审核结果的文本末尾。
     :return: 审核结果字典列表，不合规部分替换为 ``[REDACTED:原因]``。
     """
 
@@ -476,7 +476,7 @@ async def check_bool(
 def rickroll() -> str:
     """合规检查失败时输出的 Rickroll 消息。
 
-    :returns: Rickroll 消息。
+    :return: Rickroll 消息。
     """
     rickroll_msg = CoreConfig.rickroll_msg
     if CoreConfig.enable_rickroll and rickroll_msg:

@@ -1,4 +1,4 @@
-"""core.runtime 容器、跨事件循环同步原语与拆分后数据库模型单元测试。"""
+"""core.runtime 容器、跨事件循环同步原语与数据库模型发现单元测试。"""
 
 import asyncio
 import uuid
@@ -63,7 +63,7 @@ async def _test_loop_local_lock_across_event_loops():
     if not await asyncio.to_thread(_exercise_lock_across_two_loops, lock):
         return False
 
-    # 核心子系统的全局互斥锁均已切换为跨事件循环实现。
+    # 核心子系统的全局互斥锁均使用跨事件循环实现。
     core_locks = (
         database_module._reload_lock,
         _union_mutation_lock,
@@ -155,7 +155,6 @@ async def _test_job_queues_claim_batch_atomicity():
             ]
         )
 
-        # 空集合直接返回空列表。
         if await JobQueuesTable.claim_batch([], f"{peer_tag}-a") != []:
             return False
 
@@ -173,7 +172,7 @@ async def _test_job_queues_claim_batch_atomicity():
         if any(row.status != "processing" or row.claimed_by != f"{peer_tag}-b" for row in claimed_b):
             return False
 
-        # 已认领的任务不会由第 3 个节点再次认领。
+        # 第三个节点再次认领同一批任务时返回空列表。
         if await JobQueuesTable.claim_batch(task_ids, f"{peer_tag}-c") != []:
             return False
 
@@ -195,10 +194,10 @@ async def _test_job_queues_claim_batch_atomicity():
 
 @func_case
 async def test_runtime_container(tester: Tester):
-    """core.runtime 与数据库模型拆分测试"""
+    """core.runtime 与数据库模型发现测试"""
     await tester.test(_test_loop_local_lock_across_event_loops, "LoopLocalLock 跨事件循环互斥测试")
     await tester.test(_test_loop_local_event_across_event_loops, "LoopLocalEvent 跨事件循环唤醒测试")
     await tester.test(_test_core_runtime_isolation_and_reset, "CoreRuntime 上下文隔离与重置测试")
-    await tester.test(_test_split_database_models_discovery, "拆分后数据库模型完整发现测试")
+    await tester.test(_test_split_database_models_discovery, "数据库模型完整发现测试")
     await tester.test(_test_job_queues_claim_batch_atomicity, "JobQueuesTable.claim_batch 并发原子认领测试")
     return tester

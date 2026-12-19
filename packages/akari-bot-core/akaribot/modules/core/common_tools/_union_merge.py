@@ -22,7 +22,7 @@ from akaribot.core.api import (
     WaitCancelException,
 )
 
-# 以下内部辅助符号与兼容日志路径常量属于 core 内部接口，未纳入公开接口模块 core.api。
+# 以下内部辅助符号与兼容日志路径常量属于 core 内部接口，未纳入公开接口模块 `akaribot.core.api`。
 from akaribot.core.constants.path import union_merge_logs_path
 from akaribot.core.database.models import collect_union_conflicts, get_table_name, get_union_module_name
 
@@ -58,11 +58,11 @@ def generate_code(store: ExpiringTempDict, union_id: str, holder_id: str, extra:
 
 
 def take_code(code: str, stores: tuple[tuple[str, ExpiringTempDict], ...]) -> tuple[str, dict] | None:
-    """取出并核销一枚绑定码，同时判断它属于哪一个 Union 域。
+    """取出并核销一枚绑定码，同时确定其所属的 Union 作用域。
 
     :param code: 传入的绑定码。
-    :param stores: ``(Union 域, 存储)`` 的序列，按顺序查找。
-    :return: ``(Union 域, 绑定码信息)``，无效或已过期时为 ``None``。
+    :param stores: ``(Union 作用域, 存储)`` 的序列，按顺序查找。
+    :return: ``(Union 作用域, 绑定码信息)``，无效或已过期时返回 ``None``。
     """
     code = code.strip().upper()
     for scope, store in stores:
@@ -108,8 +108,8 @@ async def issue_code(
                 prompt_key,
                 minute=BIND_CODE_EXPIRED // 60,
                 code=generated,
-                # 标签仍需要显示实际命令，操作提示仅作为附注，回退至不支持点击的平台时不附带该提示。
-                # 可点击标签自身具备视觉边界，仅在回退为命令原文后才需要添加引号。
+                # 标签仍需要显示实际命令，操作提示仅作为附注，回退至不支持点击的平台时仅保留命令原文。
+                # 可点击标签自身具备视觉边界，仅在回退至命令原文后才需要添加引号。
                 cmd=ActionText(
                     full_command, show=I18NContext("message.action_text.hint", cmd=full_command), show_on_fallback=False
                 ),
@@ -125,7 +125,7 @@ async def issue_code(
 
 
 def id_lines(ids: list[str]) -> list:
-    """将 ID 列表逐行展示，ID 不参与文本替换。"""
+    """将 ID 列表逐行展示，并禁用文本替换。"""
     return [Plain(i, disable_joke=True) for i in ids]
 
 
@@ -153,7 +153,7 @@ def write_merge_log(new_union: str, scope: str, snapshot: dict, directory: Path 
     """
     logs_dir = directory or union_merge_logs_path
     timestamp = datetime.now(UTC)
-    # 文件内容自身包含上述信息，日志文件即便被重命名或移除仍可识别。
+    # 文件内容自身包含上述信息，日志文件即便被重命名或移动仍可识别。
     record = {
         "timestamp": timestamp.isoformat(),
         "new_union": new_union,
@@ -162,10 +162,9 @@ def write_merge_log(new_union: str, scope: str, snapshot: dict, directory: Path 
     }
 
     # 时间置于文件名开头，目录按名称排序即按时间顺序排列。包含微秒可避免同一秒内 2 次合并的文件名冲突。
-    # Union ID 中的 "|" 需要替换为 "-"，因为 Windows 不接受该字符出现在文件名中。
+    # Union ID 中的 `|` 需要替换为 `-`，因为 Windows 不接受该字符出现在文件名中。
     log_path = logs_dir / f"{timestamp.strftime('%Y%m%d-%H%M%S-%f')}_{new_union.replace('|', '-')}.json"
-    # 先写入临时文件再原子替换，避免直接写入磁盘在中途被强制终止时残留不完整的日志，
-    # 导致读取时才发现损坏。经过该步骤，该文件将处于完整状态或完全不存在。
+    # 先写入临时文件再原子替换，避免写入中途进程被强制终止而残留损坏日志，确保磁盘上的文件始终完整或不存在。
     tmp_path = log_path.with_name(f"{log_path.name}.{os.getpid()}.tmp")
     try:
         logs_dir.mkdir(parents=True, exist_ok=True)
@@ -463,7 +462,7 @@ async def target_lines(msg, union_id: str, ids: list[str]) -> list:
     for target_id in ids:
         channel_id = channels.get(target_id)
         if channel_id is None:
-            # 缺少绑定记录的场景在正常状态下不会出现，此处回退为纯文本以保证展示完整。
+            # 正常情况下场景均存在绑定记录，若缺失则直接展示为纯文本，确保输出完整。
             lines.append(Plain(target_id, disable_joke=True))
         else:
             lines.append(

@@ -1,10 +1,12 @@
 # 公开 API
 
-本文按功能域分类整理 `akaribot.core.api` 与 `akaribot.core.api.adapters` 的主要公开接口。
+本文按功能分类整理 `akaribot.core.api` 与 `akaribot.core.api.adapters` 的主要公开接口。
 
 若需要查看全部导出符号的完整签名与参数清单，参见自动生成的[完整 API 导出清单](api-reference.md)。
 
-模块统一从 `akaribot.core.api` 导入所需符号，适配器额外导入 `akaribot.core.api.adapters`：
+模块统一从 `akaribot.core.api` 导入所需符号，适配器额外导入 `akaribot.core.api.adapters`。
+
+示例：
 
 ```python
 from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
@@ -23,7 +25,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ## 版本与兼容
 
-- `akaribot.core.api.__api_version__` 读取 `core.registry.CORE_API_VERSION`，各成员包在 `manifest.toml` 的 `requires_core_api` 中声明兼容区间（官方包为 `">=1,<2"`）。
+- `akaribot.core.api.__api_version__` 读取 `akaribot.core.registry.CORE_API_VERSION`，各成员包在 `manifest.toml` 的 `requires_core_api` 中声明兼容的核心 API 版本区间。
 - 包注册前框架会校验兼容区间，版本超出区间时拒绝注册并记录原因。
 - `__all__` 列出全部公开导出名称，新增导出时必须同步更新 `__all__` 与来源映射。未就绪的配置相关符号支持首次访问时延迟解析，确保 CLI 可在配置加载前读取 `__api_version__`。
 
@@ -31,17 +33,17 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### `Bot`
 
-运行时主入口，负责保存全局状态、跨场景推送与会话获取：
+`Bot` 是运行时主入口，负责保存全局状态、跨场景推送与会话获取：
 
 - `Bot.MessageSession`：命令处理函数的参数类型，对应当前 `MessageSession` 实例。
 - `Bot.post_message(module_name, message, session_list=None, **kwargs)`：向启用了指定模块的场景推送消息，同一通道仅投递一次，其余会话作为备用。
 - `Bot.fetch_target(...)`：读取场景快照 `FetchedSessionInfo`，配合 `FetchedMessageSession.from_session_info()` 构造主动会话。
 - `Bot.get_enabled_this_module(module_name)`：返回启用了指定模块的场景列表，常用于定时任务推送。
-- `Bot.Hook.trigger(name, ...)`：触发通过 `@module.hook(name=...)` 注册的带名称 Hook。
+- `Bot.Hook.trigger(name, ...)`：触发通过 `@module.hook(name=...)` 注册的带名称的 Hook。
 
 ### `MessageSession`
 
-代表当前会话上下文，提供消息发送、等待交互、权限判断与执行锁管理（完整参数参见[消息 API](message-api.md)）：
+`MessageSession` 代表当前会话上下文，提供消息发送、等待交互、权限判断与执行锁管理（完整参数参见[消息 API](message-api.md)）：
 
 - 发送与结束：`send_message()`（返回 `FinishedSession`）、`finish()`（发送后抛出 `SessionFinished`）、`delete()`。
 - 交互等待：`wait_confirm()`、`wait_next_message()`、`wait_reply()`、`wait_anyone()`。等待期间释放执行锁，超时、取消或重新获取锁失败时抛出 `WaitCancelException`。
@@ -63,7 +65,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### 消息元素与辅助函数
 
-便捷构造器用于快速创建消息元素，对应的真实类型名称为 `*Element`（基类为 `BaseElement`），详细参数参见[消息 API](message-api.md#消息元素)：
+便捷构造器用于快速创建消息元素，对应的真实类型名称为 `*Element`（基类为 `BaseElement`），详细参数参见[消息 API](message-api.md#消息元素)。按用途分类如下：
 
 - **文本与富文本**：`Plain`、`Markdown`、`Embed`、`EmbedField`、`Url`、`Raw`。
 - **媒体**：`Image`、`Audio`、`Video`。
@@ -80,7 +82,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 - `command(template, ...)`：绑定命令模板与处理函数，支持 `Annotated[T, Choice()]` 选项类型标注与 `parallel=True` 并行执行。
 - `regex(pattern, mode="M", ...)`：绑定正则（`mode="M"` 开头匹配，`mode="A"` 全文查找）。
 - `schedule(trigger)`：绑定定时任务，支持 `CronTrigger`、`IntervalTrigger`、`DateTrigger`、`AndTrigger`、`OrTrigger`。
-- `hook(point=..., priority=..., name=...)`：绑定 Hook，`priority` 越小越优先。
+- `hook(point=..., priority=..., name=...)`：绑定 Hook，`priority` 数值越小，优先级越高。
 - `event(event_name, ...)`：订阅平台事件，回调接收 `EventInfo`。
 
 ### `CommandParser`、`ModulesManager` 与 `ModuleRuntimeManager`
@@ -91,7 +93,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### `HookPoint` 与返回值
 
-`HookPoint` 定义消息处理流程中的各挂载点，Hook 回调可返回：
+`HookPoint` 定义消息处理流程中的各挂载点，Hook 回调可返回以下类型：
 
 - `Handled`：声明已处理完毕。
 - `Stop` 与 `StopScope`：按指定作用范围终止后续流程。
@@ -101,7 +103,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ### `CFGManager` 与配置模板
 
-- `CFGManager`：`load()` 合并全局默认层与用户层，`get()` 按字段读取，`save()` 仅写回变动的用户配置。`delete()` 删除用户层键以回退至默认值，`edit_write()` 与 `edit_delete()` 用于明确授权的交互编辑。
+- `CFGManager`：`load()` 合并全局默认层与用户层，`get()` 按字段读取，`save()` 仅写回发生变更的用户配置。`delete()` 删除用户层键以回退至默认值，`edit_write()` 与 `edit_delete()` 用于明确授权的交互编辑。
 - 配置模板与装饰器：`CoreConfig`、`BaseConfig`、`CoreSecretConfig`、`Secret`、`on_module_config()`、`on_bot_config()`。
 
 ### `DBModel` 与 Union 数据表
@@ -114,7 +116,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 - `ServerAPI`：平台进程调用 Server 的 RPC 入口，涵盖消息与事件投递、触发 Hook、主动推送、异常上报与运行状态查询。
 - `PlatformAPI`：Server 调用平台进程的 RPC 入口，涵盖收发消息、撤回、群组管理操作、权限查询、表情回应、输入状态与 OneBot 扩展调用。
-- `RpcError`：RPC 异常基类，子类区分不可达、超时、取消、方法不存在与协议错误（参见 [JobQueue](queue.md#rpc-调用)）。
+- `RpcError`：RPC 异常基类，子类区分节点无法连接、超时、取消、方法不存在与协议错误（参见 [JobQueue](queue.md#rpc-调用)）。
 
 ## 渲染、工具与运维
 
@@ -128,12 +130,12 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 - `Logger`：分级日志输出，模块无需自行配置日志器。
 - `Locale` / `lang_list`：`Locale.t()` 按键翻译，`Locale.t_str()` 替换字符串内嵌键。
-- `Info`：提供当前实例 ID（`Info.instance_id`）与带实例后缀的客户端名称解析（`Info.resolve_client_name()`）。
+- `Info`：提供当前实例 ID（`Info.instance_id`）与带有实例后缀的客户端名称解析（`Info.resolve_client_name()`）。
 
 ### 频率限制、缓存与随机
 
 - `CoolDown` / `TokenBucket`：分别按冷却间隔或令牌桶速率限制调用频率，`CoolDown.for_command()` 支持读取场景级命令冷却覆盖。
-- `ExpiringTempDict`：带过期时间的内存临时字典，读取时自动清理过期项。
+- `ExpiringTempDict`：带有过期时间的内存临时字典，读取时自动清理过期项。
 - `Random` / `SecureRandom`：常规随机数与安全随机源（用于令牌或验证码）。
 
 ### HTTP、文本、URL 审核与运维
@@ -145,7 +147,7 @@ from akaribot.core.api import Bot, I18NContext, MessageChain, Plain
 
 ## 适配器接口
 
-`akaribot.core.api.adapters` 收录仅供平台适配器使用的接口。与模块共有的 `Bot`、`SessionInfo`、消息元素等仍从 `akaribot.core.api` 导入：
+`akaribot.core.api.adapters` 收录仅供平台适配器使用的接口，与模块共有的 `Bot`、`SessionInfo`、消息元素等仍从 `akaribot.core.api` 导入。主要导出如下：
 
 - **核心基类与能力**：`ContextManager`（上下文管理）、`PlatformAPI`（RPC 绑定）、`Features`（平台能力）与 `BotState`（机器人权限快照）。
 - **生命周期与队列**：`client_init()` 初始化客户端与数据库，`client_cleanup()` 退出清理，`check_queue()` 检查队列连接。

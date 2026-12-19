@@ -82,11 +82,10 @@ class Template:
 
 
 class OptionalPattern:
-    """
-    可选模式类，表示可选的命令参数或选项。
+    """可选模式类，表示可选的命令参数或选项。
 
-    :param flag: 可选标志，如 "option" 或 "o"
-    :param args: 该选项下的模板列表（支持多个可选变体）
+    :param flag: 可选标志，例如 "option" 或 "o"。
+    :param args: 该选项下的模板列表（支持多个可选变体）。
     """
 
     def __init__(self, flag: str | None, args: list[Template]):
@@ -124,11 +123,10 @@ class Argument:
 
 
 class Optional:
-    """
-    可选项类，表示解析后的可选参数。
+    """可选项类，表示解析后的可选参数。
 
-    :param args: 可选项的参数字典
-    :param flagged: 是否已被设置（有值）
+    :param args: 可选项的参数字典。
+    :param flagged: 是否已被设置（有值）。
     """
 
     def __init__(self, args: dict[str, dict], flagged=False):
@@ -174,7 +172,8 @@ def parse_template(argv: list[str], depth: int = 0) -> list[Template]:
         - `{description}`：描述信息，用于生成帮助文本。
 
     示例：
-    ```
+
+    ```python
         > parse_template(["<source> [-o <destination>] {Copy a file}"])
         [Template([ArgumentPattern('source'),
         OptionalPattern('-o', [Template([ArgumentPattern('destination')])]),
@@ -184,7 +183,7 @@ def parse_template(argv: list[str], depth: int = 0) -> list[Template]:
     :param argv: 包含模板字符串的列表。
     :param depth: 当前递归深度，最大深度由 MAX_NEST_DEPTH 约束。
     :return: 解析后的 Template 对象列表。
-    :raises InvalidTemplatePattern: 如果模板格式无效。
+    :raises InvalidTemplatePattern: 若模板格式无效。
     """
     if depth > MAX_NEST_DEPTH:
         raise InvalidTemplatePattern("Template nesting too deep")
@@ -204,7 +203,7 @@ def parse_template(argv: list[str], depth: int = 0) -> list[Template]:
 
             arg_names: set[str] = set()
 
-            # 跟踪最后一次处理的模式类型（用于检查顺序合法性）。
+            # 跟踪上一次处理的模式类型以检查顺序是否有效。
             # 可选值包括 "argument"、"optional"、"optional_no_flag"、"desc" 与 "variadic"。
             last_type = None
 
@@ -358,7 +357,8 @@ def templates_to_str(templates: list[Template], with_desc=False, simplify=True) 
     """将 Template 对象列表转换为可读的帮助文本字符串。
 
     示例：
-    ```
+
+    ```python
         > template = Template([ArgumentPattern('<source>'), OptionalPattern('-o', [Template([ArgumentPattern('<destination>')])]), DescPattern('Copy a file')])
         > templates_to_str([template])
         ['<source> [-o <destination>] - Copy a file']
@@ -425,7 +425,7 @@ OPTION_TERMINATOR = "--"
 
 def _split_option_terminator(argv: Sequence[str]) -> tuple[list[str], list[str]]:
     # 按 POSIX 约定（Utility Syntax Guideline 10），首个 `--` 之后的 token 均作为操作数处理，
-    # 因此选项匹配仅在 `--` 之前执行，`--` 本身不进入参数值。
+    # 因此选项匹配仅在 `--` 之前执行，该终止符本身会被忽略。
     if OPTION_TERMINATOR in argv:
         index = argv.index(OPTION_TERMINATOR)
         return list(argv[:index]), list(argv[index + 1 :])
@@ -434,7 +434,7 @@ def _split_option_terminator(argv: Sequence[str]) -> tuple[list[str], list[str]]
 
 def _find_option(argv: list[str], flag: str, allow_inline: bool = True) -> tuple[int, str | None] | None:
     # 内联值 `--flag=value` 仅当 `allow_inline` 为 True 且标志以 `-` 开头时启用，按第一个 `=`
-    # 切分，允许值为空字符串或自身包含 `=`。非 `-` 开头的标志（如子命令名称）仅执行精确匹配。
+    # 切分，允许值为空字符串或自身包含 `=`。非 `-` 开头的标志（例如子命令名称）仅执行精确匹配。
     if not flag:
         return None
 
@@ -450,7 +450,7 @@ def _find_option(argv: list[str], flag: str, allow_inline: bool = True) -> tuple
 
 
 def _join_tokens(tokens: list[str], leading_gap: bool = False) -> str:
-    # 非 CommandToken 的调用方（如测试直接传入的字符串）没有 gap 属性，按单个空格处理。
+    # 非 CommandToken 的调用方（例如测试直接传入的字符串）无 gap 属性，按单个空格处理。
     if not tokens:
         return ""
     parts = [getattr(tokens[0], "gap", " ") or " "] if leading_gap else []
@@ -467,23 +467,27 @@ def parse_argv(argv: Sequence[str], templates: list["Template"]) -> MatchedResul
     采用贪心匹配算法逐个尝试模板，筛选出所有必需参数均满足的结果，再按优先级选择最佳匹配。
 
     优先级计算规则：
+
     - 基础优先级来自 Template 的 priority 值。
     - 每个成功匹配的布尔标志额外增加 1 分。
     - 存在多个相同优先级时，再按具备取值的参数数量排序。
 
     参数类型说明：
+
     - `<param>`：值参数，必须接收一个参数值，例如 `<file>`、`<name>`。
     - `flag`：标志参数，判断是否存在于参数列表中（True 或 False），例如 `-v`。
     - `...`：可变长参数，可接收 0 个或多个参数。
     - `[flag <param>]`：可选参数，可携带标志与子参数。
 
     POSIX 兼容行为：
-    - ``--``：选项终止符，其后的 token 均按操作数处理，``--`` 本身丢弃。
-    - ``--flag=value`` / ``-p=value``：带子参数的选项支持内联值，等价于 ``--flag value``，
-      按第一个 ``=`` 切分，允许值为空或自身包含 ``=``。无子参数的布尔标志不接受该形式。
-    - 选项可出现在操作数之间的任意位置（GNU 风格排列），仅首个 ``--`` 具有特殊含义。
+
+    - `--`：选项终止符，其后的 token 均按操作数处理，该终止符本身会被忽略。
+    - `--flag=value` 或 `-p=value`：带子参数的选项支持内联值，等价于 `--flag value`，
+      按第一个 `=` 切分，允许值为空或自身包含 `=`。无子参数的布尔标志仅支持独立形式。
+    - 选项可出现在操作数之间的任意位置（GNU 风格排列），仅首个 `--` 具有特殊含义。
 
     示例：
+
     - 模板：Template([ArgumentPattern('<lang>'), OptionalPattern('-v', [...])])
     - 输入：argv = ["python", "-v"]
     - 输出：MatchedResult({"<lang>": "python", "-v": True}, template, priority)
@@ -566,7 +570,7 @@ def parse_argv(argv: Sequence[str], templates: list["Template"]) -> MatchedResul
                         afters.append(Template([a]))
 
                     else:
-                        # 标志参数仅接受精确匹配，`flag=value` 形式不视为该标志。
+                        # 标志参数仅接受精确匹配，关闭内联值解析。
                         found = _find_option(argv_copy, a.name, allow_inline=False)
                         parsed_argv[a.name] = found is not None
                         if found is not None:

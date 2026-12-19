@@ -1,6 +1,6 @@
 {
     "exchange_rate.help": "根据当日汇率换算货币金额。",
-    "exchange_rate.help.desc": "汇率转换工具。",
+    "exchange_rate.help.desc": "此模块用于按当日汇率换算货币金额。",
     "exchange_rate.help.regex.desc": "[<amount>] <base>(兑|换)<target> 换算货币金额。",
     "exchange_rate.message": "${amount} ${base} = ${exchange_rate} ${target}\n（${time}，仅供参考）",
     "exchange_rate.message.invalid.unit": "无效的货币单位：${unit}",

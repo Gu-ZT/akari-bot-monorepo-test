@@ -1,5 +1,5 @@
 name: 错误报告
-description: 发现机器人的功能出现问题。
+description: 报告机器人运行中出现的错误或异常行为。
 title: "[BUG]: "
 labels: ["bug"]
 assignees:
@@ -9,22 +9,22 @@ body:
   - type: markdown
     attributes:
       value: |
-        看起来出了些问题……抱歉！请在下方描述一下到底什么出错了。
+        如果你在使用机器人时遇到错误，请在下方尽量完整地填写问题信息，以便维护者排查。
 
-        另外，此处不接受关于本地化（简体中文除外）的问题和建议，如有需要请移步 [Weblate](https://hosted.weblate.org/engage/akaribot)。
+        简体中文以外的本地化问题与建议，请前往 [Weblate](https://hosted.weblate.org/engage/akaribot) 提交。
   - type: checkboxes
     id: preflight
     attributes:
-      label: 开始之前……
-      description: 让我们看看你的登机牌准备好了吗
+      label: 提交前确认
+      description: 提交报告前，请确认以下事项。
       options:
-        - label: 我已在 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues) 中搜索过我的问题，确定无人提出过此问题或提供其他解决方法。
+        - label: 我已在 [Issue](https://github.com/Teahouse-Studios/akari-bot/issues) 列表中搜索过，确认尚未有人报告过相同问题或提供解决方法。
           required: true
   - type: dropdown
     id: platform
     attributes:
       label: 聊天平台
-      description: 小可在哪个平台出错了？
+      description: 请选择出现问题的平台。
       options:
         - QQ（OneBot）
         - QQ（官方）
@@ -40,23 +40,23 @@ body:
     id: user-id
     attributes:
       label: 用户 ID
-      description: 你的用户 ID，可使用 `whoami` 命令查看。
-      placeholder: e.g. QQ|10000
+      description: 你的用户 ID，可使用 `~whoami` 命令查看。
+      placeholder: 例如 QQ|10000
     validations:
       required: true
   - type: input
     id: group-id
     attributes:
       label: 场景 ID
-      description: 你的场景 ID，可使用 `whoami` 命令查看。
-      placeholder: e.g. QQ|Group|1000000
+      description: 你的场景 ID，可使用 `~whoami` 命令查看。
+      placeholder: 例如 QQ|Group|1000000
     validations:
       required: true
   - type: textarea
     id: throw
     attributes:
       label: 错误信息
-      description: 请复制粘贴机器人的异常信息（若有）。
+      description: 若机器人返回了异常信息，请完整复制粘贴到此处。
       placeholder: |
         执行命令时发生错误：
         异常测试。
@@ -69,14 +69,14 @@ body:
     attributes:
       label: 错误描述
       description: 请描述你遇到的具体问题。
-      placeholder: 我正在执行 `~github search 小可`，但是却弹出了这个信息。
+      placeholder: 执行 `~github search 小可` 后，机器人返回了上述异常信息。
     validations:
       required: true
   - type: textarea
     id: reproducing
     attributes:
       label: 复现方法
-      description: 你是如何触发这个问题的。
+      description: 请按顺序列出复现该问题的操作步骤。
       placeholder: |
         1. 执行 `~github search 小可`
         2. 触发异常
@@ -85,8 +85,8 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: 本应发生的结果
-      description: 你认为本应发生的结果。
+      label: 预期结果
+      description: 请描述正常情况下预期的输出结果。
       placeholder: 返回 GitHub 上“小可”的搜索结果。
     validations:
       required: true
@@ -94,14 +94,14 @@ body:
     id: screenshots
     attributes:
       label: 截图
-      description: 如果有截图的话，在这里上传吧。
+      description: 若有相关截图，可在此处上传。
     validations:
       required: false
   - type: textarea
     id: other
     attributes:
       label: 备注
-      description: 还想告诉我们什么？
-      placeholder: 什么都可以哦，没有就算了吧。
+      description: 可在此补充其他需要说明的信息。
+      placeholder: 可补充运行环境、版本号或其他上下文信息。
     validations:
       required: false

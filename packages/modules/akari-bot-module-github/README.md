@@ -1,10 +1,10 @@
 # akari-bot-module-github
 
-查询 GitHub 仓库、用户与组织，并按照关键词搜索仓库。
+`akari-bot-module-github` 是 AkariBot 的 GitHub 查询模块，用于查询仓库、用户与组织信息，并支持按关键词搜索仓库。
 
 ## 安装
 
-Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。请运行以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-github

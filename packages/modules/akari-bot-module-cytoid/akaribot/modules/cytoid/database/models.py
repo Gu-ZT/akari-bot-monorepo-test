@@ -8,10 +8,10 @@ table_prefix = "module_cytoid_"
 
 class CytoidBindInfo(DBModel):
     """
-    Cytoid 用户绑定信息数据模型。
+    Cytoid 账号绑定信息数据模型。
 
-    :param union_id: 绑定的用户联合 ID。
-    :param username: 绑定的用户名。
+    :param union_id: 绑定的发送者 Union ID。
+    :param username: 绑定的 Cytoid 用户名。
     """
 
     union_scope = UNION_SCOPE_SENDER

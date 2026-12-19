@@ -55,7 +55,7 @@ class ProcessRecord:
     :param started_at: 启动时间，用于展示的本机时间字符串。
     :param exit_code: 退出码。仍在运行或未曾启动时为空。
     :param state: ``running`` / ``stopped`` / ``exited`` / ``unknown``。
-    :param origin: 记录来源，如 ``当前界面启动``、``外部进程`` 或 ``模拟对象``。
+    :param origin: 记录来源，例如“当前界面启动”“外部进程”或“模拟对象”。
     :param detail: 备注，通常是启动命令或锁文件路径。
     """
 
@@ -85,7 +85,7 @@ class RunResult:
     """一次启动或停止操作的结果。
 
     :param ok: 操作是否成功。
-    :param message: 一行结论，用于状态栏与通知。
+    :param message: 单行结论，用于状态栏与通知。
     :param detail: 失败时的补充信息，或成功时的命令与日志路径。
     """
 
@@ -114,9 +114,9 @@ class RunSource(Protocol):
 class StaticRunSource:
     """进程内模拟数据源，启动与停止操作仅累加调用次数并更新状态。
 
-    :param records: 初始状态表。默认生成一行“已停止”。
-    :param running_pid: 启动成功后上报的 PID。
-    :param stop_exit_code: 停止后上报的退出码。
+    :param records: 初始状态表。默认生成 1 条状态为“已停止”的记录。
+    :param running_pid: 启动成功后返回的 PID。
+    :param stop_exit_code: 停止后返回的退出码。
     :param results: 覆盖 ``start`` / ``stop`` / ``restart`` 的返回值。指定结果时保留现有状态表。
     """
 
@@ -222,14 +222,14 @@ class RunSourceError(RuntimeError):
 class SubprocessRunSource:
     """查询实例运行状态并控制实例的启动与停止。
 
-    状态探测在进程内读取锁文件与持锁进程记录，启动、停止与重启通过 ``akaribot run`` 子进程完成。
+    状态检查默认在进程内读取锁文件与持锁进程记录，启动、停止与重启通过 ``akaribot run`` 子进程完成。
     实例进程使用独立会话，界面退出后继续运行。
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param start: 向上查找的起点，默认为当前工作目录。
-    :param timeout: 单次 CLI 调用的秒数上限。
-    :param stop_timeout: 传递给 CLI 的停止等待秒数。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param timeout: 单次 CLI 调用的超时秒数。
+    :param stop_timeout: 传递给 CLI 的停止最长等待秒数。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -314,7 +314,7 @@ class SubprocessRunSource:
         return RunResult(True, i18n.t("cli.tui.run.msg_restarted_with", message=started_message), detail)
 
     def probe_running(self) -> bool | None:
-        """探测实例是否在运行。探测失败返回 ``None``。"""
+        """检查实例是否正在运行。检查失败时返回 ``None``。"""
         try:
             state = self._state()
         except RunSourceError as error:
@@ -549,7 +549,7 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
             self.set_interval(self.status_interval, self._on_tick)
 
     def focus_primary(self) -> None:
-        """聚焦该页，供上层在页面切换时调用。"""
+        """聚焦该页面，供上层在页面切换时调用。"""
         compat.focus_now(self)
 
     @property
@@ -575,18 +575,18 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
     def refresh_status(self, *, manual: bool = False) -> None:
         """后台刷新运行状态，同一时刻仅保留最新请求。
 
-        :param manual: 是否为手动触发的刷新。轮询不重置待确认状态，手动刷新才会重置。
+        :param manual: 是否为手动触发的刷新。仅手动刷新会重置待确认状态。
         """
         self.run_worker(partial(self._refresh, manual=manual), group="run-status", exclusive=True)
 
     async def _refresh(self, *, manual: bool = False) -> None:
-        # 定时周期轮询不得使正在确认的操作失效。
+        # 仅手动刷新重置待确认状态，避免定时轮询中断当前确认流程。
         if manual:
             self._pending.reset()
         try:
             records = tuple(await asyncio.to_thread(self.source.status))
-        except Exception as error:  # noqa: BLE001 - 数据源异常都不应中断界面。
-            # 状态读取失败时，待确认操作失效。
+        except Exception as error:  # noqa: BLE001 - 数据源异常均不应中断界面。
+            # 状态读取失败后当前操作前提失效，因此重置待确认状态。
             self._pending.reset()
             self.last_error = f"{type(error).__name__}: {error}"
             self._records = ()
@@ -886,7 +886,7 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
         if not self._pending.accept("more"):
             return
         options = [("foreground", i18n.t("cli.tui.run.label_foreground"))]
-        # 实例运行时不能再启动指定适配器，菜单不列出这一项。
+        # 仅在实例未运行时在菜单中提供启动指定适配器选项。
         if not self.running:
             options.insert(0, ("adapter-start", i18n.t("cli.tui.run.bind_adapter_start")))
         compat.ask_choice(
@@ -906,7 +906,7 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
             self.show_foreground_hint()
 
     def show_foreground_hint(self) -> None:
-        """前台运行会占用终端，界面内仅提供命令。"""
+        """提示前台运行命令。前台运行会占用终端，界面内仅展示可执行命令。"""
         text = i18n.t("cli.tui.run.foreground_hint", command=self._foreground_command())
         compat.notify(self.app, text, severity="warning", title=i18n.t("cli.tui.run.label_foreground"))
         self._set_status(text)
@@ -915,5 +915,5 @@ class RunPage(compat.StatusLogMixin, compat.Vertical):
         self.refresh_status(manual=True)
 
     async def wait_for_idle(self) -> None:
-        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页面发起的后台任务结束，供自动化检查与脚本使用。"""
         await self.app.workers.wait_for_complete()

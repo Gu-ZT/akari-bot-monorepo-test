@@ -63,7 +63,7 @@ _inbound_message_cache: OrderedDict[tuple[str, ...], float] = OrderedDict()
 _ignored_msg_startswith = [
     re.compile(r"^\[.*?聊天记录]\n.*"),
     re.compile(r"^\[卡片消息].*"),
-]  # 此类消息无实际用途，直接忽略。
+]  # 聊天记录与卡片消息文本按原始内容保留，避免误触发命令解析。
 
 
 def _inbound_message_key(message) -> tuple[str, ...] | None:
@@ -97,7 +97,7 @@ def _deduplicate_message(handler):
         if key in _inbound_message_cache:
             Logger.info(f"Skipped duplicate QQBot message: callback={handler.__name__} identity={key}")
             return
-        # 去重必须在首个 await 前记录，且常规消息与提及回调共用同一消息标识。
+        # 必须在首个 await 前记录消息标识，避免常规消息与提及回调并发处理同一消息。
         _inbound_message_cache[key] = now
         while len(_inbound_message_cache) > INBOUND_MESSAGE_CACHE_MAX_SIZE:
             _inbound_message_cache.popitem(last=False)
@@ -114,7 +114,6 @@ def _deduplicate_message(handler):
 def _message_application_ids(message) -> tuple[str | None, str | None]:
     application_id = None
     reply_id = None
-    # QQ 官方 SDK 中该字段名称为 message_scene。
     message_context = getattr(message, "message_scene", None)
     if isinstance(message_context, Mapping):
         ext = message_context.get("ext") or []
@@ -509,8 +508,8 @@ class MyClient(botpy.Client):
             return
         if sender_id in ignored_sender:
             return
-        # QQBot 交互事件不会可靠返回按钮所属消息的 ID。发送阶段将框架生成的虚拟
-        # reply_id 编码至 button data 中，此处恢复后即可复用 SessionTaskManager 的回调匹配。
+        # QQBot 交互事件可能缺少按钮所属消息的 ID。
+        # 发送阶段已通过按钮令牌关联虚拟 reply_id，此处解析后可复用 SessionTaskManager 的回调匹配。
         if send_msg.startswith(BUTTON_TOKEN_PREFIX):
             result = consume_button(send_msg, sender_id)
             if result.status is not ButtonConsumeStatus.SUCCESS:

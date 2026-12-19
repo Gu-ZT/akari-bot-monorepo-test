@@ -7,5 +7,5 @@
   "cli.tui_cmd.headless_modules_empty": "无终端检查（模块页）：数据源 list 调用 ${calls} 次，当前实例无模块记录",
   "cli.tui_cmd.headless_modules_uncalled": "无终端检查（模块页）：未读取数据，数据源 list 调用 ${calls} 次（-1 表示未提供计数）",
   "cli.tui_cmd.headless_page_bad": "无终端检查：当前页面为 ${page}，期望为 ${expected}",
-  "cli.tui_cmd.headless_summary": "样式表 ${origin}，${lines} 行，sha256 ${sha256}，启动 ${startup} ms，首帧 ${first_paint} ms，总耗时 ${ms} ms"
+  "cli.tui_cmd.headless_summary": "样式表 ${origin}，${lines} 行，sha256 ${sha256}，启动 ${startup} 毫秒，首帧 ${first_paint} 毫秒，总耗时 ${ms} 毫秒"
 }

@@ -1307,7 +1307,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="pixel-preview__inspect-block">
             <div class="pixel-preview__row">
-              <span class="pixel-preview__panel-title">三档同步</span>
+              <span class="pixel-preview__panel-title">3 档同步</span>
               <span class="pixel-preview__mono">25 / 50 / 100 px</span>
             </div>
             <canvas

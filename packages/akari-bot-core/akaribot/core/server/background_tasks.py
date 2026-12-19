@@ -91,8 +91,8 @@ async def init_background_task():
     async def _init_petal_reset():
         await reset_petals_if_due()
 
-    # 各项初始化并行执行，并保持结构化并发语义。任一任务意外失败时，TaskGroup
-    # 会取消并等待其余任务，避免父任务结束后浏览器初始化仍在后台继续。
+    # 各项初始化通过 `TaskGroup` 并行执行，保持结构化并发语义。
+    # 任一任务意外失败时会取消并等待其余任务，避免父任务结束后浏览器初始化仍在后台运行。
     async with asyncio.TaskGroup() as group:
         group.create_task(fetch_ip_info(), name="server-ip-info-init")
         group.create_task(_init_web_render(), name="server-web-render-init")

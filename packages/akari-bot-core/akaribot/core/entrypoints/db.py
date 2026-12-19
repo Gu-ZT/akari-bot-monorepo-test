@@ -30,8 +30,8 @@ def _is_installed(dist: str) -> bool:
 
 
 def _owned_tables(dist: str) -> tuple[str, ...]:
-    # purge 属于破坏性操作，表名仅从 manifest 读取并拒绝外部传入，确保各数据表所属的包仅由包自身声明。
-    # 即使直接调用该入口，也无法删除未在 manifest 中声明的数据表。
+    # `purge` 属于破坏性操作，表名仅从 `manifest` 读取并拒绝外部传入，确保各数据表所属的包仅由包自身声明。
+    # 即使直接调用该入口，也无法删除未在 `manifest` 中声明的数据表。
     from akaribot.core.registry import PackageRegistry
 
     PackageRegistry.discover()
@@ -92,7 +92,7 @@ async def _upgrade(package: str | None) -> dict:
         await Tortoise.generate_schemas(safe=True)
         if package is not None:
             discovered = await MigrationRunner.discover()
-            # 迁移记录按包标识存储，core 记录为 "core"，因此将 CLI 传入的 akari-bot-core 映射为 "core"。
+            # 迁移记录按包标识存储，core 记录为 `"core"`，因此将 CLI 传入的 `akari-bot-core` 映射为 `"core"`。
             if package not in discovered and package == "akari-bot-core" and "core" in discovered:
                 package = "core"
             if package not in discovered:
@@ -114,7 +114,7 @@ async def _upgrade(package: str | None) -> dict:
 
 
 async def _purge(package: str) -> dict:
-    # 表不存在时按幂等成功处理，避免卸载流程因目标已达成而中断。
+    # 数据表不存在时按幂等成功处理，避免卸载流程因目标已达成而中断。
     # 如实返回缺失的表名，便于调用方区分本次删除项与执行前即不存在的项。
     from tortoise import Tortoise
 
@@ -218,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return int(exc.code or 0)
     except PurgeError as exc:
-        # 调用方仅解析标准输出，失败原因必须同步写入标准输出的 JSON，避免仅写标准错误而丢失结构化原因。
+        # 调用方仅解析标准输出，失败原因必须同步写入标准输出的 JSON，避免仅写入标准错误而丢失结构化原因。
         if getattr(args, "json", False):
             json.dump(
                 {"dist": args.package, "error": str(exc), "dropped": [], "missing": []}, sys.stdout, ensure_ascii=False

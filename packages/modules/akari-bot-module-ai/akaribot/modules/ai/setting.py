@@ -178,7 +178,7 @@ def get_llm_generation(llm: dict) -> dict:
     """返回模型自定义的生成参数。
 
     采样参数明确设为 null 时会被保留，供端点在调用时省略对应请求字段。
-    未配置的键不会出现，由端点在调用时使用模块默认值。
+    仅包含已配置的键，未配置的参数由端点使用模块默认值。
 
     :param llm: 模型配置。
     :return: temperature、top_p、top_logprobs、reasoning_effort 中已配置项的字典。

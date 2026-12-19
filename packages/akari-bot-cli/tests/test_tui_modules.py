@@ -1078,7 +1078,7 @@ async def _test_log_pane_toggles_and_shows_stream_lines():
 
 
 def _test_pending_confirm_gate():
-    # 防抖窗口内忽略同一目标的重复请求，其他目标和超时请求正常处理。
+    # 防抖间隔内忽略同一目标的重复请求，其他目标和超时请求正常处理。
     gate = compat.PendingConfirm()
     first = gate.accept("x", now=100.0)
     burst = gate.accept("x", now=100.1)
@@ -1145,23 +1145,23 @@ async def _test_reset_pending_hook_clears_gate():
 async def test_tui_modules_available(tester: Tester):
     """cli.tui.modules 可安装列表、安装与卸载交互测试"""
     _use_cli_locale()
-    # 防抖专项用例使用实际窗口，与将延迟设为 0 的交互用例分开运行。
-    await tester.test(_test_pending_confirm_gate, "确认闸门忽略连发并在窗口外放行")
+    # 防抖专项用例使用默认防抖间隔，与将延迟设为 0 的交互用例分开运行。
+    await tester.test(_test_pending_confirm_gate, "待确认检查忽略防抖间隔内的重复触发并在超时后放行")
     # 将防抖延迟设为 0，使交互用例无需等待。防抖行为由专项用例验证。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_lists_everything_by_default, "默认列出已装与未装")
+        await tester.test(_test_lists_everything_by_default, "默认同时列出已安装与未安装模块")
         await tester.test(_test_refresh_keeps_row_highlighted, "刷新后选中行仍然高亮")
-        await tester.test(_test_toggle_filters_to_installed, "开关在全部与只看已装之间切换")
-        await tester.test(_test_uninstalled_record_is_installable, "未装项可安装")
-        await tester.test(_test_install_streams_output_to_status, "安装先问名字再选来源并逐行回显")
-        await tester.test(_test_install_highlighted_record_after_confirm, "光标停在未装项上确认后安装，取消不执行")
-        await tester.test(_test_install_search_term_prefills_dialog, "搜索词预填安装输入框")
-        await tester.test(_test_install_cancelled_by_empty_spec, "安装输入框取消后不动列表")
-        await tester.test(_test_install_git_spec_offers_git_source, "仓库地址只给 git 来源")
-        await tester.test(_test_install_editable_directory_offers_editable_source, "本地目录给可编辑安装")
+        await tester.test(_test_toggle_filters_to_installed, "筛选开关在全部模块与仅查看已安装模块之间切换")
+        await tester.test(_test_uninstalled_record_is_installable, "未安装项可触发安装")
+        await tester.test(_test_install_streams_output_to_status, "安装操作先输入名称再选择来源并逐行显示输出")
+        await tester.test(_test_install_highlighted_record_after_confirm, "高亮未安装项时确认后执行安装，取消时不执行")
+        await tester.test(_test_install_search_term_prefills_dialog, "搜索词预先填充至安装输入框")
+        await tester.test(_test_install_cancelled_by_empty_spec, "取消安装输入框后保持列表不变")
+        await tester.test(_test_install_git_spec_offers_git_source, "仓库地址仅提供 Git 安装来源")
+        await tester.test(_test_install_editable_directory_offers_editable_source, "本机目录提供可编辑安装选项")
         await tester.test(_test_install_unknown_spec_is_rejected, "无法识别的安装目标直接拒绝")
-        await tester.test(_test_git_address_split, "仓库地址拆出 ref 与 subdirectory")
-        await tester.test(_test_single_uninstall_opens_options, "单个卸载一次按键即弹处置方式")
+        await tester.test(_test_git_address_split, "仓库地址正确解析 ref 与 subdirectory")
+        await tester.test(_test_single_uninstall_opens_options, "单个卸载触发时立即弹出处置方式选择框")
         await tester.test(_test_uninstall_streams_output_to_status, "卸载确认后输出逐行显示到状态栏")
     return tester
 
@@ -1172,41 +1172,43 @@ async def test_tui_modules_operations(tester: Tester):
     _use_cli_locale()
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_failed_install_reports_detail, "失败时展示输出尾部")
-        await tester.test(_test_available_failure_keeps_installed_list, "可安装集合失败不清空列表")
-        await tester.test(_test_stream_operation_failure_becomes_result, "数据源异常转成结果展示")
-        await tester.test(_test_update_entry_points_open_choice, "U 与按钮都弹出更新范围选择")
-        await tester.test(_test_update_covers_installed_selection, "选「更新选中项」逐个更新已装项")
-        await tester.test(_test_update_only_targets_installed, "更新只作用于已装项")
-        await tester.test(_test_update_all_dispatches_all_flag, "选「更新全部」下发 --all")
-        await tester.test(_test_update_without_target_offers_all_only, "没有可更新目标时只给全量更新")
-        await tester.test(_test_update_hint_warns_and_cancel_changes_nothing, "提示写明全量更新耗时且取消无副作用")
-        await tester.test(_test_update_argv_passes_yes, "更新带 --yes 调用 CLI")
+        await tester.test(_test_available_failure_keeps_installed_list, "可安装列表读取失败时保留已安装列表")
+        await tester.test(_test_stream_operation_failure_becomes_result, "数据源异常转换为失败结果展示")
+        await tester.test(_test_update_entry_points_open_choice, "按 U 键与点击更新按钮均弹出更新范围选择框")
+        await tester.test(_test_update_covers_installed_selection, "选择“更新选中项”时逐个更新已安装项")
+        await tester.test(_test_update_only_targets_installed, "更新仅作用于已安装项")
+        await tester.test(_test_update_all_dispatches_all_flag, "选择“更新全部”时传入 --all")
+        await tester.test(_test_update_without_target_offers_all_only, "无可更新目标时仅提供全部更新")
+        await tester.test(_test_update_hint_warns_and_cancel_changes_nothing, "提示写明全部更新范围且取消后无副作用")
+        await tester.test(_test_update_argv_passes_yes, "更新操作携带 --yes 调用 CLI")
         await tester.test(_test_update_all_argv_passes_all_and_yes, "全量更新按 update --all --yes 调用 CLI")
-        await tester.test(_test_uninstall_argv_passes_data_options, "卸载把 --purge-data 拼进 argv")
-        await tester.test(_test_install_argv_for_git_and_editable, "git 与可编辑安装拼出对应 argv")
-        await tester.test(_test_subprocess_source_streams_and_reports, "真源逐行回调并给出结论")
-        await tester.test(_test_subprocess_source_timeout, "真源超时按数据源错误上报")
+        await tester.test(_test_uninstall_argv_passes_data_options, "卸载操作将 --purge-data 拼接至命令参数")
+        await tester.test(_test_install_argv_for_git_and_editable, "Git 与可编辑安装生成对应命令行参数")
+        await tester.test(_test_subprocess_source_streams_and_reports, "子进程数据源逐行回调输出并返回结果")
+        await tester.test(_test_subprocess_source_timeout, "子进程数据源超时抛出 ModuleSourceError")
     return tester
 
 
 @func_case
 async def test_tui_modules_details_and_layout(tester: Tester):
-    """cli.tui.modules 详情元信息、装载切换与窄屏布局测试"""
+    """cli.tui.modules 详情元信息、加载切换与窄屏幕终端布局测试"""
     _use_cli_locale()
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_relative_root_is_resolved, "相对实例根解析为绝对路径")
+        await tester.test(_test_relative_root_is_resolved, "相对实例根目录解析为绝对路径")
         await tester.test(_test_detail_shows_manifest_metadata, "详情展示 manifest 元数据")
         await tester.test(_test_detail_falls_back_when_manifest_missing, "manifest 缺失才显示未声明")
-        await tester.test(_test_load_cell_counts_loaded_modules, "列表按模块数展示装载状态")
-        await tester.test(_test_toggle_load_loads_when_partly_unloaded, "有未装载模块时按 e 装载整包")
-        await tester.test(_test_toggle_load_unloads_when_all_loaded, "全部已装载时按 e 卸载整包")
-        await tester.test(_test_toggle_load_ignores_uninstalled, "未装项不参与装载")
+        await tester.test(_test_load_cell_counts_loaded_modules, "列表按模块数量展示加载状态")
+        await tester.test(_test_toggle_load_loads_when_partly_unloaded, "存在未加载模块时按 e 键加载整包")
+        await tester.test(_test_toggle_load_unloads_when_all_loaded, "全部已加载时按 e 键卸载整包")
+        await tester.test(_test_toggle_load_ignores_uninstalled, "未安装项不参与加载切换")
         await tester.test(_test_columns_header_aligns_with_rows, "列表表头与行对齐")
-        await tester.test(_test_action_buttons_fit_narrow_screen, "80 列下五个动作按钮都在页内")
-        await tester.test(_test_search_remains_visible_with_full_catalog, "完整模块列表在窄屏下可输入搜索")
-        await tester.test(_test_purge_requires_typed_confirmation, "清理配置与数据需输入分发名确认")
-        await tester.test(_test_low_frequency_bindings_stay_out_of_footer, "低频键位不进页脚")
-        await tester.test(_test_log_pane_toggles_and_shows_stream_lines, "点击状态栏或按 l 展开收起操作日志")
-        await tester.test(_test_pending_invalidated_by_refresh_and_selection, "刷新、换选中项与清选区作废防抖记录")
-        await tester.test(_test_reset_pending_hook_clears_gate, "切页钩子清掉防抖记录")
+        await tester.test(_test_action_buttons_fit_narrow_screen, "80 列宽度下 5 个操作按钮均在页面内")
+        await tester.test(_test_search_remains_visible_with_full_catalog, "完整模块列表在窄屏幕终端下可输入搜索")
+        await tester.test(_test_purge_requires_typed_confirmation, "清理配置与数据需要手动输入包名确认")
+        await tester.test(_test_low_frequency_bindings_stay_out_of_footer, "低频快捷键未显示在页脚中")
+        await tester.test(_test_log_pane_toggles_and_shows_stream_lines, "点击状态栏或按 l 键展开或收起操作日志")
+        await tester.test(
+            _test_pending_invalidated_by_refresh_and_selection, "刷新、切换选中项与清空已选项后重置防抖记录"
+        )
+        await tester.test(_test_reset_pending_hook_clears_gate, "切换页面钩子重置防抖记录")
     return tester

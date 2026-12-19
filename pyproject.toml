@@ -1,12 +1,12 @@
-# monorepo 根目录为虚拟工作区，仅作工作区管理入口并跳过发布。依赖按照成员包声明在各成员的 pyproject.toml 中，
-# 该文件仅声明成员、workspace 内的版本来源，以及整个仓库的工具配置。
+# 根目录为虚拟工作区，用于统一管理成员包、工作区内的包来源与整个仓库的工具配置。
+# 各成员包的依赖分别声明在各自的 pyproject.toml 中。
 
-# packages/* 会匹配到 adapters/ 与 modules/ 2 个容器目录（它们不是包），因此按照前缀限制范围。
+# packages/* 会匹配到 adapters/ 与 modules/ 2 个分组目录，因此按包名前缀限制成员范围。
 [tool.uv.workspace]
 members = ["packages/akari-bot-*", "packages/adapters/*", "packages/modules/*"]
 
 [tool.uv.sources]
-# 资源包不在索引上，成员对它的依赖必须明确指向工作区成员，uv 才会正确识别该依赖关系。
+# 以下成员包由当前工作区提供，明确声明 workspace 来源以确保 uv 从本仓库解析依赖。
 akari-bot-assets-brand = { workspace = true }
 akari-bot-assets-emotes = { workspace = true }
 akari-bot-assets-fonts = { workspace = true }
@@ -22,14 +22,14 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-# 单元测试使用 pytest，包内测试与集成用例仍由 tester.py 运行。
+# 单元测试由 pytest 运行，包内测试与集成用例由 akaribot.testing 运行。
 testpaths = ["tests/unit"]
 markers = ["akari_timeout: 覆盖单个测试的超时秒数"]
 filterwarnings = ["ignore:cannot collect test class:pytest.PytestCollectionWarning"]
 
 [tool.ruff]
 line-length = 120
-# 根目录 pyproject.toml 无 [project]，target-version 无法通过 requires-python 推导，必须明确声明。
+# 根目录 pyproject.toml 未声明 [project]，target-version 无法通过 requires-python 推导，必须明确声明。
 target-version = "py312"
 
 [tool.ruff.lint]

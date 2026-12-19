@@ -267,7 +267,7 @@ def _test_cron_trigger_uses_core_offset():
 
 @func_case
 async def test_scheduler_mock(tester: Tester):
-    """计划任务 Mock 工具测试"""
+    """计划任务模拟工具与调度器生命周期测试"""
     await tester.test(_test_get_scheduled_tasks_has_structure, "get_scheduled_tasks 字段结构")
     await tester.test(_test_schedule_triggers_are_valid, "触发器类型有效")
     await tester.test(_test_run_schedule_function_with_noop, "run_schedule_function 空函数")

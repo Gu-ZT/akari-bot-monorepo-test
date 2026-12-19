@@ -15,10 +15,10 @@ class gameProgress04:
     """历史章节是否已完成。"""
 
     alreadyShowCollectionTip: Bit
-    """是否展示收藏品 Tip。"""
+    """是否已展示收藏品提示。"""
 
     alreadyShowAutoUnlockINTip: Bit
-    """是否展示自动解锁 IN Tip。"""
+    """是否已展示自动解锁 IN 提示。"""
 
     completed: String
     """剧情完成状态（用于显示全部歌曲与课题模式入口）。"""
@@ -26,10 +26,10 @@ class gameProgress04:
     songUpdateInfo: VarInt
 
     challengeModeRank: ShortInt
-    """课题分"""
+    """课题分。"""
 
     money: Money
-    """Data 值"""
+    """Data 值。"""
 
     unlockFlagOfSpasmodic: Annotated[str, Bits[4]]
     """Spasmodic 解锁"""
@@ -47,13 +47,13 @@ class gameProgress04:
     """Random 切片解锁"""
 
     chapter8UnlockBegin: Bit
-    """第八章入场"""
+    """第八章入场状态。"""
 
     chapter8UnlockSecondPhase: Bit
-    """第八章第二阶段"""
+    """第八章第二阶段状态。"""
 
     chapter8Passed: Bit
-    """第八章通过"""
+    """第八章通过状态。"""
 
     chapter8SongUnlocked: Annotated[str, Bits[6]]
     """第八章各曲目解锁"""
@@ -74,10 +74,10 @@ class gameProgress03:
     """历史章节是否已完成。"""
 
     alreadyShowCollectionTip: Bit
-    """是否展示收藏品 Tip。"""
+    """是否已展示收藏品提示。"""
 
     alreadyShowAutoUnlockINTip: Bit
-    """是否展示自动解锁 IN Tip。"""
+    """是否已展示自动解锁 IN 提示。"""
 
     completed: String
     """剧情完成状态（用于显示全部歌曲与课题模式入口）。"""
@@ -85,10 +85,10 @@ class gameProgress03:
     songUpdateInfo: VarInt
 
     challengeModeRank: ShortInt
-    """课题分"""
+    """课题分。"""
 
     money: Money
-    """Data 值"""
+    """Data 值。"""
 
     unlockFlagOfSpasmodic: Annotated[str, Bits[4]]
     """Spasmodic 解锁"""
@@ -106,13 +106,13 @@ class gameProgress03:
     """Random 切片解锁"""
 
     chapter8UnlockBegin: Bit
-    """第八章入场"""
+    """第八章入场状态。"""
 
     chapter8UnlockSecondPhase: Bit
-    """第八章第二阶段"""
+    """第八章第二阶段状态。"""
 
     chapter8Passed: Bit
-    """第八章通过"""
+    """第八章通过状态。"""
 
     chapter8SongUnlocked: Annotated[str, Bits[6]]
     """第八章各曲目解锁"""

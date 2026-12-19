@@ -105,8 +105,8 @@ async def _test_update_report_supports_english_locale():
 
 @func_case
 async def test_update_delegation(tester: Tester):
-    await tester.test(_test_chat_update_defers_runtime_and_reports_restart, "聊天内更新延迟维护并回报重启")
-    await tester.test(_test_cancelled_update_reaps_cli_subprocess, "取消更新委托时清收 CLI 子进程")
+    await tester.test(_test_chat_update_defers_runtime_and_reports_restart, "聊天内更新延迟维护并反馈重启")
+    await tester.test(_test_cancelled_update_reaps_cli_subprocess, "取消更新委托时清理 CLI 子进程")
     await tester.test(_test_cli_output_uses_utf8, "更新子进程与结果解析统一使用 UTF-8")
     await tester.test(_test_update_report_supports_english_locale, "更新报告按会话语言输出英文")
     return tester

@@ -10,7 +10,7 @@ submenu: 钩子
 | 入口 | 优先级 | 行为 |
 | --- | --- | --- |
 | `SESSION_READY` | 10 | 丢弃 `ignored_sender`、同场景其他机器人、黑名单用户与被当前场景限制用户的消息 |
-| `COMMAND_PREPARE` | 5 | 场景冷却，非管理员在 `cooldown_time` 内仅接收一次提示 |
+| `COMMAND_PREPARE` | 5 | 场景冷却，非管理员在 `cooldown_time` 内仅接收 1 次提示 |
 | `COMMAND_PREPARE` | 30 | 模块匹配，检查权限、平台能力、场景启用状态与自动启用确认 |
 | `COMMAND_ROUTE` | 20 | 禁止发言场景仅放行 `mute` |
 | `COMMAND_BEFORE_EXECUTE` | 10 | 命令级权限校验 |

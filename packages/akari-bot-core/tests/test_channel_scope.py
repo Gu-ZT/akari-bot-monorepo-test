@@ -33,7 +33,7 @@ async def _states_shared(prefix: str) -> tuple[bool, bool, bool]:
     _cd_dict.clear()
     SessionTaskManager._task_list.clear()
 
-    # check() 仅根据底层字典是否包含内容判断，无法用于观测所属范围，因此直接比对冷却桶本身。
+    # `check()` 仅根据底层字典是否包含内容判断，无法用于观测所属范围，因此直接比对冷却桶本身。
     shared_cooldown = (
         CoolDown("probe", first, delay=60, whole_target=True)._get_cd_dict()
         is CoolDown("probe", second, delay=60, whole_target=True)._get_cd_dict()
@@ -246,11 +246,11 @@ async def _test_parser_command_cooldown_overrides_global():
 @func_case
 async def test_channel_scope(tester: Tester):
     """core 的 Union 与消息通道作用域测试"""
-    await tester.test(_test_states_isolated_across_channels, "跨通道内存态隔离测试")
-    await tester.test(_test_states_shared_within_channel, "同通道内存态共享测试")
+    await tester.test(_test_states_isolated_across_channels, "跨通道内存状态隔离测试")
+    await tester.test(_test_states_shared_within_channel, "同通道内存状态共享测试")
     await tester.test(_test_play_state_running_lifecycle, "游戏状态异常清理与新局隔离测试")
-    await tester.test(_test_play_state_disable_cancels_pending_wait, "停局时取消挂起等待测试")
-    await tester.test(_test_petal_quota_shared_across_platforms, "花瓣额度按 union 共享测试")
+    await tester.test(_test_play_state_disable_cancels_pending_wait, "退出游戏状态时取消等待中的任务测试")
+    await tester.test(_test_petal_quota_shared_across_platforms, "花瓣额度按 Union 共享测试")
     await tester.test(
         _test_parser_cooldown_shared_within_channel_and_user_union,
         "Parser 冷却按通道和用户 Union 共享测试",

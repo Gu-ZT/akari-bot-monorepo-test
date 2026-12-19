@@ -109,7 +109,7 @@ def follow_file(
     should_stop: Callable[[], bool] | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """从 ``offset`` 起持续读取新增行并传递至 ``emit`` 回调，直至 ``should_stop`` 返回 True。
+    """从 ``offset`` 起持续读取新增行并传递至 ``emit`` 回调，直至 ``should_stop`` 返回 ``True``。
 
     :param path: 日志文件路径。
     :param offset: 起始字节偏移量。

@@ -161,7 +161,7 @@ async def _test_converter_strips_image_cached_b64_when_backed() -> bool:
             and polymorphic["cached_b64"] is None
             and chain_data["values"][0]["cached_b64"] is None
             and remote_data["cached_b64"] is None
-            # 序列化剥离仅作用于导出副本，不应清空发送进程原对象的本地缓存。
+            # 序列化剥离仅作用于导出副本，发送进程原对象的缓存保持不变。
             and local_image.cached_b64 == encoded
         )
     finally:
@@ -213,10 +213,10 @@ async def _test_download_image_blocks_private_ip_without_retry() -> bool:
 
 @func_case
 async def test_media_elements(tester: Tester):
-    """媒体元素与 media 工具的错误语义。"""
+    """媒体元素与 media 工具的错误语义测试。"""
     await tester.test(_test_image_element_missing_file_raises, "本地图片缺失时 ImageElement.get 抛出 FileNotFoundError")
-    await tester.test(_test_image_element_get_image_accepts_png, "响应体为图片时下载落盘")
-    await tester.test(_test_image_element_get_image_rejects_non_image, "响应体非图片时下载失败且不落盘")
+    await tester.test(_test_image_element_get_image_accepts_png, "响应体为图片时下载并写入磁盘")
+    await tester.test(_test_image_element_get_image_rejects_non_image, "响应体非图片时下载失败且不写入磁盘")
     await tester.test(_test_download_image_blocks_private_ip_without_retry, "download_image 立即拦截内网地址且不重试")
     await tester.test(_test_resolve_media_path_skips_failed_download, "resolve_media_path 跳过下载失败图片")
     await tester.test(_test_resolve_media_path_for_local_media_files, "resolve_media_path 解析本地音视频")

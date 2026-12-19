@@ -1,11 +1,11 @@
 """脚手架。
 
-``akaribot new module <name>`` 根据交互选项生成模块包，包含分发元数据、包清单、源码、locale，以及可选的配置、
+``akaribot new module <name>`` 根据交互选项生成模块包，包含包元数据、包清单、源码、locale，以及可选的配置、
 数据库、测试与发布工作流文件。
 
 交互问答中的每一项均对应一个命令行选项，指定 ``--non-interactive`` 时仅使用命令行选项与默认值，跳过全部交互提问。
 
-``akaribot new adapter <name>`` 使用同一套交互问答与渲染机制生成平台适配器包，包含 info、features、
+``akaribot new adapter <name>`` 使用同一套交互问答与渲染机制生成平台适配器包。生成的包包含 info、features、
 context、bot 4 个基础文件及可选的配置模板，结构与 ``packages/adapters/`` 下既有适配器一致。
 
 模板来自仓库内的 ``templates/module/`` 与 ``templates/adapter/``，渲染规则参见 ``templates/README.md``，
@@ -174,7 +174,7 @@ class ConfigField:
 
     :param name: 字段名称，同时用作配置表的键与 locale 配置注释的键名后缀。
     :param annotation: 类型标注，取值来自 ``FIELD_TYPES``。
-    :param default: 默认值字面量，直接写入 config.py。
+    :param default: 默认值字面量，直接写入 ``config.py``。
     """
 
     name: str
@@ -187,14 +187,14 @@ class AdapterPlan:
     """一次适配器生成的交互选项配置。
 
     :param name: 适配器名称，同时用作目录名、entry point 名称、配置表后缀与 locale 键前缀。
-    :param platform_name: 平台显示名称，写入 info.py 并通过 ``Info.resolve_client_name()`` 生成前缀。
+    :param platform_name: 平台显示名称，写入 ``info.py`` 并通过 ``Info.resolve_client_name()`` 生成前缀。
     :param desc: 适配器简短说明。
     :param author: 作者名称。
     :param license: 许可证标识。
     :param features: 平台能力开关，按录入顺序排列。
-    :param has_config: 是否生成 config.py 与 manifest 的配置表声明。
+    :param has_config: 是否生成 ``config.py`` 与 manifest 的配置表声明。
     :param config_fields: 非机密的配置字段。
-    :param credential_fields: 登录信息字段，写入 secret 表与 manifest 的 credential_fields。
+    :param credential_fields: 登录信息字段，写入 ``secret`` 表与 manifest 的 ``credential_fields``。
     """
 
     name: str
@@ -598,7 +598,7 @@ def unique_token(token: str, module_name: str, used: set[str]) -> str:
 
     :param token: 原始简称。
     :param module_name: 模块名称。
-    :param used: 已占用的 locale 键集合，函数就地更新。
+    :param used: 已占用的 locale 键集合，该函数就地更新。
     :return: 可用的简称。
     """
     candidate = token
@@ -924,8 +924,8 @@ def field_default(annotation: str, raw: str) -> str:
     """将默认值文本转换为对应类型的 Python 字面量。
 
     :param annotation: 类型名称，取值来自 ``FIELD_TYPES``。
-    :param raw: 默认值文本，空字符串表示使用该类型的默认空值（如 ``0``、``0.0``、``False`` 或空集合）。
-    :return: 可直接写入 config.py 的字面量。
+    :param raw: 默认值文本，空字符串表示使用该类型的默认空值（例如 ``0``、``0.0``、``False``、``[]`` 或空字符串）。
+    :return: 可直接写入 ``config.py`` 的字面量。
     :raises ValueError: 文本无法按该类型解析。
     """
     text = raw.strip()

@@ -49,6 +49,8 @@ def _test_instance_persona_override_bundled_default():
 
 @func_case
 async def test_ai_instructions(tester: Tester):
-    await tester.test(_test_instance_instructions_override_bundled_default, "实例全局提示词优先且缺失时使用包内默认")
-    await tester.test(_test_instance_persona_override_bundled_default, "实例人格化提示词优先且缺失时使用包内默认")
+    await tester.test(
+        _test_instance_instructions_override_bundled_default, "实例系统提示词优先，缺失时使用包内默认文件"
+    )
+    await tester.test(_test_instance_persona_override_bundled_default, "实例人格提示词优先，缺失时使用包内默认文件")
     return tester

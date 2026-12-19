@@ -1,4 +1,4 @@
-"""Discord 按钮点击回调处理。"""
+"""Discord 按钮与操作文本交互回调处理。"""
 
 from typing import cast
 
@@ -21,7 +21,7 @@ _BUTTON_ERROR_KEYS = {
 
 @define(frozen=True)
 class DiscordActionTextContext:
-    """保留 Modal 交互发起者，并按需携带原消息引用。"""
+    """保存模态框交互发起者，并按需携带原消息引用。"""
 
     interaction: discord.Interaction
     message: discord.Message | None = None
@@ -90,7 +90,7 @@ async def handle_action_text_submit(
     origin_message: discord.Message | None,
     ctx_slot: int = 0,
 ) -> None:
-    """将 Discord Modal 中编辑后的命令作为输入消息重新进入消息流程。"""
+    """将 Discord 模态框中编辑后的命令作为输入消息提交至消息处理流程。"""
     if not interaction.response.is_done():
         await interaction.response.defer()
 

@@ -1,4 +1,4 @@
-"""单元测试运行脚本，用于开发阶段运行单个测试入口。"""
+"""测试运行脚本，用于在开发阶段运行单个测试文件或指定测试入口。"""
 
 import asyncio
 import importlib.util
@@ -7,12 +7,12 @@ import sys
 import traceback
 from pathlib import Path
 
-# 以文件路径直接启动时，sys.path 首位是 tests/ 而非项目根目录，必须先补齐项目根目录。akaribot 本身
-# 通过已安装包解析，此处仅为与 tester.py 保持一致的导入环境。
+# 以文件路径直接启动时，sys.path 首位为 tests/ 而非项目根目录，必须先加入项目根目录。
+# akaribot 本身从已安装包导入，此处仅用于使导入环境与 akaribot.testing 保持一致。
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-# 导入 runner 即完成测试环境初始化（配置目录、合并日志目录、语言快照缓存），必须早于任何
-# akaribot.core.* 导入。单入口运行与全量运行因此共用同一套隔离规则。
+# 导入 akaribot.testing.runner 会初始化测试环境（配置目录、合并日志目录、语言快照缓存）。
+# 该导入必须早于任何 akaribot.core.* 模块，使单个入口运行与全量运行共用同一隔离规则。
 from akaribot.testing.runner import cleanup_test_environment  # noqa: E402
 
 from akaribot.testing.mock.database import close_db, init_db  # noqa: E402
@@ -22,11 +22,11 @@ from akaribot.testing.process import run_function_entry  # noqa: E402
 
 
 async def main(path: str, entry: str) -> int:
-    """运行单个测试入口并输出每条用例的结果。
+    """运行测试文件中的指定入口或全部测试入口，并输出每条用例的结果。
 
     :param path: 测试文件路径。
-    :param entry: 入口函数名称。
-    :return: 进程退出码，全部通过为 0。
+    :param entry: 入口函数名称，为空时运行该文件中所有以 test_ 开头的函数。
+    :return: 进程退出码，全部通过时返回 0，存在失败时返回 1。
     """
     await init_db()
     await load_modules(show_logs=False, monkey_patches={"Random": Random()})
@@ -76,7 +76,7 @@ if __name__ == "__main__":
     except Exception:
         traceback.print_exc()
         code = 1
-    # 框架加载的模块会残留未完成的后台任务，为防止正常返回时进程阻塞，此处强制退出。
+    # 框架加载的模块会残留未完成的后台任务，此处强制退出以避免进程在清理阶段阻塞。
     cleanup_test_environment()
     sys.stdout.flush()
     sys.stderr.flush()

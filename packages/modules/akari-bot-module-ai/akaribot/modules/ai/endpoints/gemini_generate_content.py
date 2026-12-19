@@ -154,7 +154,7 @@ def _thinking_config(effort: str | None, model_name: str) -> types.ThinkingConfi
     effort = effort.lower()
     supports_level = _supports_thinking_level(model_name)
     if effort == "none":
-        # Gemini 3 与 2.5 Pro 无法关闭思考，省略配置以使用模型默认行为。
+        # Gemini 3 与 2.5 Pro 无法停用思考，省略配置以使用模型默认行为。
         if supports_level or "pro" in model_name.lower():
             return None
         return types.ThinkingConfig(thinking_budget=0)
@@ -239,7 +239,7 @@ class GeminiGenerateContentEndpoint:
                 raise base.gemini_error(
                     exc, base.GeminiGenerateContentError, base.GeminiGenerateContentRateLimitError
                 ) from exc
-            # 服务端判定签名失效时，使用不包含签名与工具轮次的上下文重试一次。
+            # 服务端判定签名失效时，使用不包含签名与工具轮次的上下文重试 1 次。
             system_instruction, contents, _ = _messages_to_generate_content(
                 messages, self.model_name, replay_parts=False
             )

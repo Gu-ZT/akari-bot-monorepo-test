@@ -8,9 +8,9 @@ order: 40
 
 日常使用通常对应 3 种场景：
 
-- **跨平台合并个人数据**：在私聊中执行 `~bind start` 生成绑定码，再前往另一个平台的私聊执行 `~bind token <绑定码>`。
-- **多机器人同群去重**：先合并场景组，再通过 `~bind channel set <编号>` 将同一现实群聊归入相同消息通道，使命令与推送仅执行一次。
-- **查看当前 ID 与身份**：执行 `~bind whoami` 查看完整用户 ID、场景 ID 与权限角色。
+- **跨平台合并个人数据**：在私聊中执行 <CommandInline command="bind start" /> 生成绑定码，再前往另一个平台的私聊执行 <CommandInline command="bind token <绑定码>" />。
+- **多机器人同群去重**：先合并场景组，再通过 <CommandInline command="bind channel set <编号>" /> 将同一现实群聊归入相同消息通道，使命令与推送仅执行一次。
+- **查看当前 ID 与身份**：执行 <CommandInline command="bind whoami" /> 查看完整用户 ID、场景 ID 与权限角色。
 
 ## 查看身份与绑定
 
@@ -103,7 +103,7 @@ order: 40
 
 此命令使用绑定码完成绑定。在群聊中执行此命令需要具备场景管理员权限。
 
-绑定码仅可在同类场景中使用，跨类型使用会被拒绝。绑定码失效时会返回提示。
+绑定码仅可在同类场景中使用，跨类型使用会被拒绝。绑定码无效或已过期时会返回提示信息。
 
 <ChatExample
   scope="qq.group"
@@ -229,7 +229,7 @@ order: 40
 
 <CommandUsage usage="bind channel priority set <priority>" :params="['priority=主动推送优先级，取值范围 0 到 100 的整数']" permission="admin" />
 
-此命令用于设置当前场景的主动推送优先级。取值范围为 0 到 100 的整数，数值越大越优先。取值越界时返回提示。
+此命令用于设置当前场景的主动推送优先级。取值范围为 0 到 100 的整数，数值越大越优先。取值超出范围时会返回错误提示。
 
 同一条消息通道内的多个场景按优先级从高到低排列。主动推送消息由排在首位的场景发送，该场景的客户端离线时由下一个场景发送。
 
@@ -269,13 +269,13 @@ order: 40
 
 <CommandUsage usage="bind channel probe <token>" :params="['token=一次性握手口令']" permission="public" />
 
-此命令为内部命令，由 `~bind auto` 自动触发以响应握手请求。口令仅可使用一次，使用后失效。
+此命令为内部命令，由 <CommandInline command="bind auto" /> 自动触发以响应握手请求。口令仅可使用一次，使用后失效。
 
 ### `bind channel confirm`
 
 <CommandUsage usage="bind channel confirm <token>" :params="['token=一次性握手口令']" permission="public" />
 
-此命令为内部命令，由 `~bind auto` 自动触发以结束握手。双方确认处于同一场景后，机器人将 2 个场景合并至同一条消息通道。
+此命令为内部命令，由 <CommandInline command="bind auto" /> 自动触发以结束握手。双方确认处于同一场景后，机器人将 2 个场景合并至同一条消息通道。
 
 ## 绑定码与数据规则
 

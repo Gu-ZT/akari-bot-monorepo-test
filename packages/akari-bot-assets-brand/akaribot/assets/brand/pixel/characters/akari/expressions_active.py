@@ -183,7 +183,7 @@ def _tail(elapsed: int, hold: int, fade: int = 240) -> float:
 
 
 def _safe_scale(scale: float, squash: float, body_angle: float, head_angle: float) -> float:
-    # 结合倾角造成的头顶蝴蝶结抬升，约束纵向缩放系数使人物本体始终预留足够的顶边余量。
+    # 结合倾角造成的头顶蝴蝶结抬升，约束纵向缩放系数，使人物本体始终预留足够的顶部边距。
     bow_lift = 0.0028 * max(0.0, -(body_angle + head_angle))
     tilt_extra = 0.0008 * max(0.0, body_angle + head_angle)
     cap = (1.0 - bow_lift - tilt_extra) / max(0.85, 1.0 - squash * 0.88)

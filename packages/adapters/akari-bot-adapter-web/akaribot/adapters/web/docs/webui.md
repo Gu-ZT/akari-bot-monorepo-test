@@ -1,8 +1,8 @@
 # WebUI 控制台
 
-Web 适配器在实例内启动 FastAPI 与 uvicorn 服务，提供控制台和内置 API。控制台通过会话连接机器人，支持发送消息、管理配置、查阅日志与统计数据。
+Web 适配器在实例内启动 FastAPI 与 uvicorn 服务，提供控制台与内置 API。控制台通过会话连接机器人，支持发送消息、管理配置、查阅日志与统计数据。
 
-适配器默认启用，使用实例内服务，不需要平台账号。
+适配器默认启用，使用实例内服务，无需平台账号。
 
 ## 启用与安装
 
@@ -12,19 +12,19 @@ Web 适配器在实例内启动 FastAPI 与 uvicorn 服务，提供控制台和�
 akaribot module add akari-bot-adapter-web
 ```
 
-也可以在 `akaribot init` 时附加 `--adapter web` 参数。`bot_web.enable` 默认为 `true`，安装后随实例启动。
+也可以在执行 `akaribot init` 时指定 `--adapter web` 选项。`bot_web.enable` 默认为 `true`，安装后随实例启动。
 
 前端静态资源优先从实例的 `data/webui/dist` 读取，该目录不存在时使用 `akari-bot-webui` 包。
 
 ## 访问地址
 
-服务默认监听 `127.0.0.1:6485`，控制台地址为 `http://127.0.0.1:6485/webui`。服务启动时会将实际地址写入日志。`web_host` 为 `0.0.0.0` 时，服务还会列出本机网络地址。
+服务默认监听 `127.0.0.1:6485`，控制台地址为 `http://127.0.0.1:6485/webui`。服务启动时将实际地址写入日志。`web_host` 为 `0.0.0.0` 时，服务还会列出本机网络地址。
 
 `web_port` 被占用时，服务从该端口开始，在 `127.0.0.1` 上依次向后尝试，最多尝试 100 个端口。无可用端口时，服务记录 `API port is disabled.` 并结束 Web 适配器进程。
 
-`web_port = 0` 表示禁用服务。服务切换至其他端口后，应以日志中的实际端口访问。
+将 `web_port` 设为 `0` 表示禁用服务。服务切换至其他端口后，请按日志中的实际端口访问。
 
-`enable_https = true` 仅将日志与 `/api/init` 返回的访问协议设置为 `https`。HTTPS/TLS 加密由反向代理处理。
+将 `enable_https` 设为 `true` 仅使日志与 `/api/init` 返回的访问协议变为 `https`，HTTPS/TLS 加密仍由反向代理处理。
 
 ## 配置
 
@@ -40,7 +40,7 @@ akaribot module add akari-bot-adapter-web
 
 密码以 Argon2 哈希保存在 `data/private/web/.password` 中。删除该文件即可重置密码，两步验证与恢复代码也会同时失效。控制台随后恢复为无密码状态，你可以重新登录并配置新密码。
 
-运行中的服务每 30 秒检查一次密码文件，检测到文件被删除时会记录安全事件。
+运行中的服务每 30 秒检查一次密码文件，检测到文件被删除时会记录告警并触发安全事件通知。
 
 <NoticeBox type="danger">
 
@@ -50,18 +50,20 @@ akaribot module add akari-bot-adapter-web
 
 登录与令牌校验接口的防护策略如下：
 
-- 按来源 IP 统计 10 分钟内的登录失败次数，超过 `login_max_attempt` 后封禁该 IP 1 小时。
+- 按来源 IP 统计 10 分钟内的登录失败次数，超过 `login_max_attempt` 后会将该 IP 封禁 1 小时。
 - 同一 10 分钟窗口内失败达到 3 次后，响应延迟逐次增加，最多 5 秒。
 - 登录与令牌校验接口另有每分钟 10 次的频率限制。
 
 令牌有效期为 24 小时。修改密码会更新密码文件的 `last_updated`，已签发的令牌随即失效。
 
-控制台支持基于时间的一次性密码（TOTP）两步验证，启用时会生成 8 个一次性恢复代码。启用两步验证后不能通过 API 清除密码，需要先停用两步验证。
+控制台支持基于时间的一次性密码（TOTP）两步验证，启用时会生成 8 个一次性恢复代码。启用两步验证后，必须先停用两步验证才能通过 API 清除密码。
 
 ## 反向代理与 HTTPS
 
+通过反向代理或公网部署控制台时，请按以下要点配置：
+
 - `forwarded_allow_ips` 指定传递给 uvicorn 的可信反向代理列表，服务仅采信来自该列表的 `X-Forwarded-For` 请求标头，默认仅信任本机。
-  - 反向代理不在本机时，请填入代理服务器地址。
+  - 反向代理位于其他主机时，请填入代理服务器地址。
   - 设为 `["*"]` 表示信任所有来源，请避免在不可控网络中使用。
 - `allow_origins` 控制浏览器的跨源请求访问，为空时仅允许同源访问。
   - 前后端分离部署时，请填入控制台前端的实际来源。
@@ -85,7 +87,7 @@ akaribot module add akari-bot-adapter-web
   - 卸载支持保留数据、清理数据与级联卸载 3 种方式。
 - 适配器：通过 `/api/adapters/*` 列出适配器实例、新增或移除实例、切换 `enable` 并写入单个配置项。写入操作交由 `akaribot adapter` 与 `akaribot config` 执行，修改后需要重启实例才能生效。
 - 文件：浏览与编辑实例的 `assets/`、`data/`、`cache/` 及模块的 `assets/` 与 `data/` 目录，支持上传、新建、重命名、下载与删除文件。媒体文件通过 `/api/media/{token}` 读取。
-- WebRender：查看服务状态，启动或停止服务，并测试渲染。
+- WebRender：查看服务状态，启动、停止或重启服务，并测试渲染。
 - 更新与重启：通过 `/api/update` 与 `/api/restart` 触发实例更新与重启。
 
 内置 API 调用 CLI 时，按 `AKARIBOT_CLI_PATH`、当前 Python 解释器所在目录、`PATH` 的顺序定位 `akaribot` 命令，未找到时返回 503。

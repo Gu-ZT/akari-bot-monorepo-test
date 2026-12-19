@@ -408,7 +408,7 @@ def sync_theme_docs(
     as_json: JsonOption = False,
     instance: InstancePathOption = None,
 ) -> None:
-    """将主题模板子模块（submodule）同步至远端最新提交。"""
+    """将主题模板子模块（submodule）同步至远程最新提交。"""
     target = require_instance(instance)
     try:
         result = sync_theme_submodule(

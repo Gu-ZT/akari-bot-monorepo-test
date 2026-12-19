@@ -1,4 +1,4 @@
-"""wiki 回调所属对象与平台上下文生命周期的回归测试。"""
+"""Wiki 回调所属对象与平台上下文生命周期回归测试。"""
 
 import asyncio
 from types import SimpleNamespace
@@ -296,10 +296,10 @@ async def test_wiki_lifecycle(tester: Tester):
     await tester.test(_test_render_preview_uses_pre_rendered_result, "渲染按钮复用预加载结果")
     await tester.test(_test_render_preview_falls_back_when_preload_fails, "预加载失败后点击时重新渲染")
     await tester.test(_test_section_callback_uses_click_session_and_frozen_page, "章节回调会话与闭包冻结")
-    await tester.test(_test_section_callback_rejects_zero_index, "章节回调拒绝零号索引")
+    await tester.test(_test_section_callback_rejects_zero_index, "章节回调拒绝索引 0")
     await tester.test(_test_forum_callback_uses_click_session_and_frozen_page, "论坛回调会话与闭包冻结")
     await tester.test(_test_background_failure_waits_for_siblings_before_release, "Wiki 后台异常等待同批任务")
-    await tester.test(_test_background_spawn_failure_rolls_back_hold, "Wiki 后台创建失败回滚 hold")
+    await tester.test(_test_background_spawn_failure_rolls_back_hold, "Wiki 后台创建失败时释放已持有的上下文")
     await tester.test(_test_background_hold_failure_skips_creation, "Wiki 上下文不可用时跳过后台任务")
     await tester.test(_test_background_task_is_retained_until_completion, "Wiki 后台任务持有引用")
     await tester.test(_test_query_pages_holds_context_for_entire_query, "Wiki 查询全程保持上下文")

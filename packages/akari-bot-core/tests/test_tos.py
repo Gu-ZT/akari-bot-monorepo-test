@@ -1,4 +1,4 @@
-"""ToS 管理系统单元测试（实现位于 modules/core/hooks/tos.py）。"""
+"""服务条款（ToS）管理系统单元测试（实现位于 modules/core/hooks/tos.py）。"""
 
 import asyncio
 import time
@@ -196,7 +196,7 @@ async def test_tos(tester: Tester):
     await tester.test(_test_check_temp_ban_expired, "check_temp_ban 过期封禁测试")
     await tester.test(_test_remove_temp_ban, "remove_temp_ban 测试")
     await tester.test(_test_abuse_warn_target_sends_message, "abuse_warn_target 发送消息测试")
-    await tester.test(_test_tos_report_delegates_to_send_report, "tos_report 经上报服务分发测试")
+    await tester.test(_test_tos_report_delegates_to_send_report, "tos_report 通过上报服务分发测试")
     await tester.test(_test_tos_report_email_takes_priority, "tos_report 邮件上报优先测试")
     await tester.test(_test_temp_ban_shared_by_sender_union, "临时封禁按用户 Union 共享测试")
     await tester.test(_test_rate_bucket_shared_by_sender_union, "ToS 令牌桶按用户 Union 共享测试")
@@ -396,7 +396,7 @@ async def _test_same_bucket_keys_are_bounded():
             if not isinstance(over_limit, Stop) or len(long_keys) != 1 or len(long_keys[0]) > 71:
                 return False
 
-            # 即使反复传入不同的长命令，单个发送者的键数量与单键长度也保持有界。
+            # 即使反复传入不同的长命令，单个发送者的键数量与单个键的长度也保持有界。
             for index in range(_MAX_SAME_BUCKETS_PER_SENDER + 50):
                 await _msg_counter(first, f"unique-{index}-" + ("y" * 200))
             all_keys = list(_buckets_same[sender_key].data.keys())

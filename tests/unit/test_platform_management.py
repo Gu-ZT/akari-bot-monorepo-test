@@ -1,4 +1,4 @@
-"""平台成员管理操作的目标身份单元测试。"""
+"""平台成员管理、原生权限检查、消息发送与表情回应处理单元测试。"""
 
 import importlib
 import sys
@@ -383,8 +383,8 @@ async def _test_kook_media_upload_closes_files():
                 quote=False,
             )
             files_closed = len(opened_files) == 2 and all(file.closed for file in opened_files)
-            # Windows 环境不允许 TemporaryDirectory 删除仍处于占用状态的媒体文件。
-            # 测试完成取样检查后主动关闭，避免清理异常掩盖实际失败结果。
+            # Windows 环境下 TemporaryDirectory 无法删除仍处于占用状态的媒体文件。
+            # 检查文件关闭状态后主动关闭尚未释放的文件，避免清理异常掩盖实际失败结果。
             for file in opened_files:
                 if not file.closed:
                     file.close()
@@ -679,18 +679,21 @@ async def _test_kook_preserves_ids_before_send_failure():
 
 @func_case
 async def test_platform_management(tester: Tester):
-    """平台管理操作必须作用于明确指定的成员。"""
+    """平台成员管理、原生权限检查、消息发送与表情回应处理测试。"""
     await tester.test(_test_discord_management_uses_requested_user, "Discord 成员管理使用目标用户")
-    await tester.test(_test_discord_dm_permission_does_not_require_guild, "Discord 私聊权限不访问服务器 API")
+    await tester.test(
+        _test_discord_dm_permission_does_not_require_guild,
+        "Discord 私聊权限检查直接通过且无需调用频道 API",
+    )
     await tester.test(_test_discord_send_failure_returns_empty, "Discord 发送异常返回空消息 ID")
-    await tester.test(_test_discord_raw_reaction_builds_usable_context, "Discord Reaction 恢复可用上下文")
+    await tester.test(_test_discord_raw_reaction_builds_usable_context, "Discord 原始表情回应构建可用上下文")
     await tester.test(
         _test_discord_reaction_context_preserves_operation_semantics,
-        "Discord Reaction 区分删除用户 Reaction 与移除机器人 Reaction",
+        "Discord 表情回应区分删除用户回应与移除机器人回应",
     )
     await tester.test(
         _test_discord_reaction_user_permission_fetches_member,
-        "Discord Reaction 权限检查补取成员",
+        "Discord 表情回应权限检查补充获取成员",
     )
     await tester.test(
         _test_onebot_native_permission_queries_requested_member,
@@ -706,15 +709,15 @@ async def test_platform_management(tester: Tester):
     await tester.test(_test_kook_send_failure_returns_empty, "KOOK 发送异常返回空消息 ID")
     await tester.test(
         _test_kook_reaction_event_uses_fetched_channel,
-        "KOOK Reaction 区分事件、原消息与用户 Reaction",
+        "KOOK 表情回应区分事件、原消息与用户回应",
     )
     await tester.test(
         _test_kook_reaction_entry_preserves_event_and_origin_ids,
-        "KOOK Reaction 入口保留事件与原消息 ID",
+        "KOOK 表情回应入口保留事件与原消息 ID",
     )
     await tester.test(
         _test_kook_private_reaction_uses_direct_message_api,
-        "KOOK 私聊 Reaction 使用私信 API",
+        "KOOK 私聊表情回应调用私聊 API",
     )
-    await tester.test(_test_kook_preserves_ids_before_send_failure, "KOOK 后续失败保留已发送 ID")
+    await tester.test(_test_kook_preserves_ids_before_send_failure, "KOOK 部分发送失败时保留已发送消息 ID")
     return tester

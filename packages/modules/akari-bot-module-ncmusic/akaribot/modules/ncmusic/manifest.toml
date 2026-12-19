@@ -2,9 +2,9 @@
 schema = 1
 requires_core_api = ">=1,<2"
 locales = "locales"
-# config.py 的 on_module_config("ncmusic") 声明的配置表。
+# config.py 中通过 on_module_config("ncmusic") 声明的配置表。
 config_table = "module_ncmusic"
 config_schema_version = 1
 provides_modules = ["ncmusic"]
-# 用于检查重复的登录信息字段，对应网易云音乐接口地址中的密钥。
+# 用于检查多实例重复配置的密钥字段，对应网易云音乐 API 的服务地址。
 credential_fields = ["ncmusic_api"]

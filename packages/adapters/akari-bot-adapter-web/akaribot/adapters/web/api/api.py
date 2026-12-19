@@ -197,7 +197,7 @@ async def server_info(request: Request):
     try:
         runtime_stats = await ServerAPI.get_runtime_stats()
     except Exception:
-        # 服务端不可用时仍返回本机信息，仅将该项置为空值，前端据此显示“不可用”。
+        # 服务端不可用时仍返回本机信息，仅将运行时统计字段设为 None，前端据此显示“不可用”。
         Logger.exception("Failed to read runtime stats for WebUI.")
         runtime_stats = {"jobqueue_backend": None, "command_parsed": None, "message_parsed": None}
     try:
@@ -217,12 +217,12 @@ async def server_info(request: Request):
             "python_version": platform.python_version(),
             "version": await ServerAPI.get_bot_version(),
             "web_render_status": await ServerAPI.get_web_render_status(),
-            # 自服务端启动以来的累计值。与 ~status 命令同源。
+            # 以下为服务端启动以来的累计值，与 ~status 命令同源。
             "jobqueue_backend": runtime_stats.get("jobqueue_backend"),
             "command_parsed": runtime_stats.get("command_parsed"),
             "message_parsed": runtime_stats.get("message_parsed"),
         },
-        # 各进程内存占用，其中 memory 为字节，metric 说明统计方式（USS / RSS）。
+        # 各进程内存占用信息，其中 memory 单位为字节，metric 表示统计方式（USS 或 RSS）。
         "processes": processes,
         "cpu": {"cpu_brand": get_cpu_info()["brand_raw"], "cpu_percent": psutil.cpu_percent(interval=1)},
         "memory": {
@@ -244,7 +244,7 @@ async def get_analytics(request: Request, days: int = Query(1)):
     verify_jwt(request)
     try:
         # AnalyticsData.timestamp 为 DatetimeField，时间窗口必须传入带时区的 datetime。
-        # Unix 时间戳按数字比对会查无记录，本机无时区时间按 UTC 处理会引起窗口偏移。
+        # 传入 Unix 时间戳无法匹配记录，传入无时区的本机时间按 UTC 解析会导致窗口偏移。
         now = datetime.now(UTC)
         past = now - timedelta(days=days)
         data = await AnalyticsData.get_values_by_times(now, past)
@@ -272,7 +272,7 @@ async def get_analytics_modules(
     """按模块汇总调用次数，供统计页的“模块调用数量”图表使用。"""
     verify_jwt(request)
     try:
-        # 与 /api/analytics 相同，窗口必须以带时区的 datetime 传入，且 days 为整数天。
+        # 时间窗口必须传入带时区的 datetime，且 days 为正整数天数。
         now = datetime.now(UTC)
         past = now - timedelta(days=days)
         counts = await AnalyticsData.get_modules_count_by_times(now, past)
@@ -307,8 +307,8 @@ async def get_analytics_modules(
         raise HTTPException(status_code=400, detail="Bad request")
 
 
-# 主配置保存 db_path 等不可重建的项，删除后下次启动会以模板占位值重建，
-# 可能连接到错误的数据库，因此接口层直接拒绝删除。
+# 主配置文件保存 db_path 等无法重建的配置项，删除后下次启动会按模板占位值重新生成，
+# 可能导致连接错误的数据库，因此接口层直接拒绝删除。
 PROTECTED_CONFIG_FILES = (config_filename,)
 
 
@@ -400,14 +400,14 @@ async def delete_config_file(request: Request, cfg_filename: str):
 
         config_root = config_path.resolve()
         cfg_file_path = (config_path / cfg_filename).resolve()
-        # 仅允许配置目录直属的 TOML 文件，避免路径穿越与误删子目录中的内容。
+        # 仅允许删除配置目录直属的 TOML 文件，避免路径穿越或误删除子目录中的文件。
         if cfg_file_path.parent != config_root:
             raise HTTPException(status_code=400, detail="invalid_config_name")
         if cfg_file_path.name in PROTECTED_CONFIG_FILES:
             Logger.warning(f'[WebUI] {ip} failed to delete the protected config file: "{cfg_filename}"')
             raise HTTPException(status_code=403, detail="protected_config")
 
-        # 文件本身不存在时同样返回成功，便于前端以幂等方式重试删除。
+        # 目标文件不存在时同样返回成功，便于前端幂等重试删除操作。
         changed = cfg_file_path.is_file()
         if changed:
             cfg_file_path.unlink()
@@ -485,7 +485,7 @@ async def get_target_list(
 async def get_target_group_info(request: Request, union_id: str):
     try:
         verify_jwt(request)
-        # 直接按 union_id 查询核心行，避免 resolve_union 为组 ID 创建无效映射。
+        # 直接按 union_id 查询 Union 记录，避免 resolve_union 为分组 ID 创建无效映射。
         target_union_info = await TargetUnionInfo.get_or_none(union_id=union_id)
         if not target_union_info:
             raise HTTPException(status_code=404, detail="Not found")
@@ -645,7 +645,7 @@ async def get_sender_list(
 async def get_sender_group_info(request: Request, union_id: str):
     try:
         verify_jwt(request)
-        # 直接按 union_id 查询核心行，避免 resolve_union 为组 ID 创建无效映射。
+        # 直接按 union_id 查询 Union 记录，避免 resolve_union 为分组 ID 创建无效映射。
         sender_union_info = await SenderUnionInfo.get_or_none(union_id=union_id)
         if not sender_union_info:
             raise HTTPException(status_code=404, detail="Not found")

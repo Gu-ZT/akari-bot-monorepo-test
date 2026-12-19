@@ -1,7 +1,7 @@
 """``akaribot db rows`` 测试，验证筛选、搜索与排序参数原样传递给 core，并正确显示页码。
 
 数据读取通过子进程执行 ``python -m akaribot.core.entrypoints.data`` 完成。
-用例通过模拟实例离线验证传递的 argv、单行 JSON 输出与失败退出码。
+用例通过模拟实例离线验证传递的命令参数、单行 JSON 输出与失败退出码。
 """
 
 import io
@@ -145,10 +145,10 @@ def _test_rows_core_error_is_reported():
 async def test_db_rows(tester: Tester):
     """cli.db.rows 筛选、搜索、排序与分页展示测试"""
     _use_cli_locale()
-    await tester.test(_test_rows_passes_query_to_core, "条件、搜索与排序透传给 core")
-    await tester.test(_test_rows_shows_page_numbers, "标题给出总条数与页码")
-    await tester.test(_test_rows_json_is_single_line, "--json 输出单行且带条件回显")
-    await tester.test(_test_rows_without_conditions, "无条件时不下发多余参数")
-    await tester.test(_test_rows_core_error_is_reported, "core 的用户错误按退出码 2 上报")
+    await tester.test(_test_rows_passes_query_to_core, "筛选条件、搜索与排序参数原样传递给 core")
+    await tester.test(_test_rows_shows_page_numbers, "表格标题显示总条数与页码")
+    await tester.test(_test_rows_json_is_single_line, "指定 --json 时输出单行 JSON 且包含条件字段")
+    await tester.test(_test_rows_without_conditions, "未指定筛选条件时省略对应参数")
+    await tester.test(_test_rows_core_error_is_reported, "core 返回输入参数错误时保持退出码 2")
 
     return tester

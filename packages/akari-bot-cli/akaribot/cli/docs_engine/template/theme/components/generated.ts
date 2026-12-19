@@ -25,7 +25,7 @@ export interface BundledCatalogPage {
   submenu?: string;
 }
 
-/** 生成数据中目录索引里的单个包条目。 */
+/** 生成数据目录索引中的单个包条目。 */
 export interface BundledCatalogPackage {
   key: string;
   dist: string;
@@ -55,7 +55,7 @@ export interface BundledCliGroupEntry {
   usage?: string;
 }
 
-/** 构建期写入主题配置的全部生成数据。 */
+/** 构建阶段写入主题配置的全部生成数据。 */
 export interface BundledGeneratedData {
   labels?: Record<string, string>;
   metrics?: Record<string, number | string>;
@@ -76,7 +76,7 @@ export function formatGeneratedLabel(
   );
 }
 
-/** 读取构建期写入主题配置的生成数据对象，优先使用当前语言的主题配置。 */
+/** 读取构建阶段写入主题配置的生成数据对象，优先使用当前语言的主题配置。 */
 export function useGeneratedData(): ComputedRef<BundledGeneratedData> {
   const { theme, site } = vitepress.useData();
   return computed<BundledGeneratedData>(() => {
@@ -92,8 +92,8 @@ export function useGeneratedData(): ComputedRef<BundledGeneratedData> {
 }
 
 /**
- * 读取构建期写入的组件文案。站点未写入时返回空表，组件正常渲染缺失提示，
- * 空标题可直接暴露构建配置问题。
+ * 读取构建阶段写入的组件文案。
+ * 站点未写入时返回空表，组件正常渲染缺失提示，以便直接发现构建配置问题。
  */
 export function useGeneratedLabels(): {
   labels: ComputedRef<Record<string, string>>;
@@ -118,7 +118,7 @@ export function useGeneratedLabels(): {
   return { labels, label };
 }
 
-/** 为站内绝对路径补齐部署基础路径，外链与锚点保持原样。 */
+/** 为站内绝对路径补齐部署基础路径，外部链接与锚点保持原样。 */
 export function resolveSiteLink(href: string): string {
   if (!href || href.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(href)) {
     return href;

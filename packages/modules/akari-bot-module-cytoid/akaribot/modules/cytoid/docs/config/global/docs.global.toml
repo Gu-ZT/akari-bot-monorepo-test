@@ -1,6 +1,6 @@
 schema = 1
 title = "cytoid"
-summary = "查询 Cytoid 用户资料与 B30、R10 成绩。"
+summary = "查询 Cytoid 玩家资料，生成 B30 与 R10 成绩图片。"
 order = 500
 category = "音游查询"
 category_order = 100

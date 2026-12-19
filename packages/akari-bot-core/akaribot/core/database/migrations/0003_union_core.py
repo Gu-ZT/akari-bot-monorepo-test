@@ -30,7 +30,7 @@ CORE_RENAME_COLUMNS = {
 # 统计与审计表保留原始 ID，额外新增 Union 列用于聚合。
 UNION_RECORD_TABLES = ["analytics_data", "unfriendly_actions"]
 
-# 轮询与区间统计所需的索引。由于 job_queues 每 100 毫秒被轮询一次，且 analytics_data 必须按区间反复聚合，
+# 轮询与区间统计所需的索引。job_queues 每 100 ms 轮询一次，analytics_data 需要按区间反复聚合，
 # 两者均会随数据量增长转为全表扫描。v5 重建了 job_queues，因此创建索引前必须确认目标列依然存在。
 CORE_INDEXES = (
     ("job_queues", ("target_client", "status"), "idx_job_queues_client_status"),
@@ -42,7 +42,7 @@ async def upgrade(ctx: MigrationContext) -> None:
     """
     执行 v3 的核心变更。
 
-    模块表的列重命名由各模块包自己的 revision 完成，core 不记录模块表名。
+    模块表的列重命名由各模块包各自的迁移记录（revision）完成，核心迁移仅处理 core 数据表。
 
     :param ctx: 迁移上下文。
     """
@@ -76,8 +76,7 @@ async def _rename_columns(ctx: MigrationContext) -> None:
 
 
 async def _ensure_channel_ids(ctx: MigrationContext) -> None:
-    # 通道编号必须在组内逐个顺延。若一律保留默认值，同一 Union 下的全部场景会被判定为同一条消息通道，
-    # 命令与推送将相互去重，导致场景无法收到消息。
+    # 通道编号必须在组内顺延。若均保留默认值，同一 Union 下的场景会被视为同一消息通道，命令与推送会相互去重。
     if not await ctx.has_column("target_union_bind", "channel_id"):
         await ctx.add_column("target_union_bind", "channel_id", "INT", null=False, default="1")
     for union_id in set(await TargetUnionBind.all().values_list("union_id", flat=True)):
@@ -89,8 +88,8 @@ async def _ensure_channel_ids(ctx: MigrationContext) -> None:
 
 
 async def _drop_legacy_bots_id() -> None:
-    # 旧版 connect 将互认记录保存为扁平列表，无法反向查询某条记录属于哪个场景，解绑时无法定位删除。
-    # 该结构已调整为 2 级字典，清除旧值后重新执行一次 bind auto 即可。
+    # 旧版 connect 将互认记录保存为扁平列表，无法按场景反向定位删除。
+    # 当前版本使用 2 级字典，此处清除旧格式数据，重新执行 bind auto 即可重建。
     for target in await TargetUnionInfo.all():
         if isinstance(target.target_data.get("bots_id"), list):
             target.target_data.pop("bots_id")

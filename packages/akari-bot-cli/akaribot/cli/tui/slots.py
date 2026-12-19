@@ -35,7 +35,7 @@ __all__ = [
 
 @runtime_checkable
 class SlotDescriptorProtocol(Protocol):
-    """插槽提供者声明的静态元数据协议。"""
+    """插槽提供方声明的静态元数据协议。"""
 
     @property
     def slot(self) -> str: ...
@@ -96,7 +96,7 @@ class PixelFrameProtocol(Protocol):
 
 @runtime_checkable
 class MascotSlotProvider(Protocol):
-    """角色装饰插槽提供者协议。"""
+    """角色装饰插槽提供方协议。"""
 
     @property
     def descriptor(self) -> SlotDescriptorProtocol: ...
@@ -120,8 +120,8 @@ class SlotLoadReport:
 
     :param slot: 目标插槽名称。
     :param discovered: 发现的入口标识列表。
-    :param provider: 成功加载的插槽提供者实例，未加载时为 ``None``。
-    :param title: 已加载提供者的展示标题，未加载时为空字符串。
+    :param provider: 成功加载的插槽提供方实例，未加载时为 ``None``。
+    :param title: 已加载提供方的展示标题，未加载时为空字符串。
     :param reason: 加载失败时的错误摘要，正常加载或未发现入口时为空字符串。
     """
 
@@ -220,11 +220,11 @@ def probe_mascot_slot(
     seed: int | None = None,
     entry_points_fn: Callable[..., Any] | None = None,
 ) -> SlotLoadReport:
-    """探测并尝试加载 ``mascot`` 插槽提供者。
+    """探测并尝试加载 ``mascot`` 插槽提供方。
 
-    :param seed: 传递给提供者工厂函数的随机种子，为 ``None`` 时自动生成随机种子。
+    :param seed: 传递给提供方工厂函数的随机种子，为 ``None`` 时自动生成随机种子。
     :param entry_points_fn: 可注入的入口查询函数，默认使用 ``importlib.metadata.entry_points``。
-    :return: 包含发现列表、提供者实例与失败摘要的报告对象。
+    :return: 包含发现列表、提供方实例与失败摘要的报告对象。
     """
     resolved_seed = secrets.randbits(31) if seed is None else int(seed)
     try:
@@ -260,7 +260,7 @@ def probe_mascot_slot(
                 title=title,
                 reason="",
             )
-        except Exception as error:  # noqa: BLE001 - 外部提供者加载失败不得中断界面运行。
+        except Exception as error:  # noqa: BLE001 - 外部提供方加载失败不得中断界面运行。
             _logger.debug("Mascot slot load failed for %s: %s", label, error)
             errors.append(f"{label}: {type(error).__name__}: {error}")
 
@@ -278,10 +278,10 @@ def load_mascot_slot(
     seed: int | None = None,
     entry_points_fn: Callable[..., Any] | None = None,
 ) -> MascotSlotProvider | None:
-    """加载可用的 ``mascot`` 插槽提供者。未发现或加载失败时返回 ``None``。
+    """加载可用的 ``mascot`` 插槽提供方。未发现或加载失败时返回 ``None``。
 
-    :param seed: 传递给提供者工厂函数的随机种子，为 ``None`` 时自动生成随机种子。
+    :param seed: 传递给提供方工厂函数的随机种子，为 ``None`` 时自动生成随机种子。
     :param entry_points_fn: 可注入的入口查询函数，默认使用 ``importlib.metadata.entry_points``。
-    :return: 插槽提供者实例，无可用提供者时为 ``None``。
+    :return: 插槽提供方实例，无可用提供方时为 ``None``。
     """
     return probe_mascot_slot(seed=seed, entry_points_fn=entry_points_fn).provider

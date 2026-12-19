@@ -66,10 +66,10 @@ class PlainElement(BaseElement):
     def assign(cls, *texts: Any, disable_joke: bool = False, allow_parse: bool = True) -> Self:
         """创建纯文本元素的工厂方法。
 
-        :param texts: 文本内容（支持多个参数），每个参数会被转换为字符串并拼接
-        :param disable_joke: 是否禁用玩笑功能（默认为 False）
-        :param allow_parse: 是否允许解析 KE 码、i18n 与平台消息标记（默认为 True）
-        :return: PlainElement 实例
+        :param texts: 文本内容（支持多个参数），每个参数会被转换为字符串并拼接。
+        :param disable_joke: 是否禁用玩笑功能，默认为 False。
+        :param allow_parse: 是否允许解析 KE 码、i18n 与平台消息标记，默认为 True。
+        :return: PlainElement 实例。
         """
         text = "".join([str(x) for x in texts])
         disable_joke = bool(disable_joke)
@@ -78,7 +78,7 @@ class PlainElement(BaseElement):
     def kecode(self):
         """转换为 KE 码格式。
 
-        :return: KE 码格式的字符串
+        :return: KE 码格式的字符串。
         """
         encoded = parse.quote(self.text, safe="")
         params = [f"text={encoded}"]
@@ -119,7 +119,7 @@ def markdown_to_plain_text(text: str) -> str:
             lines.append(line)
             continue
 
-        # Markdown 表格的分隔行没有可读内容，转换为纯文本时直接丢弃。
+        # Markdown 表格的分隔行无可读内容，转换为纯文本时直接跳过。
         if re.fullmatch(r"\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*", line):
             continue
 
@@ -210,7 +210,7 @@ class URLElement(BaseElement):
         :return: URLElement 实例。
         """
         original_url = url
-        # 必须判断 is False，因为 None 表示未指定可信状态，需要交由会话确定后再决定是否包装为跳转中转链接。
+        # 必须判断 is False，因为 None 表示未指定可信状态，是否包装为跳转中转链接交由会话配置确定。
         if trusted is False:
             # 使用 mm.teahouse.team 的跳转中转服务，用于隐藏原始链接。
             mm_url = "https://mm.teahouse.team/index.html?source=akaribot&rot13=%s"
@@ -236,7 +236,7 @@ class URLElement(BaseElement):
     def kecode(self):
         """转换为 KE 码格式。
 
-        :return: KE 码格式的字符串
+        :return: KE 码格式的字符串。
         """
         encoded = parse.quote(self.original_url, safe="")
         if self.trusted is None:
@@ -244,9 +244,7 @@ class URLElement(BaseElement):
         return f"[KE:url,text={encoded},trusted={'1' if self.trusted else '0'}]"
 
     def __str__(self):
-        """
-        返回 URL 地址或转换后的链接
-        """
+        """返回 URL 地址或转换后的链接。"""
         return self.url
 
 
@@ -264,8 +262,8 @@ class FormattedTimeElement(BaseElement):
     def to_str(self, session_info: SessionInfo | None = None):
         """将时间元素转换为格式化的字符串。
 
-        :param session_info: 会话信息，包含地区设置和时区信息
-        :return: 格式化后的时间字符串
+        :param session_info: 会话信息，包含地区设置和时区信息。
+        :return: 格式化后的时间字符串。
         """
         ftime_template = []
         if session_info:
@@ -297,15 +295,13 @@ class FormattedTimeElement(BaseElement):
     def kecode(self, session_info: SessionInfo | None = None):
         """转换为 KE 码格式。
 
-        :param session_info: 会话信息，用于本地化转换
-        :return: KE 码格式的字符串
+        :param session_info: 会话信息，用于本地化转换。
+        :return: KE 码格式的字符串。
         """
         return f"[KE:plain,text={parse.quote(self.to_str(session_info), safe='')}]"
 
     def __str__(self):
-        """
-        返回默认格式的时间字符串
-        """
+        """返回默认格式的时间字符串。"""
         return self.to_str()
 
     @classmethod
@@ -321,13 +317,13 @@ class FormattedTimeElement(BaseElement):
         """
         创建格式化时间元素的工厂方法。
 
-        :param timestamp: UTC 时间戳
-        :param date: 是否显示日期（默认为 True）
-        :param simple: 是否以简单格式显示日期（默认为 False）
-        :param time: 是否显示时间（默认为 True）
-        :param seconds: 是否显示秒（默认为 True）
-        :param timezone: 是否显示时区（默认为 True）
-        :return: FormattedTimeElement 实例
+        :param timestamp: UTC 时间戳。
+        :param date: 是否显示日期，默认为 True。
+        :param simple: 是否以简单格式显示日期，默认为 False。
+        :param time: 是否显示时间，默认为 True。
+        :param seconds: 是否显示秒，默认为 True。
+        :param timezone: 是否显示时区，默认为 True。
+        :return: FormattedTimeElement 实例。
         """
         return deepcopy(
             cls(
@@ -397,7 +393,7 @@ class I18NContextElement(BaseElement):
     def kecode(self):
         """转换为 KE 码格式。
 
-        :return: KE 码格式的字符串
+        :return: KE 码格式的字符串。
         """
         combined = self._get_combined_params()
         if combined:
@@ -437,15 +433,15 @@ class ImageElement(BaseElement):
     ) -> Self:
         """创建图片元素的工厂方法。
 
-        :param path: 图片来源，可以是：
-                    - 本机文件路径（str 或 Path）
-                    - URL 地址（以 `http://` 或 `https://` 开头）
-                    - Base64 编码数据（以 base64 开头）
-                    - PIL Image 对象
-        :param headers: 获取网络图片时的请求标头（如用户代理、认证信息等）。
-        :param max_h: QQBot Markdown 图片的最大显示宽度（像素）
-        :param allow_split: 平台发送时是否允许按高度拆分图片
-        :return: ImageElement 实例
+        :param path: 图片来源，支持以下 4 种形式：
+            - 本机文件路径（str 或 Path）
+            - URL 地址（以 `http://` 或 `https://` 开头）
+            - Base64 编码数据（以 base64 开头）
+            - PIL Image 对象
+        :param headers: 获取网络图片时的请求标头（例如用户代理、认证信息）。
+        :param max_h: QQBot Markdown 图片的最大显示宽度（像素）。
+        :param allow_split: 平台发送时是否允许按高度拆分图片。
+        :return: ImageElement 实例。
         """
         need_get = False
         if not isinstance(path, (str, Path)):
@@ -477,7 +473,7 @@ class ImageElement(BaseElement):
         """获取图片的实际路径。
 
         :return: 本机文件路径字符串。
-        :raise FileNotFoundError: 本机图片文件不存在。
+        :raises FileNotFoundError: 本机图片文件不存在。
         """
         if self.need_get:
             return str(await self.get_image())
@@ -490,15 +486,16 @@ class ImageElement(BaseElement):
         """从网络下载图片。
 
         :return: 本机缓存文件的 Path 对象。
-        :raise ValueError: 响应状态码异常或下载到的内容并非图片。
+        :raises ValueError: 下载所得内容并非已识别的图片文件。
+        :raises httpx.HTTPStatusError: 响应状态码异常。
         """
         return await _media_io().download_image(self.path, headers=self.headers)
 
     async def get_base64(self, mime: bool = False) -> str:
         """获取图片的 Base64 编码字符串。
 
-        :param mime: 是否包含 MIME 类型前缀（如 data:image/png;base64,...）
-        :return: Base64 编码的字符串
+        :param mime: 是否包含 MIME 类型前缀（例如 `data:image/png;base64,...`）。
+        :return: Base64 编码的字符串。
         """
         file = await self.get()
         raw = await asyncio.to_thread(Path(file).read_bytes)
@@ -516,16 +513,15 @@ class ImageElement(BaseElement):
     async def add_random_noise(self) -> "ImageElement":
         """为图片添加随机噪点。
 
-        :return: 新的 ImageElement 实例
+        :return: 新的 ImageElement 实例。
         """
         save = await asyncio.to_thread(_media_io().add_random_noise_to_file, await self.get())
         return ImageElement.assign(save, max_h=self.max_h, allow_split=self.allow_split)
 
     def kecode(self):
-        """
-        转换为 KE 码格式。
+        """转换为 KE 码格式。
 
-        :return: KE 码格式的字符串
+        :return: KE 码格式的字符串。
         """
         params = [f"path={self.path}"]
         if self.headers:
@@ -540,7 +536,7 @@ class ImageElement(BaseElement):
     async def to_PIL_image(self) -> PILImage.Image:
         """将图片元素转换为 PIL Image 对象。
 
-        :return: PIL Image 对象
+        :return: PIL Image 对象。
         """
         return _media_io().open_pil_image(await self.get())
 
@@ -770,8 +766,8 @@ class ActionTextElement(BaseElement):
     def resolve(self, session_info: SessionInfo | None = None) -> "ActionTextElement":
         """将内层元素解析为纯文本，返回新实例。
 
-        :param session_info: 会话信息，用于多语言翻译
-        :return: 内层全为纯文本元素的新实例
+        :param session_info: 会话信息，用于多语言翻译。
+        :return: 内层全为纯文本元素的新实例。
         """
         return ActionTextElement(
             text=PlainElement.assign(_resolve_inner_text(self.text, session_info)),
@@ -784,8 +780,8 @@ class ActionTextElement(BaseElement):
     def to_plain(self, session_info: SessionInfo | None = None) -> PlainElement:
         """转换为纯文本元素，用于不支持操作文本的平台。
 
-        :param session_info: 会话信息，用于多语言翻译与括号样式
-        :return: 转换后的纯文本元素
+        :param session_info: 会话信息，用于多语言翻译与括号样式。
+        :return: 转换后的纯文本元素。
         """
         resolved = self.resolve(session_info)
         # resolve() 保证内层元素均为纯文本
@@ -802,7 +798,7 @@ class ActionTextElement(BaseElement):
     def kecode(self):
         """转换为 KE 码格式。
 
-        :return: KE 码格式的字符串
+        :return: KE 码格式的字符串。
         """
         resolved = self.resolve()
         # resolve() 保证内层元素均为纯文本
@@ -852,7 +848,7 @@ class ButtonPermission(str, Enum):
 
 
 def normalize_button_click_limit(value: int | None) -> int | None:
-    """规范化按钮点击次数，``None`` / ``0`` 表示不限次数。"""
+    """规范化按钮点击次数，`None` 或 `0` 表示不限次数。"""
     if value is None or value == 0:
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -877,7 +873,7 @@ class ButtonPayload:
         permission: ButtonPermission | str | bool | None = ButtonPermission.OWNER,
         click_limit: int | None = 1,
     ):
-        """从平台数据或旧版 ``<q:reply_id>value`` 编码恢复语义字段。"""
+        """从平台数据或旧版 `<q:reply_id>value` 编码恢复语义字段。"""
         data = str(data)
         normalized_permission = ButtonPermission.normalize(permission)
         if data.startswith(_BUTTON_PUBLIC_MARKER):
@@ -961,9 +957,7 @@ class ButtonElement(BaseElement):
         return f"[KE:button,{','.join(params)}]"
 
     def __str__(self):
-        """
-        返回 KE 码格式。
-        """
+        """返回 KE 码格式。"""
         return self.kecode()
 
 
@@ -1025,9 +1019,7 @@ class ButtonFrameElement(BaseElement):
         return f"[KE:button_frame,data={data}]"
 
     def __str__(self):
-        """
-        返回 KE 码格式。
-        """
+        """返回 KE 码格式。"""
         return self.kecode()
 
 
@@ -1044,11 +1036,10 @@ class EmbedFieldElement(BaseElement):
         """
         创建 Embed 字段的工厂方法。
 
-        :param name: 字段名称/标题
-        :param value: 字段值/内容
-        :param inline: 是否内联显示，默认为 False
-                      True 表示多个字段可在同一行显示
-        :return: EmbedFieldElement 实例
+        :param name: 字段名称或标题。
+        :param value: 字段值或内容。
+        :param inline: 是否内联显示，默认为 False，为 True 时多个字段可在同一行显示。
+        :return: EmbedFieldElement 实例。
         """
         return deepcopy(cls(name=name, value=value, inline=inline))
 
@@ -1092,17 +1083,17 @@ class EmbedElement(BaseElement):
         """
         创建 Embed 消息的工厂方法。
 
-        :param title: 标题
-        :param description: 描述
-        :param url: 跳转链接
-        :param timestamp: 时间戳（默认为当前时间）
-        :param color: 颜色值（十六进制，默认为 0x0091FF）
-        :param image: 主图片对象
-        :param thumbnail: 缩略图对象
-        :param author: 作者名称
-        :param footer: 页脚文本
-        :param fields: 字段列表
-        :return: EmbedElement 实例
+        :param title: 标题。
+        :param description: 描述。
+        :param url: 跳转链接。
+        :param timestamp: 时间戳，默认为当前时间。
+        :param color: 颜色值（十六进制），默认为 0x0091FF。
+        :param image: 主图片对象。
+        :param thumbnail: 缩略图对象。
+        :param author: 作者名称。
+        :param footer: 页脚文本。
+        :param fields: 字段列表。
+        :return: EmbedElement 实例。
         """
         return deepcopy(
             cls(
@@ -1122,8 +1113,8 @@ class EmbedElement(BaseElement):
     def to_message_chain(self, session_info: SessionInfo | None = None):
         """将 Embed 转换为消息链。
 
-        :param session_info: 会话信息，用于多语言翻译和格式化
-        :return: 消息元素列表
+        :param session_info: 会话信息，用于多语言翻译和格式化。
+        :return: 消息元素列表。
         """
         text_lst = []
 

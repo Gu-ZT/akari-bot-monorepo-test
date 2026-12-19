@@ -1,6 +1,8 @@
 # 编写用例
 
-本文介绍测试用例的目录约定、装饰器写法、常用匹配器与测试环境差异。`@func_case` 适用于独立测试文件中的集成测试，`@case` 适用于直接在命令定义上方声明的轻量级用例。运行器与 pytest 插件的差异参见[测试框架](index.md)。
+本文介绍测试用例的目录约定、装饰器写法、常用匹配器与测试环境差异。运行器与 pytest 插件的差异参见[测试框架](index.md)。
+
+`@func_case` 适用于独立测试文件中的集成测试，`@case` 适用于直接在命令定义上方声明的命令内联用例。
 
 ## 文件位置
 
@@ -11,13 +13,13 @@
 | `tests/fixtures/http/` | 录制的 HTTP 响应 |
 | `tests/fixtures/webrender/` | 录制的 WebRender 源码 |
 | `tests/helpers/` | RPC 节点等辅助进程 |
-| `packages/*/tests/` | 包内置的测试 |
+| `packages/*/tests/` | 包内测试用例 |
 
 文件名以 `test_` 开头。不同包可以存在同名文件，运行器按仓库相对路径生成模块名称。
 
 ## `@func_case`
 
-由 `@func_case` 标记的 async 函数为一个测试用例，其参数为 `Tester`。用例通常在末尾返回 `tester`，框架也会从传入对象中收集测试结果。在 pytest 前端下，任一子测试失败时，该 pytest 用例直接判定为失败。
+由 `@func_case` 标记的异步函数为一个测试用例，其参数为 `Tester`。用例通常在末尾返回 `tester`，框架也会从传入对象中收集测试结果。在 pytest 前端下，任一子测试失败时，该 pytest 用例直接判定为失败。
 
 示例：
 
@@ -38,7 +40,7 @@ async def test_version(tester: Tester):
 
 `Tester` 还提供 `mock_config(ConfigCls, 字段=值)`，返回上下文管理器，用于在进程内覆盖配置项。
 
-`expected` 参数接收 `Expectation` 实例。在自研运行器中传入 `None` 表示需要人工复核，在 CI 模式下该子测试会转为 SKIP。pytest 前端将 `expected=None` 的子测试直接判定为通过。
+`expected` 参数接收 `Expectation` 实例。在自研运行器中传入 `None` 表示需要人工复核，在 CI 模式下该子测试会标记为 SKIP。pytest 前端将 `expected=None` 的子测试直接判定为通过。
 
 ## `@case`
 
@@ -63,13 +65,13 @@ async def _(msg: Bot.MessageSession, word: str):
 
 ## 匹配器
 
-全部匹配器继承 `Expectation`，可用 `&`、`|`、`~` 组合，也可直接用 `All`、`Any`、`Not`。
+全部匹配器继承 `Expectation`，可以使用 `&`、`|`、`~` 组合，也可以直接使用 `All`、`Any`、`Not`。
 
 | 匹配器 | 判定 |
 | --- | --- |
 | `Match(text)` | 渲染后的文本精确相等，默认不区分大小写 |
 | `Equal(message)` | 可发送消息链完全相等 |
-| `Contains` / `ContainsAll` / `ContainsAny` | 包含一个 / 全部 / 任一字符串 |
+| `Contains` / `ContainsAll` / `ContainsAny` | 包含指定 / 全部 / 任一字符串 |
 | `StartsWith` / `EndsWith` / `Regex` | 前缀、后缀、正则 |
 | `InOrder` / `StructureEqual` | 元素按指定类型的顺序出现 / 数量、顺序与类型严格一致 |
 | `Length` / `Count` / `OutputCount` | 元素总数 / 指定类型元素数量 / 平台操作条目数 |
@@ -86,7 +88,7 @@ async def _(msg: Bot.MessageSession, word: str):
 集成测试直接调用生产解析器 `akaribot/core/builtins/parser/message.py` 中的 `parser()`，会话对象由 `akaribot/testing/mock/session.py` 的 `MockMessageSession` 提供。`run_test_case()` 在消息进入解析器前准备好默认测试状态：
 
 - 为测试发送者设置超级用户标记。
-- 在测试场景中一次性启用全部模块，使 `~coin` 等命令可以直接发送。
+- 在测试场景中一次性启用全部模块，使 <CommandInline command="coin" /> 等命令可以直接发送。
 - 通过测试配置停用服务条款（ToS），防止连续命令触发频率限制。
 
 需要验证平台过滤、模块启用状态或权限判定时，可以为 `tester.integrate()` 或 `@case` 传入下列关键字参数（省略时保持默认行为）：
@@ -95,7 +97,7 @@ async def _(msg: Bot.MessageSession, word: str):
 | --- | --- |
 | `platform="QQ\|Group"` | 将会话切换为指定场景前缀（`client_name` 提取首段），按 `available_for` 与 `exclude_from` 过滤模块 |
 | `require_enable=True` | 按场景实际的模块启用状态判定，未启用时进入生产环境的启用确认流程 |
-| `superuser=False` | 发送者为普通身份，受限命令按生产提示拒绝执行 |
+| `superuser=False` | 发送者为非超级用户身份，受限命令按生产提示拒绝执行 |
 | `admin=False` | 场景管理员判定返回 `False`，`required_admin` 命令被拒绝执行 |
 
 示例：
@@ -105,7 +107,7 @@ await tester.integrate(["~coin", "是"], ContainsAll("未启用", "硬币"), req
 await tester.integrate("~wiki-audit query ...", Contains("你没有使用该命令的权限"), superuser=False)
 ```
 
-每次调用 `tester.integrate()` 前，测试框架都会清除解析器的重复匹配指纹缓存，确保连续发送相同格式的正则消息都能独立触发。用例本身仍应仅校验对外可观察行为，避免耦合这些环境细节。
+每次调用 `tester.integrate()` 前，测试框架都会清除解析器的重复匹配指纹缓存，确保连续发送相同格式的正则消息都能独立触发。用例本身仍应仅校验对外可观察行为，避免依赖这些内部实现细节。
 
 测试环境还提供以下模拟组件：
 
@@ -123,7 +125,7 @@ await tester.integrate("~wiki-audit query ...", Contains("你没有使用该命�
 
 ## Fixture
 
-`load_modules()` 默认加载 `tests/fixtures/http/` 与 `tests/fixtures/webrender/` 下的录制数据，未录制的请求不会访问真实网络。
+`load_modules()` 默认加载 `tests/fixtures/http/` 与 `tests/fixtures/webrender/` 下的录制数据，默认拦截未录制的网络请求。
 
 新增网络模块用例时，请使用以下工具录制数据：
 
@@ -139,9 +141,9 @@ HTTP 录制数据的文件名根据 URL、请求方法与请求体摘要计算�
 - 自动化运行必须设置 `CI=1`，未设置时人工复核与交互输入会在非交互终端中阻塞。
 - `tests/unit/` 中的 `@func_case` 用例由 pytest 收集。子测试失败时，该 pytest 用例直接判定为失败。
 - pytest 前端的单个用例超时通过 `@pytest.mark.akari_timeout` 或 `AKARI_TEST_TIMEOUT` 调整。
-- `tests/run_one.py` 强制 CI 模式，仅适用于自动化断言用例。结束时调用的 `os._exit` 会跳过常规清理。
-- 仅检查对外行为，避免耦合私有属性、调用次数、日志条数或提示文案的完整措辞。
+- `tests/run_one.py` 强制启用 CI 模式，仅适用于自动化验证用例。结束时调用的 `os._exit` 会跳过常规清理。
+- 仅检查对外行为，避免依赖私有属性、调用次数、日志条数或提示文案的完整措辞。
 - 比较结构化返回值时优先声明必需字段，避免因新增字段导致既有用例失败。
 - 集成用例会启动队列轮询与后台任务。用例结束前确保会话正常关闭，避免残留未完成的后台任务。
-- Windows 下运行中文测试时设置 `PYTHONIOENCODING=UTF-8`。
-- 请勿在本机运行全量测试。全量测试在 CI 中运行，本机开发仅需要运行与改动相关的测试文件或测试函数。
+- 在 Windows 下运行中文测试时，请设置 `PYTHONIOENCODING=UTF-8`。
+- 请勿在本机运行全量测试。全量测试在 CI 中运行，本机开发仅需运行与改动相关的测试文件或测试函数。

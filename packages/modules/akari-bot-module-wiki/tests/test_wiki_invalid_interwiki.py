@@ -1,6 +1,6 @@
-"""wiki 站点异常提示单元测试。
+"""Wiki 站点异常提示单元测试。
 
-InvalidWikiError 的回退分支必须将异常对象转换为消息元素。消息链仅接受消息元素，直接并入会再次触发异常，使站点的 InterWiki 配置错误变为未捕获异常。
+InvalidWikiError 的回退分支必须将异常对象转换为消息元素。消息链仅接受消息元素，直接并入会再次抛出异常，使站点的 InterWiki 配置错误变为未捕获异常。
 
 此处覆盖会话入口这一可实际触发的查询路径。
 """
@@ -63,5 +63,5 @@ async def _test_command_query_reports_detail():
 @func_case
 async def test_wiki_invalid_interwiki(tester: Tester):
     """Wiki 站点 InterWiki 无效时的提示测试。"""
-    await tester.test(_test_command_query_reports_detail, "命令查询发出异常详情")
+    await tester.test(_test_command_query_reports_detail, "命令查询返回异常详情")
     return tester

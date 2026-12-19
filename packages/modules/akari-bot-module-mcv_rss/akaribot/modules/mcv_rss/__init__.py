@@ -32,7 +32,11 @@ CHANGELOG_URL_PREFIX = "https://www.minecraft.net/en-us/article/minecraft"
 
 
 def get_changelog_url(version: str) -> str | None:
-    """生成给定 Minecraft 版本的更新日志地址。"""
+    """根据 Minecraft：Java 版版本号生成更新日志地址。
+
+    :param version: Minecraft：Java 版版本号。
+    :return: 对应的更新日志 URL，未匹配任何版本格式时返回 None。
+    """
     if m := re.match(SNAPSHOT_PATTERN, version):
         return f"{CHANGELOG_URL_PREFIX}-{m.group('major').replace('.', '-')}-snapshot-{m.group('patch')}"
     if m := re.match(PRERELEASE_PATTERN, version):
@@ -80,8 +84,6 @@ mcbv_rss = module(
     alias=["mcbv_rss", "mcbvrss"],
     rss=True,
 )
-
-# 每分钟比对一次版本清单，发现新的正式版或快照即推送。
 
 
 @mcv_rss.schedule(IntervalTrigger(seconds=60))
@@ -187,7 +189,7 @@ async def _():
 async def _():
     global startup_mute
     if Secret.ip_country == "China" or not Secret.ip_country:
-        return  # 中国大陆无法访问 Google Play 商店。
+        return  # 中国大陆无法访问 Google Play 商店，未识别所在地区时同样跳过。
     try:
         verlist = await get_stored_list(Bot.Info.client_name, "mcbv_rss")
         version = google_play_scraper("com.mojang.minecraftpe")["version"]

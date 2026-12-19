@@ -1,7 +1,7 @@
 chcp 65001
 setlocal enabledelayedexpansion
 set PYTHONIOENCODING=utf-8
-rem 源码树下可导入的包在 packages\* 与 packages\*\*（源码根即分发根）；已按 workspace 安装时无副作用。
+rem 将仓库根目录及 packages\*、packages\*\* 下存在的 src 目录加入 PYTHONPATH。已按 workspace 安装时无副作用。
 set "PYTHONPATH=%~dp0"
 for /d %%d in ("%~dp0packages\*") do (
     if exist "%%d\src" set "PYTHONPATH=!PYTHONPATH!;%%d\src"

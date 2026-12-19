@@ -9,7 +9,7 @@ readme = "README.md"
 authors = [
     { name = "Dianliang233" },
 ]
-description = "能不能好好说话？拼音首字母缩写转义工具。"
+description = "AkariBot 的 nbnhhsh 模块用于查询拼音首字母缩写对应的中文含义。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

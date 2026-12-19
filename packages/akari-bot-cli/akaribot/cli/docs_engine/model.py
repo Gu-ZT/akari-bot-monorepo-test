@@ -73,7 +73,7 @@ def read_doc_meta(doc_path: Path) -> Mapping[str, Any]:
 
 
 class DocsError(Exception):
-    """面向用户的文档引擎失败。
+    """面向用户的文档引擎异常。
 
     :param key: 本地化键，由命令层渲染为文案。
     :param params: 文案插值参数。
@@ -111,7 +111,7 @@ class DocPackage:
     """一个提供文档的已安装包。
 
     :param key: URL 与目录名使用的唯一简称。
-    :param group: 分组名称，控制导航归属与分组页面。
+    :param group: 分组名称，控制所属导航分组与分组页面。
     :param dist: 分发名。
     :param name: 包简称。
     :param version: 已安装版本。
@@ -201,7 +201,7 @@ class DocCatalog:
 
 @dataclass(frozen=True)
 class ToolchainInfo:
-    """Node 与 npm 的探测结果。
+    """Node 与 npm 的检测结果。
 
     :param node: node 可执行文件路径，未找到时为空字符串。
     :param npm: npm 可执行文件路径，未找到时为空字符串。

@@ -8,8 +8,8 @@ version = "0.5.0"
 readme = "README.md"
 description = "AkariBot 品牌资源包，包含角色立绘、像素动画、标志与制作人员名单"
 requires-python = ">=3.12,<4.0"
-# 立绘与标志由第三方画师提供并保留全部权利，与仓库主体的 AGPL-3.0 不同，分发时必须原样携带
-# LICENSE，禁止套用仓库根目录许可证。
+# 立绘与标志由第三方画师提供并保留全部权利，与仓库主体的 AGPL-3.0 协议不同。
+# 分发时必须原样携带 `LICENSE`，禁止套用仓库根目录许可证。
 license = "LicenseRef-Proprietary"
 license-files = ["akaribot/assets/brand/LICENSE"]
 dependencies = []

@@ -301,7 +301,7 @@ async def _test_removed_module_runtime_is_pruned_after_reload():
 
 @func_case
 async def test_module_runtime(tester: Tester):
-    """模块运行时状态、资源、任务与版本切换。"""
+    """模块运行时状态、资源、任务与版本切换测试。"""
     snapshot = _snapshot_runtime_manager()
     _reset_runtime_manager()
     try:
@@ -310,20 +310,20 @@ async def test_module_runtime(tester: Tester):
             _test_state_migration_does_not_mutate_previous_generation,
             "状态迁移不得污染旧 generation",
         )
-        await tester.test(_test_resource_is_lazy_and_recreated_after_suspend, "资源惰性创建与停用后重建")
+        await tester.test(_test_resource_is_lazy_and_recreated_after_suspend, "资源按需创建与停用后重建")
         await tester.test(_test_resource_creation_timeout_is_bounded, "资源创建超时受框架约束")
         await tester.test(_test_spawned_tasks_are_cancelled_on_stop, "托管后台任务随 runtime 取消")
         await tester.test(
             _test_stop_cancellation_still_closes_remaining_resources,
             "runtime 停止被取消时继续清理资源",
         )
-        await tester.test(_test_reload_commits_new_generation_and_stops_old, "reload 提交新 generation 并停止旧代")
+        await tester.test(_test_reload_commits_new_generation_and_stops_old, "reload 提交新 generation 并停止旧版本")
         await tester.test(_test_reload_abort_keeps_old_generation, "reload 中止保留旧 generation")
         await tester.test(_test_cache_paths_rotate_after_reload, "reload 提交后轮换模块缓存目录")
         await tester.test(_test_aborted_reload_preserves_shared_cache_path, "reload 中止保留共享缓存目录")
         await tester.test(
             _test_unregistered_runtime_created_during_reload_is_rolled_back,
-            "reload 导入期的未注册 runtime 失败回滚",
+            "reload 导入阶段的未注册 runtime 失败回滚",
         )
         await tester.test(
             _test_removed_module_runtime_is_pruned_after_reload,

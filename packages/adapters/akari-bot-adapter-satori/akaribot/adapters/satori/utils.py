@@ -207,7 +207,7 @@ def parse_inbound(content: str | None, bot_id: str | None) -> InboundMessage:
             for child in element.children:
                 append_element(child)
             return
-        # 自定义元素无统一语义，仅保留其中可读的文本，避免将标记原样传递至解析器。
+        # 自定义元素无统一语义，递归提取其中的子元素，避免将未知标记原样传递至解析器。
         for child in element.children:
             append_element(child)
 
@@ -241,7 +241,7 @@ def resolve_at_code(element: PlainElement) -> list[sat.Element]:
 def _append_text(elements: list[sat.Element], text: str) -> None:
     if not text:
         return
-    # Satori 会将标签边界处包含换行的空白视为排版空白丢弃，行内换行改用 <br> 表达。
+    # Satori 会将标签边界处包含换行的空白视为排版空白丢弃，因此行内换行使用 `<br>` 表示。
     for index, part in enumerate(text.replace("\r\n", "\n").replace("\r", "\n").split("\n")):
         if index:
             elements.append(sat.Br())

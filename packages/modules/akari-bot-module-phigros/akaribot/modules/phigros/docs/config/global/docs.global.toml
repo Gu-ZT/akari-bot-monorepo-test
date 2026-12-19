@@ -1,6 +1,6 @@
 schema = 1
 title = "phigros"
-summary = "绑定 Phigros 云存档，查询 B30、成绩、曲目与账号信息。"
+summary = "查询 Phigros 曲目资料，绑定云存档后查询 B30、单曲成绩与账号信息。"
 order = 500
 category = "音游查询"
 category_order = 100

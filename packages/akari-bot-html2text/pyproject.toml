@@ -6,12 +6,13 @@ build-backend = "hatchling.build"
 name = "akari-bot-html2text"
 version = "0.1.0"
 readme = "README.md"
-description = "AkariBot 维护的 html2text 分支：HTML 转 Markdown 文本"
+description = "AkariBot 维护的 html2text 分支，用于将 HTML 转换为 Markdown 文本"
 requires-python = ">=3.12,<4.0"
-# 本包是 GPL-3.0 的上游分支，与本仓库主体的 AGPL-3.0 不同，分发时须原样携带 LICENCE。
+# 该包采用上游的 GPL-3.0 许可证，与当前仓库主体的 AGPL-3.0 不同。分发时必须原样携带 `LICENCE` 文件。
 license = "GPL-3.0"
 license-files = ["LICENCE"]
-# 只依赖标准库：包内 import 仅 html.entities/html.parser/re/urllib.parse/collections.abc/textwrap/argparse/sys。
+# 该包仅依赖 Python 标准库。
+# 源码导入的模块包括 html.entities、html.parser、re、urllib.parse、collections.abc、textwrap、argparse 与 sys。
 dependencies = []
 
 [project.entry-points."akaribot.docs"]

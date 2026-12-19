@@ -312,7 +312,7 @@ class GameKey(dataTypeAbstract):
 
             # 标记长度与 type 中 1 的数量一致，每位值相同，与收藏品碎片收集有关，默认为 1。
             flag = []
-            # 前面已读取一个类型标志，此处长度需要减一。
+            # 前面已读取 1 字节的类型标志，此处剩余长度需要减 1。
             for _ in range(length - 1):
                 flag_value, reader.pos = Byte.read(data, reader.pos)
                 flag.append(flag_value)

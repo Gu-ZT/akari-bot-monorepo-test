@@ -123,7 +123,7 @@ class HookExecutor:
             return False, False
         if target_from:
             if scope is None:
-                # 平台 2 段仅存在于会话对象上。无法获取会话时（如 server_scope 的带名称分发）回退为 2 段判定条件。
+                # platform_from 与 platform_name 仅存在于会话对象上。无法获取会话时（例如 server_scope 的带名称分发）仅按前 2 项判定。
                 platform_from = getattr(session_info, "platform_from", None) if session_info is not None else None
                 platform_name = getattr(session_info, "platform_name", None) if session_info is not None else None
                 scope = platform_scope(target_from, client_name, platform_from, platform_name)
@@ -225,7 +225,7 @@ class ModuleHookExecutor(HookExecutor):
             if not eligible:
                 continue
 
-            # 每个回调获取独立参数字典，广播 Hook 的就地修改不会污染后续回调。
+            # 每个回调获取独立参数字典，防止广播 Hook 的就地修改影响后续回调。
             context = ModuleHookContext(dict(hook_args), session_info=session_info)
             budget = sub.timeout if timeout is None else timeout
             try:

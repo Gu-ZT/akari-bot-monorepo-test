@@ -14,7 +14,7 @@ from akaribot.core.utils.web_render import close_web_render
 from .background_tasks import stop_background_task
 from .lifecycle import BackgroundTaskLifecycle
 
-# 通知守护进程重启全部子进程的退出码，与 core.entrypoints.run 保持一致。
+# 通知守护进程重启全部子进程的退出码，与 `akaribot.core.entrypoints.run` 保持一致。
 RESTART_EXIT_CODE = 33
 # 延迟触发主循环停止的时间（单位为秒），为发起重启的 RPC 请求预留返回响应的时间窗口。
 RESTART_TRIGGER_DELAY_SECONDS = 0.05
@@ -84,8 +84,8 @@ async def cleanup_sessions():
     """清理服务器资源。"""
     Logger.warning("Cleaning up sessions...")
     SchedulerLifecycle.begin_shutdown()
-    # 先关闭新操作入口并等待已开始认领任务的轮询结束。轮询器仍继续回收
-    # 执行中 RPC 的远端结果，供后续取消任务时释放平台上下文。
+    # 先关闭新操作入口并等待已开始认领任务的轮询结束。
+    # 此时轮询器仍继续接收执行中 RPC 的远端结果，供后续取消任务时释放平台上下文。
     await JobQueueServer.begin_shutdown()
     # 队列处理器可能持有 Scheduler 维护锁，也可能在退出路径创建独立任务。
     # 先取消并等待它们，再关闭 Scheduler，最后统一清理所有已注册后台任务。
@@ -99,13 +99,13 @@ async def cleanup_sessions():
     except Exception:
         Logger.exception("Failed to stop background initialization cleanly.")
     await ModuleRuntimeManager.shutdown()
-    # 注册项可能持有 MessageSession 上下文，需要在停止轮询器之前取消。
+    # 注册项可能持有 `MessageSession` 上下文，需要在停止轮询器之前取消。
     # 仅实际导入过的组件会注册清理项，关闭阶段避免为清理额外导入模块。
     await BackgroundTaskLifecycle.run_cleanup()
-    # 必须保留全局队列表，因为同一 service 的其他 Server 实例仍可能依赖其中的任务。
+    # 必须保留全局队列数据表，因为同一 `service` 的其他 Server 实例仍可能依赖其中的任务。
     async with JobQueueServer.shutdown_window():
-        # 独立任务的上下文已经释放，后续不需要继续轮询远端结果。先停止轮询器，
-        # 再在持有 _poll_lock 时关闭依赖，避免窗口退出后轮询已关闭的数据库。
+        # 独立任务的上下文已释放，此处停止轮询器。
+        # 随后在持有 `_poll_lock` 时关闭外部依赖，避免退出窗口后访问已关闭的数据库。
         await JobQueueServer.stop_job_queue()
         try:
             await asyncio.wait_for(close_web_render(), timeout=10)

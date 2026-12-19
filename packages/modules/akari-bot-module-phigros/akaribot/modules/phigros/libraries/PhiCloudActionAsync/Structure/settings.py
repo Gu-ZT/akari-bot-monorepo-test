@@ -5,34 +5,34 @@ class settings01:
     file_head = b"\x01"
 
     chordSupport: Bit
-    """多押辅助"""
+    """多押辅助。"""
 
     fcAPIndicator: Bit
-    """FC/AP 指示器"""
+    """FC/AP 指示器。"""
 
     enableHitSound: Bit
-    """打击音效"""
+    """打击音效。"""
 
     lowResolutionMode: Bit
-    """低分辨率模式"""
+    """低分辨率模式。"""
 
     deviceName: String
-    """设备名称"""
+    """设备名称。"""
 
     bright: Float
-    """背景亮度"""
+    """背景亮度。"""
 
     musicVolume: Float
-    """音乐音量"""
+    """音乐音量。"""
 
     effectVolume: Float
-    """界面音效音量"""
+    """界面音效音量。"""
 
     hitSoundVolume: Float
-    """打击音效音量"""
+    """打击音效音量。"""
 
     soundOffset: Float
-    """谱面延迟"""
+    """谱面延迟。"""
 
     noteScale: Float
-    """按键缩放"""
+    """按键缩放。"""

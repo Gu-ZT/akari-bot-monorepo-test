@@ -9,7 +9,7 @@ readme = "README.md"
 authors = [
     { name = "Don_Trueno" },
 ]
-description = "检查 Mojang 与 Minecraft 后端各服务的实时在线情况。"
+description = "AkariBot 的 mojang-status 模块用于查询 Mojang 与 Minecraft 后端各服务的实时在线状态。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

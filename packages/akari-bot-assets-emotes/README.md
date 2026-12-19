@@ -1,6 +1,6 @@
 # akari-bot-assets-emotes
 
-提供 AkariBot 表情资源包，内容位于 `akaribot/assets/emotes` 目录，随 `akari-bot-core[full]` 安装。
+`akari-bot-assets-emotes` 提供 AkariBot 使用的表情资源，内容位于 `akaribot/assets/emotes` 目录，随 `akari-bot-core[full]` 安装。
 
 ## 安装
 

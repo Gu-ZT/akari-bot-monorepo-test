@@ -189,7 +189,7 @@ class Random:
     @classmethod
     def randrange(cls, start: int, stop: int | None = None, step: int = 1) -> int:
         """
-        返回指定范围内的随机整数，行为类似于 `range`。
+        返回指定范围内的随机整数，行为类似于 ``range``。
 
         :param start: 起始数值。
         :param stop: 终止数值（开区间上限）。

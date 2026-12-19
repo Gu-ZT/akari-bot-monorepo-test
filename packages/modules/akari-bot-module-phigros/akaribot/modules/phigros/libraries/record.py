@@ -14,7 +14,7 @@ def cache_files(union_id: str) -> tuple[Path, Path]:
 
     与其余运行时资源同存于模块 data 目录，避免放在每次启动都会清空的 cache 目录中。
 
-    :param union_id: 用户联合 ID。
+    :param union_id: 用户 Union ID。
     """
     directory = pgr_data_path / "saves"
     directory.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ async def get_save(msg: Bot.MessageSession, bind_info) -> tuple[bytes, dict]:
 
     :param msg: 消息会话，用于在使用缓存时告知用户。
     :param bind_info: 绑定信息记录。
-    :return: 存档压缩包数据与 summary。
+    :return: 由存档压缩包数据与 summary 组成的二元组。
     """
     zip_file, meta_file = cache_files(bind_info.union_id)
     try:

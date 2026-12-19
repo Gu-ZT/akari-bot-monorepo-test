@@ -1,6 +1,6 @@
 # akari-bot-adapter-discord
 
-提供 Discord 平台适配器。
+`akari-bot-adapter-discord` 是 AkariBot 的 Discord 平台适配器，用于通过 Discord Bot Gateway 接入服务器频道与私聊。
 
 ## 安装
 

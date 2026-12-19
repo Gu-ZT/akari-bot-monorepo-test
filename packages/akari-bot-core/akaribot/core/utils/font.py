@@ -3,7 +3,7 @@
 模块包通过 :func:`find_font` 获取字体路径，避免依赖相对仓库布局的路径常量。
 字体由 ``akari-bot-assets-fonts`` 提供，在克隆的源码仓库与 wheel 安装 2 种部署方式下位置不同。
 
-3 级顺序固定为资源包、``Paths.data/fonts``（部署者自备）、系统字体。3 级均无法获取时抛出
+3 级顺序固定为资源包、``Paths.data/fonts``（部署者自行提供）、系统字体。3 级均无法获取时抛出
 :class:`FontNotFoundError`，其消息提供 3 条修复路径，并保留底层 ``OSError``。
 """
 
@@ -14,11 +14,11 @@ from pathlib import Path
 from akaribot.core.i18n import t_core
 from akaribot.core.paths import Paths
 
-# 字体资源包与部署者自定义字体的目录名。资源包通过 `fonts_dir()` 声明资源根目录，此处不假定其内部布局。
+# 字体资源包与部署者自定义字体的目录名，资源根目录统一由 `fonts_dir()` 声明。
 ASSETS_PACKAGE = "akaribot.assets.fonts"
 FONTS_DIR_NAME = "fonts"
 
-# CJK 字族候选按顺序选取首个匹配项，Docker 镜像安装的 fonts-noto-cjk 位于最前，其后是各平台内置的字体族。
+# CJK 字体族候选按顺序选取首个匹配项，Docker 镜像安装的 fonts-noto-cjk 位于最前，其后是各平台内置的字体族。
 _CJK_FAMILIES = (
     "Noto Sans CJK JP",
     "Noto Sans CJK SC",
@@ -34,10 +34,10 @@ _CJK_FAMILIES = (
     "Arial Unicode MS",
 )
 
-# 符号字族候选仅收录同类字族，避免回退至缺少汉字字形的默认字族时将中文渲染为方框。
+# 符号字体族候选仅收录同类字体族，避免回退至缺少汉字字形的默认字体族时将中文渲染为方框。
 _SYMBOL_FAMILIES = ("Noto Sans Symbols 2", "Noto Sans Symbols2", "Apple Symbols", "Segoe UI Symbol")
 
-# 已知字体名称至系统字族候选的映射。未收录的名称仅在资源包与实例 data 2 级目录中查找。
+# 已知字体名称至系统字体族候选的映射。未收录的名称仅在资源包与实例 data 这 2 级目录中查找。
 SYSTEM_FAMILIES: dict[str, tuple[str, ...]] = {
     "Noto Sans CJK Bold.otf": _CJK_FAMILIES,
     "Noto Sans CJK DemiLight.otf": _CJK_FAMILIES,
@@ -89,7 +89,7 @@ def _from_system_fonts(name: str) -> Path | None:
 def find_font(name: str) -> Path:
     """获取字体文件路径，按资源包、实例 data 与系统字体 3 级回退。
 
-    :param name: 字体文件名，如 ``"Noto Sans CJK DemiLight.otf"``，系统一级仅识别 :data:`SYSTEM_FAMILIES`
+    :param name: 字体文件名，例如 ``"Noto Sans CJK DemiLight.otf"``，系统一级仅识别 :data:`SYSTEM_FAMILIES`
         收录的名称，未收录的名称仅前 2 级可匹配。
     :return: 字体文件路径。
     :raises FontNotFoundError: 3 级目录均未找到该字体。

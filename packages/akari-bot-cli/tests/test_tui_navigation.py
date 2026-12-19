@@ -1,6 +1,6 @@
 """页面切换规则测试，覆盖侧边栏高亮、可见页面、焦点与快捷键归属。
 
-四者必须保持一致，确保快捷键作用于当前可见页面。该文件逐页检查交互归属，以及隐藏页面不读取数据的行为。
+这 4 项状态必须保持一致，确保快捷键作用于当前可见页面。该文件逐页检查交互归属，以及隐藏页面按需加载数据的行为。
 
 侧边栏分组与键盘翻页顺序由 NAV_PLAN 控制，高亮下标按条目 id 换算回 PAGES 的页面创建顺序。
 """
@@ -395,7 +395,7 @@ async def _test_switching_instance_asks_when_dirty():
 
 
 async def _test_module_keys_fire_on_modules_page():
-    # 卸载请求先打开确认框等待确认，刷新键仍应正常触发读取。
+    # 卸载操作先打开确认框等待确认，按 r 键仍应正常触发刷新。
     async def body(app, pilot):
         source = app.module_source
         app.show_page("modules")
@@ -683,35 +683,35 @@ async def _test_f1_opens_help_while_input_focused():
 async def test_tui_navigation(tester: Tester):
     """cli.tui.app 页面切换、焦点归属与帮助浮层测试"""
     _use_cli_locale()
-    await tester.test(_test_initial_page_matches_sidebar, "启动页与侧栏高亮一致")
-    await tester.test(_test_show_page_syncs_every_page, "逐页切换同步侧栏且只显示一页")
-    await tester.test(_test_every_page_takes_focus, "每页都有焦点落点")
-    await tester.test(_test_focus_stays_on_active_page, "焦点落在当前页内")
-    await tester.test(_test_initial_page_is_dashboard, "首屏落在概览页")
+    await tester.test(_test_initial_page_matches_sidebar, "启动页面与侧边栏高亮一致")
+    await tester.test(_test_show_page_syncs_every_page, "逐页切换同步侧边栏且仅显示当前页面")
+    await tester.test(_test_every_page_takes_focus, "每个页面均存在默认焦点控件")
+    await tester.test(_test_focus_stays_on_active_page, "焦点位于当前页面内")
+    await tester.test(_test_initial_page_is_dashboard, "首屏默认显示概览页")
     await tester.test(_test_subtitle_names_the_current_instance, "标题栏写明当前实例")
-    await tester.test(_test_help_overlay_lists_page_keys, "帮助浮层列出本页键位")
-    await tester.test(_test_f1_opens_help_while_input_focused, "输入框聚焦时 F1 仍可打开帮助浮层")
-    await tester.test(_test_help_overlay_adds_navigation_hint, "帮助浮层补导航说明与本页用途")
-    await tester.test(_test_busy_quit_asks_first, "有后台任务时退出先确认")
-    await tester.test(_test_switching_instance_asks_when_dirty, "切换实例前先处理未保存改动")
-    await tester.test(_test_module_keys_fire_on_modules_page, "模块页页级键位生效")
+    await tester.test(_test_help_overlay_lists_page_keys, "帮助浮层列出当前页面快捷键")
+    await tester.test(_test_f1_opens_help_while_input_focused, "输入框聚焦时按 F1 键仍可打开帮助浮层")
+    await tester.test(_test_help_overlay_adds_navigation_hint, "帮助浮层显示导航说明与当前页面用途")
+    await tester.test(_test_busy_quit_asks_first, "存在后台任务时退出前弹出确认框")
+    await tester.test(_test_switching_instance_asks_when_dirty, "切换实例前先确认未保存的更改")
+    await tester.test(_test_module_keys_fire_on_modules_page, "模块页快捷键生效")
     return tester
 
 
 @func_case
 async def test_tui_navigation_sidebar_and_lazy(tester: Tester):
-    """cli.tui.app 侧边栏分组、键位隔离与按需取数测试"""
+    """cli.tui.app 侧边栏分组、快捷键隔离与按需加载测试"""
     _use_cli_locale()
-    await tester.test(_test_module_keys_do_not_fire_elsewhere, "其它页按 i/u/r/Esc 不触碰模块")
-    await tester.test(_test_page_step_keys_walk_the_sidebar, "翻页键逐页走且越界折返")
-    await tester.test(_test_footer_fits_eighty_columns, "80 列下每页页脚不溢出")
-    await tester.test(_test_sidebar_groups_follow_the_plan, "侧栏按四组归类且页面齐全")
-    await tester.test(_test_dev_group_expands_for_dev_initial_page, "开发页作为初始页时展开开发分组")
-    await tester.test(_test_sidebar_groups_fold, "侧栏分组可折叠展开且方向键跳过折叠页面")
-    await tester.test(_test_sidebar_items_have_single_label, "侧栏选项只显示页面名称")
-    await tester.test(_test_sidebar_fits_eighty_by_twenty_four, "80 列 24 行下侧栏一次显示全部页面")
-    await tester.test(_test_hidden_pages_do_not_load, "隐藏页不取数")
-    await tester.test(_test_first_visit_loads_once, "首次访问取一次数")
-    await tester.test(_test_sidebar_browse_does_not_switch, "侧栏浏览只移高亮不切页")
-    await tester.test(_test_sidebar_selection_switches_page, "侧栏 Enter 切页并同步")
+    await tester.test(_test_module_keys_do_not_fire_elsewhere, "其他页面按 i、u、r 或 Esc 键均不触发模块数据源调用")
+    await tester.test(_test_page_step_keys_walk_the_sidebar, "翻页快捷键逐页切换并在首尾循环")
+    await tester.test(_test_footer_fits_eighty_columns, "80 列宽度下每页页脚均完整显示")
+    await tester.test(_test_sidebar_groups_follow_the_plan, "侧边栏按 4 个分组归类且包含全部页面")
+    await tester.test(_test_dev_group_expands_for_dev_initial_page, "开发页作为初始页面时展开开发分组")
+    await tester.test(_test_sidebar_groups_fold, "侧边栏分组支持折叠与展开且方向键跳过折叠页面")
+    await tester.test(_test_sidebar_items_have_single_label, "侧边栏条目仅显示页面名称")
+    await tester.test(_test_sidebar_fits_eighty_by_twenty_four, "80×24 终端下侧边栏无需滚动即可显示全部页面")
+    await tester.test(_test_hidden_pages_do_not_load, "隐藏页面不触发数据加载")
+    await tester.test(_test_first_visit_loads_once, "首次访问页面仅加载 1 次数据")
+    await tester.test(_test_sidebar_browse_does_not_switch, "侧边栏上下浏览仅移动高亮并保持当前页面不变")
+    await tester.test(_test_sidebar_selection_switches_page, "侧边栏按 Enter 键切换页面并同步状态")
     return tester

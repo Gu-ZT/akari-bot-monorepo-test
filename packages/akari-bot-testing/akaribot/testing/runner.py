@@ -1,7 +1,8 @@
 """自研测试框架的运行器，根目录兼容实现 ``tester.py`` 的主体。
 
-入口包括 ``python -m akaribot.testing`` 与根目录的兼容入口 ``tester.py``。测试配置的初始化
-发生在该模块导入阶段，且必须早于任何 ``akaribot.core`` 导入，因此该模块的导入顺序不可调整。
+入口包括 ``python -m akaribot.testing`` 与根目录的兼容入口 ``tester.py``。测试配置在该模块导入阶段初始化，
+且必须早于任何 ``akaribot.core`` 导入，因此该模块的导入顺序不可调整。
+
 仓库根目录由 ``AKARI_REPO_ROOT`` 或 :func:`_resolve_repo_root` 确定，避免依赖该文件的安装路径。
 """
 
@@ -33,13 +34,12 @@ from akaribot.testing.parallel import (
 TEST_CONFIG_PATH_ENV = "AKARI_CONFIG_PATH"  # 必须与 core.constants.path.CONFIG_PATH_ENV 保持一致。
 
 # Union 合并日志目录，必须与 core.constants.path.UNION_MERGE_LOGS_PATH_ENV 一致。
-# 用例会真实执行到合并流程，逐次写入的快照日志仅在人工回溯真实合并时才有意义，
-# 留在 data/ 中会导致其随每次测试运行越积越多。
+# 用例会实际触发合并流程，生成的快照日志仅用于人工回溯真实合并，写入 data/ 会导致日志持续累积。
 TEST_UNION_MERGE_LOGS_PATH_ENV = "AKARI_UNION_MERGE_LOGS_PATH"
 
 # 语言快照缓存目录。用例会导入 bot，而守护进程在导入阶段将该变量默认设为 data/i18n_cache。
 # 测试进程必须先将环境变量固定为自有临时目录，
-# 否则框架发布的快照与后续读取方（含新启动的子进程）会指向不同位置。
+# 否则框架发布的快照与后续读取方（包含新启动的子进程）会指向不同位置。
 TEST_I18N_CACHE_DIR_ENV = "AKARI_BOT_I18N_CACHE_DIR"
 
 # 测试所需的配置覆盖项，格式为 (表名, 键名, 值)。在扁平布局下一个表名对应一个配置文件，
@@ -48,15 +48,15 @@ TEST_CONFIG_OVERRIDES: list[tuple[str, str, object]] = [
     ("config", "enable_petal", True),
     # 集成测试直接连接生产解析器，停用服务条款（ToS）以防止同一入口中的连续命令触发频率限制与临时封禁。
     ("config", "enable_tos", False),
-    # 通用测试进程不启动守护进程管理的 WebSocket Hub，默认采用数据库后端构建自包含环境。
-    # WebSocket 的真实连接行为由专项用例主动建立 Hub 验证。
+    # 通用测试进程默认采用数据库后端构建自包含环境，
+    # WebSocket 的真实连接行为由专项用例主动启动 Hub 验证。
     ("jobqueue", "jobqueue_backend", "database"),
 ]
 
 
 def _write_minimal_config(path: Path, locale: str, version: int) -> None:
     # 注释先以 i18n 标记写入磁盘，待 i18n 快照就绪后由配置模板扫描统一翻译。版本号读取当前值，因为
-    # core/builtins/config/update.py 的迁移在导入阶段执行，低于目标版本会被逐级升级。
+    # core/builtins/config/update.py 的迁移在导入阶段执行，版本号低于目标值时会触发逐级迁移。
     # 该函数必须在 `AKARI_CONFIG_PATH` 设置之后调用，其内的 core.constants 导入会固定配置目录。
     from akaribot.core.constants import config_filename
 
@@ -73,7 +73,7 @@ def _write_minimal_config(path: Path, locale: str, version: int) -> None:
 
 @dataclass(frozen=True)
 class TestEnvironment:
-    """本次测试运行实际使用的输出文件路径。"""
+    """本次测试运行使用的隔离目录路径。"""
 
     config_path: Path
     union_merge_logs_path: Path
@@ -86,7 +86,7 @@ _created_paths: list[Path] = []
 
 def _install_test_union_merge_logs() -> Path:
     # 日志仍会正常写入并在进程退出时清理，需要留存时可设置 `AKARI_UNION_MERGE_LOGS_PATH`。
-    # 已明确设置该环境变量的运行器（如 tests/run_one.py）直接使用已有目录。
+    # 已明确设置该环境变量的运行器（例如 `tests/run_one.py`）直接使用已有目录。
     configured = os.environ.get(TEST_UNION_MERGE_LOGS_PATH_ENV)
     if configured:
         return Path(configured)
@@ -110,7 +110,7 @@ def _install_test_i18n_cache() -> Path:
 
 
 def _install_test_config() -> Path:
-    # 生成测试专用配置，让后续导入均读取该配置。
+    # 生成测试专用配置，使后续导入均读取该配置。
     # 此处仅写入最小结构并由配置模板扫描补全其余键，避免在仓库内维护静态配置快照。
     configured = os.environ.get(TEST_CONFIG_PATH_ENV)
     if configured:
@@ -121,8 +121,8 @@ def _install_test_config() -> Path:
         path = Path(tempfile.mkdtemp(prefix="akari_test_config_"))
         owns_path = True
 
-    # 顺序约束上，AKARI_CONFIG_PATH 与 AKARI_UNION_MERGE_LOGS_PATH 均必须先于任何 core.* 导入生效。
-    # 二者分别固定为配置目录与合并日志目录。未设置时均会指向真实的 config/ 与 data/。
+    # AKARI_CONFIG_PATH 与 AKARI_UNION_MERGE_LOGS_PATH 均必须先于任何 core.* 导入设置。
+    # 二者分别指定配置目录与合并日志目录，未设置时会指向真实的 config/ 与 data/。
     os.environ[TEST_CONFIG_PATH_ENV] = str(path)
 
     from akaribot.core.builtins.config.bootstrap import bootstrap_config
@@ -166,7 +166,7 @@ def cleanup_test_environment() -> None:
 
 
 def prepare_test_environment() -> TestEnvironment:
-    """返回本次测试运行的输出文件路径。环境初始化已在该模块导入阶段完成，重复调用返回同一份路径。"""
+    """返回本次测试运行使用的隔离目录路径。环境初始化已在该模块导入阶段完成，重复调用返回同一份路径。"""
     global _environment
     if _environment is None:
         _environment = TestEnvironment(
@@ -178,7 +178,7 @@ def prepare_test_environment() -> TestEnvironment:
 
 
 # 3 项引导均必须早于该模块后续的 core.* 导入。合并日志目录与语言快照缓存在前，因为它们的取值仅依赖
-# 环境变量，而配置引导内部会导入 core.constants 并构建语言快照，届时未设置的变量即被永久固定。
+# 环境变量，而配置引导内部会导入 core.constants 并构建语言快照，届时未设置的变量会被固定为默认路径。
 test_union_merge_logs_path = _install_test_union_merge_logs()
 test_i18n_cache_path = _install_test_i18n_cache()
 test_config_path = _install_test_config()
@@ -215,7 +215,7 @@ REPO_ROOT_ENV = "AKARI_REPO_ROOT"
 _prescan_mode_flags = prescan_mode_flags
 
 
-# 本次运行的选择项。由 run() 严格解析后覆盖。main() 中的收集与筛选均在其之后读取它。
+# 本次运行的选项，由 run() 严格解析后覆盖，main() 中的收集与筛选均读取该对象。
 OPTIONS = RunOptions()
 
 _MODE_CI, _MODE_COVERAGE = _prescan_mode_flags(sys.argv[1:])
@@ -233,12 +233,12 @@ def _resolve_repo_root() -> Path | None:
 
 REPO_ROOT = _resolve_repo_root()
 
-# 报告输出位置与用例发现同源，源码仓库中固定在仓库根目录，包安装后改用当前工作目录。
+# 报告输出位置与用例发现同源，源码仓库中固定为仓库根目录，包安装后使用当前工作目录。
 OUTPUT_ROOT = REPO_ROOT if REPO_ROOT is not None else Path.cwd()
 
 
 def _source_import_roots() -> list[Path]:
-    # 各个包的源码存放在 `packages[/<类>]/<包名>`（源码根目录即包根目录），仓库根目录本身不提供可直接导入的 `akaribot`。
+    # 各成员包源码存放在 `packages[/<类>]/<包名>`（源码根目录即包根目录），仓库根目录本身不提供可直接导入的 `akaribot`。
     # 仅检查目录是否存在，独立于已安装包的元数据。仓库根目录未知时返回空列表，
     # 此时 `akaribot` 直接由已安装包提供，保持 `PYTHONPATH` 原样。
     if REPO_ROOT is None:
@@ -432,7 +432,7 @@ async def _report_registry_case(
 
 
 class FuncTestResult(TypedDict):
-    """单个 @func_case 测试的运行结果。"""
+    """单个 ``@func_case`` 测试的运行结果。"""
 
     fn: FunctionType
     path: str
@@ -448,8 +448,8 @@ class FuncTestStats:
 
 
 def _test_roots() -> list[Path]:
-    # 仓库根目录的 `tests/` 存放跨包用例与共享测试数据，各成员包内置的 `tests/` 随包分发。
-    # 后者仅在克隆的源码仓库中可见，仓库根目录不可知时仅剩 `Paths.tests`（可由 `AKARI_TESTS_PATH` 指定）。
+    # 仓库根目录 `tests/` 存放跨包用例与共享测试数据，各成员包目录内的 `tests/` 仅在克隆的源码仓库中可见。
+    # 仓库根目录未知时，仅收集 `Paths.tests`（可由 `AKARI_TESTS_PATH` 指定）。
     roots = [Path(tests_path)]
     if REPO_ROOT is not None:
         for pattern in ("packages/*/tests", "packages/*/*/tests"):
@@ -459,7 +459,7 @@ def _test_roots() -> list[Path]:
 
 def _test_module_key(path: str) -> str:
     # 按相对仓库根目录的路径生成，避免不同包中的同名测试文件互相覆盖。
-    # 仓库根目录不可知时回退至原路径，由绝对路径本身保证模块名称唯一。
+    # 仓库根目录未知时回退至原路径，由绝对路径本身保证模块名称唯一。
     relative = Path(path)
     if REPO_ROOT is not None:
         try:
@@ -471,7 +471,7 @@ def _test_module_key(path: str) -> str:
 
 def _explicit_test_files() -> list[str]:
     # 目录递归收集 `*.py`，文件按原样收集。相对路径按仓库根目录解析，与 `tests/run_one.py` 一致。
-    # 传入无效路径时返回空列表，由调用方报错，避免静默回退为全量运行。
+    # 传入无效路径时返回空列表，由调用方提示错误，避免静默回退为全量运行。
     files: list[str] = []
     for raw in OPTIONS.paths:
         candidate = Path(raw).expanduser()
@@ -496,8 +496,8 @@ def _iter_integration_files() -> list[str]:
 
 
 def _collect_test_files() -> list[str]:
-    # 传入位置参数时仅运行这些路径。否则按默认根目录收集，仓库根目录的集成用例由 _iter_integration_files
-    # 单独列出，其目录内的辅助模块不参与收集。2 种情形均按路径排序且去重。
+    # 传入位置参数时仅收集指定路径，否则按默认测试目录收集，并由 _iter_integration_files
+    # 单独收集集成用例以跳过辅助模块。2 种情形均按路径排序并去重。
     if OPTIONS.paths:
         return _explicit_test_files()
     files: list[str] = list(_iter_integration_files())
@@ -746,7 +746,7 @@ async def main(inspect_module=inspect):
         except Exception as e:
             Logger.trace(f"main() registry entry {idx} raised {e!r}")
             reg_result = e
-        # 注册表用例逐条返回结果，每条仅代表自身阶段通过。
+        # 注册表用例逐条输出结果，每条仅统计自身阶段的执行状态。
         await _report_registry_case(entry, reg_result, idx, registry_stats)
     total += registry_stats.total
     passed += registry_stats.passed
@@ -795,7 +795,7 @@ async def main(inspect_module=inspect):
                 func_tasks.append((fn, path))
 
         if OPTIONS.cases and not func_tasks:
-            Logger.error(f"--case 没有匹配到任何入口：{'、'.join(OPTIONS.cases)}")
+            Logger.error(f"--case 未匹配到任何入口：{'、'.join(OPTIONS.cases)}")
             failed += 1
             total += 1
             junit_testcase = JUnitTestCase(name="case_filter", classname="TestCollection")
@@ -891,7 +891,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     global OPTIONS
     OPTIONS = parse_options(argv)
     if OPTIONS.paths and not _explicit_test_files():
-        Logger.error(f"位置参数没有匹配到任何测试文件：{'、'.join(OPTIONS.paths)}")
+        Logger.error(f"位置参数未匹配到任何测试文件：{'、'.join(OPTIONS.paths)}")
         return 1
 
     pyfiles = _collect_test_files()

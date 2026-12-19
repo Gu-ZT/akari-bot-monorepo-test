@@ -270,7 +270,7 @@ async def _test_save_asks_for_confirmation():
 
 
 async def _test_multi_column_save_is_one_call():
-    # 同一行的多列更改需要合并为一次原子写入。
+    # 同一行的多列更改需要合并为 1 次原子写入。
     source = _source()
 
     async def body(app, page, pilot, source):
@@ -925,7 +925,7 @@ async def _test_empty_order_falls_back_to_default():
 
 
 async def _test_switching_table_clears_filters():
-    # 筛选列名仅对当前表有效，更换表时需要清除条件。
+    # 筛选条件仅对当前表有效，切换数据表时需要清除条件。
     source = _source(pages={"module_status": _big_rows(), "stored_data": ROWS["stored_data"]})
 
     async def body(app, page, pilot, source):
@@ -1160,22 +1160,22 @@ async def _test_narrow_focus_order():
 async def test_tui_database(tester: Tester):
     """cli.tui.database 数据库页的表清单、编辑区与保存确认测试"""
     _use_cli_locale()
-    # 缩短防抖窗口，避免功能测试依赖实际按键间隔。
+    # 缩短防抖间隔，避免功能测试依赖实际按键间隔。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
         await tester.test(_test_lists_tables, "渲染表清单")
-        await tester.test(_test_search_narrows_tables, "搜索收窄表清单")
-        await tester.test(_test_selecting_table_loads_rows, "选中表加载数据项")
+        await tester.test(_test_search_narrows_tables, "搜索过滤数据表清单")
+        await tester.test(_test_selecting_table_loads_rows, "选中数据表加载数据项")
         await tester.test(_test_selecting_row_fills_editor, "选中数据项填充编辑区")
         await tester.test(_test_refresh_keeps_highlighted_rows, "刷新后选中表与数据行仍然高亮")
-        await tester.test(_test_primary_key_is_read_only, "主键只读不进编辑字段")
-        await tester.test(_test_json_values_round_trip_in_editor, "JSON 值按 JSON 文本回填")
-        await tester.test(_test_save_asks_for_confirmation, "保存先弹确认框")
-        await tester.test(_test_write_keeps_the_page_and_recounts, "写入留在当前页并重算条数")
-        await tester.test(_test_failed_rows_load_disables_the_pager, "取数失败时禁用翻页按钮")
-        await tester.test(_test_multi_column_save_is_one_call, "多列改动合并成一次写入")
-        await tester.test(_test_unchanged_editor_writes_nothing, "未改动不写入")
-        await tester.test(_test_save_passes_argv_to_cli, "保存以正确 argv 调用 CLI")
-        await tester.test(_test_insert_asks_for_confirmation, "新建先弹确认框再写入")
+        await tester.test(_test_primary_key_is_read_only, "主键为只读且不纳入编辑字段")
+        await tester.test(_test_json_values_round_trip_in_editor, "JSON 值按 JSON 文本填充至编辑区")
+        await tester.test(_test_save_asks_for_confirmation, "保存前先弹出确认框")
+        await tester.test(_test_write_keeps_the_page_and_recounts, "写入后停留在当前页并重新计算总数")
+        await tester.test(_test_failed_rows_load_disables_the_pager, "读取数据失败时禁用翻页按钮")
+        await tester.test(_test_multi_column_save_is_one_call, "多列更改合并为 1 次写入")
+        await tester.test(_test_unchanged_editor_writes_nothing, "无更改时跳过确认框与写入操作")
+        await tester.test(_test_save_passes_argv_to_cli, "保存时按正确命令行参数调用 CLI")
+        await tester.test(_test_insert_asks_for_confirmation, "新建数据项前先弹出确认框再写入")
     return tester
 
 
@@ -1184,20 +1184,20 @@ async def test_tui_database_write_and_paging(tester: Tester):
     """cli.tui.database 数据库页的新建删除、错误处理与翻页测试"""
     _use_cli_locale()
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_insert_can_set_primary_key, "新建时可填非自增主键")
-        await tester.test(_test_insert_passes_argv_to_cli, "新建以正确 argv 调用 CLI")
-        await tester.test(_test_delete_asks_for_confirmation, "删除先弹确认框")
-        await tester.test(_test_delete_passes_argv_to_cli, "删除以正确 argv 调用 CLI")
-        await tester.test(_test_cancel_clears_pending, "Esc 清空待确认")
-        await tester.test(_test_write_failure_reports_reason, "写失败在状态栏给出原因")
+        await tester.test(_test_insert_can_set_primary_key, "新建数据项时可输入非自增主键")
+        await tester.test(_test_insert_passes_argv_to_cli, "新建时按正确命令行参数调用 CLI")
+        await tester.test(_test_delete_asks_for_confirmation, "删除前先弹出确认框")
+        await tester.test(_test_delete_passes_argv_to_cli, "删除时按正确命令行参数调用 CLI")
+        await tester.test(_test_cancel_clears_pending, "按 Esc 键取消待确认状态并恢复原始值")
+        await tester.test(_test_write_failure_reports_reason, "写入失败时在状态栏显示原因")
         await tester.test(_test_page_still_usable_after_failure, "失败后界面仍可用")
-        await tester.test(_test_broken_json_is_reported, "JSON 解析失败如实上报")
-        await tester.test(_test_broken_json_reaches_status, "解析失败进状态栏")
+        await tester.test(_test_broken_json_is_reported, "JSON 解析失败时抛出包含原始内容的异常")
+        await tester.test(_test_broken_json_reaches_status, "JSON 解析失败信息显示在状态栏中")
         await tester.test(_test_row_page_expands_offset, "重新读取沿用当前偏移")
-        await tester.test(_test_offset_clamps_to_last_page, "偏移超出末页时夹回末页")
-        await tester.test(_test_paging_walks_pages, "分页翻页：下一页、末页、首页")
-        await tester.test(_test_page_turns_skip_the_count, "纯翻页跳过总数统计")
-        await tester.test(_test_paging_stops_at_last_page, "末页不再重复取数")
+        await tester.test(_test_offset_clamps_to_last_page, "偏移量超出末页时自动调整回末页")
+        await tester.test(_test_paging_walks_pages, "分页翻页支持下一页、末页与首页切换")
+        await tester.test(_test_page_turns_skip_the_count, "仅翻页时跳过总数统计")
+        await tester.test(_test_paging_stops_at_last_page, "位于末页时跳过重复读取并更新状态提示")
     return tester
 
 
@@ -1206,18 +1206,18 @@ async def test_tui_database_query_and_layout(tester: Tester):
     """cli.tui.database 数据库页的筛选排序与响应式布局测试"""
     _use_cli_locale()
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_filter_narrows_rows, "按条件筛选并重算总数")
-        await tester.test(_test_search_uses_text_columns, "单词输入走全表搜索")
-        await tester.test(_test_search_word_with_operator_chars_stays_search, "带运算符字符的搜索词仍是搜索")
-        await tester.test(_test_conditions_are_anded_and_clearable, "多条条件是 AND 且可一键清空")
-        await tester.test(_test_sort_dialog_sets_order, "排序对话框把列与方向下推")
-        await tester.test(_test_empty_order_falls_back_to_default, "清空排序回到默认主键倒序")
-        await tester.test(_test_switching_table_clears_filters, "换表清空条件")
-        await tester.test(_test_subprocess_source_passes_query_argv, "条件与排序拼成 db rows 的 argv")
-        await tester.test(_geometry_case((60, 20)), "60×20 无水平溢出且控件保底宽度")
-        await tester.test(_geometry_case((80, 24)), "80×24 无水平溢出且控件保底宽度")
-        await tester.test(_geometry_case((120, 34)), "120×34 无水平溢出且控件保底宽度")
-        await tester.test(_test_wide_screen_keeps_three_columns, "宽屏保留三栏并排")
-        await tester.test(_test_layout_switches_on_resize, "窗口缩放切换窄屏布局")
-        await tester.test(_test_narrow_focus_order, "窄屏 Tab 焦点顺序")
+        await tester.test(_test_filter_narrows_rows, "按条件筛选并重新计算总数")
+        await tester.test(_test_search_uses_text_columns, "纯文本输入作为全表搜索条件")
+        await tester.test(_test_search_word_with_operator_chars_stays_search, "包含运算符字符的搜索词仍作为搜索条件")
+        await tester.test(_test_conditions_are_anded_and_clearable, "多条筛选条件按 AND 组合且可清空")
+        await tester.test(_test_sort_dialog_sets_order, "排序对话框将排序列与方向传递给数据源")
+        await tester.test(_test_empty_order_falls_back_to_default, "清空排序后恢复默认主键降序")
+        await tester.test(_test_switching_table_clears_filters, "切换数据表时清空筛选条件")
+        await tester.test(_test_subprocess_source_passes_query_argv, "筛选条件与排序组装为 db rows 的命令行参数")
+        await tester.test(_geometry_case((60, 20)), "60×20 终端下无水平溢出且控件满足最小宽度")
+        await tester.test(_geometry_case((80, 24)), "80×24 终端下无水平溢出且控件满足最小宽度")
+        await tester.test(_geometry_case((120, 34)), "120×34 终端下无水平溢出且控件满足最小宽度")
+        await tester.test(_test_wide_screen_keeps_three_columns, "宽屏幕终端保留 3 栏并排布局")
+        await tester.test(_test_layout_switches_on_resize, "终端缩放时自动切换至窄屏幕布局并可恢复")
+        await tester.test(_test_narrow_focus_order, "窄屏幕终端下 Tab 键焦点顺序正确")
     return tester

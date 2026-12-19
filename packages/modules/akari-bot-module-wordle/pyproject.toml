@@ -10,12 +10,12 @@ authors = [
     { name = "Dianliang233" },
     { name = "DoroWolf" },
 ]
-description = "运行 Wordle 猜词游戏。"
+description = "AkariBot 的 wordle 模块，用于运行 5 字母英文猜词（Wordle）游戏，支持普通模式、困难模式与挑战模式。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    # 棋盘与键盘渲染使用资源包中的 Noto Sans CJK Bold，若缺失将导致图片生成失败。
+    # 棋盘与键盘渲染使用该资源包中的 Noto Sans CJK Bold 字体，若缺少该字体会导致图片生成失败。
     "akari-bot-assets-fonts>=0.1.0,<1.0",
     "akari-bot-core>=0.1.0,<1.0",
     "Pillow>=13.0.0,<13.1.0",

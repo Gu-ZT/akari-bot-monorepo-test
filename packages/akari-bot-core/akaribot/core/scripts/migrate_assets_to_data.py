@@ -19,7 +19,7 @@ from pathlib import Path
 
 from akaribot.core.i18n import t_core
 
-# 每个元素为 (旧路径, 新路径) 二元组，均相对仓库根目录解析。
+# 每个元素为 `(旧路径, 新路径)` 二元组，均相对仓库根目录解析。
 MOVES = [
     ("assets/i18n_cache", "data/i18n_cache"),
     ("assets/private", "data/private"),
@@ -38,7 +38,7 @@ MOVES = [
     ("modules/threedsdb/data", "modules/threedsdb/assets/data"),
 ]
 
-# 每个元素为 (仓库内旧路径, 实例内新路径) 二元组。仅收录部署者提供的文件，下载产物可重新获取并略过迁移。
+# 每个元素为 `(仓库内旧路径, 实例内新路径)` 二元组。仅收录部署者提供的文件，下载产物可重新获取并跳过迁移。
 INSTANCE_MOVES = [
     ("modules/ai/data/llm_api_list.yaml", "data/module/ai/llm_api_list.yaml"),
     ("modules/ai/data/llm_api_list.yml", "data/module/ai/llm_api_list.yml"),
@@ -57,8 +57,8 @@ def migrate(root: Path, dry_run: bool = False) -> int:
     """按 :data:`MOVES` 与 :data:`INSTANCE_MOVES` 逐条迁移。
 
     :param root: 仓库根目录。
-    :param dry_run: 为 True 时仅输出迁移计划，跳过实际文件修改。
-    :return: 实际处理（或 dry run 下预计处理）的条目数。
+    :param dry_run: 为 ``True`` 时仅输出迁移计划，跳过实际文件修改。
+    :return: 实际处理（或试运行模式下预计处理）的条目数量。
     """
     instance = instance_root()
     pairs = [(root / source, root / target, source, target) for source, target in MOVES]

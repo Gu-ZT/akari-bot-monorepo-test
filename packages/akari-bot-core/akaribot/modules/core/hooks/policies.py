@@ -117,7 +117,7 @@ async def _regex_cooldown(ctx: "Bot.ParserHookContext"):
 @policies.hook(point=HookPoint.COMMAND_ROUTE, priority=20, name="muted", server_scope=True)
 async def _command_muted(ctx: "Bot.ParserHookContext"):
     # 必须在候选模块匹配阶段拦截。未匹配的模块会进入纠错与默认提示流程，
-    # 相关路径不会经过 `HookPoint.COMMAND_PREPARE`，置于模板解析之前无法完整拦截。
+    # 这些路径绕过 `HookPoint.COMMAND_PREPARE`，置于模板解析之前无法完整拦截。
     if ctx.msg.session_info.muted and ctx.command_first_word != "mute":
         return ctx.Stop()
     return None

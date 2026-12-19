@@ -197,15 +197,15 @@ async def _test_external_theme_supplements_typescript_dependency():
 
 @func_case
 async def test_docs_theme(tester: Tester):
-    """cli.docs.theme 内置回退、外部模板与来源校验测试"""
+    """cli.docs_engine.theme 内置回退、外部模板与来源校验测试"""
     await tester.test(_test_bundled_theme, "内置主题清单")
-    await tester.test(_test_theme_digest_tracks_content_changes, "主题摘要按内容变化，不受 mtime 与尺寸影响")
+    await tester.test(_test_theme_digest_tracks_content_changes, "mtime 与文件大小相同时内容变化仍更新主题摘要")
     await tester.test(_test_file_theme, "file 来源读取外部模板")
-    await tester.test(_test_auto_theme_in_instance, "auto 在实例根发现模板")
+    await tester.test(_test_auto_theme_in_instance, "auto 在实例根目录发现模板")
     await tester.test(_test_environment_overrides_source, "环境变量覆盖主题来源")
-    await tester.test(_test_missing_theme_is_reported, "缺失主题报错")
-    await tester.test(_test_unsupported_source_is_reported, "不支持的主题来源报错")
-    await tester.test(_test_bundled_generated_components_take_text_from_labels, "生成组件文案取自 labels")
+    await tester.test(_test_missing_theme_is_reported, "缺失主题时抛出异常")
+    await tester.test(_test_unsupported_source_is_reported, "不支持的主题来源抛出异常")
+    await tester.test(_test_bundled_generated_components_take_text_from_labels, "生成组件文案读取自 labels")
     await tester.test(
         _test_external_theme_supplements_typescript_dependency, "外部主题清单缺少 typescript 时自动补齐依赖"
     )

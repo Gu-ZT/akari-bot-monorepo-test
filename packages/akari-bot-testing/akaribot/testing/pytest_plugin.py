@@ -1,8 +1,8 @@
-"""tests/unit 的 pytest 插件，负责收集 ``@func_case`` 入口、引导运行时并施加超时。
+"""tests/unit 的 pytest 插件，负责收集 ``@func_case`` 入口、引导运行时并控制超时。
 
-根目录 conftest.py 通过 ``pytest_plugins`` 注册该模块。用例在会话事件循环中执行，全程仅有一个
-循环，与生产环境里数据库连接、HTTP 客户端和队列节点的绑定方式一致。``@func_case`` 入口内的
-:meth:`Tester.test` 失败即 pytest 用例失败。
+根目录 conftest.py 通过 ``pytest_plugins`` 注册该模块。用例在 pytest 会话级事件循环中执行，
+全程仅使用单个事件循环，与生产环境中数据库连接、HTTP 客户端和队列节点的绑定方式一致。
+``@func_case`` 入口内的 :meth:`Tester.test` 失败即 pytest 用例失败。
 """
 
 import asyncio
@@ -27,7 +27,7 @@ _session_loop: asyncio.AbstractEventLoop | None = None
 
 
 def get_session_loop() -> asyncio.AbstractEventLoop:
-    """返回整个测试会话共用的事件循环，尚未创建时新建并设为当前循环。"""
+    """返回整个测试会话共用的 pytest 会话级事件循环，尚未创建时新建并设为当前循环。"""
     global _session_loop
     if _session_loop is None or _session_loop.is_closed():
         _session_loop = asyncio.new_event_loop()
@@ -36,12 +36,12 @@ def get_session_loop() -> asyncio.AbstractEventLoop:
 
 
 def run_in_session_loop(awaitable: Awaitable[Any]) -> Any:
-    """在会话事件循环中执行协程并返回其结果。"""
+    """在 pytest 会话级事件循环中执行协程并返回其结果。"""
     return get_session_loop().run_until_complete(awaitable)
 
 
 def close_session_loop() -> None:
-    """关闭会话事件循环，并回收残留任务。"""
+    """关闭 pytest 会话级事件循环，并回收残留任务。"""
     global _session_loop
     loop, _session_loop = _session_loop, None
     if loop is None or loop.is_closed():
@@ -110,7 +110,7 @@ async def prepare_runtime() -> None:
     await close_db()
     if not await init_db():
         raise RuntimeError(f"测试数据库初始化失败。\n{get_last_init_error()}")
-    # 模块注册表与 Hook 订阅是进程级状态，用例可能将其改写或关闭。
+    # 模块注册表与 Hook 订阅是进程级状态，用例可能将其修改或停用。
     ModulesManager.refresh()
 
 
@@ -131,7 +131,7 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
-    """在会话事件循环中执行测试，并施加超时。
+    """在 pytest 会话级事件循环中执行测试，并设置超时限制。
 
     同步测试同样在循环内运行，确保被测代码获取到当前运行中的事件循环。
     """
@@ -162,7 +162,7 @@ async def run_with_timeout(awaitable: Awaitable[Any], timeout: float) -> None:
 
 
 def run_test_call(fn: Callable[..., Any], kwargs: dict[str, Any], timeout: float) -> None:
-    """在会话事件循环中执行单个测试，超时判定为测试失败。"""
+    """在 pytest 会话级事件循环中执行单个测试，超时判定为测试失败。"""
     awaitable = fn(**kwargs) if inspect.iscoroutinefunction(fn) else _call_sync_test(fn, kwargs)
     try:
         run_in_session_loop(run_with_timeout(awaitable, timeout))
@@ -171,7 +171,7 @@ def run_test_call(fn: Callable[..., Any], kwargs: dict[str, Any], timeout: float
 
 
 class PytestTester(Tester):
-    """在 pytest 下运行的 Tester，子测试失败直接成为 pytest 用例失败。"""
+    """在 pytest 下运行的 Tester，子测试失败时直接判定为 pytest 用例失败。"""
 
     async def test(self, func: Callable, note: str | None = None):  # type: ignore[override]
         """运行单个纯函数子测试，返回 False 或抛出异常均判定为用例失败。"""
@@ -233,7 +233,7 @@ class FuncCaseItem(pytest.Item):
 
 
 def pytest_pycollect_makeitem(collector: pytest.Collector, name: str, obj: object) -> pytest.Item | None:
-    """将 ``@func_case`` 入口接管为框架节点，其余函数交回 pytest 默认收集。"""
+    """将 ``@func_case`` 入口接管为框架节点，其余函数交由 pytest 默认流程收集。"""
     if not isinstance(collector, pytest.Module):
         return None
     if not isinstance(obj, FunctionType) or not getattr(obj, FUNC_CASE_ATTR, False):

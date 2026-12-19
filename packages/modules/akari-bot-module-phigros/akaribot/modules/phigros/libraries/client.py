@@ -6,7 +6,7 @@ from akaribot.core.api import proxy
 from .PhiCloudActionAsync.ActionLib import DEFAULT_TIMEOUT, checkSessionToken
 from .PhiCloudActionAsync.CloudAction import PhigrosCloud
 
-# 令牌失效时 LeanCloud 返回上述 2 项错误标识。
+# 令牌失效时 LeanCloud 返回的 HTTP 状态码。
 _TOKEN_INVALID_STATUS = (401, 403)
 
 

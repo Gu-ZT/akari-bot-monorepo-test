@@ -150,6 +150,6 @@ async def test_module_precheck(tester: Tester):
     _use_cli_locale()
     await tester.test(_test_adjustable_dependency_passes_with_notice, "可调整的依赖版本放行并提示")
     await tester.test(_test_editable_packages_are_judged_by_source, "可编辑安装按源码声明的依赖核对")
-    await tester.test(_test_plan_that_breaks_installed_packages_is_blocked, "安装计划破坏已装包或无解时拦截")
-    await tester.test(_test_api_version_probe_reads_core_constant, "core API 版本探针读到整数版本")
+    await tester.test(_test_plan_that_breaks_installed_packages_is_blocked, "安装计划破坏已安装包或无解时拦截")
+    await tester.test(_test_api_version_probe_reads_core_constant, "core API 版本检查读取整数版本")
     return tester

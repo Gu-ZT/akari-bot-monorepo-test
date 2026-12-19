@@ -29,7 +29,7 @@ async def test_url_blocklist_commands(tester: Tester):
             await tester.integrate(
                 "~url-audit blocklist add https://repo-blocked.example.test/release",
                 Contains("规则已存在"),
-                "用户文件不应重复覆盖全局阻止列表规则",
+                "重复添加全局阻止列表规则时应提示规则已存在",
             )
             await tester.integrate(
                 "~url-audit blocklist add https://blocked.example.test/docs/1",
@@ -44,24 +44,24 @@ async def test_url_blocklist_commands(tester: Tester):
             await tester.integrate(
                 r"~url-audit blocklist add-regex https://blocked-[a-z]{2}\.example\.test/docs/[0-9]+",
                 Contains("已将规则加入用户自定义 URL 阻止列表"),
-                "应能通过命令添加正则 URL 阻止列表规则",
+                "应能通过命令添加正则表达式 URL 阻止列表规则",
             )
             await tester.integrate(
                 "~url-audit blocklist query https://blocked-zh.example.test/docs/42",
                 Contains("已被以下全局规则拦截"),
-                "正则 URL 阻止列表规则应立即生效",
+                "正则表达式 URL 阻止列表规则应立即生效",
             )
             await tester.integrate(
                 "~url-audit blocklist query https://blocked-zhXexampleYtest/docs/42",
                 Contains("未被全局 URL 阻止列表拦截"),
-                "转义点号不得被改写为可匹配任意字符的通配符",
+                "转义点号应仅匹配字面点号而非任意字符",
             )
             await tester.test(
                 lambda: (
                     r"regex:https://blocked-[a-z]{2}\.example\.test/docs/[0-9]+"
                     in (directory / "user.txt").read_text(encoding="utf-8").splitlines()
                 ),
-                "命令写入 user.txt 时应保留正则反斜杠",
+                "命令写入 user.txt 时应保留正则表达式中的反斜杠",
             )
             render = AsyncMock(return_value=["https://example.test/blocklist.png"])
             with patch("akaribot.modules.core.su_tools.url_audit.image_table_render", new=render):
@@ -89,12 +89,12 @@ async def test_url_blocklist_commands(tester: Tester):
                 await tester.integrate(
                     "~url-audit blocklist list",
                     Empty(),
-                    "WebRender 不可用时阻止列表命令不得发出任何内容",
+                    "WebRender 不可用时阻止列表命令输出应为空",
                 )
             await tester.integrate(
                 "~url-audit blocklist add-regex .*",
                 Contains("匹配范围过宽"),
-                "阻止列表过宽正则表达式应被拒绝",
+                "阻止列表中匹配范围过宽的正则表达式应被拒绝",
             )
             await tester.integrate(
                 "~url-audit blocklist remove https://blocked.example.test/docs/1",

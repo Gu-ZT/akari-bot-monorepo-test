@@ -1,4 +1,4 @@
-"""Framework-managed module runtime resources."""
+"""由框架管理的模块运行时资源。"""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class _CleanupSpec:
 
 
 class RuntimeResource(Generic[T]):
-    """A lazily-created resource owned by one module runtime generation."""
+    """归属单个模块运行时版本的按需创建资源。"""
 
     def __init__(
         self,
@@ -61,7 +61,7 @@ class RuntimeResource(Generic[T]):
         self._lock = asyncio.Lock()
 
     async def get(self) -> T:
-        """Return the initialized resource, creating it on first access."""
+        """返回已初始化的资源，首次访问时按需创建。"""
         if not self.runtime.active:
             raise RuntimeError(f"Module {self.runtime.module_name!r} is not active.")
         if self.initialized:
@@ -77,7 +77,7 @@ class RuntimeResource(Generic[T]):
             return value
 
     async def close(self) -> None:
-        """Close the resource if it was initialized."""
+        """若资源已初始化则关闭该资源。"""
         async with self._lock:
             if not self.initialized:
                 return
@@ -101,7 +101,7 @@ class RuntimeResource(Generic[T]):
 
 @dataclass(slots=True, eq=False)
 class ModuleRuntime:
-    """Runtime state for one module generation."""
+    """单个模块版本的运行时状态。"""
 
     module_name: str
     generation: int = 1
@@ -117,7 +117,7 @@ class ModuleRuntime:
     _stop_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     def next_generation(self) -> "ModuleRuntime":
-        """Create the next generation while retaining declared state metadata."""
+        """创建下一版本的运行时并保留已声明的状态元数据。"""
         preserved_state = {
             name: value
             for name, value in self.state.items()
@@ -140,7 +140,7 @@ class ModuleRuntime:
         version: int,
         migrate: Callable[[Any], T] | None,
     ) -> T:
-        """Resolve a declared state object for the current generation."""
+        """获取当前版本已声明的状态对象。"""
         previous_spec = self.state_specs.get(name)
         previous = self.state.get(name, _MISSING)
         value: Any
@@ -173,7 +173,7 @@ class ModuleRuntime:
         *,
         timeout: float,
     ) -> RuntimeResource[T]:
-        """Declare a lazy resource for this generation."""
+        """为当前版本声明按需创建的资源。"""
         if name in self.resources:
             raise ValueError(f"Module {self.module_name!r} declares resource {name!r} more than once.")
         resource = RuntimeResource(self, name, factory, close, timeout=timeout)
@@ -181,7 +181,7 @@ class ModuleRuntime:
         return resource
 
     def declare_cache_path(self, name: str, version: int) -> Path:
-        """Return a versioned module cache directory owned by this generation."""
+        """返回归属当前版本的带版本号模块缓存目录。"""
         if not name or version < 1:
             raise ValueError("Cache name must be nonempty and version must be positive.")
         safe_module = re.sub(r"[^A-Za-z0-9_.-]+", "_", self.module_name)
@@ -206,7 +206,7 @@ class ModuleRuntime:
         self.cleanup_specs.append(_CleanupSpec(callback, name or f"{self.module_name}:cleanup", timeout))
 
     def cleanup_cache_paths(self) -> None:
-        """Remove only cache directories first created for this discarded generation."""
+        """仅清理当前已废弃版本首次创建的缓存目录。"""
         for path in self.created_cache_paths:
             try:
                 shutil.rmtree(path, ignore_errors=True)
@@ -220,7 +220,7 @@ class ModuleRuntime:
         name: str | None = None,
         suppress_errors: tuple[type[BaseException], ...] = (),
     ) -> asyncio.Task[T]:
-        """Create a tracked task owned by this module generation."""
+        """创建归属当前模块版本的受追踪后台任务。"""
         if not self.active:
             raise RuntimeError(f"Module {self.module_name!r} is not active.")
         task = asyncio.create_task(
@@ -247,7 +247,7 @@ class ModuleRuntime:
         self.active = True
 
     async def stop(self, reason: str) -> None:
-        """Cancel owned tasks and close resources; safe to call more than once."""
+        """取消已追踪任务并关闭资源，支持重复调用且具备幂等性。"""
         async with self._stop_lock:
             if (
                 not self.active
@@ -298,7 +298,7 @@ current_runtime: ContextVar[ModuleRuntime | None] = ContextVar("module_runtime",
 
 
 class ModuleRuntimeManager:
-    """Owns module runtime generations and cross-module transitions."""
+    """管理各模块的运行时版本及跨版本切换。"""
 
     _current: dict[str, ModuleRuntime] = {}
     _staging: dict[str, ModuleRuntime] = {}

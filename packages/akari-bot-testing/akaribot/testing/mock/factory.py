@@ -27,7 +27,7 @@ class TestDataFactory:
         :param warns: 警告次数。
         :param petal: 花瓣数量。
         :param sender_data: 自定义数据。
-        :returns: SenderUnionInfo 实例。
+        :return: SenderUnionInfo 实例。
         """
         obj = await SenderUnionInfo.resolve_union(sender_id)
         obj.superuser = superuser
@@ -60,7 +60,7 @@ class TestDataFactory:
         :param custom_admins: 自定义管理员列表。
         :param banned_users: 被封禁用户列表。
         :param target_data: 自定义数据。
-        :returns: TargetUnionInfo 实例。
+        :return: TargetUnionInfo 实例。
         """
         obj = await TargetUnionInfo.resolve_union(target_id)
         obj.blocked = blocked
@@ -77,7 +77,7 @@ class TestDataFactory:
     async def setup_default_test_env():
         """设置默认测试环境（创建默认用户与场景）。
 
-        :returns: ``(sender_union_info, target_union_info)`` 元组。
+        :return: 由 ``sender_union_info`` 与 ``target_union_info`` 组成的二元组。
         """
         sender = await TestDataFactory.ensure_sender()
         target = await TestDataFactory.ensure_target()
@@ -87,7 +87,7 @@ class TestDataFactory:
     async def setup_superuser_env():
         """设置超级用户测试环境。
 
-        :returns: ``(sender_union_info, target_union_info)`` 元组。
+        :return: 由 ``sender_union_info`` 与 ``target_union_info`` 组成的二元组。
         """
         sender = await TestDataFactory.ensure_sender(superuser=True)
         target = await TestDataFactory.ensure_target()
@@ -97,7 +97,7 @@ class TestDataFactory:
     async def setup_normal_user_env():
         """设置常规用户测试环境。
 
-        :returns: ``(sender_union_info, target_union_info)`` 元组。
+        :return: 由 ``sender_union_info`` 与 ``target_union_info`` 组成的二元组。
         """
         sender = await TestDataFactory.ensure_sender(superuser=False)
         target = await TestDataFactory.ensure_target()

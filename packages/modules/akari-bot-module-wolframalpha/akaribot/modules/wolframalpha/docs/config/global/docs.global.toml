@@ -1,6 +1,6 @@
 schema = 1
 title = "wolframalpha"
-summary = "向 WolframAlpha 提交问题，返回图片或简短文本答案。"
+summary = "向 WolframAlpha 提交问题或公式，返回结果图片或简短文本解答。"
 order = 500
 category = "实用工具"
 category_order = 400

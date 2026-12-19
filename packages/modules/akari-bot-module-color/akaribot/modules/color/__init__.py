@@ -163,7 +163,7 @@ def get_color_name(color: webcolors.HTML5SimpleColor, name_dict) -> tuple[str, b
     hex_name = webcolors.rgb_to_hex(color)
     if hex_name in name_dict:
         return name_dict[hex_name], True
-    # 颜色名称表在正常情况下非空。数据异常时使用空字符串。
+    # 颜色名称表通常非空，表为空时默认返回空字符串。
     color_name = ""
     min_dist = 1000000
     for name, value in name_dict.items():

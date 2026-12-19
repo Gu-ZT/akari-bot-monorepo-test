@@ -1,6 +1,6 @@
 {
     "bilibili.help": "发送视频编号以获取相应信息。",
-    "bilibili.help.desc": "哔哩哔哩视频相关工具。",
+    "bilibili.help.desc": "此模块用于解析哔哩哔哩视频编号与短链接并展示视频信息。",
     "bilibili.help.option.i": "获取详细信息。",
     "bilibili.help.regex.av": "发送 AV 号获取视频信息。",
     "bilibili.help.regex.bv": "发送 BV 号获取视频信息。",

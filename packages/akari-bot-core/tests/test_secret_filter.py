@@ -111,7 +111,7 @@ async def _test_send_message_replaces_leaking_chains():
                 if len(sent) != 1 or sent[0].to_kecode() != UNSAFE_KECODE:
                     return False
 
-            # 明确关闭检查时保持放行行为。
+            # 明确停用检查时保持放行行为。
             sent = []
 
             async def allow_platform(_session_info, message, **kwargs):
@@ -264,7 +264,7 @@ def _test_filter_badwords_overlap_and_lazy_i18n():
         if "<AT:TEST|1|abcd>" not in protected or "reason=short" not in protected or "reason=dup" in protected:
             return False
 
-        # 未命中任何屏蔽词时不得构造 I18NContext。
+        # 未匹配任何屏蔽词时不得构造 I18NContext。
         with patch.object(badword_filter, "I18NContext", side_effect=AssertionError("unexpected I18NContext")):
             if (
                 badword_filter.filter_badwords("clean text without sensitive words")
@@ -305,12 +305,12 @@ def _test_filter_badwords_5000_words_fast():
 async def test_secret_filter(tester: Tester):
     """出站发送流程敏感信息拦截测试"""
     await tester.test(_test_is_safe_covers_rendered_elements, "is_safe 覆盖全部会渲染文本的元素")
-    await tester.test(_test_send_message_replaces_leaking_chains, "send_message 拦截敏感信息并保留显式放行")
+    await tester.test(_test_send_message_replaces_leaking_chains, "send_message 拦截敏感信息并保留明确放行")
     await tester.test(_test_post_message_replaces_leaking_chains, "post_message 拦截敏感信息")
     await tester.test(_test_bot_send_private_message_replaces_leaking_chains, "Bot.send_private_message 拦截敏感信息")
     await tester.test(_test_card_text_is_filtered_and_localized, "卡片文案过滤词库并解析本地化，链接保持完整")
     await tester.test(_test_secret_update_registers_batch, "Secret.update 记录批量密钥")
-    await tester.test(_test_secret_check_uppercases_once, "Secret.check 单次调用仅转换一次大写")
-    await tester.test(_test_filter_badwords_overlap_and_lazy_i18n, "filter_badwords 重叠优先级与惰性 I18N 求值")
+    await tester.test(_test_secret_check_uppercases_once, "Secret.check 单次调用仅转换 1 次大写")
+    await tester.test(_test_filter_badwords_overlap_and_lazy_i18n, "filter_badwords 重叠优先级与按需 I18N 求值")
     await tester.test(_test_filter_badwords_5000_words_fast, "filter_badwords 5000 词表平均耗时低于 1 ms")
     return tester

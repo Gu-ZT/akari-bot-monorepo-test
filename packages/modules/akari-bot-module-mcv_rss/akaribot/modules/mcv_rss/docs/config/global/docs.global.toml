@@ -1,6 +1,6 @@
 schema = 1
 title = "mcv-rss"
-summary = "定时检测 Minecraft 版本更新并向启用的会话推送。"
+summary = "定时检测 Minecraft 版本更新并向已启用对应模块的会话推送消息。"
 order = 500
 category = "Minecraft"
 category_order = 200

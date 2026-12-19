@@ -54,9 +54,6 @@ def convert_cfg_to_toml():
     old_cfg_file_path.unlink()
 
 
-# If the config file does not exist, try to convert the old config file to the new format, or raise an error.
-
-
 if not cfg_file_path.exists():
     if old_cfg_file_path.exists():
         convert_cfg_to_toml()
@@ -138,7 +135,6 @@ class ConfigReorganizer:
                 self.configs[cfg_name][cfg_name]["enable"] = False
 
 
-# Load the config file
 with open(cfg_file_path, "r", encoding="utf-8") as cfg_file:
     config = toml_parser(cfg_file.read())
 
@@ -169,7 +165,6 @@ if "config_version" not in config:
     )
     configs["config"].add(nl())
 
-    # reorganize some keys
     reorganizer = ConfigReorganizer(old_config, configs, old_locale, table_prefix="bot_")
 
     reorganizer.set_table("aiocqhttp")
@@ -320,7 +315,7 @@ if as_int(config["config_version"]) < config_version:
         with open(cfg_file_path, "w", encoding="utf-8") as f:
             f.write(toml_dumps(config))
         with open(cfg_file_path, "r", encoding="utf-8") as cfg_file:
-            config = toml_parser(cfg_file.read())  # Reload the config file after regeneration
+            config = toml_parser(cfg_file.read())
 
     if as_int(config["config_version"]) < 2:
         with open(cfg_file_path, "r", encoding="utf-8") as f:
@@ -344,7 +339,7 @@ if as_int(config["config_version"]) < config_version:
         with open(cfg_file_path, "w", encoding="utf-8") as f:
             f.write(toml_dumps(config))
         with open(cfg_file_path, "r", encoding="utf-8") as cfg_file:
-            config = toml_parser(cfg_file.read())  # Reload the config file after regeneration
+            config = toml_parser(cfg_file.read())
 
     if as_int(config["config_version"]) < 3:
         bot_renames = {"bot_aiocqhttp": "bot_onebot", "bot_aiogram": "bot_telegram"}

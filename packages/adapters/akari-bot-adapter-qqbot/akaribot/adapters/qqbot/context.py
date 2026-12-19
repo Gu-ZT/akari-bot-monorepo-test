@@ -61,14 +61,13 @@ qq_typing_emoji = str(QQBotConfig.qq_typing_emoji)
 qq_limited_emoji = str(QQBotConfig.qq_limited_emoji)
 qq_use_markdown = QQBotConfig.qq_use_markdown
 
-# 平台对操作文本标签内字符数的上限，按 urlencode 前的原文计算。
+# 平台对操作文本标签内字符数的上限，按 URL 编码前的原文计算。
 ACTION_TEXT_MAX_LENGTH = 100
-# QQ Bot inline keyboards accept at most five rows with ten buttons per row.
-# Core button layout is shared across platforms with different limits; normalize it
-# at this adapter boundary before handing the payload to botpy.
+# QQ 官方内联键盘最多支持 5 行，每行最多 10 个按钮。
+# 核心按钮布局需要兼容不同平台限制，因此在此处按平台上限规范化后再交由 botpy 发送。
 QQBOT_MAX_KEYBOARD_ROWS = 5
 QQBOT_MAX_KEYBOARD_COLUMNS = 10
-# 平台拒绝在当前场景投递，通常因为机器人被禁止发言、非群成员、无好友关系、用户拒收或缺少主动消息权限。
+# 平台拒绝在当前场景投递的错误代码集合，通常对应机器人被禁止发言、非群成员、无好友关系、用户拒收或缺少主动消息权限。
 SILENT_SEND_ABORT_ERROR_CODES = frozenset(
     {"304046", "40034101", "40034102", "40034105", "40054002", "40054003", "40054004", "40054013"}
 )
@@ -122,7 +121,7 @@ async def _upload_material_image(client: botpy.Client, target: ReplyTarget, *, l
     if target.scope not in ("group", "c2c"):
         return None
 
-    # 素材管理接口返回 qqbot-media:// 引用，由平台在消息发送时解析，直接返回引用地址。
+    # 素材管理接口返回 qqbot-media:// 引用地址，由平台在发送消息时自动解析。
     return (await client.upload_media_image(local_path=local_path)).url
 
 
@@ -483,7 +482,7 @@ class QQBotContextManager(ContextManager):
 
     # 机器人无响应满此秒数后，才在群聊中补发输入提示。
     TYPING_PROMPT_DELAY = 5
-    # 输入提示的最长存活时间，用于在结束信号丢失时强制撤回。
+    # 输入提示最长保留的秒数，用于在结束信号丢失时强制撤回。
     TYPING_PROMPT_MAX_LIFETIME = 60
 
     @classmethod
@@ -514,7 +513,7 @@ class QQBotContextManager(ContextManager):
 
     @classmethod
     async def shutdown(cls) -> None:
-        """停止适配器自有任务，并释放全部等待发送结果的调用方等待对象。"""
+        """停止适配器自有任务，并释放所有等待发送结果的调用方。"""
         cls._shutting_down = True
 
         # 平台可能已接受提示消息但 SDK 尚未返回其消息 ID，直接取消任务会遗留未撤回的提示。
@@ -535,8 +534,8 @@ class QQBotContextManager(ContextManager):
         cls.typing_states.clear()
         cls.typing_tasks.clear()
 
-        # Typing 尽量完成撤回后，再停止实际发送队列。worker 的取消分支会将当前
-        # 与尚未开始的 Future 解析为 []，维持 ContextManager 的发送失败约定。
+        # 等待输入提示尽量完成撤回后，再停止消息发送队列。
+        # 发送工作协程取消时会将执行中与排队中的 Future 均解析为空列表，以符合 ContextManager 的发送失败约定。
         queues = list(dict.fromkeys(cls.message_send_queues.values()))
         workers = [queue.worker for queue in queues if queue.worker is not None]
         for worker in workers:
@@ -1202,7 +1201,7 @@ class QQBotContextManager(ContextManager):
         uid = user_id.split("|")[-1]
 
         try:
-            # 客户端解析在初始化失败或关闭期间可能抛出异常，仍应遵守私聊失败返回空列表的约定。
+            # 初始化失败或关闭期间获取客户端可能抛出异常，因此纳入异常捕获以遵守私聊失败返回空列表的约定。
             client = _get_client()
             if session_info.target_from == target_direct_prefix and user_id == session_info.sender_id:
                 # 当前已处于私聊场景，直接复用当前会话目标。
@@ -1221,7 +1220,7 @@ class QQBotContextManager(ContextManager):
                 target_id = f"{target_direct_prefix}|{dms['guild_id']}"
                 target_from = target_direct_prefix
             else:
-                # 群成员与 C2C 私聊共用同一 openid，直接通过单聊通道发送。
+                # 群成员与 C2C 单聊共用同一 openid，直接通过单聊通道发送。
                 target_id = f"{target_c2c_prefix}|{uid}"
                 target_from = target_c2c_prefix
 
@@ -1444,7 +1443,7 @@ class QQBotContextManager(ContextManager):
             )
             Logger.debug(f"Typing prompt sent in session {session_info.session_id}: {typing_msg}")
 
-            # 机器人发言或输入状态结束时均可撤回，并由最长存活时间处理信号丢失。
+            # 机器人开始发送消息或输入状态结束时均会触发撤回，同时通过最长保留时间防止信号丢失导致提示残留。
             await cls._wait_typing_over(state, cls.TYPING_PROMPT_MAX_LIFETIME)
         except Exception:
             Logger.exception(f"Failed to show typing prompt in session {session_info.session_id}: ")
@@ -1494,7 +1493,7 @@ class QQBotContextManager(ContextManager):
             return
         Logger.debug(f"Start typing in session: {session_info.session_id}")
 
-        # 同一会话重复启动时先结束上一轮，否则上一轮提示消息将失去撤回时机。
+        # 同一会话重复启动时先结束上一轮，否则上一轮提示消息会失去撤回时机。
         previous = cls.typing_states.pop(session_info.session_id, None)
         if previous:
             previous.finished.set()
@@ -1677,8 +1676,7 @@ class QQBotFetchedContextManager(QQBotContextManager):
         _typing_prompt: bool = False,
         _force_plain: bool = False,
     ) -> list[str]:
-        # 调用方需要获取真实的消息 ID 以确认本次发送是否送达，入队内容为“任务 + future”，
-        # 待实际发送完成后再返回执行结果。
+        # 调用方需要获取真实的消息 ID 以确认消息是否送达，因此将任务与 Future 一同入队，待发送完成后返回结果。
         future = asyncio.get_running_loop().create_future()
         high_priority = session_info.target_union_info.target_data.get("in_post_whitelist", False)
         append_tsk = _tasks_high_priority if high_priority else _tasks
@@ -1718,7 +1716,7 @@ class QQBotFetchedContextManager(QQBotContextManager):
 
     @classmethod
     def _take_next_task(cls) -> tuple | None:
-        # 高优先级任务连续发送 HIGH_PRIORITY_BURST 条后穿插一条常规任务，避免常规目标长期无法获得发送机会。
+        # 高优先级任务连续发送 HIGH_PRIORITY_BURST 条后穿插 1 条常规任务，避免常规目标长期无法获得发送机会。
         if _tasks_high_priority and (not _tasks or cls._high_priority_count < HIGH_PRIORITY_BURST):
             cls._high_priority_count += 1
             return _tasks_high_priority.popleft()
@@ -1737,7 +1735,7 @@ class QQBotFetchedContextManager(QQBotContextManager):
 
     @classmethod
     async def stop_task_processor(cls) -> None:
-        """停止主动消息工作任务，使尚未完成处理的调用方接收发送失败通知。"""
+        """停止主动消息工作任务，并将尚未发送的调用方结果解析为空列表。"""
         task = cls._processor_task
         cls._processor_task = None
         if task is not None:

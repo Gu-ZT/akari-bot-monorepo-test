@@ -35,7 +35,7 @@ from akaribot.cli.tui._compat.base import (
 
 
 class TextPromptScreen(Screen[str | None]):
-    """单行文本输入的模态框，按 Enter 键或“确认”提交，“取消”或 Esc 返回 ``None``。
+    """单行文本输入模态框，按 Enter 键或点击“确认”提交，按 Esc 键或点击“取消”返回 ``None``。
 
     :param title: 标题。
     :param hint: 操作后果说明。
@@ -159,7 +159,7 @@ def ask_text(
 
 
 class ChoiceScreen(Screen[str | None]):
-    """多选一的模态框，每个选项对应一个按钮，Esc 或“取消”返回 ``None``。
+    """多选一模态框，每个选项对应 1 个按钮，按 Esc 键或点击“取消”返回 ``None``。
 
     :param title: 标题。
     :param hint: 选项说明。
@@ -281,16 +281,15 @@ class _PickList(ListView):
     BINDINGS = [Binding("enter", "submit_pick", show=False)]
 
     def action_submit_pick(self) -> None:
-        """提交所在对话框的键位动作。"""
         screen = self.screen
         if isinstance(screen, PickTextScreen):
             screen.submit()
 
 
 class PickTextScreen(Screen[tuple[str, str] | None]):
-    """列表选一项并输入一行文本的模态框，确认返回 ``(取值, 文本)``，Esc 或“取消”返回 ``None``。
+    """从列表选择 1 项并输入单行文本的模态框，确认时返回 ``(取值, 文本)``，按 Esc 键或点击“取消”返回 ``None``。
 
-    输入框获得焦点时 ``↑`` / ``↓`` 仍可移动列表高亮，便于边输入边切换选项。``with_input`` 为 ``False`` 时仅选择不输入，
+    输入框获得焦点时，按 ``↑`` 或 ``↓`` 键仍可移动列表高亮，便于边输入边切换选项。``with_input`` 为 ``False`` 时仅提供选择，
     文本恒为空字符串。
 
     :param title: 标题。
@@ -299,7 +298,7 @@ class PickTextScreen(Screen[tuple[str, str] | None]):
     :param confirm_label: 确认按钮文字。
     :param cancel_label: 取消按钮文字。
     :param placeholder: 输入框占位符。
-    :param selected: 初始高亮的取值。找不到对应选项时高亮首项。
+    :param selected: 初始高亮的取值，未找到对应选项时高亮首项。
     :param validate: 接收取值与去除首尾空白的文本，返回错误说明。非空时显示在输入框下方并保持对话框打开。
     :param with_input: 是否显示输入框。
     """
@@ -672,7 +671,7 @@ class ButtonFlow(Grid):
             yield self._build(spec[0])
 
     def on_mount(self) -> None:
-        """首次排布前计算一次列数。"""
+        """首次布局前计算列数。"""
         self.relayout()
 
     def on_resize(self, event: events.Resize) -> None:
@@ -680,7 +679,7 @@ class ButtonFlow(Grid):
         self.relayout()
 
     def pre_layout(self, layout: Any) -> None:
-        """布局前检查可用内容宽度变化（如 padding 变动），必要时重新计算列数。"""
+        """布局前检查可用内容宽度变化（例如内边距变动），必要时重新计算列数。"""
         if self.is_mounted and self.size.width > 0:
             available = self.size.width - self.styles.gutter.width
             if available > 0 and available != self._last_width:
@@ -705,7 +704,7 @@ class ButtonFlow(Grid):
     def relayout(self, width: int | None = None) -> None:
         """按 ``width`` 重新计算列数与列宽。
 
-        :param width: 可用列数。默认取当前控件内容区宽度。
+        :param width: 可用列数，默认使用当前控件内容区宽度。
         """
         if width is None:
             available = (self.size.width - self.styles.gutter.width) if self.size.width > 0 else self.content_size.width
@@ -797,7 +796,7 @@ class ButtonFlow(Grid):
 
 
 class HelpScreen(Screen[None]):
-    """快捷键帮助浮层，列出当前页面与全局快捷键，按 Esc / q / ? / F1 关闭。
+    """快捷键帮助浮层，列出当前页面与全局快捷键，按 Esc、q、? 或 F1 键关闭。
 
     :param title: 标题。
     :param hint: 说明文字。
@@ -895,7 +894,7 @@ class HelpScreen(Screen[None]):
     BINDINGS = [Binding("f1", "close_help", show=False)]
 
     def action_close_help(self) -> None:
-        """再次按 F1 键关闭。"""
+        """再次按 F1 键关闭帮助浮层的键位动作。"""
         self.dismiss(None)
 
 

@@ -33,7 +33,9 @@ order: 50
 
 <CommandUsage usage="about version" permission="public" :aliases="['version']" />
 
-此命令输出机器人版本。从源码运行时附带对应的提交链接，正式发布版本附带发行标签链接。版本号未知时返回提示。是否附带链接由 `enable_commit_url` 配置项控制。
+此命令输出机器人版本，版本号未知时返回提示信息。
+
+从源码运行时附带对应的提交链接，正式发布版本附带发行标签链接。是否附带链接由 `enable_commit_url` 配置项控制。
 
 <ChatExample
   :messages="[
@@ -75,7 +77,7 @@ order: 50
 
 <CommandUsage usage="about permissions [<qq_group_id>]" :params="['qq_group_id=QQ 群号，用于生成权限链接']" permission="public" platforms="QQBot" />
 
-此命令仅在 QQBot 平台可用，用于生成群聊的权限配置链接。省略群号时返回带占位提示的命令补全入口。群号不为数字时返回提示信息。
+此命令仅在 QQBot 平台可用，用于生成群聊的权限配置链接。省略群号时返回包含占位提示的命令补全入口，群号不是数字时返回格式无效提示。
 
 <ChatExample
   :messages="[

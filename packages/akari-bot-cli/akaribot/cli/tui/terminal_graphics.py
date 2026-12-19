@@ -1,6 +1,6 @@
 """终端原生图像协议探测与纯标准库像素图像编码器。
 
-支持 Kitty Graphics Protocol、iTerm2 Inline Images（操作系统命令序列 OSC 1337）与 Sixel，编码过程仅依赖 Python 标准库。
+支持 Kitty Graphics Protocol、iTerm2 Inline Images（终端转义序列 OSC 1337）与 Sixel，编码过程仅依赖 Python 标准库。
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def detect_graphics_protocol(env: Mapping[str, str] | None = None) -> str:
     term_program_lower = term_program.lower()
     lc_terminal = str(source.get("LC_TERMINAL") or "").strip().lower()
 
-    # 多路复用器与哑终端默认不直接转发原生图像控制序列，直接回退至字符渲染。
+    # 多路复用器与哑终端通常拦截原生图像控制序列，默认回退至字符渲染。
     if source.get("TMUX") or term.startswith("screen") or term in ("", "dumb"):
         return ""
     if term_program in ("Apple_Terminal", "vscode"):
@@ -333,7 +333,7 @@ def encode_kitty_clear(*, image_id: int = 1) -> str:
     """生成清除指定 Kitty 图像放置记录的转义序列。
 
     :param image_id: 要清除的图像编号。
-    :return: Kitty 删除指令转义序列。
+    :return: Kitty 图像清除转义序列。
     """
     return f"\x1b_Ga=d,d=I,i={int(image_id)},q=2;\x1b\\"
 

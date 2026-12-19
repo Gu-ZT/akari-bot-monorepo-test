@@ -43,7 +43,7 @@ def _test_resolve_llm_priority():
         assert hook.resolve_llm("ALPHA", _session_info("beta"))["name"] == "alpha"
         assert hook.resolve_llm(None, _session_info("beta"))["name"] == "beta"
         assert hook.resolve_llm(None, _session_info())["name"] == "alpha"
-        # 明确指定的模型不可用时不替换，场景默认模型离线时回退至模块默认配置。
+        # 明确指定的模型不可用时不替换，场景默认模型不可用时回退至模块默认配置。
         assert hook.resolve_llm("gamma", _session_info("beta")) is None
         assert hook.resolve_llm(None, _session_info("gamma"))["name"] == "alpha"
     return True
@@ -97,9 +97,9 @@ async def _test_ask_ai_dispatch():
 @func_case
 async def test_ai_hook(tester: Tester):
     """akaribot.modules.ai.hook 中 ai.ask 调用约定测试"""
-    await tester.test(_test_ask_ai_without_session, "缺少会话信息时不可用")
+    await tester.test(_test_ask_ai_without_session, "缺少会话信息时返回不可用状态")
     await tester.test(_test_resolve_llm_priority, "模型选择优先级")
     await tester.test(_test_ask_ai_not_enough_petal, "花瓣不足时返回对应状态")
-    await tester.test(_test_ask_ai_success, "调用成功时回传回答与花瓣扣除数")
-    await tester.test(_test_ask_ai_dispatch, "具名 hook 可被分发执行")
+    await tester.test(_test_ask_ai_success, "调用成功时返回回答与扣除的花瓣数量")
+    await tester.test(_test_ask_ai_dispatch, "带名称的 Hook 可被分发执行")
     return tester

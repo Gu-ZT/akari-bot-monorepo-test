@@ -28,7 +28,7 @@ def resolve_platform_identity(
     platform_name: str | None = None,
     platform_from: str | None = None,
 ) -> tuple[str, str]:
-    """补充会话的平台 2 段。
+    """补充会话的平台级字段（``platform_name`` 与 ``platform_from``）。
 
     入站会话在平台进程内构造，此时 ``Info.platform_name`` 由 ``bot.py`` 的 ``go()`` 设置。
     出站会话与跨进程反序列化的旧消息无法获取该字段，回退至 ``client_name`` / ``target_from``，
@@ -59,7 +59,7 @@ def resolve_platform_identity(
 def platform_fields(session_info) -> tuple[str | None, str | None, str | None, str | None]:
     """按 ``(target_from, client_name, platform_from, platform_name)`` 提取会话字段。
 
-    部分会话对象（如测试模拟对象或精简反序列化结构）可能缺少平台字段。缺失字段按 ``None`` 处理，由
+    部分会话对象（例如测试模拟对象或精简反序列化结构）可能缺少平台字段。缺失字段按 ``None`` 处理，由
     :func:`platform_scope` 与 :func:`scope_allows` 放行，与目标未知时跳过平台检查的行为一致。
 
     :param session_info: 会话信息对象。

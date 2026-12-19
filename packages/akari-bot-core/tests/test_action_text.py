@@ -198,7 +198,7 @@ async def _test_i18n_inner_resolved():
 async def _test_inline_in_i18n_kwargs_supported():
     try:
         session_info = await _session("at_inline_keep", True)
-        # message.brackets 的值为“（${msg}）”，借此构造一个前后均包含文本的测试语句。
+        # `message.brackets` 的值为“（${msg}）”，借此构造前后均包含文本的测试语句。
         chain = MessageChain.assign([I18NContext("message.brackets", msg=ActionText("~wiki 沙盒", show="沙盒"))])
         sendable = chain.as_sendable(session_info)
         if not any(isinstance(v, ActionTextElement) for v in sendable.values):
@@ -339,7 +339,7 @@ def _test_kecode_roundtrip_show_on_fallback():
             return False
         if restored.to_plain(None).text != "~bind token ABC":
             return False
-        # 默认值不写入 KE 码，还原后仍然为 True。
+        # 仅非默认值写入 KE 码，默认省略且还原后仍为 `True`。
         plain_elem = ActionTextElement.assign("~wiki 沙盒", show="沙盒")
         if "show_on_fallback" in plain_elem.kecode():
             return False
@@ -383,7 +383,7 @@ def _test_kecode_roundtrip_quote_on_fallback():
         # 无会话时回退至半角引号。
         if restored.to_plain(None).text != '"~bind token ABC"':
             return False
-        # 默认值不写入 KE 码。
+        # 仅非默认值写入 KE 码。
         if "quote_on_fallback" in ActionTextElement.assign("~wiki 沙盒").kecode():
             return False
         return True
@@ -410,7 +410,7 @@ async def _test_degraded_adds_quotes():
         if text != expected:
             return False
 
-        # 支持该元素的平台直接保留元素，跳过回退引号包装。
+        # 支持该元素的平台直接保留原元素，无需包裹回退引号。
         kept = MessageChain.assign([ActionText("~bind token ABC", quote_on_fallback=True)]).as_sendable(
             await _session("at_quote_keep", True)
         )
@@ -426,9 +426,9 @@ async def _test_degraded_adds_quotes():
 @func_case
 async def test_action_text_element(tester: Tester):
     """akaribot.core.builtins.message.elements 的 ActionTextElement 构造与回退测试"""
-    await tester.test(_test_assign_from_string, "字符串入参包装测试")
-    await tester.test(_test_assign_from_elements, "元素入参保留测试")
-    await tester.test(_test_to_plain_with_show, "带 show 降级文案测试")
+    await tester.test(_test_assign_from_string, "字符串参数包装测试")
+    await tester.test(_test_assign_from_elements, "元素参数保留测试")
+    await tester.test(_test_to_plain_with_show, "携带 show 时的回退文案测试")
 
     return tester
 
@@ -437,7 +437,7 @@ async def test_action_text_element(tester: Tester):
 async def test_action_text_kecode(tester: Tester):
     """akaribot.core.builtins.message 的 ActionTextElement KE 码往返测试"""
     await tester.test(_test_kecode_format, "KE 码格式测试")
-    await tester.test(_test_kecode_roundtrip_special_chars, "含分隔符文本往返测试")
+    await tester.test(_test_kecode_roundtrip_special_chars, "包含分隔符文本往返测试")
     await tester.test(_test_kecode_inline_with_text, "与文本混排切分测试")
     await tester.test(_test_kecode_roundtrip_show_on_fallback, "show_on_fallback 往返测试")
     await tester.test(_test_kecode_roundtrip_quote_on_fallback, "quote_on_fallback 往返测试")
@@ -449,12 +449,12 @@ async def test_action_text_kecode(tester: Tester):
 async def test_action_text_fallback(tester: Tester):
     """akaribot.core.builtins.message.chain 的 ActionTextElement 回退与保留测试"""
     await tester.test(_test_kept_when_supported, "支持平台保留元素测试")
-    await tester.test(_test_degraded_when_unsupported, "不支持平台降级并入测试")
-    await tester.test(_test_degraded_when_markdown_disabled, "enable_markdown 降级测试")
-    await tester.test(_test_degraded_when_text_empty, "空 text 降级测试")
+    await tester.test(_test_degraded_when_unsupported, "不支持平台回退合并测试")
+    await tester.test(_test_degraded_when_markdown_disabled, "enable_markdown 停用时回退测试")
+    await tester.test(_test_degraded_when_text_empty, "空 text 回退测试")
     await tester.test(_test_i18n_inner_resolved, "内层多语言翻译测试")
-    await tester.test(_test_degraded_suppresses_show, "降级不带出交互提示测试")
-    await tester.test(_test_degraded_adds_quotes, "降级补引号测试")
+    await tester.test(_test_degraded_suppresses_show, "回退时不附带交互提示测试")
+    await tester.test(_test_degraded_adds_quotes, "回退时补充引号测试")
 
     return tester
 
@@ -463,7 +463,7 @@ async def test_action_text_fallback(tester: Tester):
 async def test_action_text_inline(tester: Tester):
     """akaribot.core.builtins.message.chain 的 ActionTextElement 行内嵌入测试"""
     await tester.test(_test_inline_in_i18n_kwargs_supported, "句中保留为独立元素测试")
-    await tester.test(_test_inline_degraded_merges_into_one_element, "句中降级合并测试")
+    await tester.test(_test_inline_degraded_merges_into_one_element, "句中回退合并测试")
     await tester.test(_test_plain_kecode_roundtrip_not_merged, "普通 KE 码往返不合并测试")
     await tester.test(_test_i18n_message_chain_structured_roundtrip, "i18n 消息链结构化往返测试")
 

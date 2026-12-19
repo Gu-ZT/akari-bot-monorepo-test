@@ -1,4 +1,4 @@
-"""parser / 出站内部使用的入口分发便捷函数。"""
+"""Parser 与出站内部使用的入口分发便捷函数。"""
 
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ async def dispatch_outgoing_result(
 
 
 def reset_parser_hook_executor() -> None:
-    """供测试使用，丢弃单例以便替换 ModulesManager。"""
+    """供测试使用，重置单例以便替换 ModulesManager。"""
     global _executor
     _executor = None
 

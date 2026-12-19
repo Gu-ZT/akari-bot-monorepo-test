@@ -42,8 +42,8 @@ packages/**/tests/
 # Runtime cache (recreated on startup)
 cache/
 
-# 实例可写数据（部署时挂载或首次启动重建）。打进镜像会把开发机的运行数据带进容器，
-# 且与 assets/ 只读、data/ 可写的分工相反。
+# 实例可写数据在部署时挂载或于首次启动时重建，排除这些目录以免本机运行数据混入镜像，
+# 同时保持 assets/ 只读与 data/ 可写的职责分工。
 data/
 database/
 logs/

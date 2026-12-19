@@ -18,7 +18,7 @@ UNSUPPORTED_PROMPTS = {
     "event": "core.message.module.enable.unsupported_event",
 }
 
-# 机器人平台权限与中文名称的映射。未记录的权限直接回退为字段名称，避免误报为其他能力。
+# 机器人平台权限与中文名称的映射。未记录的权限直接回退至字段名称，避免误报为其他权限。
 BOT_PERMISSION_PROMPTS = {
     "can_read_all_messages": "core.message.module.bot_permission.read_all_messages",
     "can_send_messages": "core.message.module.bot_permission.send_messages",
@@ -31,7 +31,7 @@ BOT_PERMISSION_PROMPTS = {
 
 
 def format_bot_permissions(msg: Bot.MessageSession, permissions: list[str]) -> str:
-    """将机器人权限字段渲染为管理员可读的名称列表。"""
+    """将机器人权限字段格式化为管理员可读的名称列表。"""
     locale = msg.session_info.locale
     return locale.t("message.delimiter").join(
         locale.t(

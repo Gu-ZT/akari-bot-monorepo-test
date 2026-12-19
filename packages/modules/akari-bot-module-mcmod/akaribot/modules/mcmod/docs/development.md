@@ -8,11 +8,13 @@ title: 安装与开发
 
 ## 安装
 
+请执行以下命令安装该模块：
+
 ```bash
 akaribot module add akari-bot-module-mcmod
 ```
 
-安装完成后，管理员需要在会话中执行 `module enable mcmod` 命令以启用该模块。
+安装完成后，管理员需要在会话中执行 <CommandInline command="module enable mcmod" /> 启用该模块。
 
 ## 配置项
 
@@ -20,9 +22,11 @@ akaribot module add akari-bot-module-mcmod
 
 ## 权限与平台能力
 
-`mcmod <mod_name>` 与 `mcmod details <content>` 对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。
+该模块的权限与运行要求如下：
 
-模块声明了 `support_languages=["zh_cn"]`。在非简体中文会话中启用该模块时，框架会提示语言不受支持。搜索结果页面通过 WebRender 获取，运行前需要在 core 配置中启用 `webrender.enable`。
+- 命令 <CommandInline command="mcmod <mod_name>" /> 与 <CommandInline command="mcmod details <content>" /> 对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。
+- 该模块声明了 `support_languages=["zh_cn"]`。在非简体中文会话中启用时，框架会提示语言不受支持。
+- 该模块通过 WebRender 获取搜索结果页面，运行前需要在 core 配置中启用 `webrender.enable`。
 
 ## 数据表
 
@@ -32,7 +36,7 @@ akaribot module add akari-bot-module-mcmod
 
 <PackageDependencies package="akari-bot-module-mcmod" />
 
-外部服务为 `search.mcmod.cn`（页面通过 WebRender 获取后由 BeautifulSoup 解析）：
+该模块访问外部服务 `search.mcmod.cn`，通过 WebRender 获取搜索结果页面，再由 BeautifulSoup 解析条目内容。使用的搜索接口如下：
 
 - **名称搜索**：`https://search.mcmod.cn/s?key=`
 - **内容搜索**：`https://search.mcmod.cn/s?filter=3&key=`

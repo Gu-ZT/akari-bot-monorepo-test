@@ -192,7 +192,7 @@ class TomlStore:
                     self.load()
                     break
         finally:
-            # 若不置于 finally 中，一旦加载抛出异常，此后 watch() 将永久空轮询，磁盘上的改动无法再被读取。
+            # 必须在 finally 中重置标记，否则加载抛出异常后 watch() 会永久跳过检查，磁盘改动无法再生效。
             self._watch_lock = False
 
     def _scan_mtimes(self) -> dict[str, float]:

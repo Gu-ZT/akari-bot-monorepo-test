@@ -219,6 +219,10 @@ async def _test_fingerprint_tracks_site_assets_and_icons():
             branded,
             DocsConfig(root=root, site=DocsSiteConfig(pyodide_url="https://mirror.example.test/pyodide/")),
         )
+        eleventh = builder.fingerprint_catalog(
+            branded,
+            DocsConfig(root=root, site=DocsSiteConfig(command_prefix="/")),
+        )
     return (
         first != second
         and second != third
@@ -228,6 +232,7 @@ async def _test_fingerprint_tracks_site_assets_and_icons():
         and seventh != eighth
         and eighth != ninth
         and ninth != tenth
+        and ninth != eleventh
     )
 
 
@@ -266,9 +271,9 @@ async def _test_fingerprint_tracks_locale_files():
 
 @func_case
 async def test_docs_builder(tester: Tester):
-    """cli.docs.builder 构建流程与缓存复用测试"""
-    await tester.test(_test_build_reuses_fingerprint_and_force, "指纹复用、内容变更、force 与未知 key")
-    await tester.test(_test_build_reports_missing_toolchain, "工具链不可用时报错")
-    await tester.test(_test_fingerprint_tracks_site_assets_and_icons, "Logo 内容、文案、图标与包标志参与指纹")
-    await tester.test(_test_fingerprint_tracks_locale_files, "语言文件与术语表变更参与构建指纹")
+    """cli.docs_engine.builder 构建流程与缓存复用测试"""
+    await tester.test(_test_build_reuses_fingerprint_and_force, "构建校验信息复用、内容变更、force 与未知 key")
+    await tester.test(_test_build_reports_missing_toolchain, "工具链不可用时抛出异常")
+    await tester.test(_test_fingerprint_tracks_site_assets_and_icons, "Logo 内容、文案、图标与包标志参与构建校验信息")
+    await tester.test(_test_fingerprint_tracks_locale_files, "语言文件与术语表变更参与构建校验信息")
     return tester

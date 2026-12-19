@@ -8,10 +8,11 @@ version = "0.1.1"
 readme = "README.md"
 description = "AkariBot 字体资源包，包含 Noto Sans CJK 与 Noto Sans Symbols2 字体"
 requires-python = ">=3.12,<4.0"
-# 字体采用 SIL OFL 1.1 许可证，与仓库主体的 AGPL-3.0 不同，分发时必须原样携带 LICENSE。
+# 字体采用 SIL OFL 1.1 许可证，与仓库主体的 AGPL-3.0 不同。分发时必须原样携带 `LICENSE`。
 license = "OFL-1.1"
 license-files = ["akaribot/assets/fonts/LICENSE"]
-# 纯资源包，包内仅包含字体、许可证与定位函数，无外部依赖（定位函数参见 akaribot/assets/fonts/__init__.py）。
+# 该包为纯资源包，仅包含字体、许可证与定位函数，无外部依赖。
+# 定位函数参见 `akaribot/assets/fonts/__init__.py`。
 dependencies = []
 
 [project.entry-points."akaribot.docs"]

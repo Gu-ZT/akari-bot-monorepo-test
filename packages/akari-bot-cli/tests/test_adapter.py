@@ -35,7 +35,7 @@ def _make_instance(root: Path):
 
 
 def _run_remove(instance, **kwargs) -> str:
-    # 涉及 core 的数据读取（registry / schema）均由模拟对象接管，此命令仅读写配置文件。
+    # 涉及 core 的数据读取（包注册表与配置结构）均由模拟对象接管，此命令仅读写配置文件。
     buffer = io.StringIO()
     console = Console(file=buffer, width=400, force_terminal=False)
     with (
@@ -145,9 +145,9 @@ def _test_peers_json_reports_snapshot():
 async def test_adapter_instance_remove(tester: Tester):
     """cli.commands.adapter 实例移除仅删除配置测试"""
     _use_cli_locale()
-    await tester.test(_test_remove_deletes_config_and_keeps_data, "默认只删除配置文件")
-    await tester.test(_test_dry_run_keeps_config, "--dry-run 不改动文件")
-    await tester.test(_test_purge_data_is_not_an_option, "--purge-data 不再是可执行选项")
+    await tester.test(_test_remove_deletes_config_and_keeps_data, "默认仅删除配置文件")
+    await tester.test(_test_dry_run_keeps_config, "指定 --dry-run 时保留原有配置文件")
+    await tester.test(_test_purge_data_is_not_an_option, "传入 --purge-data 时作为无效选项被拒绝")
     await tester.test(_test_list_json_reports_installed_platforms, "list --json 列出全部已安装平台")
-    await tester.test(_test_peers_json_reports_snapshot, "peers --json 返回节点快照并在不可用时降级")
+    await tester.test(_test_peers_json_reports_snapshot, "peers --json 返回节点快照并在不可用时回退为空状态")
     return tester

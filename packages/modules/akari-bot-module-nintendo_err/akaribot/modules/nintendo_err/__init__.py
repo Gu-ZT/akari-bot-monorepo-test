@@ -20,17 +20,15 @@ class Results:
         if switch.is_valid(error):
             return switch.get(error)
 
-        # Console name, module name, result, color
         return None
 
     def err2hex(self, error, suppress_error=False, locale: Locale | None = None):
         from . import switch
 
-        # If it's already hex, just return it.
         if self.is_hex(error):
             return error
 
-        # Only Switch is supported. The other two can only give nonsense results.
+        # 仅支持转换 Switch 错误代码，3DS 与 Wii U 的支持代码无法转换为有效的十六进制值。
         if switch.is_valid(error):
             return switch.err2hex(error, suppress_error)
 
@@ -41,7 +39,6 @@ class Results:
     def hex2err(self, error, suppress_error=False, locale: Locale | None = None):
         from . import switch
 
-        # Don't bother processing anything if it's not hex.
         if self.is_hex(error):
             if switch.is_valid(error):
                 return switch.hex2err(error)
@@ -51,12 +48,10 @@ class Results:
 
     @staticmethod
     def fixup_input(user_input):
-        # Truncate input to 16 chars so as not to create a huge embed or do
-        # eventual regex on a huge string. If we add support for consoles that
-        # that have longer error codes, adjust accordingly.
+        # 将输入截断至 16 个字符，避免生成过大的嵌入卡片或对过长字符串执行正则表达式匹配。
         user_input = user_input[:16]
 
-        # Fix up hex input if 0x was omitted. It's fine if it doesn't convert.
+        # 为不包含 0x 前缀的有效十六进制输入补全前缀，非十六进制输入保持原样。
         try:
             user_input = hex(int(user_input, 16))
         except ValueError:

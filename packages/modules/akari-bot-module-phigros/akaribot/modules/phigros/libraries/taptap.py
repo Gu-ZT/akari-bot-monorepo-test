@@ -62,7 +62,7 @@ def build_client() -> httpx.AsyncClient:
 
 
 def generate_qrcode(url: str) -> Path:
-    """将授权链接生成二维码图片并保存至缓存目录。"""
+    """根据授权链接生成二维码图片并保存至缓存目录。"""
     path = random_cache_path("png")
     qrcode.make(url).save(path)
     return path
@@ -157,7 +157,7 @@ class TapTapLogin:
             raise TapTapLoginError("TapTap returned incomplete device-code data.") from e
 
     async def check_qrcode_result(self, qrcode_data: TapTapQRCode) -> dict[str, Any] | None:
-        """轮询设备码。尚未授权时返回 `None`。"""
+        """轮询设备码，尚未授权时返回 None。"""
         response = await self.client.post(
             TOKEN_URL,
             data={
@@ -191,7 +191,7 @@ class TapTapLogin:
         )
 
     async def get_profile(self, access_token: dict[str, Any]) -> dict[str, Any]:
-        """读取完成授权的 TapTap 用户公开资料。"""
+        """读取已完成授权的 TapTap 用户公开资料。"""
         response = await self.client.get(
             PROFILE_URL,
             headers={"Authorization": build_mac_authorization(access_token)},
@@ -220,7 +220,7 @@ class TapTapLogin:
 
 
 class TapTapLoginContext:
-    """负责关闭 TapTapLogin 使用的 HTTP 客户端。"""
+    """管理 TapTapLogin 使用的 HTTP 客户端生命周期，退出上下文时自动关闭。"""
 
     def __init__(self):
         self.client = build_client()

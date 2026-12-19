@@ -71,7 +71,7 @@ async def _test_equal_priority_keeps_binding_order():
     try:
         # 先绑定的 UPUSHB 场景 ID 字典序更大，优先级相同时仍应优先发送。
         union_id = await _bind("priority-tie", ("UPUSHB", 1), ("UPUSHA", 1))
-        # 绑定时间由时钟写入，粗粒度时钟上 2 次绑定可能处于同一微秒，按绑定顺序明确赋值。
+        # 绑定时间由时钟写入，精度较低的时钟上 2 次绑定可能处于同一微秒，按绑定顺序明确赋值。
         base = datetime(2024, 1, 1, tzinfo=UTC)
         for index, target in enumerate(("UPUSHB|Group|priority-tie", "UPUSHA|Group|priority-tie")):
             await TargetUnionBind.filter(target_id=target).update(bound_at=base + timedelta(seconds=index))
@@ -193,11 +193,11 @@ async def test_union_push(tester: Tester):
     await tester.test(_test_dedups_within_channel, "同通道去重测试")
     await tester.test(_test_higher_priority_wins, "高优先级抢占队首测试")
     await tester.test(_test_equal_priority_keeps_binding_order, "同优先级按绑定顺序选队首测试")
-    await tester.test(_test_offline_priority_falls_back, "高优先级掉线时顺延测试")
+    await tester.test(_test_offline_priority_falls_back, "高优先级离线时顺延测试")
     await tester.test(_test_three_hops_follow_priority, "多候选回退顺序按优先级排列测试")
-    await tester.test(_test_skips_offline_channel, "掉线通道跳过测试")
+    await tester.test(_test_skips_offline_channel, "离线通道跳过测试")
     await tester.test(_test_message_factory_receives_session, "消息工厂取到队首测试")
     await tester.test(_test_message_factory_may_skip, "消息工厂跳过发送测试")
-    await tester.test(_test_report_targets_dedup, "报错回传去重测试")
+    await tester.test(_test_report_targets_dedup, "上报目标去重测试")
 
     return tester

@@ -3,7 +3,7 @@
 水鱼公开客户端不支持换取令牌接口，需要为每位用户保存 refresh token。落雪绑定数据表同样保存用户的授权令牌。
 缺失 refresh token 的记录需要在用户重新绑定后补全。
 
-同时删除落雪绑定数据表中的 friend_code 列。该列已从当前模型移除，在数据表上为 NOT NULL 且无默认值，保留该列会导致新绑定写入失败。
+同时删除落雪绑定数据表中的 friend_code 列。当前模型不包含该列，而该列在旧数据表中为 NOT NULL 且无默认值，保留该列会导致新绑定写入失败。
 """
 
 from __future__ import annotations

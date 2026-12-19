@@ -143,11 +143,11 @@ def _test_human_output_reports_missing_tables():
 @func_case
 async def test_entrypoint_db_purge(tester: Tester):
     """core.entrypoints.db 卸载清理入口测试"""
-    await tester.test(_test_declared_tables_come_from_manifest, "表名只来自 manifest")
-    await tester.test(_test_unknown_distribution_is_rejected, "未安装分发被拒绝")
+    await tester.test(_test_declared_tables_come_from_manifest, "表名仅来自 manifest")
+    await tester.test(_test_unknown_distribution_is_rejected, "未安装包被拒绝")
     await tester.test(_test_package_without_declared_tables_is_rejected, "未声明表的包被拒绝")
-    await tester.test(_test_purge_drops_only_existing_declared_tables, "只删存在的声明表")
+    await tester.test(_test_purge_drops_only_existing_declared_tables, "仅删除存在的声明表")
     await tester.test(_test_missing_tables_are_idempotent_success, "表已不存在时幂等成功")
-    await tester.test(_test_failure_still_emits_structured_reason_on_stdout, "失败原因进 stdout")
-    await tester.test(_test_human_output_reports_missing_tables, "人类可读输出说明缺失表")
+    await tester.test(_test_failure_still_emits_structured_reason_on_stdout, "失败原因输出至 stdout")
+    await tester.test(_test_human_output_reports_missing_tables, "常规文本输出说明缺失表")
     return tester

@@ -1,4 +1,4 @@
-"""bugtracker 空查询结果单元测试。"""
+"""bugtracker 查询结果与版本字段单元测试。"""
 
 from unittest.mock import AsyncMock, patch
 
@@ -13,7 +13,7 @@ from akaribot.modules.bugtracker.bugtracker import bugtracker_get
 EMPTY_RESULT = '{"issues": []}'
 FOUND_RESULT = """{"issues": [{"key": "MC-1", "fields": {"summary": "Test issue",
     "issuetype": {"name": "Bug"}, "status": {"name": "Open"}, "project": {"name": "Minecraft"}}}]}"""
-# 未关联任何版本的漏洞中 versions 键存在但值为空列表，MC-310702 即属于此类情况。
+# 未关联版本的漏洞中 versions 键存在但值为空列表，此处以 MC-310702 为例构造测试数据。
 EMPTY_VERSIONS_RESULT = """{"issues": [{"key": "MC-310702", "fields": {"summary": "No version issue",
     "issuetype": {"name": "Bug"}, "status": {"name": "Open"}, "project": {"name": "Minecraft"},
     "versions": [], "fixVersions": []}}]}"""
@@ -59,8 +59,7 @@ async def _test_found_result_still_parsed():
 
 
 async def _test_empty_versions_does_not_raise():
-    # versions 键存在但值为空列表时不能直接读取 verlist[0]，必须与同文件的 fixVersions 一样检查非空，
-    # 否则会抛出 IndexError。
+    # versions 键存在但值为空列表时，bugtracker_get 应跳过版本文案拼接，避免读取首尾元素时抛出 IndexError。
     result, link = await _query(EMPTY_VERSIONS_RESULT, "MC-310702")
     text = str(result)
     return "MC-310702" in text and "版本" not in text and "Version" not in text
@@ -80,10 +79,10 @@ async def _test_version_range_rendered():
 
 @func_case
 async def test_bugtracker_empty_result(tester: Tester):
-    """bugtracker 查询结果为空时的处理测试。"""
-    await tester.test(_test_empty_result_returns_prompt, "空结果转为提示文案")
-    await tester.test(_test_found_result_still_parsed, "有结果时解析不受影响")
-    await tester.test(_test_empty_versions_does_not_raise, "空版本列表不抛异常")
-    await tester.test(_test_single_version_rendered, "单一版本文案")
-    await tester.test(_test_version_range_rendered, "版本区间文案")
+    """bugtracker 查询结果与版本字段处理测试。"""
+    await tester.test(_test_empty_result_returns_prompt, "空查询结果返回失败提示")
+    await tester.test(_test_found_result_still_parsed, "非空查询结果正常解析并生成链接")
+    await tester.test(_test_empty_versions_does_not_raise, "空版本列表跳过版本字段输出")
+    await tester.test(_test_single_version_rendered, "单一版本按单版本格式输出")
+    await tester.test(_test_version_range_rendered, "多个版本按版本区间格式输出")
     return tester

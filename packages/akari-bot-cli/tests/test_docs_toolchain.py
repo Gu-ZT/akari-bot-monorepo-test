@@ -1,4 +1,4 @@
-"""``akaribot.cli.docs_engine.toolchain`` 的版本探测、依赖安装与构建命令测试。"""
+"""``akaribot.cli.docs_engine.toolchain`` 的版本检测、依赖安装与构建命令测试。"""
 
 import json
 import subprocess
@@ -274,7 +274,7 @@ def _use_cli_locale() -> None:
 
 @func_case
 async def test_docs_toolchain(tester: Tester):
-    """cli.docs.toolchain 的 Node 工具链探测与命令组装测试"""
+    """cli.docs_engine.toolchain 的 Node 工具链检测与命令组装测试"""
     _use_cli_locale()
     await tester.test(_test_node_version_parsing, "解析 node 主版本号")
     await tester.test(_test_detect_requires_node_eighteen, "node 主版本低于 18 时不可用")
@@ -282,11 +282,11 @@ async def test_docs_toolchain(tester: Tester):
     await tester.test(_test_theme_node_requirement, "主题可要求更高的 Node 主版本")
     await tester.test(_test_ensure_toolchain_runs_npm_ci, "复制模板并执行 npm ci")
     await tester.test(_test_ensure_toolchain_offline_without_dependencies, "离线且无依赖时失败")
-    await tester.test(_test_ensure_toolchain_reuses_installed_modules, "已装依赖且版本一致时不重复安装")
-    await tester.test(_test_ensure_toolchain_reinstalls_on_version_mismatch, "VitePress 版本不一致时重装")
+    await tester.test(_test_ensure_toolchain_reuses_installed_modules, "已安装依赖且版本一致时直接复用")
+    await tester.test(_test_ensure_toolchain_reinstalls_on_version_mismatch, "VitePress 版本不一致时重新安装")
     await tester.test(_test_external_theme_installs_dependencies, "外部主题生成依赖并执行 npm install")
-    await tester.test(_test_package_argv_wraps_npm_on_windows, "Windows 下经 cmd /c 启动 npm")
+    await tester.test(_test_package_argv_wraps_npm_on_windows, "Windows 下通过 cmd /c 启动 npm")
     await tester.test(_test_run_build_argv_and_failure, "构建命令参数与失败映射")
-    await tester.test(_test_run_build_streams_output_lines, "构建输出逐行交给日志回调")
+    await tester.test(_test_run_build_streams_output_lines, "构建输出逐行传递至日志回调函数")
     await tester.test(_test_run_build_requires_vitepress_binary, "缺少 VitePress 入口时失败")
     return tester

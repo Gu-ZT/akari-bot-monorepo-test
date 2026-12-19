@@ -1,4 +1,4 @@
-"""Telegram 聚合发送消息数据构建。"""
+"""Telegram 聚合消息构建与发送。"""
 
 import asyncio
 from html import escape
@@ -41,7 +41,7 @@ class _HTMLAtom:
 
 @define
 class TelegramContent:
-    """聚合后的 Telegram 文本与媒体。"""
+    """聚合后的 Telegram 文本、媒体与交互组件。"""
 
     text: str = ""
     images: list = field(factory=list)
@@ -177,7 +177,7 @@ async def collect_telegram_content(
     session_info: SessionInfo,
     message: MessageChain,
 ) -> TelegramContent:
-    """收集完整消息链中的 Telegram 文本、图片与音频。"""
+    """从消息链中收集 Telegram 文本、媒体与交互组件。"""
     text_parts = []
     images = []
     audio = []

@@ -28,7 +28,7 @@ dependencies = [
     "packaging>=26.0",
     "Pillow>=13.0.0,<13.1.0",
     "psutil>=7.0.0,<8.0.0",
-    # 内置模块 ~ping 在顶层导入，作为必需依赖保留。
+    # 内置模块 ~ping 在顶层导入，作为必需依赖声明。
     "py-cpuinfo>=9.0.0,<10.0.0",
     # 内置模块 analytics.py 在顶层导入，作为必需依赖声明。
     "python-dateutil>=2.9.0.post0",
@@ -59,8 +59,8 @@ mysql = ["tortoise-orm[asyncmy]>=1.1.2,<1.2.0"]
 # matplotlib 体积较大且 ~analytics 支持文本回退，因此归入可选依赖。chart 为 image 的兼容别名。
 image = ["matplotlib>=3.6.3,<4.0.0"]
 chart = ["matplotlib>=3.6.3,<4.0.0"]
-# CLI 默认安装集合包含 s3、mysql、image 可选依赖及 emotes、brand 资源包（chart 与 image 同义，已省略）。
-# 使用 akaribot init --minimal 仅安装核心包时，~about 与 SMTP 报告不附带品牌图片，其余功能正常。
+# CLI 默认安装集合包含 s3、mysql、image 可选依赖及 emotes、brand 资源包（chart 与 image 同义，无需重复声明）。
+# 使用 akaribot init --minimal 仅安装核心包时，除 ~about 与 SMTP 报告缺少品牌图片外，其余功能正常。
 full = [
     "akari-bot-assets-brand>=0.1.0,<1.0",
     "akari-bot-assets-emotes>=0.1.0,<1.0",

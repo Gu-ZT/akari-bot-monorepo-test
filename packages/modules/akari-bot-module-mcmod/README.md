@@ -1,10 +1,10 @@
 # akari-bot-module-mcmod
 
-从 MC 百科获取 Minecraft Mod 详细信息。
+`akari-bot-module-mcmod` 是 AkariBot 的 MC 百科（mcmod.cn）模块，用于查询 Minecraft Mod 条目并返回首条搜索结果的名称、链接与简介。
 
 ## 安装
 
-Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。请使用以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-mcmod

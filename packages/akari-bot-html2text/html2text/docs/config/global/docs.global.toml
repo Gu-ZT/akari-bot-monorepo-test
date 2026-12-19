@@ -1,4 +1,4 @@
 schema = 1
 title = "html2text"
-summary = "AkariBot 维护的 HTML 转 Markdown 分支及其使用边界。"
+summary = "介绍 AkariBot 维护的 html2text 分支，说明将 HTML 转换为 Markdown 的用法与使用边界。"
 order = 50

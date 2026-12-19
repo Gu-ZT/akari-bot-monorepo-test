@@ -15,14 +15,14 @@ from akaribot.testing.mock.http import digest_request_body
 
 INTEGRATION_DIR = Path(__file__).parent / "integration"
 
-# 以 (URL, method, 请求体摘要) 为键去重，因为同一 URL 上请求体不同的调用需要各自成为一份 fixture。
+# 以 `(URL, method, 请求体摘要)` 为键去重，同一 URL 在请求体不同时需要各自保存为独立的 Fixture。
 _captured: dict[tuple, dict] = {}
 _failures: list[tuple[str, str]] = []
 
 
 def _normalize(result):
     if isinstance(result, bytes):
-        # fmt="read"/"content" 的下载类请求返回二进制，无法直接写入 JSON。
+        # 参数为 `fmt="read"` 或 `fmt="content"` 的下载类请求返回二进制数据，无法直接写入 JSON。
         return "", None, result
     if isinstance(result, str):
         return result, None, b""
@@ -64,7 +64,7 @@ async def main():
     print("=" * 60)
 
     await init_db()
-    # 录制阶段必须关闭 fixture 回放，否则会将上一轮的模拟响应重复录制。
+    # 录制阶段必须关闭 Fixture 回放，否则会重复录制上一轮的模拟响应。
     await load_modules(show_logs=False, monkey_patches={"Random": Random()}, load_fixtures=False)
 
     import akaribot.core.utils.http as http_module

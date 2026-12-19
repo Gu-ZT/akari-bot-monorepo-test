@@ -36,7 +36,7 @@ _DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
 _ON_BEHALF_OF_GRANT_TYPE = "urn:diving-fish:params:oauth:grant-type:on-behalf-of"
 _TOKEN_EXPIRE_MARGIN = 30
 _SLOW_DOWN_STEP = 5
-# 换取所得令牌的有效期短于授权码方式的 15 分钟，缺失 expires_in 时按照此值保守处理。
+# 换取所得令牌的有效期短于授权码方式的 15 分钟，响应未返回 expires_in 时按 300 秒处理。
 _ON_BEHALF_OF_TOKEN_TTL = 300.0
 
 _access_token_cache: dict[str, tuple[str, float]] = {}
@@ -111,7 +111,7 @@ def diving_fish_bind_usable(bind_info: DivingProberBindInfo | None, confidential
 
 def _authenticated(payload: dict) -> dict:
     # 机密客户端漏传或公开客户端多传 client_secret 均返回相同的 `401 invalid_client`。
-    # 无法从响应区分 2 种客户端类型，按配置中是否存在 client_secret 决定是否携带。
+    # 无法从响应区分 2 种客户端类型，根据配置中是否填写 client_secret 确定是否携带。
     if DF_CONFIDENTIAL_CLIENT:
         payload["client_secret"] = DF_CLIENT_SECRET
     return payload
@@ -254,13 +254,13 @@ async def refresh_access_token(refresh_token: str) -> dict:
 
 
 async def exchange_on_behalf_of(subject: str) -> dict:
-    """使用应用的登录信息换取代表指定用户的短期令牌。
+    """使用应用的客户端密钥换取代表指定用户的短期令牌。
 
     :param subject: 用户标识，写法为 `sub:<水鱼用户 ID>`。
     :return: 仅包含 `access_token` 与 `expires_in` 的短期令牌响应。
     :raises DivingFishConsentRequired: 该用户未授权该应用，需要引导其重新绑定。
     :raises DivingFishRateLimited: 换取令牌过于频繁。
-    :raises DivingFishOAuthError: 其他换取令牌错误，例如客户端登录信息有误。
+    :raises DivingFishOAuthError: 其他换取令牌错误，例如客户端密钥有误。
     """
     resp = await _post_form(
         DF_TOKEN_URL,
@@ -300,7 +300,7 @@ def _cached_access_token(union_id: str) -> str | None:
 def drop_access_token(union_id: str) -> None:
     """丢弃缓存的 access token，供资源服务器判定令牌失效后重新获取。
 
-    :param union_id: 用户联合 ID。
+    :param union_id: 用户 Union ID。
     """
     _access_token_cache.pop(union_id, None)
 
@@ -310,7 +310,7 @@ async def get_access_token(bind_info: DivingProberBindInfo) -> str:
 
     :param bind_info: 该用户的绑定记录。
     :return: access token。
-    :raises DivingFishTokenRevoked: 登录信息已失效或用户已撤销授权，需要重新绑定。
+    :raises DivingFishTokenRevoked: 授权信息已失效或用户已撤销授权，需要重新绑定。
     :raises DivingFishOAuthError: 其他刷新或换取令牌错误。
     """
     union_id = bind_info.union_id
@@ -362,7 +362,7 @@ async def request_player_data(
     :param bind_info: 该用户的绑定记录。
     :param url: 端点地址。
     :param method: 请求方法，`GET` 或 `POST`。
-    :param data: `POST` 请求体，将以 JSON 发送。
+    :param data: `POST` 请求体，序列化为 JSON 后发送。
     :param params: `GET` 查询参数。
     :return: 响应体解析所得的 JSON。
     """
@@ -435,7 +435,7 @@ async def fill_bind_username(bind_info: DivingProberBindInfo) -> str:
 async def store_binding(union_id: str, token: dict) -> bool:
     """将成功的设备码绑定记录写入数据库。
 
-    :param union_id: 用户联合 ID。
+    :param union_id: 用户 Union ID。
     :param token: 设备码兑换所得的令牌响应。
     :return: 是否写入成功。
     """

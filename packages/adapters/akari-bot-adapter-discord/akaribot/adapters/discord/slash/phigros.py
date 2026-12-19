@@ -3,10 +3,10 @@ import discord
 from akaribot.adapters.discord.client import discord_bot
 from akaribot.adapters.discord.slash_parser import slash_parser
 
-phigros = discord_bot.create_group("phigros", "查询Phigros的相关信息")
+phigros = discord_bot.create_group("phigros", "查询 Phigros 相关信息")
 
 
-@phigros.command(name="b30", description="查询Best30列表")
+@phigros.command(name="b30", description="查询 Best30 列表")
 async def _(ctx: discord.ApplicationContext):
     await slash_parser(ctx, "b30")
 

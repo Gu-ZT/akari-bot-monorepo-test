@@ -1,8 +1,8 @@
 请前往 [AkariBot WebUI](https://github.com/Teahouse-Studios/akari-bot-webui) 项目获取源代码。
 
-在项目中运行 `yarn build` 生成静态文件后，将打包生成的 `dist` 文件夹移动至该目录下。
+在项目中运行 `yarn build` 生成静态文件后，将打包生成的 `dist` 文件夹移动至该目录。
 
-若本机静态文件存在且有效，机器人将优先使用相关文件作为 WebUI 界面。
+若本机静态文件存在且有效，机器人会优先使用相关文件作为 WebUI 界面。
 
 ---
 

@@ -398,7 +398,7 @@ async def test_webui_update(tester: Tester):
     await tester.test(_test_update_runs_git_and_dependencies, "更新流程与流式输出测试")
     await tester.test(_test_update_force_resets_first, "强制更新重置测试")
     await tester.test(_test_update_falls_back_to_pip, "依赖安装回退测试")
-    await tester.test(_test_update_skips_git_outside_repository, "非 Git 部署跳过拉取测试")
+    await tester.test(_test_update_skips_git_outside_repository, "非 Git 仓库跳过 git pull 测试")
     await tester.test(_test_update_rejects_binary_mode, "二进制部署拒绝更新测试")
     await tester.test(_test_update_rejects_concurrent_request, "并发更新拦截测试")
     await tester.test(_test_update_rejects_invalid_force, "无效参数拦截测试")
@@ -406,10 +406,10 @@ async def test_webui_update(tester: Tester):
     await tester.test(_test_restart_force_skips_waiting, "强制重启跳过等待测试")
     await tester.test(_test_restart_wait_times_out, "重启等待超时测试")
     await tester.test(
-        _test_restart_falls_back_to_local_exit_when_server_unreachable, "服务端不可达时回退至当前进程重启测试"
+        _test_restart_falls_back_to_local_exit_when_server_unreachable, "无法连接服务端时回退至当前进程重启测试"
     )
     await tester.test(_test_schedule_restart_force_upgrades_pending_wait, "强制重启升级等待任务测试")
     await tester.test(_test_restart_endpoint_passes_force, "重启接口传递参数测试")
-    await tester.test(_test_restart_stream_reports_active_sessions, "重启流输出会话数测试")
+    await tester.test(_test_restart_stream_reports_active_sessions, "重启事件流输出会话数量测试")
 
     return tester

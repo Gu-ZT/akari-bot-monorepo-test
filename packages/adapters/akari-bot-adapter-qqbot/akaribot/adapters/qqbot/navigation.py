@@ -12,7 +12,6 @@ _LOCALES_DIR = Path(__file__).parent / "locales"
 
 # C2C 输入框上方菜单最多 10 组，按钮名称最多 10 个字符（5 个汉字）。
 # 子菜单最多 5 个命令，命令名称最多 14 个字符（7 个汉字）。
-
 MENU_GROUPS = (
     (
         "qqbot.navigation.menu.start",
@@ -78,7 +77,7 @@ def _load_locale_file(language: str) -> dict[str, str]:
 def _resolve_text(locale: Locale, key: str) -> str:
     if key in locale:
         return locale.t(key, locale_failed_prompt=False)
-    # 若适配器导入阶段尚未连接全局语言快照，则直接读取包内本地化文件。
+    # 若适配器导入阶段尚未加载全局语言数据，则直接读取包内本地化文件。
     for language in (locale.locale, *locale.fallback_lng, "zh_cn"):
         bundle = _load_locale_file(language)
         if key in bundle:
