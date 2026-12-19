@@ -1,47 +1,38 @@
 # 变更记录
 
-本包是 `html2text` 的 AkariBot 维护分支，基线为上游 `html2text==2020.1.16`（副本 `__version__ = (2020, 1, 16)`）。
-以下按类别记录相对该基线的全部本地改动，条目取自 `generated_docs/html2text_fork_baseline.md` 的逐文件实测。
+该包是 `html2text` 的 AkariBot 维护分支，基于上游 `html2text` 2020.1.16 版本，包内 `__version__` 同为 `(2020, 1, 16)`。以下按类别记录相对该基准版本的改动。
 
 ## 0.1.0
 
-首个独立分发版本。上游自 2020.1.16 后仍有 2024.2.25、2024.2.26、2025.4.15 三个版本，
-本分支尚未合并它们，后续如需 rebase 请以本节记录为分支基线。
+首个独立发布的版本。该分支基于上游 2020.1.16 版本，未包含上游后续版本的变更，同步上游代码时可参考以下记录。
 
-### 行为改动（与上游不同，第三方使用者必须留意）
+### 行为改动
 
-- **丢弃链接 title**：`link_url()` 不再输出 `](url "标题")` 中的 title 部分，签名由
-  `link_url(self, link, title="")` 变为 `link_url(self, link)`，调用点计算的 `title = escape_md(...)` 遂成死代码。
-  上游 2020.1.16 与 2025.4.15 均保留 title。实测影响面为 `ignore_links=False` 下的页面（wiki 模块因
-  `ignore_links=True` 不经过该路径）。
-- **改写 `</script>`**：`feed()` 把上游的字面量 `"</' + 'script>"`（上游永不命中，系自动化改写事故的残留）
-  改为真正的 `"</script>"`。替换后 `HTMLParser` 收到的结束标签变为 `</ignore>`，无法退出 script 的 CDATA 模式，
-  第一个 `<script>` 之后的正文会被丢弃。修复方向本身存疑，回退与否待上游 issue 结论。
+以下行为与上游 2020.1.16 版本不同，使用该包时需要留意：
 
-### 解耦改动（相对内嵌时期）
+- **省略行内链接的 `title`**：`link_url(self, link)` 仅接收 `link` 参数，输出结果不包含 `](url "标题")` 中的 `title` 部分，调用处计算的 `title` 为无效代码。此差异仅影响 `ignore_links=False` 且启用行内链接的场景。
+- **`</script>` 结束标签处理**：`feed()` 会将 `</script>` 替换为 `</ignore>`（上游待替换字面量为 `"</' + 'script>"`）。此后 `HTMLParser` 无法退出 `script` 的字符数据（CDATA）模式，第一个 `<script>` 之后的正文会丢失。
 
-- 解除 `Url` 耦合：`HTML2Text.__init__` 与模块级 `html2text()` 新增
-  `url_formatter: Callable[[str], str] = str`，原四处 `str(Url(...))` 调用改为 `self.url_formatter(...)`。
-  默认 `str` 即上游语义“不做额外处理”，包内不再 import 任何 `akaribot` 代码。
-  注入点共四处，分别为行内链接、`<img>` 的 alt 文本、`<img>` 的 URL 与引用式链接定义。调用次数取决于选项组合。
+### 接口扩展
 
-### 断言与类型
+- **新增 `url_formatter` 参数**：`HTML2Text.__init__` 与模块级 `html2text()` 新增 `url_formatter: Callable[[str], str] = str` 参数，默认值 `str` 表示保持 URL 原样。
+- **URL 格式化调用位置**：共 4 处，分别为行内链接、`<img>` 的 `alt` 文本、`<img>` 的 URL 与引用式链接定义，实际调用次数取决于选项组合。
 
-- 删除 `__init__.py` 的 6 处与 `utils.py` 的 3 处 `assert ... is not None`。正常输入下无差异。
-  断言本会触发时，异常类型由 `AssertionError` 变为 `TypeError`/`AttributeError`。
-- `typing.py` 的 `OutCallback.__call__` 函数体由 `...` 改为 `raise NotImplementedError`，仅涉类型标注，运行时不会实例化。
-- `utils.py` 的 `"courier new" == font_family or "consolas" == font_family` 改写为
-  `font_family in ("courier new", "consolas")`，语义等价。
+### `assert` 检查与类型标注
 
-### 格式与现代化（不改变正常路径输出）
+- 移除了 `__init__.py` 中的 6 处与 `utils.py` 中的 3 处 `assert ... is not None` 检查。正常输入下输出一致，遇到异常输入时抛出 `TypeError` 或 `AttributeError` 而非 `AssertionError`。
+- `typing.py` 中 `OutCallback.__call__` 的方法体为 `raise NotImplementedError`（上游为 `...`），仅用于类型标注。
+- `utils.py` 中字体判断写作 `font_family in ("courier new", "consolas")`，与上游的逐项相等判断语义等价。
 
-- `config.py` 的 `RE_MD_BACKSLASH_MATCHER` 由 `%` 格式化改写为 rf-string，并把模式串内的注释移出，
-  经逐段核对语义等价（`re.VERBOSE` 与字符集内容不变）。
-- `cli.py` 有 1 处 help 文本内的 3 对单引号改为双引号（字符串内容变化，CLI 不被 bot 调用），另有折行重排。
-- `elements.py` 删除 `typing` 导入，注解改用内建泛型。其余文件为注解现代化与 ruff format 重排。
-- `__main__.py` 与 `py.typed` 与上游逐字节相同。
+### 格式与代码风格
+
+以下调整保持正常路径输出与上游一致：
+
+- `config.py` 中的 `RE_MD_BACKSLASH_MATCHER` 使用 `rf` 字符串写法，并将注释移至模式外部，`re.VERBOSE` 标志与字符集内容与上游一致。
+- `cli.py` 中 1 处帮助文本内的 3 对引号使用双引号而非单引号，其余代码按 Ruff 规则重新排版。
+- `elements.py` 移除 `typing` 导入并使用 Python 内置泛型，其余文件同步使用内置泛型类型标注并按 Ruff 规则格式化。
+- `__main__.py` 和 `py.typed` 与上游完全一致。
 
 ### 许可证
 
-- `LICENCE` 与上游 `COPYING` 逐字节相同，为 **GPL-3.0**（非本仓库主体包的 AGPL-3.0），
-  wheel 必须继续以 GPL-3.0 分发并原样携带该文件。
+- `LICENCE` 与上游 `COPYING` 完全一致，采用 **GPL-3.0** 许可证（区别于当前仓库主体的 AGPL-3.0）。发布的 wheel 包必须遵循 GPL-3.0 许可证，并原样携带该文件。

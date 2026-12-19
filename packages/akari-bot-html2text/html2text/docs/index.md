@@ -1,10 +1,12 @@
 # html2text
 
-`akari-bot-html2text` 是 AkariBot 维护的 HTML 转 Markdown 文本库，独立分发，供模块离线转换网页正文时调用。它基于上游 `html2text==2020.1.16`，包内 `__version__` 同为 `(2020, 1, 16)`。
+本文介绍 `akari-bot-html2text` 的用法与使用边界。该包是 AkariBot 维护的 `html2text` 分支，用于将 HTML 转换为 Markdown 纯文本，供模块离线处理网页正文时调用。代码基于上游 `html2text` 2020.1.16 版本，包内 `__version__` 同为 `(2020, 1, 16)`。
 
 ## 输入与输出
 
-输入是 HTML 字符串，输出是 Markdown 风格的纯文本。此库仅依赖标准库，不访问网络。
+该库接收 HTML 字符串并输出 Markdown 风格的纯文本，仅依赖 Python 标准库，可完全离线运行。
+
+以下为基本调用示例：
 
 ```python
 from html2text import HTML2Text, html2text
@@ -16,38 +18,44 @@ parser.ignore_links = True
 text = parser.handle("<p><a href=\"https://example.com\">链接</a></p>")
 ```
 
-- `html2text(html, baseurl="", bodywidth=None, url_formatter=str)`：一次完成转换的快捷函数。
-- `HTML2Text(out=None, baseurl="", bodywidth=..., url_formatter=str)`：你可以先设置 `ignore_links`、`ignore_images`、`pad_tables` 等属性，再调用 `handle()`。也可以分次调用 `feed()` 传入片段，最后调用 `finish()`。
-- `url_formatter`：处理每个链接和图片 URL 的函数。默认值 `str` 表示不做加工。
+说明：
 
-对应的命令行入口：
+- `html2text(html, baseurl="", bodywidth=None, url_formatter=str)`：一次完成转换的快捷函数。
+- `HTML2Text(out=None, baseurl="", bodywidth=..., url_formatter=str)`：核心转换类。你可以先设置 `ignore_links`、`ignore_images`、`pad_tables` 等属性，再调用 `handle()`。也可以分次调用 `feed()` 传入片段，最后调用 `finish()` 获取结果。
+- `url_formatter`：处理每个链接和图片 URL 的函数，默认值 `str` 表示保持 URL 原样。
+
+以下为命令行调用示例：
 
 ```sh
 python -m html2text page.html
 python -m html2text --ignore-links --body-width 0 page.html
 ```
 
-不写文件名或传入 `-` 时，命令从标准输入读取。第二个位置参数是编码，默认 `utf-8`。`--ignore-links`、`--reference-links`、`--ignore-images`、`--body-width`、`--pad-tables`、`--no-wrap-links` 等选项与上游一致。
+说明：
+
+- 未指定文件名或传入 `-` 时，命令从标准输入读取内容。
+- 第二个位置参数用于指定文本编码，默认值为 `utf-8`。
+- `--ignore-links`、`--reference-links`、`--ignore-images`、`--body-width`、`--pad-tables`、`--no-wrap-links` 等选项与上游保持一致。
 
 ## 与上游的差异
 
-以下行为与上游 2020.1.16 不同，使用时必须按下面的说明处理：
+该分支的以下行为与上游 2020.1.16 版本不同，使用时需要留意：
 
-- **链接 title 被丢弃**：`link_url()` 不输出 `](url "标题")` 中的 title。开启链接输出时仅能得到 URL 本身，不要依赖 title 生成引用或脚注。
-- **`</script>` 处理**：本包把结束标签的转义写法改成了真正的 `</script>`，随后又替换成 `</ignore>`。`HTMLParser` 因此无法退出 script 的 CDATA 模式，第一个 `<script>` 之后的正文会丢失。含脚本的 HTML 应先移除 `<script>` 块，再交给此库。
-- **URL 解耦**：不依赖 `akaribot.core` 的 `Url` 类型，改为通过 `url_formatter` 传入处理函数。行内链接、图片 alt、图片 URL 和引用式链接定义都会调用它。
-- **`assert` 检查移除**：内部 `assert ... is not None` 已删除。输入异常时，抛出的异常可能是 `TypeError` 或 `AttributeError`，而不是 `AssertionError`。
-- **类型与格式**：`OutCallback` 的方法体改为 `raise NotImplementedError`，类型注解改用内建泛型，部分辅助函数经过语义等价的改写。
+- **省略行内链接的 `title`**：`link_url()` 仅输出 `](url)`，不包含 `](url "标题")` 中的 `title` 属性。启用行内链接输出时，无法基于 `title` 生成引用或脚注。
+- **`</script>` 处理**：`feed()` 会直接将 `</script>` 替换为 `</ignore>`，使 `HTMLParser` 停留在 `script` 的字符数据（CDATA）模式，第一个 `<script>` 之后的正文会丢失。包含脚本的 HTML 需要先移除 `<script>` 块，再传入该库。
+- **自定义 URL 处理**：`HTML2Text` 与 `html2text()` 新增 `url_formatter` 参数用于传入 URL 处理函数，默认值为 `str`。行内链接、图片 `alt` 文本、图片 URL 与引用式链接定义均会调用该函数。
+- **异常处理差异**：内部移除了上游的 `assert ... is not None` 检查。遇到异常输入时，会抛出 `TypeError` 或 `AttributeError` 而非 `AssertionError`。
+- **类型标注与实现细节**：`OutCallback.__call__` 的方法体为 `raise NotImplementedError`，类型标注使用 Python 内置泛型，部分辅助函数采用与上游语义等价的写法。
 
-本分支尚未合并上游 2024 与 2025 版本。如果需要 2025 版的行为，例如保留链接 title，就不应把本包当作上游的替代品。
+该分支基于上游 2020.1.16 版本，未包含上游后续版本的变更。如果需要上游新版行为（例如保留链接 `title`），请直接使用上游 `html2text` 包。
 
 ## 使用边界
 
-- 此库仅负责把网页正文转成便于阅读的 Markdown，不做 HTML 清洗。输入不可信时，请先做白名单过滤。
-- 页面含 `<script>`，或依赖链接 title 时，需要先预处理，或改用其他渲染器。
-- 需要改写 URL 时传入 `url_formatter`，不要修改库内部方法。默认行为与上游一致。
-- 测试的期望值应以实际输出文本为准，不要假定上游文档中的示例逐字成立。
+- 该库仅负责将网页正文转换为便于阅读的 Markdown 文本。输入不可信时，请先按白名单过滤 HTML 内容。
+- 页面包含 `<script>` 标签，或需要保留链接 `title` 时，请先预处理 HTML 或使用其他转换库。
+- 需要改写 URL 时，请通过 `url_formatter` 参数传入自定义函数，避免修改该库内部实现。未传入该参数时，URL 处理行为与上游一致。
+- 编写测试时，预期结果应以该库的实际输出为准，不得假定上游文档中的示例完全一致。
 
 ## 许可证
 
-本包是 GPL-3.0 的上游分支，与本仓库主体的 AGPL-3.0 不同。许可证文件是包根的 `LICENCE`，与上游的 `COPYING` 逐字节相同。发布的 wheel 仍须以 GPL-3.0 分发，并原样携带该文件。
+该包采用上游的 GPL-3.0 许可证，与当前仓库主体的 AGPL-3.0 不同。许可证文件位于包根目录的 `LICENCE`，与上游 `COPYING` 完全一致。发布的 wheel 包必须遵循 GPL-3.0 许可证，并原样携带该文件。
