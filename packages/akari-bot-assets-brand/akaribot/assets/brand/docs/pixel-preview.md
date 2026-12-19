@@ -6,7 +6,7 @@ toc: false
 
 # 像素动画预览
 
-本页在浏览器中运行 Pyodide 与 Pillow，可实时渲染小可的全部像素动作、表情与八向造型。画布边长的取值范围为 25 到 100 像素，你可以直接导出动态 PNG（APNG）、动态 WebP、图形交换格式（GIF）或单方向 PNG 图片。
+本页在浏览器中运行 Pyodide 与 Pillow，可实时渲染小可的全部像素动作、表情与八向造型。画布边长的取值范围为 25 到 100 像素，你可以直接导出动态 PNG（APNG）、动态 WebP、GIF 或单方向 PNG 图片。
 
 <PixelPreview />
 

@@ -751,7 +751,7 @@ function setupOffline() {
   byId('loading').hidden = true;
   byId('error').hidden = true;
   byId('title').textContent = '静态预览';
-  byId('note').textContent = '请通过静态 HTTP 服务或 preview.py 打开本页面，或查看底部的静态一览图。';
+  byId('note').textContent = '请通过静态 HTTP 服务或 preview.py 打开此页面，或查看底部的静态一览图。';
   byId('counter').textContent = '文件协议受限';
   byId('clock').textContent = '';
   const icon = document.querySelector('h1 img');

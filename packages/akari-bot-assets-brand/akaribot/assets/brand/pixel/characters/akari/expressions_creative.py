@@ -1822,7 +1822,7 @@ def _draw_paper_doll_accent(ink, grid, pose, max_row):
     size = grid.size
     peek = pose.gesture == "peek"
     t = face.eye_phase * _HOLD_MS["paper_doll"]
-    # 正面纸片漂浮阶段已由前景绘制两片飘落樱瓣，此处避免与顶部角标花瓣重复堆叠。
+    # 正面纸片漂浮阶段已由前景绘制 2 片飘落樱瓣，此处跳过顶部角标花瓣以避免重复堆叠。
     if (
         pose.action == "idle"
         and pose.head == 0

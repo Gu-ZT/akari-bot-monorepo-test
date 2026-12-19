@@ -4,7 +4,7 @@
 
 `akari-bot-assets-brand` 提供 AkariBot 的角色立绘、像素动画、标志与制作人员名单。立绘与标志由画师提供，请保留原件。
 
-## 内容物
+## 包内文件
 
 | 文件 | 用途 |
 | --- | --- |
@@ -28,7 +28,7 @@ uv pip install akari-bot-assets-brand
 
 `akari-bot-core[full]` 已包含该包。`akaribot init` 默认安装该可选依赖组（extra），指定 `--minimal` 时不会安装。
 
-调用方通过 `brand_dir()` 获取品牌资源根目录：
+调用方通过 `brand_dir()` 获取品牌资源根目录。以下示例展示如何定位角色立绘文件：
 
 ```python
 from akaribot.assets.brand import brand_dir
@@ -44,7 +44,9 @@ core 的 `find_brand_asset(name)` 按先资源包、后实例 `assets/` 目录�
 
 请通过 `brand_dir() / "pixel"` 定位像素人物资源。正面图的文件名为 `akari_25.png`、`akari_50.png` 和 `akari_100.png`，数字表示画布边长，单位为像素。
 
-`pixel/review/` 中包含八向对照、<DocMetric name="brand.expressions" /> 种表情、大动作关键帧、相邻尺寸与终端配色 5 张静态一览图。正面待机时，除 `smile` 外的表情均配有手臂姿态，并结合缩放、倾角、歪头与挤压拉伸呈现动态表现。
+`pixel/review/` 中包含八向对照、<DocMetric name="brand.expressions" /> 种表情、大动作关键帧、相邻尺寸与终端配色 5 张静态一览图。
+
+正面待机时，除 `smile` 外的表情均配有手臂姿态，并结合缩放、倾角、歪头与挤压拉伸呈现动态表现。
 
 完整表情列表：
 
@@ -54,13 +56,15 @@ core 的 `find_brand_asset(name)` 按先资源包、后实例 `assets/` 目录�
 
 <FactList source="brand.scenes" />
 
-`pixel/review/` 支持静态托管，浏览器可通过 Pyodide 与 Pillow 实时渲染，并导出动态 PNG（APNG）、动态 WebP 或图形交换格式（GIF）。你可以在站点内直接打开[像素动画预览](pixel-preview.md)查看，或在安装 Pillow 后运行 `pixel/preview.py` 实时预览。静态导出命令与终端播放示例参见 `pixel/README.md`。
+`pixel/review/` 支持静态托管。浏览器可通过 Pyodide 与 Pillow 实时渲染，并导出动态 PNG（APNG）、动态 WebP 或 GIF 动画。
+
+你可以在站点内直接打开[像素动画预览](pixel-preview.md)查看，也可以在安装 Pillow 后运行 `pixel/preview.py` 实时预览。静态导出命令与终端播放示例参见 `pixel/README.md`。
 
 ### TUI 装饰插槽
 
 该包在 `pyproject.toml` 的 `[project.entry-points."akaribot.tui.slots"]` 中声明 `mascot` 入口，指向 `akaribot.assets.brand.tui_slot:create_mascot_slot`。元数据与动作响应配置保存在同目录的 `tui_slot.toml` 中。
 
-TUI 通过该入口发现小可像素形象提供者，用于呈现入场演出、待机动画、点击互动与页面状态反应。
+TUI 通过该入口发现小可像素形象提供方，用于呈现入场演出、待机动画、点击互动与页面状态反应。
 
 入场演出在跃出魔镜、墙后探头、魔书传送降临、花瓣化形登场、发条齿轮显现、洋伞花雨荡入与泡泡飘落入场之间随机选择。
 
@@ -76,7 +80,7 @@ TUI 通过该入口发现小可像素形象提供者，用于呈现入场演出�
 
 ### 由品牌包提供
 
-品牌包在包内 `docs/config/global/docs.global.toml` 中声明 `brand = true`、各品牌插槽字段以及可选的像素预览运行时字段。字段值为相对包根目录的文件路径。
+品牌包在包内 `docs/config/global/docs.global.toml` 中声明 `brand = true`、各品牌插槽字段以及可选的像素预览运行时字段，字段值为相对包根目录的文件路径。以下为配置示例：
 
 ```toml
 brand = true
@@ -92,13 +96,13 @@ pixel_worker = "pixel/review/pyodide-worker.js"
 
 当 `pixel_runtime` 与 `pixel_worker` 均有效时，文档引擎会将对应文件发布至站点 `public/pixel-preview/`，并将访问路径写入 `themeConfig.akari.pixelPreview`。外部主题与内置默认主题中的 `<PixelPreview />` 组件均可读取该配置。
 
-文档引擎在已安装的文档包中寻找首个 `brand = true` 的提供者。路径必须位于包目录内，指向包目录之外的路径会被拒绝并发出警告。
+文档引擎在已安装的文档包中寻找首个 `brand = true` 的提供方。路径必须位于包目录内，指向包目录之外的路径会被拒绝并发出警告。
 
 旧包未声明 `brand` 字段时，引擎仍兼容首个声明 `logo` 或 `avatar` 的包。明确声明 `brand = true` 的包始终优先。
 
 ### 由实例覆盖
 
-实例可以在 `docs.toml` 的 `[site]` 中逐项覆盖插槽。相对路径按实例根目录解析。
+实例可以在 `docs.toml` 的 `[site]` 中逐项覆盖插槽，相对路径按实例根目录解析。以下为覆盖配置示例：
 
 ```toml
 [site]
@@ -115,11 +119,11 @@ credits = "assets/credits.txt"
 2. 品牌包声明的字段
 3. 内置资源
 
-任意一层缺失时继续向后查找。品牌包未安装，或安装后未声明特定字段，均不会导致构建失败。
+任意一层缺失时继续向后查找。即使未安装品牌包或未声明特定字段，文档构建仍会正常完成。
 
 ### 主题接口
 
-生成器将最终结果写入 `themeConfig.akari.brand`。自定义主题与页面组件可以直接读取该对象。
+生成器将最终结果写入 `themeConfig.akari.brand`，自定义主题与页面组件可以直接读取该对象。以下为生成的对象结构示例：
 
 ```json
 {
@@ -139,7 +143,7 @@ credits = "assets/credits.txt"
 
 兼容字段 `akari.appBar.logo`、`akari.appBar.logoDark` 与 `akari.chatAvatar` 分别映射自 `logo`、`logoDark` 与 `avatar`。
 
-深色模式是否生效由主题的明暗状态确定。首页、顶栏、侧边栏与页脚会在切换明暗时重新选择 `logo` 或 `logoDark`，主题选取颜色也会重新采样当前标志。
+深色模式是否生效由主题的明暗状态确定。切换明暗模式时，首页、顶栏、侧边栏与页脚会重新选择 `logo` 或 `logoDark`，主题配色也会从当前标志重新采样。
 
 ### 内置回退
 
@@ -153,7 +157,7 @@ credits = "assets/credits.txt"
 | `character` | `/brand-character.png` |
 | `credits` | 空字符串 |
 
-回退不依赖 `akari-bot-assets-brand`，文档站点仍能正常显示。需要品牌立绘或完整制作人员名单时再安装品牌包。
+未安装 `akari-bot-assets-brand` 时，文档站点使用内置资源正常显示。需要品牌立绘或完整制作人员名单时再安装品牌包。
 
 ## 许可证
 
@@ -163,7 +167,7 @@ credits = "assets/credits.txt"
 
 ## 不得重新编码
 
-立绘与标志必须保持画师交付的原件：
+立绘与标志必须保持画师提供的原件：
 
 - 禁止为压缩体积重新压缩、降采样或转换格式。降采样或转换调色板会导致画面明显模糊。
 - 需要控制体积或显示尺寸时，请在使用方调整展示宽度或缩放比例。

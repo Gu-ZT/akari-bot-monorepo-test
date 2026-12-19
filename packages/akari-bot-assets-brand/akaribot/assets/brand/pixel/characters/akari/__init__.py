@@ -65,7 +65,7 @@ def _apply_body_transform(ink: Ink, grid, pose) -> None:
         sx = max(0.60, min(1.32, scale * (1.0 + squash)))
         sy = max(0.60, min(1.32, scale * (1.0 - squash * 0.88)))
         cx = grid.axis2 / 2.0
-        # 拉近放大时以胸部与眼部偏上位置为变换基准以保护头顶蝴蝶结，其余缩放与旋转以脚底线为基准。
+        # 拉近放大时以胸部至眼部偏上位置作为变换基准，避免裁切头顶蝴蝶结。其余缩放与旋转以脚底线为基准。
         if scale > 1.02 and squash <= 0.02:
             zoom_t = min(1.0, (scale - 1.0) / 0.18)
             cy = grid.ground - zoom_t * (grid.ground - grid.eye_top) * 0.62

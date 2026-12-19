@@ -1,4 +1,4 @@
-"""像素形象 TUI 装饰插槽提供者。
+"""像素形象 TUI 装饰插槽提供方。
 
 该模块仅依赖 Python 标准库与可选安装的 Pillow，元数据与动作配置从同目录 ``tui_slot.toml`` 读取。
 """
@@ -335,7 +335,7 @@ def _pose_cache_key(pose: Any, size: int) -> tuple[Any, int]:
 
 
 class AkariMascotSlot:
-    """像素形象插槽提供者，负责驱动动作时间线、交互反馈与帧渲染。"""
+    """像素形象插槽提供方，负责驱动动作时间线、交互反馈与帧渲染。"""
 
     def __init__(self, seed: int | None = None, *, _runtime: _PixelRuntime | None = None) -> None:
         """初始化像素形象状态机。
@@ -597,7 +597,7 @@ class AkariMascotSlot:
         if abs(diff) <= 1e-6:
             self._recenter_x = self._pose.position
             return
-        # 漫步被中断时在站立期间平缓回到中央，避免角色长期停留在画布一侧。
+        # 漫步被中断时在站立期间平缓回到中央，避免角色长期停留在偏离中心的位置。
         max_delta = 0.25 * (step_ms / 1000.0)
         if abs(diff) <= max_delta:
             self._recenter_x = self._pose.position
@@ -819,7 +819,7 @@ class AkariMascotSlot:
         first_dir = self._rng.choice(("right", "left"))
         second_dir = "left" if first_dir == "right" else "right"
         self._cancel_active()
-        # 往返 2 段均从正面站立起步且时长对称，完整执行后净水平位移为零。
+        # 往返 2 段均从正面站立起步且时长对称，完整执行后净水平位移为 0。
         self._enqueue(0, "move", first_dir)
         self._enqueue(620, "stop", "front")
         self._enqueue(1280, "blink")
@@ -1062,12 +1062,12 @@ class AkariMascotSlot:
 
 
 def create_mascot_slot(seed: int | None = None) -> AkariMascotSlot | None:
-    """创建像素形象插槽提供者。
+    """创建像素形象插槽提供方。
 
     未安装 Pillow、缺少配置文件或像素运行时不可用时返回 ``None``。
 
     :param seed: 随机调度种子，为 ``None`` 时自动生成随机种子。
-    :return: 插槽提供者实例，依赖或运行时缺失时返回 ``None``。
+    :return: 插槽提供方实例，依赖或运行时缺失时返回 ``None``。
     """
     runtime = _load_pixel_runtime()
     if runtime is None:

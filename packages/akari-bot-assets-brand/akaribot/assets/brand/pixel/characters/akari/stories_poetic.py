@@ -164,7 +164,7 @@ def _music_box_base(stage, show, spin_phase, key_theta):
         return
     large = stage.grid.size >= 45
     cx = 50.0
-    # 底座高度严格约束在地面线以内，保证 25 到 100 像素下底边均不越界。
+    # 底座高度严格约束在地面线以内，确保 25 到 100 像素画布下的底边始终位于可视区域内。
     top_y = _blend(97.5, 83.2, show)
     bot_y = 96.3
     rx_top = 27.5 * show
@@ -1380,7 +1380,7 @@ def _sheet_head_bow(stage, apt, shift_x=0.0, shift_y=0.0, scale=0.88):
         x, y = apt(28.5 + (lx - 28.5) * scale + shift_x, 20.5 + (ly - 16.0) * scale + shift_y)
         return _clamp(x, 5.5, 94.5), _clamp(y, 5.5, 94.0)
 
-    # 复刻角色头顶标志性的粉白斜条纹大蝴蝶结，使其牢固别在纯白幽灵布外侧。
+    # 重绘角色头顶标志性的粉白斜条纹大蝴蝶结，使其牢固别在纯白幽灵布外侧。
     stage.fill(
         "#",
         pt(27.0, 12.0),
