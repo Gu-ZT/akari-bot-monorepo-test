@@ -592,7 +592,7 @@ def _test_union_merge_logs_stay_out_of_repo_data():
         Logger.error(f"Merge logs leaked into {repo_logs_dir}: {sorted(path.name for path in leaked)}")
         return False
 
-    # 日志仍必须实际写入隔离目录，防止空操作实现使泄漏检查误判为通过。
+    # 日志仍必须实际写入隔离目录，防止空操作实现使泄漏检查误判定为通过。
     if not list(union_merge_logs_path.glob(f"*_{new_union.replace('|', '-')}.json")):
         Logger.error(f"Expected a merge log under {union_merge_logs_path}, found none")
         return False
@@ -833,15 +833,15 @@ async def _test_tester_awaits_awaitable_callables():
 @func_case
 async def test_tester_framework(tester: Tester):
     """akaribot.testing 测试框架自身一致性测试"""
-    await tester.test(_test_mock_session_signature_matches_real, "mock 会话签名与真实实现一致测试")
+    await tester.test(_test_mock_session_signature_matches_real, "模拟会话签名与真实实现一致测试")
     await tester.test(_test_mock_environment_defaults_preserve_test_session, "测试会话环境默认值测试")
     await tester.test(_test_mock_environment_derives_platform_ids, "测试会话环境按平台生成 ID 测试")
     await tester.test(
         _test_top_level_exports_include_mock_helpers, "测试框架顶层导出 mock_config 与 MockEnvironment 测试"
     )
-    await tester.test(_test_mock_response_supports_all_formats, "mock 响应支持全部 fmt 测试")
-    await tester.test(_test_contains_matches_non_text_element, "文本断言命中非文本元素测试")
-    await tester.test(_test_contains_still_rejects_absent_text, "文本断言不误报测试")
+    await tester.test(_test_mock_response_supports_all_formats, "模拟响应支持全部 fmt 测试")
+    await tester.test(_test_contains_matches_non_text_element, "文本匹配器校验非文本元素测试")
+    await tester.test(_test_contains_still_rejects_absent_text, "文本匹配器不误报测试")
     await tester.test(_test_junit_coerces_error_details_to_text, "JUnit 异常详情文本化测试")
     await tester.test(_test_integrate_preserves_unexpected_exception, "func_case 保留非预期异常测试")
     await tester.test(_test_integrate_expected_exception_is_not_runner_error, "func_case 预期异常匹配测试")
@@ -858,25 +858,28 @@ async def test_tester_framework(tester: Tester):
     await tester.test(_test_function_entry_bounds_cancellation_cleanup, "func_case 取消收尾有界测试")
     await tester.test(
         _test_cancelled_progress_waiter_does_not_reset_deadline,
-        "进度等待器取消不刷新 watchdog 测试",
+        "进度等待器取消不刷新超时监控测试",
     )
-    await tester.test(_test_unit_subtest_exception_keeps_running_and_counts_once, "unit 子测试异常续跑且计数一次测试")
-    await tester.test(_test_main_reports_registry_case_before_next_entry, "注册表用例逐条汇报测试")
-    await tester.test(_test_load_modules_reuses_locale_snapshot, "语言包快照每个进程只建置一次测试")
-    await tester.test(_test_http_fixtures_registered_once_per_directory, "HTTP 语料每个目录只注册一次测试")
+    await tester.test(
+        _test_unit_subtest_exception_keeps_running_and_counts_once,
+        "单元子测试异常后继续运行且仅计数 1 次测试",
+    )
+    await tester.test(_test_main_reports_registry_case_before_next_entry, "注册表用例逐条输出结果测试")
+    await tester.test(_test_load_modules_reuses_locale_snapshot, "语言包快照每个进程仅构建 1 次测试")
+    await tester.test(_test_http_fixtures_registered_once_per_directory, "HTTP 录制数据每个目录仅注册 1 次测试")
     await tester.test(_plugin_cancels_orphan_tasks_after_test, "pytest 插件在用例结束后回收遗留任务测试")
     await tester.test(_plugin_async_timeout_is_failure, "pytest 插件将异步用例超时判定为失败测试")
-    await tester.test(_plugin_timeout_error_from_test_is_not_timeout, "用例自身抛出的 TimeoutError 不算测试超时")
-    await tester.test(_test_function_entry_does_not_misclassify_test_timeout, "子测试超时不冒充 runner 超时测试")
+    await tester.test(_plugin_timeout_error_from_test_is_not_timeout, "用例自身抛出的 TimeoutError 不判定为测试超时")
+    await tester.test(_test_function_entry_does_not_misclassify_test_timeout, "子测试超时不误判定为运行器超时测试")
     await tester.test(_test_function_entry_init_failure_is_error, "func_case 初始化错误不可跳过测试")
     await tester.test(_test_setup_timing_flag_reads_environment, "准备耗时开关读取环境变量测试")
     await tester.test(_test_setup_timing_reports_database_stages, "准备耗时日志记录数据库初始化各阶段耗时")
     await tester.test(
         _test_setup_timing_logs_preparation_phases,
-        "启用准备耗时日志后逐入口打印三段耗时",
+        "启用准备耗时日志后逐入口打印 3 段耗时",
     )
     await tester.test(_test_setup_timing_reports_runtime_state, "准备耗时日志记录 CPU、线程与任务计数测试")
-    await tester.test(_test_union_merge_logs_stay_out_of_repo_data, "合并日志不落进 data/ 测试")
+    await tester.test(_test_union_merge_logs_stay_out_of_repo_data, "合并日志不写入 data/ 测试")
     await tester.test(_test_tester_awaits_awaitable_callables, "Tester 正确等待各类异步可调用对象测试")
 
     return tester

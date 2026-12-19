@@ -1,4 +1,4 @@
-"""WebRender Mock 工具，用于为依赖无界面浏览器的模块提供模拟对象。"""
+"""WebRender 模拟工具，用于为依赖无界面浏览器的模块提供模拟对象。"""
 
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ from urllib.parse import urlparse
 from akaribot.core.logger import Logger
 from akaribot.core.paths import Paths
 
-# 语料目录位于源码仓库内，直接复用 Paths.tests 定位，避免依赖该文件目录层级。
+# 录制数据目录位于源码仓库内，直接复用 Paths.tests 定位，避免依赖该文件目录层级。
 FIXTURE_DIR = Paths.tests / "fixtures" / "webrender"
 
-# 1×1 透明 PNG 的 base64 文本。截图方法固定返回 base64 字符串供调用方（如 cb64imglst）直接解码，
-# 因此占位图必须采用相同格式。
+# 1 × 1 透明 PNG 的 base64 文本。截图方法固定返回 base64 字符串供调用方（例如 cb64imglst）直接解码，
+# 因此占位图片必须采用相同格式。
 PLACEHOLDER_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
 
@@ -32,7 +32,7 @@ def _url_to_filename(url: str) -> str:
 
 
 def save_webrender_fixture(url: str, text: str) -> Path:
-    """保存一份 WebRender 语料。
+    """保存一份 WebRender 录制数据。
 
     :param url: 请求的 URL。
     :param text: 渲染生成的源码。
@@ -46,7 +46,7 @@ def save_webrender_fixture(url: str, text: str) -> Path:
 
 
 class WebRenderMock:
-    """web_render 数据获取方法的模拟管理器。"""
+    """``web_render`` 数据获取方法的模拟管理器。"""
 
     SCREENSHOT_METHODS = (
         "element_screenshot",
@@ -71,13 +71,13 @@ class WebRenderMock:
 
     @classmethod
     def clear(cls):
-        """清除全部已注册语料。"""
+        """清除全部已注册的录制数据。"""
         cls._responses.clear()
         _registered_dirs.clear()
 
     @classmethod
     def get(cls, url: str) -> str | None:
-        """按 URL 获取语料。
+        """按 URL 获取录制数据。
 
         :param url: 请求的 URL。
         :return: 对应源码，未注册时返回 None。
@@ -90,7 +90,7 @@ class WebRenderMock:
 
     @classmethod
     def enable(cls):
-        """接管 web_render 的数据获取方法。"""
+        """接管 ``web_render`` 的数据获取方法。"""
         if cls._enabled:
             return
         from akaribot.core.utils.web_render import web_render
@@ -139,12 +139,12 @@ class WebRenderMock:
 
 
 def load_webrender_fixtures(fixture_dir: Path | None = None) -> int:
-    """加载全部 WebRender 语料并接管 ``web_render.source``。
+    """加载全部 WebRender 录制数据并接管 ``web_render`` 的数据获取方法。
 
     同一目录仅读取一次，重复调用仅重新接管模拟方法。
 
-    :param fixture_dir: 语料目录，默认为 tests/fixtures/webrender/。
-    :return: 加载的语料数量。
+    :param fixture_dir: 录制数据目录，默认为 ``tests/fixtures/webrender/``。
+    :return: 加载的录制数据数量。
     """
     if fixture_dir is None:
         fixture_dir = FIXTURE_DIR
@@ -152,7 +152,7 @@ def load_webrender_fixtures(fixture_dir: Path | None = None) -> int:
         return 0
 
     resolved_dir = fixture_dir.resolve()
-    # 语料在同一进程内不变，复用已读取结果以省略重复磁盘遍历。
+    # 录制数据在同一进程内不变，复用已读取结果以避免重复遍历磁盘文件。
     if resolved_dir in _registered_dirs:
         if _registered_dirs[resolved_dir]:
             WebRenderMock.enable()

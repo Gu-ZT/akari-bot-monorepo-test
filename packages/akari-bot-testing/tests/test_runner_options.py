@@ -1,6 +1,6 @@
-"""测试运行器的命令行选项覆盖筛选、并发、CI 与覆盖率。
+"""测试运行器命令行选项的单元测试，覆盖筛选、并发、CI 与覆盖率。
 
-CLI 将路径、``--case``、``-j / --workers``、``--ci`` 与 ``--coverage`` 传入 ``sys.argv``，由 runner 解析。
+CLI 将路径、``--case``、``-j / --workers``、``--ci`` 与 ``--coverage`` 传入 ``sys.argv``，由 ``runner`` 解析。
 ``--ci`` 切换至 CI 模式（避免人工复核用例阻塞），``--coverage`` 启用覆盖率，位置参数与 ``--case`` 参与筛选。
 
 ``IS_CI`` 与 ``ENABLE_COVERAGE`` 在导入阶段读取，因此 2 个模式开关必须在导入前识别。

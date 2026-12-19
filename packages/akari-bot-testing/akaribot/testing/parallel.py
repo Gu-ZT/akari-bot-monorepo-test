@@ -1,6 +1,6 @@
 """自研测试框架的多进程并发调度与工作进程入口。
 
-该模块仅依赖标准库，因此主进程在启动并发调度前可以完成参数解析、测试文件收集与 AST 发现，
+该模块仅依赖标准库，因此主进程在启动并发调度前可以完成参数解析、测试文件收集与 AST 扫描，
 将 core 导入与环境初始化推迟至各自隔离的工作进程中执行。
 """
 
@@ -39,7 +39,7 @@ MPL_CONFIG_DIR_ENV = "MPLCONFIGDIR"
 COVERAGE_FILE_ENV = "COVERAGE_FILE"
 JUNIT_PATH_ENV = "AKARI_TEST_JUNIT_PATH"
 
-# 工作进程退出宽限秒数，超时后强制终止整个进程组。
+# 工作进程退出时最长等待 10 秒，超时后强制终止整个进程组。
 _WORKER_SHUTDOWN_TIMEOUT = 10.0
 # 无历史 junit.xml 时，按启发式权重优先调度耗时较长的 TUI 与子进程测试。
 _SLOW_PREFIX_WEIGHTS: tuple[tuple[str, float], ...] = (
@@ -56,13 +56,13 @@ _SLOW_PREFIX_WEIGHTS: tuple[tuple[str, float], ...] = (
 
 @dataclass(frozen=True)
 class RunOptions:
-    """本次运行的选择项。
+    """本次运行的选项。
 
-    :param paths: 仅运行这些测试文件或目录，空元组表示按默认根目录收集。
-    :param cases: 仅运行名称中包含这些子串的 ``func_case``，空元组表示全部。
+    :param paths: 仅运行指定的测试文件或目录，空元组表示按默认范围收集。
+    :param cases: 仅运行名称包含指定子串的 ``@func_case``，空元组表示运行全部用例。
     :param ci: 是否按 CI 模式运行，启用时跳过无 Expectation 的用例。
     :param coverage: 是否启用覆盖率收集。
-    :param workers: 并发工作进程数配置，取正整数、``"auto"`` 或 ``None``（默认策略）。
+    :param workers: 并发工作进程数配置，可为正整数、``"auto"`` 或 ``None``（使用默认策略）。
     """
 
     paths: tuple[str, ...] = ()
@@ -76,9 +76,9 @@ class RunOptions:
 class TaskSpec:
     """单个可调度的测试入口任务。
 
-    :param order: 按原始发现顺序分配的 1 起始序号，用于保证 JUnit 输出顺序确定。
+    :param order: 从 1 开始递增的原始发现序号，用于保证 JUnit 输出顺序确定。
     :param path: 测试文件绝对路径。
-    :param func_name: 目标 ``@func_case`` 函数名，为 ``None`` 时由工作进程按整文件导入发现。
+    :param func_name: 目标 ``@func_case`` 函数名称，为 ``None`` 时由工作进程导入整个文件并收集入口。
     :param weight: LPT 调度估算耗时（秒）。
     """
 
@@ -93,7 +93,7 @@ def parse_workers(raw: str) -> int | str:
 
     :param raw: 命令行传入的原始字符串。
     :return: 正整数或 ``"auto"``。
-    :raises argparse.ArgumentTypeError: 参数既不是 ``auto`` 也不是正整数。
+    :raises argparse.ArgumentTypeError: 参数无效，取值必须为 ``auto`` 或正整数。
     """
     value = raw.strip().lower()
     if value == "auto":
@@ -113,7 +113,7 @@ def parse_options(argv: Sequence[str] | None = None) -> RunOptions:
     ``--ci`` 与 ``--coverage`` 必须在导入阶段识别，因为 ``IS_CI`` 与 ``ENABLE_COVERAGE``
     在模块导入时读取环境变量，延后至 ``main()`` 解析无法生效。
 
-    :param argv: 参数列表，默认取 ``sys.argv[1:]``。
+    :param argv: 参数列表，默认读取 ``sys.argv[1:]``。
     :return: 解析结果。
     :raises SystemExit: ``--help`` 或参数无效。
     """
@@ -121,9 +121,9 @@ def parse_options(argv: Sequence[str] | None = None) -> RunOptions:
         prog="python -m akaribot.testing",
         description="运行 AkariBot 自研测试框架的全部或部分用例。",
     )
-    parser.add_argument("paths", nargs="*", help="仅运行这些测试文件或目录，默认收集全部根目录")
+    parser.add_argument("paths", nargs="*", help="仅运行指定的测试文件或目录，省略时按默认范围收集")
     parser.add_argument(
-        "--case", action="append", default=[], metavar="NAME", help="仅运行名称包含该子串的用例，可重复"
+        "--case", action="append", default=[], metavar="NAME", help="仅运行名称包含该子串的用例，可多次指定"
     )
     parser.add_argument("--ci", action="store_true", help="按 CI 模式运行，跳过需要人工复核的用例")
     parser.add_argument("--coverage", action="store_true", help="启用覆盖率收集")
@@ -184,7 +184,7 @@ def resolve_worker_count(
 
 
 def resolve_repo_root() -> Path | None:
-    """在不导入 core 的前提下解析源码仓库根目录。
+    """直接解析源码仓库根目录，无需导入 core。
 
     :return: 仓库根目录路径，非源码仓库运行时返回 ``None``。
     """
@@ -243,7 +243,7 @@ def collect_test_files(
 ) -> list[str]:
     """按运行器约定收集待执行的 Python 测试文件路径。
 
-    :param paths: 命令行显式指定的文件或目录列表，为空时按默认根目录收集。
+    :param paths: 命令行明确指定的文件或目录列表，为空时按默认范围收集。
     :param repo_root: 源码仓库根目录。
     :param tests_path: 仓库 ``tests/`` 目录路径。
     :param test_filter: ``AKARI_TEST_FILTER`` 子串筛选条件。
@@ -323,13 +323,13 @@ def load_junit_durations(junit_path: Path | None) -> dict[str, float]:
             elapsed = float(tc.attrib.get("time", "0"))
         except ValueError:
             continue
-        # 同名用例取较大值，避免乐观低估导致长尾拖慢整体完成时间。
+        # 同名用例保留较大耗时值，避免低估耗时而拖慢整体完成时间。
         durations[name] = max(elapsed, durations.get(name, 0.0))
     return durations
 
 
 def estimate_task_weight(path: str, func_name: str | None, line_count: int, history: Mapping[str, float]) -> float:
-    """估算单个任务的 LPT 权重，优先采用历史耗时，缺失时退回启发式权重。
+    """估算单个任务的 LPT 权重，优先采用历史耗时，缺失时回退至启发式权重。
 
     :param path: 测试文件路径。
     :param func_name: 入口函数名称。
@@ -353,7 +353,7 @@ def discover_tasks(
 ) -> list[TaskSpec]:
     """通过静态 AST 扫描发现全部 ``@func_case`` 入口并赋予 LPT 估算权重。
 
-    遇到语法错误或动态注册文件时保留文件级任务，交由工作进程在导入阶段产出一致的错误报告。
+    遇到语法错误或动态注册文件时保留文件级任务，交由工作进程在导入阶段生成一致的错误报告。
 
     :param pyfiles: 已排序的测试文件路径列表。
     :param cases: ``--case`` 子串筛选条件。
@@ -386,7 +386,7 @@ def discover_tasks(
                 found.append(node.name)
 
         if found:
-            # inspect.getmembers 按成员名字典序返回，此处保持相同顺序。
+            # inspect.getmembers 按成员名称的字典序返回，此处保持相同顺序。
             for name in sorted(found):
                 if cases and not any(needle in name for needle in cases):
                     continue
@@ -401,7 +401,7 @@ def discover_tasks(
 
 
 def schedule_lpt(tasks: Sequence[TaskSpec]) -> list[TaskSpec]:
-    """按 LPT（最长耗时优先）策略排序任务，同权重按原始发现顺序保持确定性。
+    """按最长耗时优先（LPT）策略排序任务，权重相同时按原始发现顺序排列。
 
     :param tasks: 待调度的任务列表。
     :return: 排序后的任务列表。
@@ -420,13 +420,13 @@ def build_worker_env(
     coverage_file: Path | None = None,
     pythonpath: str | None = None,
 ) -> dict[str, str]:
-    """构造单个工作进程的强隔离环境变量并创建对应临时目录。
+    """构造单个工作进程的独立隔离环境变量并创建对应临时目录。
 
-    隔离全部 8 项易冲突状态目录与覆盖率文件，同时固定源码仓库根目录与测试目录指向真实仓库。
+    隔离全部 8 项易冲突的状态目录与覆盖率文件，并将源码仓库根目录和测试目录固定指向真实仓库。
 
     :param worker_id: 工作进程编号。
     :param worker_dir: 该工作进程专属临时根目录。
-    :param base_env: 父进程环境变量基线。
+    :param base_env: 父进程基础环境变量。
     :param repo_root: 源码仓库根目录。
     :param tests_path: 仓库共享 ``tests/`` 目录。
     :param is_ci: 是否启用 CI 模式。
@@ -868,7 +868,7 @@ def run_parallel(
                 records = list(reply.get("records") or [])
                 _record_and_print(wid, task, records, task_log)
                 if reply.get("cleanup_pending"):
-                    # 发生超时残留任务时仅回收并重建该工作进程，保障其余队列继续执行。
+                    # 发生超时残留任务时仅终止并重建该工作进程，确保其余任务继续执行。
                     _terminate_process_group(proc)
                     proc = None
         finally:
@@ -1305,9 +1305,9 @@ def _run_worker_main() -> int:
 
 
 def cli_main(argv: Sequence[str] | None = None) -> int:
-    """``python -m akaribot.testing`` 轻入口，并发模式下跳过主进程 core 导入。
+    """``python -m akaribot.testing`` 命令行入口，并发模式下跳过主进程 core 导入。
 
-    :param argv: 可选命令行参数，默认取 ``sys.argv[1:]``。
+    :param argv: 可选命令行参数，默认读取 ``sys.argv[1:]``。
     :return: 进程退出码。
     """
     options = parse_options(argv)
@@ -1321,7 +1321,7 @@ def cli_main(argv: Sequence[str] | None = None) -> int:
         test_filter=os.environ.get(TEST_FILTER_ENV, ""),
     )
     if options.paths and not pyfiles:
-        print(f"ERROR: 位置参数没有匹配到任何测试文件：{'、'.join(options.paths)}", file=sys.stderr)
+        print(f"ERROR: 位置参数未匹配到任何测试文件：{'、'.join(options.paths)}", file=sys.stderr)
         return 1
 
     output_root = repo_root if repo_root is not None else Path.cwd()

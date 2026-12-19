@@ -1,4 +1,4 @@
-"""直接验证匹配器的正反例。命令执行由 integration 用例覆盖。"""
+"""直接验证匹配器的正反例。命令执行由集成测试用例覆盖。"""
 
 from akaribot.core.builtins.message.elements import PlainElement
 from akaribot.testing import (

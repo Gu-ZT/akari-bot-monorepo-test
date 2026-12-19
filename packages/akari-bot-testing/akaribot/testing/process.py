@@ -25,7 +25,7 @@ from .expectations import Expectation
 from .tasks import PROGRESS_TASK_PREFIX, cancel_orphan_tasks, cancel_task
 from .timing import TIME_SCALE
 
-# 无进展超时随测试时限系数放大并限制上限为 5 倍，兼顾低性能环境与 CI 阻塞防护。
+# 单个函数测试无进展时的最长等待秒数，随测试时限系数放大（上限为 5 倍），兼顾低性能环境与 CI 阻塞防护。
 DEFAULT_FUNCTION_TEST_TIMEOUT = 120.0 * min(TIME_SCALE, 5.0)
 
 # 设置该变量后，每个入口打印一行准备阶段耗时，便于定位耗时偏高的准备步骤。
@@ -57,8 +57,8 @@ def _consume_pristine_runtime(skip_setup: bool) -> bool:
     return False
 
 
-# 准备耗时突然变大时，需要区分是准备本身变慢，还是进程受其他负载影响，因此同时采集
-# 自上一个入口以来累计的进程 CPU 时间、活动线程数与未完成任务数。
+# 准备耗时突然升高时，需要区分准备流程本身耗时增加还是受进程其他负载影响，
+# 因此同时采集自上一入口以来的累计进程 CPU 时间、活动线程数与未完成任务数。
 def _runtime_snapshot() -> dict[str, object]:
     global _runtime_cpu_mark
     cpu = time.process_time()
@@ -180,7 +180,7 @@ async def run_case_entry(entry: CaseEntry, is_ci: bool = False, *, skip_setup: b
         return [result]
     finally:
         # 集成用例会启动队列轮询器、等待对象或平台任务，并与后续用例共用事件循环与内存数据库。
-        # 游离任务不得越过其捕获的数据库上下文存活。
+        # 残留任务不得在其捕获的数据库上下文关闭后继续运行。
         if not await cancel_orphan_tasks(baseline_tasks):
             message = "Registry test left a task that did not finish cancellation cleanup."
             Logger.error(message)

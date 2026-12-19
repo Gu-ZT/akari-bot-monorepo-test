@@ -1,4 +1,4 @@
-"""收回测试进程内的遗留任务。
+"""回收测试进程内的遗留任务。
 
 注册表用例与 ``@func_case`` 入口都会启动队列轮询、等待对象或平台任务，它们与后续用例共用同一
 事件循环与内存数据库，必须在当前用例结束时随上下文一并回收。
@@ -42,12 +42,12 @@ async def cancel_task(task: asyncio.Task) -> bool:
 
 
 async def current_tasks() -> set[asyncio.Task]:
-    """当前未完成的任务集合。"""
+    """返回当前未完成的任务集合。"""
     return {task for task in asyncio.all_tasks() if not task.done()}
 
 
 async def cancel_orphan_tasks(baseline: set[asyncio.Task] | None = None) -> bool:
-    """取消 baseline 之外的任务，返回它们是否全部在时限内完成收尾。"""
+    """取消 ``baseline`` 之外的任务，返回它们是否全部在时限内完成收尾。"""
     current = asyncio.current_task()
     tasks = [
         task

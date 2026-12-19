@@ -10,8 +10,8 @@ _locale_snapshot_errors: list[str] | None = None
 
 
 def _load_locale_snapshot() -> list[str]:
-    # 语言包快照在同一进程内仅构建一次，因为重建要重新哈希全部语料，是每个入口固定成本的
-    # 主要来源。连接仍逐次重置，用例才能从空白的翻译状态开始。
+    # 语言包快照在同一进程内仅构建一次，避免每个入口重复计算全部语言文件的哈希值。
+    # 翻译连接仍逐次重置，确保每个用例从干净的翻译状态开始。
     global _locale_snapshot_errors
     if _locale_snapshot_errors is None:
         _locale_snapshot_errors = build_locale_snapshot(list(lang_list.keys()), collect_locale_paths(), "akari-bot")
@@ -65,8 +65,8 @@ async def load_modules(show_logs=True, monkey_patches: dict[str, object] | None 
     if show_logs:
         Logger.info("Attempting to load modules...")
 
-    # 测试不检查模块启用状态与跨包依赖声明，因此直接按包名顺序枚举发现层清单，
-    # 与生产入口保持同一发现来源，直接跳过 load_order() 依赖排序。
+    # 测试环境按包名顺序遍历包注册表中的模块清单，与生产入口保持同一发现来源，
+    # 跳过 load_order() 依赖排序与启用状态检查。
     for entry in PackageRegistry.modules().values():
         module_py_name = entry.import_path
 

@@ -112,7 +112,7 @@ def _uninstall() -> None:
 class mock_config(AbstractContextManager[None]):
     """在上下文内临时覆盖配置项。
 
-    覆盖仅作用于进程内的配置读取，磁盘配置文件保持原样，退出后恢复原取值。
+    覆盖仅作用于进程内的配置读取，磁盘配置文件保持原样，退出后恢复原始值。
 
     :param config_cls: 配置模板类，例如 ``CoreConfig``。
     :param values: 字段名称与临时取值，形如 ``use_emote=True``。

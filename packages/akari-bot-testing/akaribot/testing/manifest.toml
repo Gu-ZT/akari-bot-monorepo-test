@@ -1,4 +1,4 @@
-# akari-bot-testing 的包清单。
-# 该包为测试框架包，无 registry 条目，清单仅提供包说明。
+# akari-bot-testing 的包说明清单。
+# 该包为测试框架包，无 registry 条目。
 schema = 1
 requires_core_api = ">=1,<2"

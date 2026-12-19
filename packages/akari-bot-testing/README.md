@@ -1,6 +1,6 @@
 # akari-bot-testing
 
-提供 AkariBot 的测试框架与运行器。
+`akari-bot-testing` 提供 AkariBot 的测试框架与运行器。
 
 ## 安装
 
