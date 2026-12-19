@@ -1,16 +1,12 @@
 """TUI 截图工具，无界面渲染指定页面并导出 SVG 与 PNG。
 
-Textual 的截图沿用 Rich 的 SVG 导出，而 Rich 按字符数计算 ``textLength``。中文等宽字符占
-2 个单元格，宽度却按 1 个字符计算，导出后会被横向压扁并与相邻字符重叠。
+Textual 的截图沿用 Rich 的 SVG 导出，而 Rich 按字符数计算 ``textLength``。中文等宽字符占 2 个单元格，宽度却按 1 个字符计算，导出后会被横向压扁并与相邻字符重叠。
 
-该工具在导出后按单元格重新排版文字，将每段文字拆分为单个字素簇，居中放入所属单元格并补充中文字体回退。
-同时移除模板中的 CDN 字体声明，确保离线环境快速渲染且排版稳定。
+该工具在导出后按单元格重新排版文字，将每段文字拆分为单个字素簇，居中放入所属单元格并补充中文字体回退。同时移除模板中的 CDN 字体声明，确保离线环境快速渲染且排版稳定。
 
-页面数据默认来自 TUI 内置的自检快照，同一份代码重复截取所得的内容相同。指定 ``--live``
-时读取当前实例的真实数据，内容随实例状态变化。
+页面数据默认来自 TUI 内置的自检快照，同一份代码重复截取所得的内容相同。指定 ``--live`` 时读取当前实例的真实数据，内容随实例状态变化。
 
-位图由重排后的 SVG 渲染。优先使用 resvg、rsvg-convert 或 cairosvg，三者均不可用时回退至
-Chromium 系浏览器的无界面模式。可用环境变量 ``CHROME_PATH`` 指定浏览器路径。
+位图由重新排版后的 SVG 渲染。优先使用 resvg、rsvg-convert 或 cairosvg，三者均不可用时回退至 Chromium 系浏览器的无界面模式。可通过环境变量 ``CHROME_PATH`` 指定浏览器路径。
 
 用法：
     uv run python tools/tui_screenshot.py                          # 截取概览页，同时输出 SVG 与 PNG
@@ -45,9 +41,9 @@ _ATTRIBUTE_PATTERN = re.compile(r'([\w-]+)="([^"]*)"')
 _VIEW_BOX_PATTERN = re.compile(r'viewBox="0 0 ([\d.]+) ([\d.]+)"')
 _FONT_FACE_PATTERN = re.compile(r"\s*@font-face \{[^}]*\}", re.S)
 
-# Rich 的模板仅声明 Fira Code 与 monospace，并且使用 @font-face 从 CDN 获取字体。reflow_text
-# 会移除字体声明，因此字体仅能从本机加载。等宽 ASCII 必须排在中文字体之前，否则西文会按比例
-# 字形排布，终端网格随之错位。缺少中文字形时依次回退至各平台的常见字体。
+# reflow_text 会移除 Rich 模板的 CDN 字体声明，因此字体仅从本机加载。
+# 等宽 ASCII 必须排在中文字体之前，否则西文会按比例字形排布，终端网格随之错位。
+# 缺少中文字形时依次回退至各平台的常见字体。
 _MATRIX_FONT = "font-family: Fira Code, monospace;"
 _CJK_FONT_STACK = (
     'font-family: "Fira Code", "FiraCode-Regular", "Sarasa Mono SC", "Noto Sans Mono CJK SC", '
@@ -55,7 +51,7 @@ _CJK_FONT_STACK = (
     '"Microsoft YaHei", monospace;'
 )
 
-# 浏览器回退仅使用 Chromium 系，可用 CHROME_PATH 指定安装位置。
+# 浏览器回退仅使用 Chromium 系，可通过 CHROME_PATH 指定安装位置。
 _CHROME_ENV = "CHROME_PATH"
 _MAC_BROWSERS = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -112,7 +108,7 @@ def parse_size(value: str) -> tuple[int, int]:
     """将 ``110x30`` 形式的尺寸解析为列数与行数。
 
     :param value: 尺寸文本。
-    :return: ``(列, 行)``。
+    :return: 由列数与行数组成的二元组。
     """
     columns, _, rows = value.lower().partition("x")
     try:
@@ -155,8 +151,7 @@ def split_clusters(text: str) -> list[str]:
 def detect_cell_width(svg: str) -> float:
     """从仅包含窄字符的文字片段推算单元格宽度。
 
-    字符宽度取决于字体，随字体不同而变化。单元格宽度按各片段 ``textLength`` 与单元格数之比
-    的中位数推算，避免个别异常片段干扰。
+    单元格宽度随字体变化，按各片段 ``textLength`` 与单元格数之比的中位数推算，避免个别异常片段干扰。
 
     :param svg: Rich 导出的 SVG 文本。
     :return: 单元格宽度。
@@ -188,12 +183,12 @@ def _render_cluster(attributes: dict[str, str], cluster: str, center: float, y: 
 
 
 def reflow_text(svg: str) -> str:
-    """按单元格重排 SVG 中的文字，补充中文字体回退并移除远端字体。
+    """按单元格重新排版 SVG 中的文字，补充中文字体回退并移除远程字体。
 
     标题等未设置 ``textLength`` 属性的文字沿用浏览器的自然排版。
 
     :param svg: Rich 导出的 SVG 文本。
-    :return: 重排后的 SVG 文本。
+    :return: 重新排版后的 SVG 文本。
     """
     cell_width = detect_cell_width(svg)
 
@@ -235,7 +230,7 @@ async def capture(
     :param page_key: 页面键，取值参见 :data:`akaribot.cli.tui.app.PAGES`。
     :param size: 虚拟终端尺寸。
     :param theme: ``dark`` 或 ``light``。
-    :param live: 为 True 时读取当前实例的真实数据，否则使用自检快照。
+    :param live: 为 ``True`` 时读取当前实例的真实数据，否则使用自检快照。
     :param keys: 页面就绪后依次按下的按键，用于截取弹窗与子页面。
     :return: SVG 文本。
     """
@@ -254,8 +249,7 @@ async def capture(
             load_states=_DEMO_LOAD_STATES,
         )
     else:
-        # 命令行入口在启动界面前记录了当前实例，直接构造应用实例时补充该步骤，
-        # 否则标题栏缺少实例名称，与正常启动的界面不一致。
+        # 命令行入口在启动界面前会记录当前实例，直接构造应用实例时必须补充该步骤，否则标题栏会缺少实例名称。
         from akaribot.cli.instance import default_instance_root
 
         context.set_active_root(default_instance_root())
@@ -320,7 +314,7 @@ def _render_cairosvg(svg_path: Path, png_path: Path, *, scale: int) -> bool:
 def _rasterize(svg_path: Path, png_path: Path, *, scale: int) -> str:
     # 视口按 viewBox 尺寸设置，再用 scale 放大像素比，各后端生成的像素尺寸一致。
     # 渲染依赖本机字体，优先使用仅渲染 SVG 的渲染器，减少与浏览器默认样式的相互干扰。
-    # 返回值是后端名称，写入输出便于排查字体差异。
+    # 返回值为后端名称，写入输出便于排查字体差异。
     width, height = _svg_size(svg_path.read_text(encoding="utf-8"))
     png_path.parent.mkdir(parents=True, exist_ok=True)
     browser = _browser_binary()
@@ -405,7 +399,7 @@ async def _run(args: argparse.Namespace) -> int:
         raise SystemExit(f"未知页面 {args.page}，可选页面：{', '.join(page_keys)}")
     if args.lang not in SUPPORTED_LOCALES:
         raise SystemExit(f"未知语言 {args.lang}，可选语言：{', '.join(SUPPORTED_LOCALES)}")
-    # 按键可能触发新建、删除这类改动，批量截图时不允许按下。
+    # 按键可能触发新建、删除等修改操作，批量截图时禁止传入 --keys。
     if args.all and args.keys:
         raise SystemExit("不能同时指定 --all 与 --keys，因为 --keys 仅适用于单页截图")
     set_locale(args.lang)
