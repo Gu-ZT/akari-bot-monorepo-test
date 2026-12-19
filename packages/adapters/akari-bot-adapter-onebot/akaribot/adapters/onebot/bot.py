@@ -38,8 +38,8 @@ enable_tos = CoreConfig.enable_tos
 mention_required = CoreConfig.mention_required
 quick_confirm = CoreConfig.quick_confirm
 
-# 该平台退役后不再追究针对机器人自身的不友好行为。管理员在退役实例中禁止发言或移出群聊
-# 属于正常处置。新旧平台的账号与场景同属同一 Union，若在此处封禁会连带波及新平台身份。
+# 平台退役后跳过针对机器人的违规记录与封禁，管理员在退役实例中对机器人禁止发言或将其移出群聊属于正常清理。
+# 新旧平台账号与场景同属同一 Union，在退役实例中封禁会影响新平台上的对应身份。
 client_retired = is_retired_client(client_name)
 
 enable_temp_session = AiocqhttpConfig.qq_enable_temp_session
@@ -220,7 +220,7 @@ async def _(event: Event):
 
 @aiocqhttp_bot.on("notice.group_msg_emoji_like")
 async def _(event: Event):
-    # API 假定点赞消息仅会由自身接收。
+    # 此处假定点赞事件仅由机器人自身接收。
     if event.likes:
         like = event.likes[0]
         try:

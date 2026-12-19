@@ -11,7 +11,7 @@ from .client import aiocqhttp_bot
 
 
 async def get_onebot_implementation() -> str | None:
-    """获取正在使用的 OneBot 实现。"""
+    """获取当前连接的 OneBot 协议端实现名称。"""
     data = await aiocqhttp_bot.call_action("get_version_info")
     Logger.debug(str(data))
     app_name = data.get("app_name")
@@ -25,21 +25,19 @@ class CQCodeHandler:
 
     @staticmethod
     def filter_cq(s: str) -> str:
-        """
-        过滤 CQ 码，返回支持的 CQ 码。
+        """过滤字符串中的 CQ 码，仅保留受支持的类型。
 
-        :param s: 包含 CQ 码的字符串消息。
-        :return: 如果 CQ 类型在支持列表中，返回原 CQ 码。否则返回空字符串。
+        :param s: 包含 CQ 码的消息字符串。
+        :return: 移除不受支持的 CQ 码后的字符串。
         """
         return CQCodeHandler.pattern.sub(lambda m: m.group(0) if m.group(1) in CQCodeHandler.get_supported else "", s)
 
     @staticmethod
     def generate_cq(data: dict[str, Any]) -> str | None:
-        """
-        生成 CQ 码字符串。
+        """生成 CQ 码字符串。
 
         :param data: 包含 CQ 类型和参数的字典，必须包含 `type` 和 `data` 字段。
-        :return: 生成的 CQ 码字符串。输入数据无效时返回 None。
+        :return: 生成的 CQ 码字符串。缺少必需字段时返回 `None`。
         """
         if "type" in data and "data" in data:
             cq_type = data["type"]
@@ -53,11 +51,10 @@ class CQCodeHandler:
 
     @staticmethod
     def parse_cq(cq_code: str) -> dict[str, str | dict[str, Any]] | None:
-        """
-        解析 CQ 码字符串，返回由类型和参数组成的字典。
+        """解析 CQ 码字符串，返回由类型和参数组成的字典。
 
         :param cq_code: CQ 码字符串。
-        :return: 包含 CQ 类型和参数的字典。CQ 码格式不正确时返回 None。
+        :return: 包含 CQ 类型和参数的字典。CQ 码格式无效时返回 `None`。
         """
         kwargs = {}
         match = re.match(r"\[CQ:([^\s,\]]+)(?:,([^\]]+))?\]", cq_code)
@@ -80,10 +77,9 @@ class CQCodeHandler:
 
     @staticmethod
     def escape_special_char(s: str, escape_comma: bool = True) -> str:
-        """
-        转义 CQ 码中的特殊字符。
+        """转义 CQ 码中的特殊字符。
 
-        :param s: 要转义的字符串。
+        :param s: 待转义的字符串。
         :param escape_comma: 是否转义逗号（`,`）。
         :return: 转义后的字符串。
         """
