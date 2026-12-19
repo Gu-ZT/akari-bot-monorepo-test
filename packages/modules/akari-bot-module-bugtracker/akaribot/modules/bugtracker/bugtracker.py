@@ -47,7 +47,7 @@ async def bugtracker_get(msg, mojira_id: str):
             headers={"Content-Type": "application/json"},
         )
         issues = orjson.loads(get_json).get("issues", [])
-        # 项目或漏洞不存在时接口返回空列表，立即返回失败提示，避免空值进入后续字段解析。
+        # 项目或漏洞不存在时接口返回空列表，直接返回失败提示，避免读取首项时抛出 IndexError。
         if not issues:
             return I18NContext("bugtracker.message.get_failed"), None
         load_json = issues[0]
@@ -91,7 +91,7 @@ async def bugtracker_get(msg, mojira_id: str):
                         if fields["resolution"]
                         else msg.t("bugtracker.message.resolution.unresolved")
                     )
-                # 未关联版本的漏洞该字段为空列表，仅检查键是否存在会在读取首尾元素时抛出 IndexError。
+                # 漏洞未关联版本时 versions 字段为空列表，仅检查键是否存在会在读取首尾元素时抛出 IndexError。
                 if fields.get("versions"):
                     versions = fields["versions"]
                     verlist = []

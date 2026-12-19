@@ -1,6 +1,6 @@
 schema = 1
 title = "bugtracker"
-summary = "查询 Mojira 漏洞并附带中文翻译与页面截图。"
+summary = "按漏洞编号查询 Mojira 问题记录，支持附带中文翻译与页面截图。"
 order = 500
 category = "Minecraft"
 category_order = 200
