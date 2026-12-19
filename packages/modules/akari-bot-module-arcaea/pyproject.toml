@@ -9,7 +9,7 @@ readme = "README.md"
 authors = [
     { name = "OasisAkari" },
 ]
-description = "查询 Arcaea 相关内容。"
+description = "AkariBot 的 Arcaea 模块，用于查询最新游戏版本与游玩排行榜、随机抽取曲目并计算单曲潜力值。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

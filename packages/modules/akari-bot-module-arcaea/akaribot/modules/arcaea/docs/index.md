@@ -16,7 +16,7 @@ hero:
 
 <CommandUsage usage="arcaea download" permission="public" :aliases="['arc download']" />
 
-此命令用于查询游戏 APK 的最新版本号与下载地址。查询失败时返回错误提示。
+此命令用于查询游戏 Android 安装包（APK）的最新版本号与下载地址。查询失败时返回错误提示。
 
 <ChatExample
   :messages="[
@@ -29,7 +29,7 @@ hero:
 
 <CommandUsage usage="arcaea random" permission="public" :aliases="['arc random']" />
 
-此命令用于从官方曲目列表中随机抽取一首曲目，并附上曲绘。曲绘缺失时仅发送歌曲名称。
+此命令用于从官方曲目列表中随机抽取一首曲目，并附上曲绘。曲绘缺失时仅发送曲目名称。查询失败时返回错误提示。
 
 <ChatExample
   :log="[
@@ -42,7 +42,7 @@ hero:
 
 <CommandUsage usage="arcaea rank free" permission="public" :aliases="['arc rank free']" />
 
-此命令用于查看当前免费歌曲的游玩排行榜，输出名次、歌曲名称与状态。
+此命令用于查看当前免费曲目的游玩排行榜，输出名次、曲目名称与状态。查询失败时返回错误提示。
 
 <ChatExample
   :log="[
@@ -57,7 +57,7 @@ hero:
 
 <CommandUsage usage="arcaea rank paid" permission="public" :aliases="['arc rank paid']" />
 
-此命令用于查看当前付费歌曲的游玩排行榜，输出名次、歌曲名称与状态。
+此命令用于查看当前付费曲目的游玩排行榜，输出名次、曲目名称与状态。查询失败时返回错误提示。
 
 <ChatExample
   :log="[
@@ -74,9 +74,11 @@ hero:
 
 此命令用于按分数与谱面定数计算单曲潜力值。
 
-- 分数不低于 10000000 时，按定数加 2 计算。
-- 分数不低于 9800000 时，按定数加 1 计算，并加上 `(分数 - 9800000) / 200000`。
-- 分数低于 9800000 时，按定数加 `(分数 - 9500000) / 300000` 计算。
+计算规则如下：
+
+- 分数不低于 10000000 时，按 `谱面定数 + 2` 计算。
+- 分数为 9800000 至 9999999 时，按 `谱面定数 + 1 + (分数 - 9800000) / 200000` 计算。
+- 分数低于 9800000 时，按 `谱面定数 + (分数 - 9500000) / 300000` 计算。
 
 结果保留 2 位小数，若低于 0 则按 0 输出。
 

@@ -1,10 +1,12 @@
 # akari-bot-module-arcaea
 
-查询 Arcaea 相关内容。
+`akari-bot-module-arcaea` 是 AkariBot 的 Arcaea 模块，可以查询最新游戏版本与游玩排行榜、随机抽取曲目，并计算单曲潜力值。
 
 ## 安装
 
 Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+
+请执行以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-arcaea
