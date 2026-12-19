@@ -1,7 +1,7 @@
 {
-    "oba.help.desc": "获取 OpenBMCLAPI 相关数据。",
+    "oba.help.desc": "查询 OpenBMCLAPI 的实时仪表盘、节点排行榜与赞助商信息。",
     "oba.help.rank": "获取 OpenBMCLAPI 节点状态。",
-    "oba.help.search": "搜索指定名称的 OpenBMCLAPI 节点状态。",
+    "oba.help.search": "按节点或赞助商名称搜索 OpenBMCLAPI 节点。",
     "oba.help.sponsor": "获取随机节点赞助商。",
     "oba.help.status": "获取 OpenBMCLAPI 仪表盘数据。",
     "oba.help.top": "获取 OpenBMCLAPI 节点排行榜。",

@@ -1,6 +1,6 @@
 schema = 1
 title = "oba"
-summary = "查询 OpenBMCLAPI 的仪表盘、节点排行榜与赞助商信息。"
+summary = "查询 OpenBMCLAPI 的实时仪表盘、节点排行榜与赞助商信息。"
 order = 500
 category = "Minecraft"
 category_order = 200
