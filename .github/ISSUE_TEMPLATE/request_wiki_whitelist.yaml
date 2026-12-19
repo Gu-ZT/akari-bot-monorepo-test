@@ -1,6 +1,6 @@
-name: 申请 Wiki 链接白名单
-description: 提交申请 Wiki 链接白名单，使 QQ 平台的公共实例使用 `wiki` 模块查询时，能够直接展示对应 Wiki 页面链接。
-title: "[REQUEST]: Wiki 链接白名单申请"
+name: 申请 Wiki 链接允许列表
+description: 申请将指定 Wiki 站点加入允许列表，使 QQ 平台公共实例使用 `wiki` 模块查询时可以直接展示对应页面链接。
+title: "[REQUEST]: Wiki 链接允许列表申请"
 labels: ["request"]
 assignees:
   - OasisAkari
@@ -9,25 +9,25 @@ body:
   - type: checkboxes
     id: preflight
     attributes:
-      label: 开始之前……
-      description: 一个简单的判断方法：若此 Wiki 已被官方防火墙封锁，那么就没必要填写这个了。
+      label: 提交前确认
+      description: 若该 Wiki 已被网络防火墙封锁，则无法通过审核，无需提交申请。
       options:
-        - label: 我已确定此 Wiki 中的内容没有任何涉嫌政治、色情、谩骂、暴力等不良内容。
+        - label: 我确认该 Wiki 内容合规，不包含涉嫌政治、色情、谩骂、暴力等不良内容。
           required: true
-        - label: 此 Wiki 是一个多语言 Wiki，需要一并添加其他语言版本的白名单。
+        - label: 该 Wiki 为多语言站点，需要一并将其他语言版本加入允许列表。
   - type: input
     id: user-id
     attributes:
       label: Wiki 链接
-      description: 需要申请白名单的 Wiki 的链接。
-      placeholder: e.g. https://zh.minecraft.wiki/wiki/Minecraft_Wiki
+      description: 需要加入允许列表的 Wiki 链接。
+      placeholder: 例如 https://zh.minecraft.wiki/wiki/Minecraft_Wiki
     validations:
       required: true
   - type: textarea
     id: other
     attributes:
       label: 备注
-      description: 还想告诉我们什么？
-      placeholder: 什么都可以哦，没有就算了吧。
+      description: 可在此补充其他需要说明的信息。
+      placeholder: 可补充站点简介或其他说明。
     validations:
       required: false

@@ -1,7 +1,7 @@
 name: Clean room install check
 
-# 使用正式发布的 wheel 包验证用户的实际安装体验。workspace 的开发阶段覆盖会忽略内部版本约束，
-# 仅在从 wheel 安装时才会真正通过依赖解析器，因此发布前必须执行这项检查。
+# 使用正式发布的 wheel 包验证用户的实际安装体验。
+# workspace 的开发阶段覆盖会忽略内部版本约束，相关约束仅在从 wheel 安装时才会由依赖解析器校验，因此发布前必须执行该检查。
 on:
   workflow_dispatch:
   pull_request:

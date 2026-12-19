@@ -73,7 +73,7 @@ def main() -> None:
     if args.verify_latest:
         expected = json.loads(args.output.read_text(encoding="utf-8"))
         if expected["image"] != args.image or _digest(args.image, "latest", _token(args.image)) != expected["digest"]:
-            raise ValueError("latest 的远端摘要与本次发布记录不符")
+            raise ValueError("latest 的远程摘要与本次发布记录不符")
     else:
         tags = subprocess.check_output(["git", "tag", "--list"], text=True).splitlines()
         args.output.write_text(json.dumps(_resolve(args.image, tags), indent=2) + "\n", encoding="utf-8")

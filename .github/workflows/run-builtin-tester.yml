@@ -9,7 +9,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-# 全量用例单轮耗时较长，只读包目录检查还需要额外运行一次。2 轮均拆分为多个分片并行执行，
+# 全量用例单轮耗时较长，只读包目录检查还需要额外运行 1 次。2 轮均拆分为多个分片并行执行，
 # 实际耗时降至单个分片的时长。某个分片失败时其余分片继续运行，失败清单因此始终完整。
 jobs:
   lint:
@@ -36,7 +36,7 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: |
-          # --locked 会重新求解，是检查 workspace 依赖冲突的唯一位置，禁止设置为 --frozen。
+          # --locked 会重新校验依赖关系，是检查 workspace 依赖冲突的唯一位置，禁止设置为 --frozen。
           uv sync --locked --all-extras --dev
 
       - name: Lint comments
@@ -84,9 +84,9 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
-          # 包内有源码改动但未更新 version 时会发出提示。提交信息最后一段包含独立的 Skip-Version
-          # trailer 时按声明范围豁免（true 为全部成员，逗号分隔时仅豁免列出的成员）。
-          # 正文中附带提到该标记不视为声明，避免解释功能的一句话意外关闭整个提交范围的检查。
+          # 包内有源码改动但未更新 version 时会发出提示。
+          # 提交信息最后一段包含独立的 Skip-Version 尾注时按声明范围豁免（true 表示全部成员，逗号分隔时仅豁免列出的成员）。
+          # 正文中附带提及该标记不视作豁免声明，避免解释功能时意外关闭整个提交范围的检查。
           BASE=""
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE="${{ github.event.pull_request.base.sha }}"
@@ -96,7 +96,7 @@ jobs:
           if git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
             uv run python .agents/scripts/check_versions.py --base "$BASE"
           else
-            echo "无可用 base，跳过版本守卫。"
+            echo "无可用 base，跳过版本检查。"
           fi
 
       - name: Lint with Ruff
@@ -117,7 +117,7 @@ jobs:
               FILES+=("$path")
             done < <(git diff --name-only --diff-filter=ACMR "${BASE}...HEAD" -- '*.py')
           else
-            echo "无可用 base，改为检查全部 Python 文件。"
+            echo "无可用 base，将检查全部 Python 文件。"
             while IFS= read -r path; do
               FILES+=("$path")
             done < <(git ls-files -- '*.py')
@@ -191,11 +191,11 @@ jobs:
           done < <(python3 .github/scripts/test_shard.py \
             --shard ${{ matrix.shard }} --total ${{ strategy.job-total }})
           if [ "${#FILES[@]}" -eq 0 ]; then
-            echo "本分片没有选中任何测试文件。" >&2
+            echo "该分片未选中任何测试文件。" >&2
             exit 1
           fi
-          # runner 发现任何失败即以非 0 状态码退出，其中包含基准中记录的既有失败。因此该步骤仅记录退出码，
-          # 最终判定由 report job 按名称对比失败清单得出。
+          # runner 发现任何失败即以非 0 退出码退出，其中包含基准中记录的既有失败。
+          # 因此该步骤仅记录退出码，最终判定由 report job 按名称对比失败清单得出。
           set +e
           uv run python tester.py "${FILES[@]}"
           echo "tester_exit=$?" >> "$GITHUB_ENV"
@@ -256,7 +256,7 @@ jobs:
           done < <(python3 .github/scripts/test_shard.py \
             --shard ${{ matrix.shard }} --total ${{ strategy.job-total }})
           if [ "${#FILES[@]}" -eq 0 ]; then
-            echo "本分片没有选中任何测试文件。" >&2
+            echo "该分片未选中任何测试文件。" >&2
             exit 1
           fi
           set +e
@@ -295,7 +295,7 @@ jobs:
       - name: Check failure set against baseline
         shell: bash
         run: |
-          # 各分片分别生成一份 JUnit 报告，合并后与同一份基准对比，基准因此不随分片数量变化。
+          # 各分片分别生成 JUnit 报告，合并后与同一份基准对比，调整分片数量时无需更新基准。
           python3 .agents/scripts/check_test_baseline.py \
             --junit reports/junit-normal-*.xml --baseline .agents/scripts/test_baseline.txt
 
@@ -304,8 +304,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          # 只读挂载下可能出现与写入磁盘相关的额外失败，因此单独维护一份基准清单。2 轮测试均按名称对比
-          # 失败清单，且 2 份清单均仅允许减少。
+          # 只读挂载下可能出现与写入磁盘相关的额外失败，因此单独维护 1 份基准清单。
+          # 2 轮测试均按名称对比失败清单，且 2 份清单均仅允许减少。
           python3 .agents/scripts/check_test_baseline.py \
             --junit reports/junit-readonly-*.xml --baseline .agents/scripts/test_baseline_readonly.txt
 

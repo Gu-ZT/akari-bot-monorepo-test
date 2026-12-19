@@ -1,18 +1,18 @@
 name: TestPyPI rehearsal
 
-# 首次发布候选版本的试运行流程会一次构建全部 workspace 包，按顺序上传至 TestPyPI，再从 TestPyPI 下载真实的包文件，
-# 并在 Linux/Windows/macOS 上执行干净环境安装验证。目标仅限 TestPyPI，保持 PyPI、gh-pages 与 Release 原样。
+# 首次发布候选版本的试运行流程会一次性构建全部 workspace 成员包，按顺序上传至 TestPyPI，再从 TestPyPI 下载真实的包文件，
+# 并在 Linux、Windows 与 macOS 上执行干净环境安装验证。目标仅限 TestPyPI，保持 PyPI、gh-pages 与 Release 原样。
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: dry-run 仅构建并生成发行清单，publish 才上传至 TestPyPI
+        description: 运行模式。选择 dry-run 时仅构建并生成发行清单，选择 publish 时上传至 TestPyPI
         type: choice
         options: [dry-run, publish]
         default: dry-run
         required: true
       auth:
-        description: 上传认证方式，fork 试运行使用 token，官方仓库正式试运行使用 Trusted Publishing
+        description: 上传认证方式。fork 试运行选择 token，官方仓库正式试运行选择 Trusted Publishing
         type: choice
         options: [token, trusted-publishing]
         default: token
@@ -21,10 +21,10 @@ on:
         description: 批次标识，写入发行清单。为空时按 run 编号生成
         required: false
       version_override:
-        description: 重复试运行填写 0.1.0.postN（统一修改全部成员包的 pyproject.toml 版本），首次试运行可不填写
+        description: 重复试运行时填写 0.1.0.postN（统一修改全部成员包的 pyproject.toml 版本），首次试运行可不填写
         required: false
       max_new_projects:
-        description: 本次最多创建的新项目数。TestPyPI 按窗口配额（实测约 20），默认 18
+        description: 本次最多创建的新项目数。TestPyPI 按时间窗口限制配额（实测约 20 个），默认值为 18
         required: false
         default: "18"
 
@@ -97,8 +97,8 @@ jobs:
           retention-days: 30
 
   publish:
-    # Token 模式下在单个 job 中按依赖顺序使用 twine 逐个上传，避免大量 matrix job 逐一触发
-    # environment 审批。Trusted Publishing 使用下方的独立 matrix job（OIDC 需要由 action 逐次签发）。
+    # Token 模式下在单个 job 中按依赖顺序使用 twine 逐个上传，避免大量 matrix job 逐一触发 environment 审批。
+    # Trusted Publishing 使用下方的独立 matrix job（OIDC 令牌需要由 action 逐次签发）。
     needs: build
     if: inputs.confirm == 'publish' && inputs.auth == 'token'
     runs-on: ubuntu-latest
@@ -124,7 +124,7 @@ jobs:
           path: .
 
       - name: Install release tools
-        # 发布脚本由 runner 的 python 直接执行，需要将 packaging 与 twine 安装到同一环境。
+        # 发布脚本由 runner 的 python 直接执行，需要将 packaging 与 twine 安装至同一环境。
         run: python -m pip install --disable-pip-version-check packaging twine
 
       - name: Publish in dependency order
@@ -142,13 +142,13 @@ jobs:
           from pathlib import Path
           summary = json.loads(Path("publish-summary.json").read_text())
           print("### TestPyPI 上传结果")
-          print(f"- 上传 {len(summary['uploaded'])} 个分发")
-          print(f"- 已存在跳过 {len(summary['skipped'])} 个")
-          print(f"- 待续 {len(summary['remaining'])} 个：{'、'.join(summary['remaining'][:8]) or '无'}")
+          print(f"- 已上传 {len(summary['uploaded'])} 个包")
+          print(f"- 已存在并跳过 {len(summary['skipped'])} 个")
+          print(f"- 剩余待上传 {len(summary['remaining'])} 个：{'、'.join(summary['remaining'][:8]) or '无'}")
           if summary.get("rate_limited_after"):
-              print(f"- 被限速，建议 {summary['rate_limited_after']}s 后重跑")
+              print(f"- 触发速率限制，建议 {summary['rate_limited_after']} 秒后重新运行")
           print()
-          print("未传完时用同一批清单再触发一次即可续传（只补缺失文件）。")
+          print("若尚未全部上传完成，使用同一批清单重新触发工作流即可续传（仅补充缺失文件）。")
           PY
 
       - uses: actions/upload-artifact@v4
@@ -222,8 +222,7 @@ jobs:
           packages-dir: upload-dist/
 
   verify-local-index:
-    # 完全离线地将本批产物构建为 PEP 503 静态索引并按索引地址完整安装，
-    # 用于验证依赖解析、元数据与 entry points。
+    # 完全离线地将该批产物构建为 PEP 503 静态索引并按索引地址完整安装，用于验证依赖解析、元数据与 entry points。
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -262,15 +261,15 @@ jobs:
             ls -la local-index 2>&1 | head -5
             exit 1
           fi
-          # 验证一次产物下载，避免索引可访问但文件无法下载时，后续安装仅会返回难以定位的 404 错误。
+          # 验证产物下载是否正常，避免索引可访问但文件无法下载时，后续安装仅会返回难以定位的 404 错误。
           probe=$(grep -m1 -ho 'files/[^"#]*\.whl' local-index/simple/*/index.html | head -1 | cut -d/ -f2-)
           if [ -z "$probe" ] || ! curl -fsS --max-time 30 -o /dev/null "http://127.0.0.1:8123/files/$probe"; then
-            echo "索引自证失败：files/$probe"
+            echo "索引下载验证失败：files/$probe"
             ls -la local-index 2>&1 | head -5
             ls local-index/files 2>&1 | head -5
             exit 1
           fi
-          echo "索引自证通过：files/$probe"
+          echo "索引下载验证通过：files/$probe"
           uv run --no-project --with packaging python .agents/scripts/clean_room_check.py \
             --local-index-url http://127.0.0.1:8123 --combo index-all
           uv run --no-project --with packaging python .agents/scripts/clean_room_check.py \
@@ -349,7 +348,7 @@ jobs:
           else
             case "$COMBO" in
               core|core-full) SELECTED="$COMBO" ;;
-              *) echo "TestPyPI 尚未传完（${{ steps.present.outputs.present }} 个），跳过 $COMBO"; exit 0 ;;
+              *) echo "TestPyPI 尚未全部上传完成（当前已就绪 ${{ steps.present.outputs.present }} 个），跳过 $COMBO"; exit 0 ;;
             esac
           fi
           uv run --no-project --with packaging python .agents/scripts/clean_room_check.py \
