@@ -43,7 +43,7 @@ reportUndefinedVariable = "error"
 
 [tool.ty]
 [[tool.ty.overrides]]
-include = ["tests/**"]
+include = ["packages/**/tests/**", ".agents/scripts/tests/**", ".github/scripts/tests/**", "tools/tests/**"]
 
 [tool.ty.overrides.rules]
 all = "ignore"
