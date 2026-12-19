@@ -1,4 +1,4 @@
-"""Discord 按钮组件构建。"""
+"""Discord 按钮与操作文本组件构建。"""
 
 from collections.abc import Awaitable, Callable
 
@@ -75,7 +75,7 @@ class DiscordActionTextModal(discord.ui.Modal):
 
 
 class DiscordActionTextButton(discord.ui.Button):
-    """用于在点击后打开预先填充命令 Modal 的 ActionText 按钮。"""
+    """点击后打开模态框并预先填充命令的操作文本按钮。"""
 
     def __init__(
         self,
@@ -106,7 +106,7 @@ class DiscordActionTextButton(discord.ui.Button):
 
 
 class DiscordActionTextSelect(discord.ui.Select):
-    """ActionText 数量较多时使用下拉菜单以节省组件展示行数。"""
+    """用于展示多个操作文本的下拉菜单组件，减少占用的组件行数。"""
 
     def __init__(
         self,
@@ -151,7 +151,7 @@ def set_button_click_handler(handler: ButtonClickHandler) -> None:
 
 
 def set_action_text_submit_handler(handler: ActionTextSubmitHandler) -> None:
-    """设置 Discord ActionText Modal 提交处理器。"""
+    """设置 Discord 操作文本模态框提交处理器。"""
     global _action_text_submit_handler
     _action_text_submit_handler = handler
 
@@ -164,7 +164,7 @@ def build_discord_button_view(
     input_label: str = "Command",
     select_placeholder: str = "Select a command",
 ) -> DiscordButtonView | None:
-    """将常规按钮与 ActionText 整合转换为单一 Discord View。"""
+    """将常规按钮与操作文本组装为单个 Discord View。"""
     buttons = [button for row in button_rows for button in row.buttons]
     truncated = len(buttons) > 25
     if len(button_rows) > 5 or any(len(row.buttons) > 5 for row in button_rows):

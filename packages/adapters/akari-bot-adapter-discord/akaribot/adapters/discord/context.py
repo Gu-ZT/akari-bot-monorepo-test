@@ -17,7 +17,7 @@ from akaribot.core.api.adapters import ContextManager, Features, BotState
 
 @dataclass(slots=True)
 class DiscordReactionContext:
-    """Raw reaction 事件恢复生成的最小平台上下文。"""
+    """由原始表情回应事件构造的最小平台上下文。"""
 
     channel: discord.abc.Messageable
     user: discord.User | discord.Member
@@ -26,7 +26,7 @@ class DiscordReactionContext:
 
 
 def resolve_discord_reference(ctx, quote: bool):
-    """获取 Discord 常规消息或交互所引用的平台消息。"""
+    """解析回复时要引用的 Discord 平台消息对象。"""
     if not quote or ctx is None:
         return None
     if isinstance(ctx, Message):
@@ -79,7 +79,7 @@ class DiscordContextManager(ContextManager):
                     and not isinstance(author, discord.Member)
                     and getattr(channel, "guild", None) is not None
                 ):
-                    # Raw Reaction 在成员缓存缺失时仅能先获取 User。频道权限计算需要完整 Member。
+                    # 成员缓存缺失时，原始表情回应上下文仅持有 User，计算频道权限需要完整的 Member。
                     author = await channel.guild.fetch_member(author.id)
             if isinstance(channel, discord.DMChannel) or channel.permissions_for(author).administrator:
                 return True
@@ -89,7 +89,7 @@ class DiscordContextManager(ContextManager):
 
     @classmethod
     async def check_bot_state(cls, session_info: SessionInfo) -> BotState:
-        """Resolve Discord's effective guild/channel permission bitset for the bot."""
+        """查询机器人在当前 Discord 服务器或频道中的有效权限状态。"""
         try:
             ctx = cls.context.get(session_info.session_id)
             channel = getattr(ctx, "channel", None) if ctx else None
@@ -222,7 +222,7 @@ class DiscordContextManager(ContextManager):
             user = await discord_bot.fetch_user(int(uid))
             # 私聊频道必须先创建才会生成 ID，对方拒收私聊时 create_dm 会抛出 Forbidden。
             dm_channel = user.dm_channel or await user.create_dm()
-            # Slash 子类仅能回应交互、无法向任意频道发送消息，此处明确调用基类发送。
+            # 斜杠命令子类仅能回应交互，无法向任意频道发送消息，此处直接调用基类发送。
             return await DiscordContextManager.send_message(
                 cls.derive_private_session(
                     session_info, f"{target_dm_channel_prefix}|{dm_channel.id}", target_dm_channel_prefix
@@ -568,4 +568,4 @@ class DiscordContextManager(ContextManager):
 
 
 class DiscordFetchedContextManager(DiscordContextManager):
-    pass  # DiscordContextManager 已支持无 ctx 时主动获取，此处仅保留子类以备扩展。
+    pass  # 用于注册主动获取会话的上下文管理器，直接复用基类在缺少事件上下文时的处理逻辑。

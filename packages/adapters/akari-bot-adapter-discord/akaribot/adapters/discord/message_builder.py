@@ -53,7 +53,7 @@ def split_discord_text(text: str, limit: int = 2000) -> list[str]:
 
 
 async def build_discord_payloads(session_info: SessionInfo, message: MessageChain) -> list[DiscordPayload]:
-    """将整条消息链聚合为符合平台限制规范的 Discord 发送数据结构。"""
+    """将整条消息链聚合为符合 Discord 平台限制的发送数据列表。"""
     text_parts = []
     files = []
     embed_units = []
@@ -139,7 +139,7 @@ async def build_discord_payloads(session_info: SessionInfo, message: MessageChai
 
 
 async def execute_discord_payloads(channel, payloads: list[DiscordPayload], reference=None, view=None) -> list:
-    """依次发送 Discord 消息数据，首条消息附带引用，末条消息附带按钮。"""
+    """依次发送 Discord 消息数据，首条消息附带引用，末条消息附带交互组件。"""
     sent_messages = []
     for index, payload in enumerate(payloads):
         try:

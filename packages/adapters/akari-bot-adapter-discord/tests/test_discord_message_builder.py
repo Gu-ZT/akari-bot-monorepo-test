@@ -187,18 +187,18 @@ async def _test_execute_preserves_messages_before_send_failure():
 
 @func_case
 async def test_discord_message_builder(tester: Tester):
-    """Discord 消息聚合构建器。"""
-    await tester.test(_test_text_splits_at_2000, "文本按 2000 字符拆分")
+    """Discord 消息聚合构建器测试。"""
+    await tester.test(_test_text_splits_at_2000, "文本按 2000 个字符拆分")
     await tester.test(_test_text_prefers_newline, "文本优先在换行处分段")
     await tester.test(_test_plain_atcode_is_converted, "Plain 中的提及转换为 Discord 格式")
     await tester.test(_test_plain_allow_parse_skips_atcode, "Plain.allow_parse=False 保留 Discord 提及文本")
-    await tester.test(_test_action_text_keeps_inline_fallback_and_metadata, "ActionText 保持行内降级并收集交互信息")
+    await tester.test(_test_action_text_keeps_inline_fallback_and_metadata, "操作文本保留行内回退文本并收集交互信息")
     await tester.test(_test_button_rows_are_collected, "ButtonElement 收集按钮行")
     await tester.test(_test_button_only_message_gets_placeholder, "纯按钮消息补充不可见正文")
-    await tester.test(_test_mixed_elements_fit_one_payload, "混合元素合并为一个负载")
-    await tester.test(_test_unavailable_media_elements_are_skipped, "不可用的媒体元素被跳过")
-    await tester.test(_test_file_limit_creates_second_payload, "附件超过 10 个时拆包")
-    await tester.test(_test_embed_attachment_stays_with_embed, "Embed 附件与 Embed 保持同包")
-    await tester.test(_test_execute_uses_reference_first_and_view_last, "引用仅首条且按钮仅末条")
+    await tester.test(_test_mixed_elements_fit_one_payload, "混合元素合并为 1 条发送数据")
+    await tester.test(_test_unavailable_media_elements_are_skipped, "跳过不可用的媒体元素")
+    await tester.test(_test_file_limit_creates_second_payload, "附件超过 10 个时拆分为多条消息")
+    await tester.test(_test_embed_attachment_stays_with_embed, "Embed 附件与 Embed 保持在同一条消息中")
+    await tester.test(_test_execute_uses_reference_first_and_view_last, "仅首条消息附带引用且仅末条消息附带按钮")
     await tester.test(_test_execute_preserves_messages_before_send_failure, "后续发送失败时保留已发送消息")
     return tester
