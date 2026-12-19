@@ -8,19 +8,25 @@ title: 安装与开发
 
 ## 安装
 
+运行以下命令安装此模块：
+
 ```bash
 akaribot module add akari-bot-module-dice
 ```
 
-安装后，管理员需要在会话中执行 `module enable dice` 启用模块。
+安装完成后，管理员需要在会话中执行 `~module enable dice` 启用此模块。
 
 ## 配置项
 
 <ModuleConfig table="module_dice" />
 
+此模块的配置字段如下：
+
 <ModuleConfigFields table="module_dice" />
 
-`dice_output_digit` 不参与取值范围校验。其余配置字段小于或等于 0 时，命令会返回配置错误提示。
+除 `dice_output_digit` 外，其余配置字段均必须大于 0，否则机器人会在执行命令时返回配置错误提示。
+
+当 `dice_output_digit` 大于 0 时，超过该位数的数值会使用科学计数法输出。将其设为 0 或负数时，数值按完整整数输出。
 
 ## 权限与平台能力
 
@@ -36,4 +42,4 @@ akaribot module add akari-bot-module-dice
 
 <PackageDependencies package="akari-bot-module-dice" />
 
-`numpy` 用于对点数排序以获取最高值或最低值，`simpleeval` 用于计算表达式。此模块不使用外部网络服务。
+`numpy` 用于对点数排序以获取最高值或最低值，`simpleeval` 用于计算表达式。所有投掷与表达式计算均在本机完成，无需访问外部网络服务。

@@ -1,10 +1,10 @@
 # akari-bot-module-dice
 
-投掷各类骰子并按照目标值（DC）判定成功或失败。
+`akari-bot-module-dice` 是 AkariBot 的骰子模块，支持按照表达式投掷各类骰子，并根据目标值（DC）判定成功或失败。
 
 ## 安装
 
-Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。运行以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-dice
