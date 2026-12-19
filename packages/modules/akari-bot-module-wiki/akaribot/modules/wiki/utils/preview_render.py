@@ -321,7 +321,7 @@ async def _inline_css(css, base, requests, depth=0):
 
 
 async def _remote_render(soup, requests, locale, *, element="body > #mw-content-text"):
-    # 远程渲染需要先受控下载并内联全部资源，CSP 阻止后续外联请求。
+    # 远程渲染需要先受控下载并内联全部资源，由 CSP 阻止后续外联请求。
     Logger.warning("[Wiki preview] Using restricted rendering: external scripts are removed and resources are inlined")
     requests.warning = True
     watermark = soup.select_one("#akari-preview-watermark")
@@ -440,7 +440,7 @@ async def _local_shell_render(fragment, parsed, page_url, requests, locale):
             try:
                 data, content_type, _ = await requests.fetch(request.url, kind)
                 if kind == "document":
-                    # 外壳文档由浏览器导航时抓取，需要先发现其声明的图片来源。
+                    # 外壳文档在浏览器导航时获取，需要先收集其声明的图片来源并加入允许范围。
                     _document_resources(data, requests, include_images=True, include_scripts=False)
                 await route.fulfill(body=data, content_type=content_type)
             except Exception as error:
@@ -462,7 +462,7 @@ async def _local_shell_render(fragment, parsed, page_url, requests, locale):
 
         async def initialized_screenshot(**options):
             page = options["page"]
-            # 通过替换接口插入的 script 默认不执行，仅明确执行机器人内置的初始化代码。
+            # 通过替换接口插入的 script 不会自动执行，此处手动运行机器人内置的初始化代码。
             await page.evaluate(_PREVIEW_SCRIPTS["watermark"])
             await page.evaluate(_PREVIEW_SCRIPTS["css"])
             config = parsed.get("jsconfigvars", {})

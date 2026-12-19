@@ -174,8 +174,8 @@ async def _test_hidden_and_empty():
 @func_case
 async def test_wiki_diff(tester: Tester):
     await tester.test(_test_targets, "差异标题、查询参数和 URL 统一解析，并拒绝无效参数")
-    await tester.test(_test_page_info, "差异直接走 compare，固定版本链接、预览状态及错误提示正确")
-    await tester.test(_test_document, "本地模板保留差异高亮、转义元数据并移除远程资源和脚本")
-    await tester.test(_test_render, "仅渲染本地内容，复用 compare 响应且失败不请求页面")
+    await tester.test(_test_page_info, "差异查询直接使用 compare 接口，固定版本链接、预览状态与错误提示正确")
+    await tester.test(_test_document, "内置模板保留差异高亮、转义元数据并移除远程资源和脚本")
+    await tester.test(_test_render, "仅渲染内置差异文档，复用 compare 响应并在失败时跳过页面请求")
     await tester.test(_test_hidden_and_empty, "区分无差异与隐藏内容")
     return tester

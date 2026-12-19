@@ -10,7 +10,7 @@ authors = [
     { name = "OasisAkari" },
     { name = "Dianliang233" },
 ]
-description = "查询 MediaWiki 页面、解析内联 Wiki 语法、管理 URL 审核与 Wiki 日志订阅。"
+description = "AkariBot 的 MediaWiki 模块包，用于查询 Wiki 页面与模板、解析内联语法、管理 URL 审核及订阅 Wiki 日志。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"

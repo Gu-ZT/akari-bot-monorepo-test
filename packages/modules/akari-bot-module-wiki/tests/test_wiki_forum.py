@@ -52,7 +52,7 @@ async def _test_section_table_has_no_empty_top_row():
 
 @func_case
 async def test_wiki_forum(tester: Tester):
-    await tester.test(_test_forum_table_caps_height_and_expands_columns, "论坛表格超过五条时向右扩展")
-    await tester.test(_test_forum_table_uses_one_column_for_five_topics, "论坛表格五条以内保持单列")
-    await tester.test(_test_section_table_has_no_empty_top_row, "讨论页章节表格不留空白顶行")
+    await tester.test(_test_forum_table_caps_height_and_expands_columns, "论坛表格超过 5 条时向右扩展")
+    await tester.test(_test_forum_table_uses_one_column_for_five_topics, "论坛表格 5 条以内保持单列")
+    await tester.test(_test_section_table_has_no_empty_top_row, "讨论页章节表格无空白顶行")
     return tester

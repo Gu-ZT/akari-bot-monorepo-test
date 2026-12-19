@@ -12,7 +12,7 @@ table_prefix = "module_wiki_"
 
 class WikiTargetInfo(DBModel):
     """
-    场景内 Wiki 绑定信息表。
+    场景内 Wiki 绑定信息数据表。
 
     :param union_id: 场景 Union ID。
     :param api_link: API 链接。
@@ -94,7 +94,7 @@ class WikiTargetInfo(DBModel):
 
 class WikiSiteInfo(DBModel):
     """
-    Wiki 站点信息表。
+    Wiki 站点信息数据表。
 
     :param api_link: API 链接。
     :param site_info: 站点信息。
@@ -125,11 +125,11 @@ class WikiSiteInfo(DBModel):
 
 class WikiBotAccountList(DBModel):
     """
-    Wiki Bot 账号列表。
+    Wiki 机器人账号数据表。
 
     :param api_link: API 链接。
-    :param bot_account: Bot 账号。
-    :param bot_password: Bot 密码。
+    :param bot_account: 机器人账号。
+    :param bot_password: 机器人密码。
     """
 
     api_link = fields.CharField(max_length=512, primary_key=True)

@@ -5,7 +5,7 @@ from akaribot.core.api import Url, get_url
 
 
 async def get_rss():
-    """获取 lakeus.xyz 的 RSS 源。"""
+    """获取 lakeus.xyz 的茶馆周报 RSS 最新条目。"""
     url = await get_url(
         "https://lakeus.xyz/api.php?action=featuredfeed&feed=teahouse-weekly&feedformat=atom",
         status_code=200,

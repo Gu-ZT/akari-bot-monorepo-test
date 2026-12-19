@@ -320,8 +320,10 @@ async def test_wiki_styled_render(tester: Tester):
     await tester.test(_test_invalid_documents, "正文或样式入口缺失时拒绝 API 文档")
     await tester.test(_test_parse_targets, "正确定位标题与 pageid，绕过特殊页面和行为参数")
     await tester.test(_test_styled_screenshot_options, "信息框、正文和章节通过 content 渲染")
-    await tester.test(_test_page_render_has_no_fallback_watermark, "页面渲染不添加回退水印，本地装配渲染标注回退")
-    await tester.test(_test_api_failure_after_original_failure, "原有渲染失败后 API 错误返回失败")
+    await tester.test(
+        _test_page_render_has_no_fallback_watermark, "直接页面渲染无回退水印，本机组装的 API 文档渲染标注回退"
+    )
+    await tester.test(_test_api_failure_after_original_failure, "原有渲染失败后 API 错误返回失败结果")
     await tester.test(_test_render_failure_fallback, "原有渲染失败后使用 API HTML 渲染")
     await tester.test(_test_revision_and_warning_fallback, "历史版本回退固定 oldid，警告保留有效样式文档")
     await tester.test(_test_original_timeout_uses_concurrent_api_result, "原有渲染超时后复用并发 API 结果")
@@ -329,5 +331,5 @@ async def test_wiki_styled_render(tester: Tester):
     await tester.test(
         _test_legacy_timeout_uses_skin_api_fallback, "v1 渲染也受 15 秒限制，超时使用并发的 parse + useskin 回退"
     )
-    await tester.test(_test_cancel_propagates, "任务取消不触发 fallback")
+    await tester.test(_test_cancel_propagates, "任务取消直接传播并跳过回退渲染")
     return tester

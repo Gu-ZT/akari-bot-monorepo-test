@@ -158,7 +158,7 @@ async def _test_manual_anchor_is_delegated_to_webrender():
 @func_case
 async def test_wiki_manual_anchor(tester: Tester):
     await tester.test(_test_manual_anchor_html_match, "手动锚点 HTML 精确匹配")
-    await tester.test(_test_manual_anchor_is_not_invalid_and_has_no_summary, "手动锚点不判不存在且不生成摘要")
-    await tester.test(_test_missing_manual_anchor_remains_invalid, "不存在的手动锚点仍判章节不存在")
-    await tester.test(_test_manual_anchor_is_delegated_to_webrender, "手动锚点不输出摘要并转交 WebRender")
+    await tester.test(_test_manual_anchor_is_not_invalid_and_has_no_summary, "手动锚点判定为有效章节且省略摘要")
+    await tester.test(_test_missing_manual_anchor_remains_invalid, "缺失的手动锚点仍判定为无效章节")
+    await tester.test(_test_manual_anchor_is_delegated_to_webrender, "手动锚点省略摘要并交由 WebRender 渲染")
     return tester

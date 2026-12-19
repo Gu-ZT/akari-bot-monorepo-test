@@ -59,7 +59,7 @@ async def _run_query(
     render_preview: AsyncMock | None = None,
     title: str | list[str] = "示例条目",
 ) -> tuple[list, list]:
-    # 执行一次 query_pages，捕获主流程发出的消息与等待流程的提示。
+    # 执行一次 query_pages，捕获主流程发送的消息与等待流程的提示。
     sent = []
     waits = []
     pages = page if isinstance(page, list) else [page]
@@ -331,11 +331,11 @@ async def _test_style_command_visibility_matches_card_support():
 @func_case
 async def test_wiki_message_buttons(tester: Tester):
     """Wiki 结果消息交互与样式设置测试。"""
-    await tester.test(_test_not_found_sends_no_button_only_message, "多个候选时不发出空按钮消息")
-    await tester.test(_test_single_suggestion_sends_no_button_only_message, "单个候选时不发出空按钮消息")
+    await tester.test(_test_not_found_sends_no_button_only_message, "多个候选时仅在等待提示中附带按钮")
+    await tester.test(_test_single_suggestion_sends_no_button_only_message, "单个候选时仅在等待提示中附带按钮")
     await tester.test(_test_multiple_redirects_build_choice_rows, "多个重定向候选时构造按钮行")
     await tester.test(
-        _test_found_page_uses_compatible_preview_mode, "卡片样式自动发送预览且保留关闭设置，文字样式支持按钮"
+        _test_found_page_uses_compatible_preview_mode, "卡片样式自动发送预览且保留停用设置，文字样式支持按钮"
     )
     await tester.test(_test_style_command_persists_and_rejects_invalid_modes, "Wiki 样式设置持久化且拒绝无效参数")
     await tester.test(_test_style_command_visibility_matches_card_support, "Wiki 样式命令仅在支持卡片的 QQBot 场景显示")

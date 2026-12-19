@@ -731,28 +731,31 @@ async def _test_remote_shell_keeps_ancestors_and_rejects_other_origins():
 async def test_wiki_template_preview(tester: Tester):
     for function, note in [
         (_test_parameters, "保留重复、空值及嵌套参数，拒绝无效调用"),
-        (_test_buttons_are_whitelisted_and_preloaded, "文字样式预载按钮预览，卡片样式自动渲染完整参数且 off 停用"),
+        (_test_buttons_are_whitelisted_and_preloaded, "文字样式预加载按钮预览，卡片样式自动渲染完整参数且 off 停用"),
         (_test_expression_routing_keeps_complete_parameters, "表达式入口将完整参数传入页面查询，同名调用绑定第一条"),
-        (_test_only_parameters_are_audited, "仅审核用户参数，审核缺配置、失败与无效结果拒绝预览"),
-        (_test_document_preserves_effects_and_removes_input_scripts, "保留站点样式、图片及渲染模块，参数不能注入脚本"),
+        (_test_only_parameters_are_audited, "仅审核用户参数，审核缺少配置、失败或返回无效结果时拒绝预览"),
+        (_test_document_preserves_effects_and_removes_input_scripts, "保留站点样式、图片及渲染模块，过滤参数中的脚本"),
         (_test_watermark_is_safe_inline_css, "CSS 水印浮层旋转 −30°，回退标注、警告状态与模板标题安全转义"),
         (_test_whole_message_preview_keeps_multiple_templates, "多模板预览保留整条消息文本和全部模板"),
-        (_test_generation_uses_actual_template_and_only_read_api, "核验真实模板，完整参数只读解析，撤出白名单拒绝执行"),
-        (_test_callback_identity_once_and_delete, "回调仅原发送者触发一次，预览消息纳入删除追踪"),
-        (_test_request_whitelist_redirects_and_resources, "API 查询参数不影响白名单，重定向与资源遵守请求范围"),
+        (
+            _test_generation_uses_actual_template_and_only_read_api,
+            "核验真实模板并只读解析完整参数，移出允许列表后拒绝执行",
+        ),
+        (_test_callback_identity_once_and_delete, "回调仅由原发送者触发 1 次，预览消息纳入删除追踪"),
+        (_test_request_whitelist_redirects_and_resources, "API 查询参数与允许列表校验独立，重定向与资源遵循请求范围"),
         (_test_remote_inlines_styles_and_images, "远程渲染保留表格样式与图片，资源全部内联且禁止浏览器联网"),
         (_test_long_input_posts_only_read_requests, "长参数使用只读 POST，编辑接口不能进入请求路径"),
         (_test_deletion_cancels_pending_render, "删除结果取消正在渲染的任务，禁止发送晚到图片"),
         (
             _test_dual_render_uses_shell_or_concurrent_fallback,
-            "双路并发：优先真实外壳，失败或超时复用 API 回退，取消未选中的任务",
+            "双路并发优先使用真实外壳，失败或超时时复用 API 回退并取消未选中的任务",
         ),
-        (_test_cancel_cleans_both_template_renderers, "取消模板预览时收尾两条渲染链并释放发送者状态"),
-        (_test_template_preload_is_cached_until_clicked, "预载只缓存图片，点击才发送且不重复渲染"),
+        (_test_cancel_cleans_both_template_renderers, "取消模板预览时结束 2 条渲染任务并释放发送者状态"),
+        (_test_template_preload_is_cached_until_clicked, "预加载仅缓存图片，点击按钮后发送且避免重复渲染"),
         (_test_shell_fragment_preserves_site_container, "真实外壳保留站点内容层级，共享 CSS 面板和水印，移除用户脚本"),
         (
             _test_remote_shell_keeps_ancestors_and_rejects_other_origins,
-            "远端渲染保留皮肤祖先 DOM，清理原正文与脚本，拒绝站外外壳",
+            "远程渲染保留皮肤祖先 DOM，清理原正文与脚本，拒绝站外外壳",
         ),
     ]:
         await tester.test(function, note)

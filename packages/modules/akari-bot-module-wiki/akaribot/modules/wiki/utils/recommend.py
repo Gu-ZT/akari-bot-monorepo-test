@@ -9,9 +9,9 @@ RECOMMENDED_WIKIS: list[tuple[str, str]] = [
 
 
 def get_recommend_button_data() -> list[ButtonRows]:
-    """构造推荐 Wiki 的按钮数据，每个元素为一行按钮。
+    """构造推荐 Wiki 的按钮行列表。
 
-    :return: 按钮数据，键为按钮文本，值为点击后发出的命令。
+    :return: 按行排布的按钮数据列表，每个按钮绑定对应的设置命令。
     """
     return arrange_buttons([(name, f"{command_prefix[0]}wiki set {url}") for name, url in RECOMMENDED_WIKIS])
 

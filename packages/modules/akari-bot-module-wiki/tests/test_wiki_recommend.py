@@ -67,7 +67,7 @@ async def _test_button_rows_are_split():
         wikis = [(f"Wiki {i}", f"https://example{i}.invalid/api.php") for i in range(count)]
         with patch("akaribot.modules.wiki.utils.recommend.RECOMMENDED_WIKIS", wikis):
             rows = get_recommend_button_data()
-        # 7 个按钮在上限 3 的约束下划分为 3 行，余数分配至首行。
+        # 7 个按钮在每行上限 3 个的约束下划分为 3 行，余数分配至首行。
         return [len(row.buttons) for row in rows] == [3, 2, 2]
 
     except Exception:

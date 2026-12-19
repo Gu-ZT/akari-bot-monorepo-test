@@ -410,7 +410,7 @@ class WikiLib:
         )
 
     async def check_wiki_info_from_database_cache(self):
-        """从数据库缓存读取 wiki 信息。按 URL 路径区分语言的站点，缓存结果可能不准确。"""
+        """从数据库缓存读取 Wiki 信息。对于按 URL 路径区分语言的站点，缓存结果可能不准确。"""
         parse_url = urllib.parse.urlparse(self.url)
         get = await WikiSiteInfo.get_like_this(parse_url.scheme + "://" + parse_url.netloc)
         if get:
@@ -525,7 +525,7 @@ class WikiLib:
             return str(I18NContext("wiki.message.utils.wikilib.error.text_too_long"))
         if section:
             for i in range(1, 7):  # 标题层级 H1 至 H6。
-                s = re.split(r"(.*" + "#" * i + r"[^#].*\[.*?])", t, re.M | re.S)  # 形如“### 章节 [锚点]”的一行。
+                s = re.split(r"(.*" + "#" * i + r"[^#].*\[.*?])", t, re.M | re.S)  # 形如 `### 章节 [锚点]` 的标题行。
                 ls = len(s)
                 if ls > 1:  # 匹配标题行时截取该章节。
                     ii = 0
@@ -815,11 +815,11 @@ class WikiLib:
 
         :param title: 页面标题，为 None 时使用 pageid。
         :param pageid: 页面 ID。
-        :param inline: 是否为 inline 模式。
+        :param inline: 是否为内联模式。
         :param lang: 请求的对应语言版本。
         :param _doc: 是否为文档模式，仅用于内部递归调用判断。
         :param _tried: 尝试 InterWiki 跳转的次数，仅用于内部递归调用判断。
-        :param _explicit: 其中由标题明确指定的 InterWiki 跳转次数，仅用于内部递归调用判断。
+        :param _explicit: 由标题明确指定的 InterWiki 跳转次数，仅用于内部递归调用判断。
         :param _prefix: InterWiki 前缀，仅用于内部递归调用判断。
         :param _iw: 是否为 InterWiki 模式，仅用于内部递归调用判断。
         :param _search: 是否为搜索模式，仅用于内部递归调用判断。
@@ -922,7 +922,6 @@ class WikiLib:
                 args="".join(arg_list),
                 interwiki_prefix=_prefix,
             )
-            # 标题包含 # 但未解析出章节时标记为无效章节。
             page_info.selected_section = selected_section
             if not selected_section and has_section:
                 page_info.invalid_section = True
@@ -952,7 +951,7 @@ class WikiLib:
                 "pageids": pageid,
             }
         else:
-            # 未提供标题与页面 ID 时返回带站点首页链接的空 PageInfo。
+            # 未提供标题与页面 ID 时返回附带站点首页链接的空 PageInfo。
             return PageInfo(
                 title="",
                 link=self.wiki_info.articlepath.replace("$1", ""),
@@ -961,7 +960,7 @@ class WikiLib:
                 templates=[],
             )
 
-        # 扩展提供 TextExtracts 且未定位章节时使用 extracts 获取摘要。
+        # 站点启用 TextExtracts 扩展且未指定章节时，使用 extracts 获取摘要。
         use_textextracts = "TextExtracts" in self.wiki_info.extensions
 
         is_template_doc = _doc or (title and title.endswith("/doc"))
@@ -978,7 +977,7 @@ class WikiLib:
                 }
             )
         else:
-            # 摘要必须通过本机解析 Wikitext 生成，随主查询获取内容可以避免额外发起一次请求。
+            # 摘要必须通过本机解析 Wikitext 生成，随主查询获取内容可以避免额外发起 1 次请求。
             # rvslots 自 MediaWiki 1.32 起提供，更低版本会忽略该参数并返回旧版结构，
             # 因此读取时需要兼容 2 种结构。
             query_props += ["revisions", "pageprops"]
@@ -1056,7 +1055,7 @@ class WikiLib:
                 elif "missing" in page_raw:
                     if "title" in page_raw:
                         if "known" in page_raw:
-                            # 已确认页面缺失时跳过摘要提取，仅拼接链接。
+                            # 页面标记为缺失但已知存在时跳过摘要提取，仅拼接链接。
                             full_url = (
                                 re.sub(
                                     r"\$1",
@@ -1079,7 +1078,7 @@ class WikiLib:
                                 and split_title[0] in self.wiki_info.namespaces_local
                                 and self.wiki_info.namespaces_local[split_title[0]] == "Template"
                             ):
-                                # 模板命名空间下移除前缀重新解析。
+                                # 模板页面不存在时，移除命名空间前缀后尝试查询同名普通页面。
                                 rstitle = ":".join(split_title[1:]) + page_info.args
                                 reparse = await self.parse_page_info(rstitle)
                                 page_info.before_page_property = "template"
@@ -1210,7 +1209,7 @@ class WikiLib:
                                 except Exception:
                                     Logger.exception("Failed to check Wiki manual section anchor: ")
 
-                    # 特殊页面没有正文与跨语言链接，直接按标题拼接链接。
+                    # 特殊页面无正文与跨语言链接，直接按标题拼接链接。
                     if "special" in page_raw:
                         full_url = (
                             re.sub(
@@ -1411,7 +1410,7 @@ class WikiLib:
                     iw_title = iw_title.group(1)
                     _iw = True
 
-                    # MediaWiki 的 iwurl 会返回已经解析过全域、本站点与转发规则的完整 URL。
+                    # MediaWiki 的 iwurl 会返回已经解析过全域、当前站点与转发规则的完整 URL。
                     # siteinfo.interwikimap 不一定包含扩展提供的全域前缀，因此仅将缓存映射作为兼容备用方案。
                     if not (get_iw := i.get("url") or self.wiki_info.interwiki.get(i["iw"])):
                         raise InvalidWikiError(
