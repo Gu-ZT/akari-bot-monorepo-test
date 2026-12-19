@@ -8,9 +8,15 @@
 
 <CommandUsage usage="convert <from_val> <to_unit>" :params="['from_val=带单位的数值，如 100km', 'to_unit=目标单位，如 m']" permission="public" :aliases="['conv', 'unit']" />
 
-此命令用于将包含单位的数值转换为目标单位。`<from_val>` 中数值与单位连写，`<to_unit>` 仅填写单位，例如 `convert 100km m`。
+此命令用于将包含单位的数值换算为目标单位。
 
-表达式与单位名称均区分大小写，例如 `km` 与 `KM` 含义不同。表达式无法解析、量纲不匹配或单位无法识别时，此命令统一返回转换失败提示。
+说明：
+
+- `<from_val>` 中的数值与单位需要连写，`<to_unit>` 仅用于指定目标单位，例如 `~convert 100km m`。
+- 表达式与单位名称均区分大小写，例如 `mm`（毫米）与 `Mm`（兆米）表示不同单位。
+- 表达式无法解析、量纲不匹配或单位无法识别时，此命令统一返回换算失败的提示。
+
+示例：
 
 <ChatExample
   :log="[

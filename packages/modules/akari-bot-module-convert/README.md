@@ -6,6 +6,8 @@
 
 Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
 
+请运行以下命令安装此模块：
+
 ```sh
 pip install akari-bot-module-convert
 ```
