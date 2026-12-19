@@ -1,10 +1,10 @@
 # akari-bot-module-coin
 
-按权重抛掷任意枚硬币。
+`akari-bot-module-coin` 为 AkariBot 提供 `coin` 模块，用于按配置的权重抛掷 1 枚或多枚硬币。
 
 ## 安装
 
-Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。运行以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-coin

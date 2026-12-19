@@ -6,7 +6,7 @@
     "coin.message.all.stand": "…全都立起来了？！",
     "coin.message.all.tail": "…全是反面！",
     "coin.message.invalid.amount": "无效的硬币数量。",
-    "coin.message.invalid.out_of_range": "你最多仅能抛 ${max} 枚硬币。",
+    "coin.message.invalid.out_of_range": "你最多可以抛 ${max} 枚硬币。",
     "coin.message.mix.head": "…有 ${head} 枚是正面",
     "coin.message.mix.head_and_tail": "…有 ${head} 枚是正面，${tail} 枚是反面",
     "coin.message.mix.prompt": "你抛了 ${count} 枚硬币，其中…",
@@ -17,8 +17,8 @@
     "coin.message.single.prompt": "你抛了 1 枚硬币…",
     "coin.message.single.stand": "…它立起来了！",
     "coin.message.single.tail": "…是反面！",
-    "config.comments.module_coin.coin_facedown_weight": "coin 模块抛掷硬币时反面的权重。",
-    "config.comments.module_coin.coin_faceup_weight": "coin 模块抛掷硬币时正面的权重。",
-    "config.comments.module_coin.coin_limit": "coin 模块可以抛掷硬币的数量上限。",
-    "config.comments.module_coin.coin_stand_weight": "coin 模块抛掷硬币时立起的权重。"
+    "config.comments.module_coin.coin_facedown_weight": "抛掷硬币时反面的权重。",
+    "config.comments.module_coin.coin_faceup_weight": "抛掷硬币时正面的权重。",
+    "config.comments.module_coin.coin_limit": "单次抛掷硬币的数量上限。",
+    "config.comments.module_coin.coin_stand_weight": "抛掷硬币时立起的权重。"
 }
