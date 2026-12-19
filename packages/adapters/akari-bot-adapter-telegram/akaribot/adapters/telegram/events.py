@@ -32,7 +32,7 @@ async def member_joined(
 
 
 async def handle_new_chat_members(message, bot_id: str | int, ignored_sender: list[str]):
-    """逐个分派一条 Telegram 服务消息中包含的新成员。"""
+    """处理 Telegram 群组新成员加入服务消息，为每名新成员分别派发加入事件。"""
     if message.chat.type not in {"group", "supergroup"}:
         return
 

@@ -22,7 +22,7 @@ def build_telegram_button_markup(
     action_texts: list[ActionTextElement] | None = None,
     supports_inline_queries: bool = True,
 ) -> InlineKeyboardMarkup | None:
-    """将常规按钮和 ActionText 转换为 Telegram 内联键盘。"""
+    """将常规按钮与操作文本转换为 Telegram 内联键盘。"""
     registered_rows = register_button_rows(button_rows, allowed_sender_id)
     inline_keyboard = [
         [
@@ -65,7 +65,7 @@ def build_telegram_button_markup(
 
 
 def remove_selected_button(markup: InlineKeyboardMarkup, callback_data: str) -> InlineKeyboardMarkup | None:
-    """从键盘中仅移除指定 callback_data 的按钮。"""
+    """从内联键盘中仅移除指定 callback_data 的按钮。"""
     rows = [[button for button in row if button.callback_data != callback_data] for row in markup.inline_keyboard]
     rows = [row for row in rows if row]
     if not rows:

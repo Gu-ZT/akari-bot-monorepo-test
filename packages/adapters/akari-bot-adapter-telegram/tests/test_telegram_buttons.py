@@ -209,19 +209,19 @@ async def _test_inline_query_handler_answers_personally_without_cache():
 
 @func_case
 async def test_telegram_buttons(tester: Tester):
-    """Telegram 按钮组件。"""
+    """Telegram 按钮组件测试。"""
     await tester.test(_test_markup_layout_and_tokens, "按钮布局与 token")
     await tester.test(_test_link_buttons_use_native_urls, "链接使用原生 URL 按钮")
     await tester.test(_test_removes_only_selected_and_empty_row, "仅移除当前按钮并清理空行")
-    await tester.test(_test_removing_last_button_returns_none, "移除最后按钮后清空键盘")
-    await tester.test(_test_action_text_uses_inline_query, "ActionText 使用当前聊天 Inline Query")
-    await tester.test(_test_action_text_falls_back_to_copy, "未启用 Inline Mode 时复制命令")
+    await tester.test(_test_removing_last_button_returns_none, "移除最后一个按钮后清空内联键盘")
+    await tester.test(_test_action_text_uses_inline_query, "操作文本使用当前聊天的行内查询")
+    await tester.test(_test_action_text_falls_back_to_copy, "未启用行内模式时回退为复制按钮")
     await tester.test(_test_own_inline_message_detection, "识别当前机器人代发消息")
-    await tester.test(_test_channel_uses_copy_fallback, "频道场景使用复制降级")
-    await tester.test(_test_callback_native_permission_uses_clicking_user, "原生权限使用点击用户")
-    await tester.test(_test_successful_callback_routes_message, "合法点击回流消息")
-    await tester.test(_test_callback_without_message_is_rejected, "无聊天上下文时拒绝点击")
-    await tester.test(_test_forbidden_callback_does_not_route_message, "无权限点击不回流消息")
+    await tester.test(_test_channel_uses_copy_fallback, "频道场景回退为复制按钮")
+    await tester.test(_test_callback_native_permission_uses_clicking_user, "原生权限校验采用按钮点击发起者")
+    await tester.test(_test_successful_callback_routes_message, "有效按钮点击触发消息处理流程")
+    await tester.test(_test_callback_without_message_is_rejected, "缺少聊天上下文时拒绝按钮点击")
+    await tester.test(_test_forbidden_callback_does_not_route_message, "无权限点击时拒绝触发消息处理")
     await tester.test(_test_unrelated_callback_is_ignored, "忽略非按钮回调")
-    await tester.test(_test_inline_query_handler_answers_personally_without_cache, "Inline Query 不缓存且仅用户可见")
+    await tester.test(_test_inline_query_handler_answers_personally_without_cache, "行内查询响应禁用缓存且仅发起者可见")
     return tester

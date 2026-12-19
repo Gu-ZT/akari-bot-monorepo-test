@@ -1,4 +1,4 @@
 schema = 1
 title = "Telegram"
-summary = "通过 Telegram Bot API 长轮询接入私聊与群组。"
+summary = "通过 Telegram Bot API 长轮询接入私聊、群组、超级群组与频道。"
 order = 500
