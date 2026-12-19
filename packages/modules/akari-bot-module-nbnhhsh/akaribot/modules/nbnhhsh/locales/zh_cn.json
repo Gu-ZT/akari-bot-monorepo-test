@@ -1,6 +1,6 @@
 {
-    "nbnhhsh.help.desc": "能不能好好说话？拼音首字母缩写转义工具。",
-    "nbnhhsh.help": "输入包含首字母缩写的文字以获取含义。",
+    "nbnhhsh.help.desc": "能不能好好说话？拼音首字母缩写查询工具。",
+    "nbnhhsh.help": "输入包含拼音首字母缩写的文本以查询含义。",
     "nbnhhsh.message.guess": "有可能是：${term}",
-    "nbnhhsh.message.not_found": "没有匹配到拼音首字母缩写。"
+    "nbnhhsh.message.not_found": "未匹配到拼音首字母缩写。"
 }
