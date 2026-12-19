@@ -20,7 +20,7 @@ from akaribot.core.api import (
 )
 from .coloring import element_colors
 
-ID_RANGE_MAX = 200000000  # PubChem CID 随机取值的上界。
+ID_RANGE_MAX = 200000000  # 随机选取 PubChem CID 的上限。
 
 pubchem_link = "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
 
@@ -143,7 +143,7 @@ element_lists = [
     "U",
     "Y",
     "W",
-]  # 该顺序使双字母元素符号优先匹配，调整顺序会导致解析失配。
+]  # 双字母元素符号排在单字母符号之前，避免前缀匹配错误拆分元素符号。
 
 
 def parse_elements(formula: str) -> dict:
@@ -360,7 +360,7 @@ async def chemical_code(msg: Bot.MessageSession, id: int | None = None, random_m
                     play_state.disable()
                     await msg.finish(I18NContext("chemical_code.message.timeup", answer=play_state.get("answer")))
                 else:
-                    await msg.sleep(1)  # 防止发送冲突。
+                    await msg.sleep(1)  # 按秒轮询超时状态，以便对局提前结束时及时退出。
                     await timer(start)
 
         if not captcha_mode:

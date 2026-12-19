@@ -1,10 +1,12 @@
 # akari-bot-module-chemical_code
 
-提供根据化合物结构图猜测分子式的互动游戏。
+`akari-bot-module-chemical_code` 为 AkariBot 提供根据化合物结构图猜测分子式的互动游戏。
 
 ## 安装
 
 Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+
+运行以下命令安装该包：
 
 ```sh
 pip install akari-bot-module-chemical_code
