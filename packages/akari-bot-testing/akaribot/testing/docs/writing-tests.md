@@ -88,7 +88,7 @@ async def _(msg: Bot.MessageSession, word: str):
 集成测试直接调用生产解析器 `akaribot/core/builtins/parser/message.py` 中的 `parser()`，会话对象由 `akaribot/testing/mock/session.py` 的 `MockMessageSession` 提供。`run_test_case()` 在消息进入解析器前准备好默认测试状态：
 
 - 为测试发送者设置超级用户标记。
-- 在测试场景中一次性启用全部模块，使 `~coin` 等命令可以直接发送。
+- 在测试场景中一次性启用全部模块，使 <CommandInline command="coin" /> 等命令可以直接发送。
 - 通过测试配置停用服务条款（ToS），防止连续命令触发频率限制。
 
 需要验证平台过滤、模块启用状态或权限判定时，可以为 `tester.integrate()` 或 `@case` 传入下列关键字参数（省略时保持默认行为）：

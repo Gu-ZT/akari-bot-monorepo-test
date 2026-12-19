@@ -92,7 +92,7 @@ async def _(msg: Bot.MessageSession):
 说明：
 
 - `module()` 声明模块名称与帮助简介。
-- `@greet.command()` 未传入模板时注册默认命令，调用形式为 `~greet`。
+- `@greet.command()` 未传入模板时注册默认命令，调用形式为 <CommandInline command="greet" />。
 - `msg.finish()` 发送 `I18NContext` 渲染的本地化文案并结束当前会话。
 
 打开 `locales/zh_cn.json`，将默认问候语修改为中文。
@@ -132,7 +132,7 @@ async def test_greet_default(tester: Tester):
 1. 按 `i` 键打开安装对话框，输入输出区显示的包绝对路径。
 2. 选择“下一步”并选用“可编辑安装本地目录”。可编辑安装直接引用源码，后续修改代码无需重复安装。
 3. 实例运行时模块会自动加载，未运行时在下次启动时加载。
-4. 在聊天中由场景管理员发送 `~module enable greet` 启用模块。修改源码后可重启实例，或由超级用户执行 `~module reload greet` 立即重载。
+4. 在聊天中由场景管理员发送 <CommandInline command="module enable greet" /> 启用模块。修改源码后可重启实例，或由超级用户执行 <CommandInline command="module reload greet" /> 立即重载。
 
 启用后在聊天中测试效果：
 
@@ -145,11 +145,11 @@ async def test_greet_default(tester: Tester):
   ]"
 />
 
-若发送 `~greet` 后无响应，请按以下顺序排查：
+若发送 <CommandInline command="greet" /> 后无响应，请按以下顺序排查：
 
 - **确认已安装**：在 TUI“模块”页按 `/` 键搜索 `greet`，核对安装与加载状态。
-- **确认已启用**：在会话中发送 `~module list` 查看当前场景是否已启用。
-- **确认已重载**：修改代码或文案后执行 `~module reload greet` 或重启实例。
+- **确认已启用**：在会话中发送 <CommandInline command="module list" /> 查看当前场景是否已启用。
+- **确认已重载**：修改代码或文案后执行 <CommandInline command="module reload greet" /> 或重启实例。
 
 ## 第二步：为 `greet` 添加别名、参数与选项
 
@@ -176,7 +176,7 @@ async def _(msg: Bot.MessageSession, name: str, loud: bool = False):
     await msg.finish(I18NContext(key, name=name))
 ```
 
-在聊天中可以按以下方式触发（也支持直接使用别名 `~hi`）：
+在聊天中可以按以下方式触发（也支持直接使用别名 <CommandInline command="hi" />）：
 
 <ChatExample
   :log="[
@@ -241,7 +241,7 @@ async def _(msg: Bot.MessageSession, token: str):
 from akaribot.core.api import Bot, I18NContext, WaitCancelException
 ```
 
-### 等待确认（`~greet reset`）
+### 等待确认（<CommandInline command="greet reset" />）
 
 清空用户的自定义问候语前，先通过 `wait_confirm()` 确认。不可逆操作可传入 `confirm_token`，要求用户原样回复这个口令。
 
@@ -273,7 +273,7 @@ async def _(msg: Bot.MessageSession):
   ]"
 />
 
-### 收集下一条消息（`~greet rename`）
+### 收集下一条消息（<CommandInline command="greet rename" />）
 
 调用 `wait_next_message()` 收集用户在下一条消息中输入的称呼。等待期间用户发送的其他命令仍会正常执行，等待状态会持续保持，直至收到非命令消息或超时。
 
@@ -307,7 +307,7 @@ async def _(msg: Bot.MessageSession):
   ]"
 />
 
-### 引用回复与任意成员抢答（`~greet apply` / `~greet quiz`）
+### 引用回复与任意成员抢答（<CommandInline command="greet apply" /> / <CommandInline command="greet quiz" />）
 
 `wait_reply()` 要求用户引用机器人的提示消息回复。平台不支持引用回复时，框架会自动转为等待下一条消息，传入 `all_=True` 可允许任意成员回复。
 
@@ -596,7 +596,7 @@ provides_modules = ["greet"]
 
 ### 常用业务工具
 
-核心库内置了冷却、花瓣积分与小游戏状态 3 个高频工具，可直接在命令中调用。例如，为 `~greet` 加上 30 秒冷却：
+核心库内置了冷却、花瓣积分与小游戏状态 3 个高频工具，可直接在命令中调用。例如，为 <CommandInline command="greet" /> 加上 30 秒冷却：
 
 ```python
 from akaribot.core.api import Bot, CoolDown, I18NContext

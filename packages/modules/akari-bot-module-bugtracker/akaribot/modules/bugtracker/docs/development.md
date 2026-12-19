@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-bugtracker
 ```
 
-安装后，管理员可以在会话中执行 `~module enable bugtracker` 启用模块。
+安装后，管理员可以在会话中执行 <CommandInline command="module enable bugtracker" /> 启用模块。
 
 ## 配置项
 

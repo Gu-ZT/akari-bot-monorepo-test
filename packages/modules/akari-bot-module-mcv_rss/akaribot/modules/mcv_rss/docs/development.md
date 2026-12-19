@@ -20,7 +20,7 @@ akaribot module add akari-bot-module-mcv_rss
 
 其中 `mcv-rss` 负责 Java 版正式版与快照推送，`mcbv-rss` 负责基岩版商店版本推送。
 
-若需要在会话中接收推送，管理员可以执行 `~module enable mcv-rss` 或 `~module enable mcbv-rss` 启用对应模块。仅已启用对应模块的会话会收到推送消息。
+若需要在会话中接收推送，管理员可以执行 <CommandInline command="module enable mcv-rss" /> 或 <CommandInline command="module enable mcbv-rss" /> 启用对应模块。仅已启用对应模块的会话会收到推送消息。
 
 ## 配置项
 

@@ -8,7 +8,7 @@
 
 <CommandUsage :usage="['dice', 'dice <dices> [<dc>]']" :params="['dices=骰子投掷表达式', 'dc=判定成功的目标值']" permission="public" :aliases="['rd', 'roll']" />
 
-此命令用于投掷骰子。未提供参数时，机器人会投掷 1 枚当前会话的默认骰子。使用无参数投掷前，需要先由管理员执行 `~dice set` 设置默认面数。
+此命令用于投掷骰子。未提供参数时，机器人会投掷 1 枚当前会话的默认骰子。使用无参数投掷前，需要先由管理员执行 <CommandInline command="dice set" /> 设置默认面数。
 
 传入 `<dices>` 时按表达式投掷，`<dc>` 为可选的判定目标值。表达式支持以下写法：
 

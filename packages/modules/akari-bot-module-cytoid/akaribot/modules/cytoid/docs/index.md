@@ -18,7 +18,7 @@ hero:
 
 此命令用于查询 Cytoid 玩家资料，返回头像图片，以及经验、等级、Rating 与评级分布。未提供用户名时，机器人查询你绑定的账号。
 
-若未绑定账号，机器人会提示你先执行 `~cytoid bind`。指定的用户名不存在时，机器人返回未找到对应用户的提示。
+若未绑定账号，机器人会提示你先执行 <CommandInline command="cytoid bind" />。指定的用户名不存在时，机器人返回未找到对应用户的提示。
 
 示例：
 
@@ -50,7 +50,7 @@ hero:
 
 此命令用于生成 B30 成绩图片，展示最多 30 条最佳成绩记录。未提供用户名时，机器人查询你绑定的账号。
 
-若未绑定账号，机器人会提示你先执行 `~cytoid bind`。指定的用户名不存在时，机器人返回未找到对应用户的提示。
+若未绑定账号，机器人会提示你先执行 <CommandInline command="cytoid bind" />。指定的用户名不存在时，机器人返回未找到对应用户的提示。
 
 示例：
 
@@ -65,9 +65,9 @@ hero:
 
 <CommandUsage usage="cytoid r10 [<username>]" :params="['username=Cytoid 用户名']" permission="public" :aliases="['ctd r10']" />
 
-此命令用于生成 R10 成绩图片，展示最近 60 天内最多 10 条成绩记录，参数用法与 `~cytoid b30` 相同。
+此命令用于生成 R10 成绩图片，展示最近 60 天内最多 10 条成绩记录，参数用法与 <CommandInline command="cytoid b30" /> 相同。
 
-若未绑定账号，机器人同样会提示你先执行 `~cytoid bind`。指定的用户名不存在时，机器人返回未找到对应用户的提示。
+若未绑定账号，机器人同样会提示你先执行 <CommandInline command="cytoid bind" />。指定的用户名不存在时，机器人返回未找到对应用户的提示。
 
 示例：
 
@@ -97,7 +97,7 @@ hero:
 
 <CommandUsage usage="cytoid unbind" permission="public" :aliases="['ctd unbind']" />
 
-此命令用于解除你的 Cytoid 账号绑定。解绑后，若查询时未提供用户名，你需要先重新执行 `~cytoid bind`。
+此命令用于解除你的 Cytoid 账号绑定。解绑后，若查询时未提供用户名，你需要先重新执行 <CommandInline command="cytoid bind" />。
 
 示例：
 

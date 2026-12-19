@@ -24,7 +24,7 @@
 - `twitter.com/<用户>/status/<推文 ID>`
 - `x.com/<用户>/status/<推文 ID>`
 
-自动识别的返回内容与 `~tweet` 命令一致。
+自动识别的返回内容与 <CommandInline command="tweet" /> 命令一致。
 
 示例：
 

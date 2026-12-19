@@ -19,4 +19,4 @@
 
 <CommandUsage usage="wolframalpha ask <question>" :params="['question=需要以简短文本回答的问题']" permission="public" :aliases="['wolfram ask', 'wa ask']" />
 
-此命令用于将问题提交至 WolframAlpha，以简短文本形式返回解答。遇到敏感查询或 WolframAlpha 无法理解问题时，机器人的处理方式与 `~wolframalpha` 命令相同。
+此命令用于将问题提交至 WolframAlpha，以简短文本形式返回解答。遇到敏感查询或 WolframAlpha 无法理解问题时，机器人的处理方式与 <CommandInline command="wolframalpha" /> 命令相同。

@@ -119,7 +119,7 @@ order: 16
 
 <CommandUsage usage="set sender data edit <user> <k> <v>" :params="['user=带平台前缀的用户完整 ID', 'k=用户数据键名', 'v=新值，JSON、布尔值或字符串']" permission="superuser" />
 
-此命令写入用户数据，值的解析规则与 `~set target data edit` 保持一致。
+此命令写入用户数据，值的解析规则与 <CommandInline command="set target data edit" /> 保持一致。
 
 <ChatExample
   scope="qq.group"

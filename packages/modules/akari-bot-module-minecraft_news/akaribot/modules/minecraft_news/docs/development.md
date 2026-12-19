@@ -22,7 +22,7 @@ akaribot module add akari-bot-module-minecraft_news
 
 其中 `minecraft-news` 负责推送 Minecraft 官网新闻，`feedback-news` 负责推送 Minecraft Feedback 更新记录。
 
-若需要启用对应模块，管理员可以在目标会话中执行 `~module enable minecraft-news` 或 `~module enable feedback-news`。2 个模块互相声明对方为推荐模块，启用其中一个时，机器人会提示启用另一个。
+若需要启用对应模块，管理员可以在目标会话中执行 <CommandInline command="module enable minecraft-news" /> 或 <CommandInline command="module enable feedback-news" />。2 个模块互相声明对方为推荐模块，启用其中一个时，机器人会提示启用另一个。
 
 ## 配置项
 

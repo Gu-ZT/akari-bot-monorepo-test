@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-mcserver
 ```
 
-安装完成后，管理员可以在会话中执行 `~module enable mcserver` 启用模块。
+安装完成后，管理员可以在会话中执行 <CommandInline command="module enable mcserver" /> 启用模块。
 
 ## 配置项
 

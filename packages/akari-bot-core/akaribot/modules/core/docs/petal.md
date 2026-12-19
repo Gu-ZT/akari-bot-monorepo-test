@@ -27,7 +27,7 @@ order: 42
 
 <CommandUsage usage="petal sign" permission="public" :aliases="['sign', 'petals sign']" />
 
-此命令用于每日签到，签到后获取花瓣。场景管理员可以通过 `~setup sign false` 停用签到功能。签到功能停用时返回停用提示，当日已签到则返回已签到提示。
+此命令用于每日签到，签到后获取花瓣。场景管理员可以通过 <CommandInline command="setup sign false" /> 停用签到功能。签到功能停用时返回停用提示，当日已签到则返回已签到提示。
 
 <ChatExample
   :messages="[

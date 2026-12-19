@@ -31,7 +31,7 @@ class MyModuleData(DBModel):
 
 - 继承 `DBModel` 后，可直接通过 `get_by_target_id()` 与 `get_by_sender_id()` 按会话或 Union 查询记录。
 - 新增数据表必须在所属成员包 `manifest.toml` 的 `owned_tables` 中声明，以便清理数据时识别数据表所属的包。
-- 框架启动时会自动收集各成员包中的 `DBModel` 并注册至 `models` 应用，`~database` 命令据此展示表结构。
+- 框架启动时会自动收集各成员包中的 `DBModel` 并注册至 `models` 应用，<CommandInline command="database" /> 命令据此展示表结构。
 
 ## Union 实体与并发写入
 

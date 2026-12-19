@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-arcaea_rss
 ```
 
-安装后，管理员在需要接收推送的会话中执行 `~module enable arcaea-rss` 启用此模块。机器人仅向已启用此模块的会话推送消息。
+安装后，管理员在需要接收推送的会话中执行 <CommandInline command="module enable arcaea-rss" /> 启用此模块。机器人仅向已启用此模块的会话推送消息。
 
 ## 配置项
 

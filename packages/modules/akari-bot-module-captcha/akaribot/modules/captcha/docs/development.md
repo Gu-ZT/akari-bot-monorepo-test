@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-captcha
 ```
 
-安装后，管理员需要在群聊中执行 `~module enable captcha` 启用模块。验证命令 `~captcha token` 声明为免启用命令，即使当前场景未启用此模块，用户也可以直接执行该命令。
+安装后，管理员需要在群聊中执行 <CommandInline command="module enable captcha" /> 启用模块。验证命令 <CommandInline command="captcha token" /> 声明为免启用命令，即使当前场景未启用此模块，用户也可以直接执行该命令。
 
 ## 配置项
 

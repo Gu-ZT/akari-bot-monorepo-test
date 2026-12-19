@@ -12,8 +12,8 @@
 
 说明：
 
-- `<name>` 包含 `/` 时，按 `所有者/仓库名称` 查询仓库信息，结果与 `~github repo` 相同。
-- `<name>` 未包含 `/` 时，按用户名或组织名称查询公开资料，结果与 `~github user` 相同。
+- `<name>` 包含 `/` 时，按 `所有者/仓库名称` 查询仓库信息，结果与 <CommandInline command="github repo" /> 相同。
+- `<name>` 未包含 `/` 时，按用户名或组织名称查询公开资料，结果与 <CommandInline command="github user" /> 相同。
 - 未找到对应的仓库、用户或组织时，返回目标不存在的提示。
 
 示例：

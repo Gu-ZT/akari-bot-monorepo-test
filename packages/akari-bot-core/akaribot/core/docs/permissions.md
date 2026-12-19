@@ -26,7 +26,7 @@ demo = module("demo", required_admin=True)
 
 说明：
 
-- 非基础模块仍需要在场景内执行 `~module enable` 后才可使用。声明了 `required_superuser=True` 的模块仅允许超级用户启用。
+- 非基础模块仍需要在场景内执行 <CommandInline command="module enable" /> 后才可使用。声明了 `required_superuser=True` 的模块仅允许超级用户启用。
 - 声明了 `available_without_enable=True` 的命令不受场景启用状态限制。
 
 ### 命令级权限
@@ -62,7 +62,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 说明：
 
 - `event` 与 `regex` 模块自动附带 `can_read_all_messages`，`rss` 模块自动附带 `can_send_proactive_messages`。
-- 仅当平台明确返回 `False` 时判定为缺少权限，返回 `None` 或查询失败时按未知状态放行。`~module enable all` 会跳过缺少机器人权限的模块。
+- 仅当平台明确返回 `False` 时判定为缺少权限，返回 `None` 或查询失败时按未知状态放行。<CommandInline command="module enable all" /> 会跳过缺少机器人权限的模块。
 
 ## 运行时管理与授权
 
@@ -74,9 +74,9 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 | 命令 | 说明 |
 | --- | --- |
-| `~admin add <user>` | 添加场景自定义管理员（需要与发送者处于同一平台，已是原生管理员时拒绝） |
-| `~admin remove <user>` | 移除场景自定义管理员（移除自己时要求确认） |
-| `~admin list` | 列出当前场景的自定义管理员 |
+| <CommandInline command="admin add <user>" /> | 添加场景自定义管理员（需要与发送者处于同一平台，已是原生管理员时拒绝） |
+| <CommandInline command="admin remove <user>" /> | 移除场景自定义管理员（移除自己时要求确认） |
+| <CommandInline command="admin list" /> | 列出当前场景的自定义管理员 |
 
 ### 超级用户与基础超级用户
 
@@ -84,8 +84,8 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 | 命令 | 说明 |
 | --- | --- |
-| `~superuser add <user>` | 标记为超级用户（数据库中尚无记录时先交互确认并初始化 Union） |
-| `~superuser remove <user>` | 撤销超级用户标志（移除自己时要求确认） |
+| <CommandInline command="superuser add <user>" /> | 标记为超级用户（数据库中尚无记录时先交互确认并初始化 Union） |
+| <CommandInline command="superuser remove <user>" /> | 撤销超级用户标志（移除自己时要求确认） |
 
 `base_superuser` 仅能通过 `config.toml` 的 `[config]` 配置表维护（支持列表或单个字符串）。
 
@@ -93,7 +93,7 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 <NoticeBox type="danger" title="谨慎授予超级用户">
 
-超级用户可以执行 `~config`、`~eval`、`~restart`、`~module unload` 等高危命令，也可以通过 `~auth` 转授模块权限。
+超级用户可以执行 <CommandInline command="config" />、<CommandInline command="eval" />、<CommandInline command="restart" />、<CommandInline command="module unload" /> 等高危命令，也可以通过 <CommandInline command="auth" /> 转授模块权限。
 
 该权限仅应授予具备机器人后端与配置文件访问权限的人员。
 
@@ -105,9 +105,9 @@ demo = module("demo", required_bot_permissions=["can_manage_messages"])
 
 | 命令 | 说明 |
 | --- | --- |
-| `~auth add <user> <module>` | 授予指定模块的超级用户执行权（要求确认口令，按模块名称匹配） |
-| `~auth remove <user> <module>` | 撤销当前发送者授予的权限 |
-| `~auth list <user>` | 列出该用户持有的模块授权 |
+| <CommandInline command="auth add <user> <module>" /> | 授予指定模块的超级用户执行权（要求确认口令，按模块名称匹配） |
+| <CommandInline command="auth remove <user> <module>" /> | 撤销当前发送者授予的权限 |
+| <CommandInline command="auth list <user>" /> | 列出该用户持有的模块授权 |
 
 授权记录保存在 `SenderUnionInfo.sender_data["module_auth"]`。授权者不再具备超级用户身份时，其授予的权限自动失效。
 

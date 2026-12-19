@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-ncmusic
 ```
 
-安装后，管理员需要在会话中执行 `~module enable ncmusic` 启用模块。
+安装后，管理员需要在会话中执行 <CommandInline command="module enable ncmusic" /> 启用模块。
 
 ## 配置项
 
@@ -39,7 +39,7 @@ akaribot module add akari-bot-module-ncmusic
 
 此模块的命令对所有用户开放，声明的支持语言为简体中文（`zh_cn`）。
 
-命令 `~ncmusic <sid>` 仅对 QQ 群聊与 QQ 私聊开放，其他平台可以使用 `~ncmusic search` 与 `~ncmusic info`。音乐卡片仅在 QQ 平台发送，且需要启用 `ncmusic_enable_card`，格式为 `[CQ:music,type=163,id=<sid>]`。
+命令 <CommandInline command="ncmusic <sid>" /> 仅对 QQ 群聊与 QQ 私聊开放，其他平台可以使用 <CommandInline command="ncmusic search" /> 与 <CommandInline command="ncmusic info" />。音乐卡片仅在 QQ 平台发送，且需要启用 `ncmusic_enable_card`，格式为 `[CQ:music,type=163,id=<sid>]`。
 
 ## 数据表
 

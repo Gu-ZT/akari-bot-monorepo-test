@@ -109,7 +109,7 @@ command_prefix = ["!"]  # 仅覆盖这一项，其余键沿用全局值
 ### 只读约束与文件锁
 
 - 守护进程启动子进程前设置 `AKARI_CONFIG_READONLY=1`，平台进程与 Server 仅可读取配置。缺失项仅在初始化前阶段（`pre-init`）自动补充。
-- 在只读进程中调用 `write()` 或 `save()` 会抛出 `ConfigOperationError`。`edit_write()` 与 `edit_delete()` 仅限 `~config` 命令与启动密钥初始化等明确授权场景调用。
+- 在只读进程中调用 `write()` 或 `save()` 会抛出 `ConfigOperationError`。`edit_write()` 与 `edit_delete()` 仅限 <CommandInline command="config" /> 命令与启动密钥初始化等明确授权场景调用。
 - 写入前必须获取文件锁 `config/.config.lock`（最长等待 10 秒，超过 60 秒未更新视为过期），通过写入临时文件并调用 `os.replace` 完成原子替换。
 - 文件修改时间变化后最多延迟 1 秒重新加载。若磁盘文件被清空而内存缓存仍有效，框架会保留内存中的当前值。
 

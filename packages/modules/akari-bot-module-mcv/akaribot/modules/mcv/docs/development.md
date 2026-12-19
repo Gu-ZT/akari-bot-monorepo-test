@@ -16,7 +16,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-mcv
 ```
 
-安装完成后，管理员可以在会话中执行 `~module enable mcv` 启用模块。
+安装完成后，管理员可以在会话中执行 <CommandInline command="module enable mcv" /> 启用模块。
 
 ## 配置项
 
@@ -26,7 +26,7 @@ akaribot module add akari-bot-module-mcv
 
 ## 权限与平台能力
 
-`~mcv` 与 `~mcv mcbv` 2 条命令对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。执行查询时，运行环境需要能够访问 Mojang、Google Play 与 `store.rg-adguard.net`。
+<CommandInline command="mcv" /> 与 <CommandInline command="mcv mcbv" /> 2 条命令对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。执行查询时，运行环境需要能够访问 Mojang、Google Play 与 `store.rg-adguard.net`。
 
 ## 数据表
 

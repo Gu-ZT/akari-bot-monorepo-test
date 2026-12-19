@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-exchange_rate
 ```
 
-安装后，管理员需要在会话中执行 `~module enable exchange-rate` 启用模块，并在配置中填写 API Key。
+安装后，管理员需要在会话中执行 <CommandInline command="module enable exchange-rate" /> 启用模块，并在配置中填写 API Key。
 
 ## 配置项
 

@@ -6,7 +6,7 @@
 
 ### 查看帮助与文档
 
-在会话中发送 `~help` 查看模块列表，发送 `~help <module>` 查看指定模块的命令语法与权限要求。常用选项如下：
+在会话中发送 <CommandInline command="help" /> 查看模块列表，发送 <CommandInline command="help <module>" /> 查看指定模块的命令语法与权限要求。常用选项如下：
 
 - `--legacy`：明确输出纯文本或表格版本。
 - `--img`：明确输出图片渲染版本（平台不支持图片时自动回退至纯文本）。
@@ -21,7 +21,7 @@ akaribot docs serve
 
 文档构建需要 Node.js 与 npm（版本要求以主题清单为准），构建产物位于实例目录 `cache/docs/`。
 
-`~help` 面板底部的在线链接读取自 `config.toml` 的 `help_url` 与 `help_page_url`。
+<CommandInline command="help" /> 面板底部的在线链接读取自 `config.toml` 的 `help_url` 与 `help_page_url`。
 
 ### 模块无响应或未启用
 
@@ -31,21 +31,21 @@ akaribot docs serve
 | --- | --- | --- |
 | 已安装 | `akaribot module list` | `akaribot module add <包名>` |
 | 全局加载 | `akaribot module status` | `akaribot module load <模块名称>` |
-| 场景启用 | `~module list` | `~module enable <模块名称>` |
+| 场景启用 | <CommandInline command="module list" /> | <CommandInline command="module enable <模块名称>" /> |
 
 说明：
 
-- 声明 `base=True` 的基础模块始终启用，常规模块需要由场景管理员执行 `~module enable`。声明 `required_superuser` 的模块仅允许超级用户启用，`~module enable all` 会跳过此类模块。
-- 若模块已启用仍无响应，请核对平台能力与机器人权限。其中 `rss` 模块需要 `support_rss`，`regex` 与 `event` 模块需要 `read_all_messages`。缺少 `required_bot_permissions` 时，`~module enable` 会提示缺失项。
+- 声明 `base=True` 的基础模块始终启用，常规模块需要由场景管理员执行 <CommandInline command="module enable" />。声明 `required_superuser` 的模块仅允许超级用户启用，<CommandInline command="module enable all" /> 会跳过此类模块。
+- 若模块已启用仍无响应，请核对平台能力与机器人权限。其中 `rss` 模块需要 `support_rss`，`regex` 与 `event` 模块需要 `read_all_messages`。缺少 `required_bot_permissions` 时，<CommandInline command="module enable" /> 会提示缺失项。
 - 机器人被禁止发言或发送者处于封禁状态时，模块会静默拒绝响应。
 
 ### 提示权限不足
 
 权限分为普通用户、场景管理员、超级用户与基础超级用户 <DocMetric name="core.permission_levels" /> 层（参见[权限](permissions.md)）：
 
-- 场景管理命令被拒绝时，可由现有场景管理员执行 `~admin add <用户 ID>`，或由平台原生管理员操作。
-- 超级用户命令被拒绝时，可由现有超级用户执行 `~superuser add <用户 ID>`。
-- 仅单个 `required_superuser` 模块被拒绝时，可由超级用户执行 `~auth add <用户 ID> <模块>` 授予单模块权限。
+- 场景管理命令被拒绝时，可由现有场景管理员执行 <CommandInline command="admin add <用户 ID>" />，或由平台原生管理员操作。
+- 超级用户命令被拒绝时，可由现有超级用户执行 <CommandInline command="superuser add <用户 ID>" />。
+- 仅单个 `required_superuser` 模块被拒绝时，可由超级用户执行 <CommandInline command="auth add <用户 ID> <模块>" /> 授予单模块权限。
 - `base_superuser` 仅能通过 `config.toml` 维护。
 
 ## 部署与更新
@@ -81,7 +81,7 @@ akaribot module update --all
 
 说明：
 
-- 在会话中执行 `~update` 会调用 `akaribot module update --defer-runtime`，仅下载安装包并同步配置，代码生效与数据库迁移延后至执行 `~restart` 时完成。
+- 在会话中执行 <CommandInline command="update" /> 会调用 `akaribot module update --defer-runtime`，仅下载安装包并同步配置，代码生效与数据库迁移延后至执行 <CommandInline command="restart" /> 时完成。
 - 在宿主机直接更新时，若涉及底层数据结构变更，请先停止实例并备份数据库与配置目录。CLI 本身按 `uv tool` 标准方式更新。
 
 ## 贡献与许可

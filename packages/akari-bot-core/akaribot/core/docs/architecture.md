@@ -96,7 +96,7 @@ packages/
 
 <FactList source="core.exit_codes" />
 
-执行 `~restart` 时，系统先将发起重启的会话写入 `data/private/<client>/.cache_restart_author`，再调用 `akaribot.core.server.terminate.restart()` 通知主循环清理资源，随后以退出码 `33` 退出。
+执行 <CommandInline command="restart" /> 时，系统先将发起重启的会话写入 `data/private/<client>/.cache_restart_author`，再调用 `akaribot.core.server.terminate.restart()` 通知主循环清理资源，随后以退出码 `33` 退出。
 
 通过 WebUI 发起重启时，Web 进程会优先调用 `ServerAPI.request_restart`，由 Server 统一执行。若无法连接 Server，则由 Web 进程直接以退出码 `33` 退出。
 

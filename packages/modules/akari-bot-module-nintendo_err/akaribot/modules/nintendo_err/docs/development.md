@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-nintendo_err
 ```
 
-安装后，管理员需要在会话中执行 `~module enable nintendo-err` 启用模块。
+安装后，管理员需要在会话中执行 <CommandInline command="module enable nintendo-err" /> 启用模块。
 
 ## 配置项
 

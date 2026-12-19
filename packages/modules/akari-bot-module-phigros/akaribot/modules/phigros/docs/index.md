@@ -12,10 +12,10 @@ hero:
 
 首次使用建议按以下步骤操作：
 
-1. 在私聊中执行 `~phigros login`（国服扫码登录）或 `~phigros bind <SessionToken>` 绑定云存档。
-2. 绑定完成后，使用 `~phigros b30`、`~phigros score` 等命令查询成绩。
+1. 在私聊中执行 <CommandInline command="phigros login" />（国服扫码登录）或 <CommandInline command="phigros bind <SessionToken>" /> 绑定云存档。
+2. 绑定完成后，使用 <CommandInline command="phigros b30" />、<CommandInline command="phigros score" /> 等命令查询成绩。
 
-查询曲目资料（`~phigros song`）与随机抽取曲目（`~phigros random`）无需绑定账号。
+查询曲目资料（<CommandInline command="phigros song" />）与随机抽取曲目（<CommandInline command="phigros random" />）无需绑定账号。
 
 ## 命令
 
@@ -152,6 +152,6 @@ hero:
 
 常见异常提示如下：
 
-- 本机曲目资料尚未初始化或格式过旧时，机器人会提示先执行 `~phigros update`。
+- 本机曲目资料尚未初始化或格式过旧时，机器人会提示先执行 <CommandInline command="phigros update" />。
 - 登录令牌失效时，机器人会提示重新绑定账号。
 - 云存档读取失败且无可用本机缓存时，机器人会返回获取失败的提示。

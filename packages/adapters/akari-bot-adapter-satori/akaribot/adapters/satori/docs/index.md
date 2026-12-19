@@ -62,7 +62,7 @@ akaribot module add akari-bot-adapter-satori
 - 适配器首次发送私聊消息时请求服务端创建私聊频道，并缓存返回的频道 ID。
 - 群聊消息以 `@` 机器人开头时，适配器会将其视为对机器人的命令。是否必须 `@` 机器人由 core 的 `config.mention_required` 控制。
 - 适配器会忽略以 `@` 其他成员开头的群聊消息。
-- 群聊消息以 `@` 机器人开头且无其他内容时，按帮助命令 `~help` 处理。
+- 群聊消息以 `@` 机器人开头且无其他内容时，按帮助命令 <CommandInline command="help" /> 处理。
 - 机器人默认忽略自身与其他机器人发送的消息。启用 `satori_enable_listening_self_message` 后，机器人也会处理自身发送的消息。
 - 启用 core 的 `config.enable_tos` 后，当机器人被其他成员移出服务器时，适配器会记录违规行为并封禁相关场景。
 

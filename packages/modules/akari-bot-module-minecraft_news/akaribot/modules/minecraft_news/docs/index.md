@@ -4,7 +4,7 @@
 
 ## 推送
 
-管理员可以在目标会话中执行 `~module enable minecraft-news` 或 `~module enable feedback-news` 启用对应模块。2 个模块互为推荐模块，启用其中一个时，机器人会提示启用另一个。
+管理员可以在目标会话中执行 <CommandInline command="module enable minecraft-news" /> 或 <CommandInline command="module enable feedback-news" /> 启用对应模块。2 个模块互为推荐模块，启用其中一个时，机器人会提示启用另一个。
 
 启用后，机器人通过定时任务每 600 秒检查一次更新。各模块的推送内容如下：
 

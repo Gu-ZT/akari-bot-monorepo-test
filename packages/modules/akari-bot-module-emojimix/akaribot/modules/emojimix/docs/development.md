@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-emojimix
 ```
 
-安装后，管理员需要在会话中执行 `~module enable emojimix` 启用此模块。
+安装后，管理员需要在会话中执行 <CommandInline command="module enable emojimix" /> 启用此模块。
 
 ## 配置项
 

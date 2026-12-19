@@ -24,7 +24,7 @@
 
 此命令用于按歌曲 ID 获取音乐，仅在 QQ 群聊与 QQ 私聊中可用。
 
-实例已启用音乐卡片时，机器人会发送音乐卡片。未启用时，机器人会返回与 `~ncmusic info` 一致的歌曲详情。
+实例已启用音乐卡片时，机器人会发送音乐卡片。未启用时，机器人会返回与 <CommandInline command="ncmusic info" /> 一致的歌曲详情。
 
 ### `ncmusic info <sid>`
 

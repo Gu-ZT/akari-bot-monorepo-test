@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-wolframalpha
 ```
 
-安装完成后，管理员需要在会话中执行 `~module enable wolframalpha` 启用模块。
+安装完成后，管理员需要在会话中执行 <CommandInline command="module enable wolframalpha" /> 启用模块。
 
 ## 配置项
 
@@ -30,7 +30,7 @@ akaribot module add akari-bot-module-wolframalpha
 
 此模块的命令对所有用户公开，适用于全部已接入平台。
 
-此模块声明支持的语言为英语（`en_us`）。`~wolframalpha` 命令以图片消息返回结果，目标平台需要支持发送图片。
+此模块声明支持的语言为英语（`en_us`）。<CommandInline command="wolframalpha" /> 命令以图片消息返回结果，目标平台需要支持发送图片。
 
 ## 数据表
 
@@ -42,5 +42,5 @@ akaribot module add akari-bot-module-wolframalpha
 
 此模块调用以下 WolframAlpha 外部服务接口：
 
-- `http://api.wolframalpha.com/v1/simple`：供 `~wolframalpha` 命令获取结果图片。
-- `http://api.wolframalpha.com/v1/result`：供 `~wolframalpha ask` 命令获取简短文本解答。
+- `http://api.wolframalpha.com/v1/simple`：供 <CommandInline command="wolframalpha" /> 命令获取结果图片。
+- `http://api.wolframalpha.com/v1/result`：供 <CommandInline command="wolframalpha ask" /> 命令获取简短文本解答。

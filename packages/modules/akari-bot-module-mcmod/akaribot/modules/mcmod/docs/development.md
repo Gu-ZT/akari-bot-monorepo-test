@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-mcmod
 ```
 
-安装完成后，管理员需要在会话中执行 `~module enable mcmod` 启用该模块。
+安装完成后，管理员需要在会话中执行 <CommandInline command="module enable mcmod" /> 启用该模块。
 
 ## 配置项
 
@@ -24,7 +24,7 @@ akaribot module add akari-bot-module-mcmod
 
 该模块的权限与运行要求如下：
 
-- 命令 `~mcmod <mod_name>` 与 `~mcmod details <content>` 对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。
+- 命令 <CommandInline command="mcmod <mod_name>" /> 与 <CommandInline command="mcmod details <content>" /> 对所有用户开放，适用于全部已接入平台（`available_for` 使用默认值 `*`）。
 - 该模块声明了 `support_languages=["zh_cn"]`。在非简体中文会话中启用时，框架会提示语言不受支持。
 - 该模块通过 WebRender 获取搜索结果页面，运行前需要在 core 配置中启用 `webrender.enable`。
 

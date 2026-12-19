@@ -16,8 +16,8 @@ hero:
 
 首次使用可按以下步骤快速开始：
 
-1. 查询曲目、谱面、定数与等级无需绑定账号，可直接使用 `~maimai song`、`~maimai base` 或 `~maimai level`。
-2. 查询 B50、单曲成绩与名牌板进度前，请先通过 `~maimai bind df`（水鱼）或 `~maimai bind lx`（落雪）绑定查分器账号。
+1. 查询曲目、谱面、定数与等级无需绑定账号，可直接使用 <CommandInline command="maimai song" />、<CommandInline command="maimai base" /> 或 <CommandInline command="maimai level" />。
+2. 查询 B50、单曲成绩与名牌板进度前，请先通过 <CommandInline command="maimai bind df" />（水鱼）或 <CommandInline command="maimai bind lx" />（落雪）绑定查分器账号。
 3. 若习惯使用自然语言提问，你可以直接发送“是什么歌”“有什么分”等句式。完整规则参见[正则句式](regex.md)。
 
 ## 查询
@@ -140,7 +140,7 @@ hero:
 
 <CommandUsage usage="maimai chart <id_or_alias>" :params="['id_or_alias=歌曲 ID 或歌名、别名']" permission="public" :aliases="['mai chart']" />
 
-查询各难度谱面的物量、定数与谱师。`<id_or_alias>` 的解析方式与 `~maimai song` 相同。宴会场曲目会输出评语、推荐玩家数量与物量（双人谱面同时列出左右物量）。
+查询各难度谱面的物量、定数与谱师。`<id_or_alias>` 的解析方式与 <CommandInline command="maimai song" /> 相同。宴会场曲目会输出评语、推荐玩家数量与物量（双人谱面同时列出左右物量）。
 
 匹配到多首歌曲时返回候选列表，并提示在命令后补充 ID 重新查询。
 
@@ -242,7 +242,7 @@ hero:
 
 <CommandUsage usage="maimai score <id_or_alias>" :params="['id_or_alias=歌曲 ID 或歌名、别名']" permission="public" :aliases="['mai score']" />
 
-查询已绑定账号在该曲目各难度的成绩。`<id_or_alias>` 的解析方式与 `~maimai song` 相同。
+查询已绑定账号在该曲目各难度的成绩。`<id_or_alias>` 的解析方式与 <CommandInline command="maimai song" /> 相同。
 
 ### `maimai plate`
 

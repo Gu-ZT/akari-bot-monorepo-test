@@ -8,7 +8,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `character_marked.png` | 角色立绘，用于 `~about` 等展示场景 |
+| `character_marked.png` | 角色立绘，用于 <CommandInline command="about" /> 等展示场景 |
 | `character_dress_detail.png` | 角色服装正面参考图 |
 | `pixel/` | 小可的正面像素图、静态一览图、渲染脚本与预览工具 |
 | `akaribot_logo.png` | 日间标志，用于邮件报告、界面配图与文档站点 |
@@ -38,7 +38,7 @@ path = brand_dir() / "character_marked.png"
 
 core 的 `find_brand_asset(name)` 按先资源包、后实例 `assets/` 目录的顺序查找，均缺失时返回 `None`。
 
-调用方会对缺失资源自动回退。例如 `~about` 缺少图片时仍正常回复文字，SMTP 报告缺少标志时也正常发送。
+调用方会对缺失资源自动回退。例如 <CommandInline command="about" /> 缺少图片时仍正常回复文字，SMTP 报告缺少标志时也正常发送。
 
 ## 像素人物
 

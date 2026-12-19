@@ -42,7 +42,7 @@ akaribot module add dice -I /srv/akaribot
 akaribot module load dice -I /srv/akaribot
 ```
 
-`add` 将包安装至实例，`load` 使其参与全局命令匹配。在具体群聊或频道中使用前，还需要在对应会话中发送 `~module enable dice`。
+`add` 将包安装至实例，`load` 使其参与全局命令匹配。在具体群聊或频道中使用前，还需要在对应会话中发送 <CommandInline command="module enable dice" />。
 
 ### 配置与冲突排查
 
@@ -130,7 +130,7 @@ akaribot init ./bot --locale zh_cn --adapter telegram --adapter discord
 
 1. **安装**：将包写入实例环境。
 2. **全局加载**：将模块纳入全局命令匹配。
-3. **场景启用**：在目标会话中执行 `~module enable`。
+3. **场景启用**：在目标会话中执行 <CommandInline command="module enable" />。
 
 ### `module list`
 

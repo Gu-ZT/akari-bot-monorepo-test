@@ -8,7 +8,7 @@ description: CHUNITHM 的命令、数据源与相对舞萌 DX 的差异。
 
 此模块用于查询 CHUNITHM 的曲目资料、谱面详情与 B30 成绩。
 
-除 `~chunithm update` 外，所有命令对所有用户开放。
+除 <CommandInline command="chunithm update" /> 外，所有命令对所有用户开放。
 
 <NoticeBox type="info">
 
@@ -39,7 +39,7 @@ CHUNITHM 的曲目资料与封面均来自落雪咖啡屋。成绩数据按照�
 
 <CommandUsage usage="chunithm level <level> [-p <page>]" :params="['level=等级，如 14+', 'page=页码']" permission="public" :options="[{flag: '-p <page>', desc: '指定页数，默认为 1。'}]" :aliases="['chu level']" />
 
-按照等级搜索谱面，例如 `14` 或 `14+`。未找到匹配曲目时返回未找到曲目的提示。分页方式和输出格式与 `~chunithm base` 一致。
+按照等级搜索谱面，例如 `14` 或 `14+`。未找到匹配曲目时返回未找到曲目的提示。分页方式和输出格式与 <CommandInline command="chunithm base" /> 一致。
 
 <ChatExample
   :messages="[
@@ -54,7 +54,7 @@ CHUNITHM 的曲目资料与封面均来自落雪咖啡屋。成绩数据按照�
 
 按照歌曲名称搜索曲目，关键词可以为歌曲名称的一部分。搜索仅匹配歌曲名称。
 
-未找到匹配曲目时返回未找到曲目的提示。分页方式和输出格式与 `~chunithm base` 一致。
+未找到匹配曲目时返回未找到曲目的提示。分页方式和输出格式与 <CommandInline command="chunithm base" /> 一致。
 
 <ChatExample
   :messages="[
@@ -69,7 +69,7 @@ CHUNITHM 的曲目资料与封面均来自落雪咖啡屋。成绩数据按照�
 
 查询各难度的谱面，逐个难度列出等级、定数、TAP / HOLD / SLIDE / AIR / FLICK 物量与谱师，并附带曲目封面。WORLD'S END 谱面仅有 1 档难度，定数使用星级表示。
 
-参数为纯数字或带有 `id` 前缀时按照 ID 解析，例如 `~chunithm chart id1086`。其余情况仅按照完整歌曲名称匹配。
+参数为纯数字或带有 `id` 前缀时按照 ID 解析，例如 <CommandInline command="chunithm chart id1086" />。其余情况仅按照完整歌曲名称匹配。
 
 <ChatExample
   :messages="[
@@ -129,7 +129,7 @@ CHUNITHM 的曲目资料与封面均来自落雪咖啡屋。成绩数据按照�
 
 <CommandUsage usage="chunithm song <song>" :params="['song=歌曲 ID 或完整歌名']" permission="public" :aliases="['chu song']" />
 
-按照歌曲 ID 或完整歌曲名称查询歌曲，例如 `~chunithm song 1086`。纯数字或带有 `id` 前缀的输入按照 ID 解析，其余输入按照完整歌曲名称匹配。查询结果和输出格式与 `~chunithm id` 一致。
+按照歌曲 ID 或完整歌曲名称查询歌曲，例如 <CommandInline command="chunithm song 1086" />。纯数字或带有 `id` 前缀的输入按照 ID 解析，其余输入按照完整歌曲名称匹配。查询结果和输出格式与 <CommandInline command="chunithm id" /> 一致。
 
 <ChatExample
   :messages="[

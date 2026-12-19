@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-color
 ```
 
-安装后，管理员需要在会话中执行 `~module enable color` 启用模块。
+安装后，管理员需要在会话中执行 <CommandInline command="module enable color" /> 启用模块。
 
 ## 配置项
 

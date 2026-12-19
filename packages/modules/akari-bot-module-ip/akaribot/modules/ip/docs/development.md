@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-ip
 ```
 
-安装后，管理员需要在会话中执行 `~module enable ip` 启用模块。
+安装后，管理员需要在会话中执行 <CommandInline command="module enable ip" /> 启用模块。
 
 ## 配置项
 
@@ -22,7 +22,7 @@ akaribot module add akari-bot-module-ip
 
 ## 权限与平台能力
 
-`~ip` 命令对所有用户开放。此模块支持全部已接入平台。
+<CommandInline command="ip" /> 命令对所有用户开放。此模块支持全部已接入平台。
 
 反向解析依赖运行环境的 DNS。解析失败时，此模块仅记录警告日志，其余字段正常输出。
 

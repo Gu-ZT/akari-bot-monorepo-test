@@ -14,7 +14,7 @@ title: 安装与开发
 akaribot module add akari-bot-module-arcaea
 ```
 
-安装完成后，管理员需要在会话中执行 `~module enable arcaea` 启用此模块。
+安装完成后，管理员需要在会话中执行 <CommandInline command="module enable arcaea" /> 启用此模块。
 
 ## 配置项
 

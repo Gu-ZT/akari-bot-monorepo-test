@@ -4,7 +4,7 @@
 
 ## 推送
 
-`mcv-rss` 与 `mcbv-rss` 均为定时推送模块，由定时任务自动触发。管理员可以在会话中执行 `~module enable mcv-rss` 或 `~module enable mcbv-rss` 启用对应模块。
+`mcv-rss` 与 `mcbv-rss` 均为定时推送模块，由定时任务自动触发。管理员可以在会话中执行 <CommandInline command="module enable mcv-rss" /> 或 <CommandInline command="module enable mcbv-rss" /> 启用对应模块。
 
 2 个模块分别负责以下推送内容：
 

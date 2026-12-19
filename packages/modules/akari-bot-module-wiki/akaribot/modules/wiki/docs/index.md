@@ -19,10 +19,10 @@ hero:
 
 首次使用可以按以下步骤配置与查询：
 
-1. 管理员执行 `~wiki set <站点地址>` 绑定当前会话的默认 Wiki。
-2. 用户使用 `~wiki <标题>` 查询条目，或在启用 `wiki-inline` 后直接在消息中使用 `[[标题]]`。
-3. 需要跨站查询时，管理员通过 `~wiki iw add <前缀> <站点地址>` 添加自定义 InterWiki。
-4. 站点维护人员可以使用 `~ab`、`~rc` 查询日志，超级用户还可以通过 `~wikilog` 配置自动日志监控。
+1. 管理员执行 <CommandInline command="wiki set <站点地址>" /> 绑定当前会话的默认 Wiki。
+2. 用户使用 <CommandInline command="wiki <标题>" /> 查询条目，或在启用 `wiki-inline` 后直接在消息中使用 `[[标题]]`。
+3. 需要跨站查询时，管理员通过 <CommandInline command="wiki iw add <前缀> <站点地址>" /> 添加自定义 InterWiki。
+4. 站点维护人员可以使用 <CommandInline command="ab" />、<CommandInline command="rc" /> 查询日志，超级用户还可以通过 <CommandInline command="wikilog" /> 配置自动日志监控。
 
 ## wiki
 
@@ -40,7 +40,7 @@ hero:
 
 点击“渲染预览图”后，机器人会发送页面截图。点击“╳”后，机器人会删除该回复以及已发送的截图。
 
-若平台不支持按钮，页面预览会自动采用 `auto` 模式。使用 `~wiki style card` 将当前会话切换为卡片样式后，页面回复展示为无按钮的图文卡片。
+若平台不支持按钮，页面预览会自动采用 `auto` 模式。使用 <CommandInline command="wiki style card" /> 将当前会话切换为卡片样式后，页面回复展示为无按钮的图文卡片。
 
 示例：
 
@@ -325,7 +325,7 @@ hero:
 
 若前缀已存在，此命令会覆盖原有设置。若地址无法解析，此命令会返回失败详情。
 
-`wiki iw` 系列子命令中的 `wiki iw` 命令前缀均可以替换为 `interwiki`，例如 `~interwiki list`。
+`wiki iw` 系列子命令中的 `wiki iw` 命令前缀均可以替换为 `interwiki`，例如 <CommandInline command="interwiki list" />。
 
 示例：
 
