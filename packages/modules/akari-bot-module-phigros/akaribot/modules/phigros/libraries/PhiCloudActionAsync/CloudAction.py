@@ -57,8 +57,7 @@ class PigeonRequest:
                 "Accept": "application/json",
             }
 
-            # httpx 不接受值为 None 的请求标头，而 requests 会自动跳过，
-            # 因此仅在 sessionToken 存在时才写入该标头。
+            # httpx 不接受值为 None 的请求标头，因此仅在 sessionToken 存在时写入该标头。
             if sessionToken is not None:
                 self.headers["X-LC-Session"] = sessionToken
 
@@ -148,7 +147,7 @@ class PhigrosCloud:
         # 仅当客户端由当前类创建时才负责关闭，外部传入的客户端交由调用方管理。
         self.create_client = client is None
         self.request = PigeonRequest(sessionToken, isInternational, client)
-        # 客户端仅保留一个来源。由当前类统一管理 HTTP 会话生命周期，避免重复创建会话或残留未关闭的连接。
+        # 复用 PigeonRequest 持有的客户端实例，避免重复创建 HTTP 会话或残留未关闭的连接。
         self.client = self.request.client
 
         if isInternational:
@@ -192,7 +191,7 @@ class PhigrosCloud:
 
         userObjectId = (await self.request.get(self.baseUrl + "users/me")).json()["objectId"]
 
-        # where 条件必须存在，这是该函数正常执行的前提。
+        # 必须附带 user 指针过滤条件，防止服务端返回其他账号的存档记录。
         query = urlencode(
             {
                 "skip": "0",
@@ -212,7 +211,7 @@ class PhigrosCloud:
 
         results = (await self.request.get(self.baseUrl + f"classes/_GameSave?{query}")).json()["results"]
 
-        # 缺少 gameFile 的记录没有存档文件，直接过滤。
+        # 缺少 gameFile 的记录不包含存档文件，直接过滤。
         saves = [record for record in results if record.get("gameFile")]
 
         if not saves:
@@ -226,7 +225,7 @@ class PhigrosCloud:
 
         return_data = saves[0]
 
-        # 再次校验归属。即使 where 条件失效，也不允许将其他用户的存档返回给调用方。
+        # 再次校验存档归属，确保即使 where 条件失效也仅返回当前账号的存档。
         owner = (return_data.get("user") or {}).get("objectId")
         if owner != userObjectId:
             logger.error(f"服务端返回的存档不属于当前账号，归属：{owner}")
@@ -248,18 +247,18 @@ class PhigrosCloud:
         summary_dict = Reader(summary_data).parseStructure(summary)
 
         return_data = {
-            "checksum": result["gameFile"]["metaData"]["_checksum"],  # 存档的 MD5 校验值。
-            "updateAt": result["updatedAt"],  # 存档更新时间。
-            "url": result["gameFile"]["url"],  # 存档直接链接。
-            "saveVersion": summary_dict["saveVersion"],  # 存档版本。
-            "challenge": summary_dict["challenge"],  # 课题分。
+            "checksum": result["gameFile"]["metaData"]["_checksum"],
+            "updateAt": result["updatedAt"],
+            "url": result["gameFile"]["url"],
+            "saveVersion": summary_dict["saveVersion"],
+            "challenge": summary_dict["challenge"],
             "rks": summary_dict["rks"],
-            "gameVersion": summary_dict["gameVersion"],  # 游戏版本。
-            "avatar": summary_dict["avatar"],  # 头像。
-            "EZ": summary_dict["EZ"],  # EZ 难度的评级情况。
-            "HD": summary_dict["HD"],  # HD 难度的评级情况。
-            "IN": summary_dict["IN"],  # IN 难度的评级情况。
-            "AT": summary_dict["AT"],  # AT 难度的评级情况。
+            "gameVersion": summary_dict["gameVersion"],
+            "avatar": summary_dict["avatar"],
+            "EZ": summary_dict["EZ"],
+            "HD": summary_dict["HD"],
+            "IN": summary_dict["IN"],
+            "AT": summary_dict["AT"],
         }
 
         logger.debug(f'函数 "getSummary()" 返回：{return_data}')
@@ -274,7 +273,7 @@ class PhigrosCloud:
         """
         logger.debug("调用函数：getSave()")
 
-        # 局部变量不使用 summary 作为名称，避免遮蔽模块级导入的同名结构类。
+        # 局部变量命名避开 summary，防止遮蔽模块级导入的同名结构类。
         if url is None:
             summary_info = await self.getSummary()
             url = summary_info["url"]

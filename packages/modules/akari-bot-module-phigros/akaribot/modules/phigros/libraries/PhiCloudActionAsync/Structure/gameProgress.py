@@ -13,10 +13,10 @@ class gameProgress04:
     """历史章节是否已完成。"""
 
     alreadyShowCollectionTip: Bit
-    """是否展示收藏品 Tip。"""
+    """是否已展示收藏品提示。"""
 
     alreadyShowAutoUnlockINTip: Bit
-    """是否展示自动解锁 IN Tip。"""
+    """是否已展示自动解锁 IN 提示。"""
 
     completed: String
     """剧情完成状态（用于显示全部歌曲与课题模式入口）。"""
@@ -24,40 +24,40 @@ class gameProgress04:
     songUpdateInfo: VarInt
 
     challengeModeRank: ShortInt
-    """课题分"""
+    """课题分。"""
 
     money: Money
-    """Data 值"""
+    """Data 值。"""
 
     unlockFlagOfSpasmodic: Bits[4]
-    """Spasmodic 解锁"""
+    """Spasmodic 解锁状态。"""
 
     unlockFlagOfIgallta: Bits[4]
-    """Igallta 解锁"""
+    """Igallta 解锁状态。"""
 
     unlockFlagOfRrharil: Bits[4]
-    """Rrhar'il 解锁"""
+    """Rrhar'il 解锁状态。"""
 
     flagOfSongRecordKey: Bits
     """部分歌曲 IN 达到 S 解锁 AT（倒霉蛋、船、Shadow、心之所向、inferior、DESTRUCTION 3,2,1、Distorted Fate、Cuvism）。"""
 
     randomVersionUnlocked: Bits[6]
-    """Random 切片解锁"""
+    """Random 切片解锁状态。"""
 
     chapter8UnlockBegin: Bit
-    """第八章入场"""
+    """第八章入场状态。"""
 
     chapter8UnlockSecondPhase: Bit
-    """第八章第二阶段"""
+    """第八章第二阶段状态。"""
 
     chapter8Passed: Bit
-    """第八章通过"""
+    """第八章通过状态。"""
 
     chapter8SongUnlocked: Bits[6]
-    """第八章各曲目解锁"""
+    """第八章各曲目解锁状态。"""
 
     flagOfSongRecordKeyTakumi: Bits[3]
-    """第四章 Takumi AT 解锁"""
+    """第四章 Takumi AT 解锁状态。"""
 
 
 class gameProgress03:
@@ -72,10 +72,10 @@ class gameProgress03:
     """历史章节是否已完成。"""
 
     alreadyShowCollectionTip: Bit
-    """是否展示收藏品 Tip。"""
+    """是否已展示收藏品提示。"""
 
     alreadyShowAutoUnlockINTip: Bit
-    """是否展示自动解锁 IN Tip。"""
+    """是否已展示自动解锁 IN 提示。"""
 
     completed: String
     """剧情完成状态（用于显示全部歌曲与课题模式入口）。"""
@@ -83,34 +83,34 @@ class gameProgress03:
     songUpdateInfo: VarInt
 
     challengeModeRank: ShortInt
-    """课题分"""
+    """课题分。"""
 
     money: Money
-    """Data 值"""
+    """Data 值。"""
 
     unlockFlagOfSpasmodic: Bits[4]
-    """Spasmodic 解锁"""
+    """Spasmodic 解锁状态。"""
 
     unlockFlagOfIgallta: Bits[4]
-    """Igallta 解锁"""
+    """Igallta 解锁状态。"""
 
     unlockFlagOfRrharil: Bits[4]
-    """Rrhar'il 解锁"""
+    """Rrhar'il 解锁状态。"""
 
     flagOfSongRecordKey: Bits
     """部分歌曲 IN 达到 S 解锁 AT（倒霉蛋、船、Shadow、心之所向、inferior、DESTRUCTION 3,2,1、Distorted Fate、Cuvism）。"""
 
     randomVersionUnlocked: Bits[6]
-    """Random 切片解锁"""
+    """Random 切片解锁状态。"""
 
     chapter8UnlockBegin: Bit
-    """第八章入场"""
+    """第八章入场状态。"""
 
     chapter8UnlockSecondPhase: Bit
-    """第八章第二阶段"""
+    """第八章第二阶段状态。"""
 
     chapter8Passed: Bit
-    """第八章通过"""
+    """第八章通过状态。"""
 
     chapter8SongUnlocked: Bits[6]
-    """第八章各曲目解锁"""
+    """第八章各曲目解锁状态。"""

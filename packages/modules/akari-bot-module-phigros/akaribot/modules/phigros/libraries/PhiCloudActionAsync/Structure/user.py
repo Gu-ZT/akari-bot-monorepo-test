@@ -8,10 +8,10 @@ class user01:
     """右上角展示用户 ID。"""
 
     selfIntro: String
-    """自我介绍"""
+    """自我介绍。"""
 
     avatar: String
-    """头像"""
+    """头像。"""
 
     background: String
-    """背景曲绘"""
+    """背景曲目封面。"""

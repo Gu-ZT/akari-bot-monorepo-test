@@ -10,9 +10,9 @@ from .logger import logger
 
 
 DEFAULT_TIMEOUT = 30.0
-"""默认请求超时时间（单位为秒）。
+"""单次 HTTP 请求默认最长等待 30 秒。
 
-存档下载耗时可能超过 httpx 默认的 5 秒，因此设置为 30 秒。
+存档下载耗时可能超过 httpx 默认的 5 秒，因此设为 30 秒。
 """
 
 

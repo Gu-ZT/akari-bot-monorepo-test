@@ -10,7 +10,7 @@ from akaribot.core.api import Logger, random_cache_path, get_url, download
 from akaribot.core.registry import PackageRegistry
 
 pgr_module_path = Path(__file__).parent.parent
-# assets 仅存放随模块安装包分发的静态资源，下载所得的曲目信息、版本号与曲绘写入实例 data。
+# assets 仅存放随模块安装包分发的静态资源，下载所得的曲目信息、版本号与曲目封面写入实例数据目录。
 # 仅在写入时创建目录，避免导入模块或读取路径时在包内产生副作用。
 pgr_assets_path = pgr_module_path / "assets"
 pgr_data_path = PackageRegistry.package_data("phigros")
@@ -106,7 +106,7 @@ def load_song_info() -> dict[str, dict]:
 
 
 def _as_constant(value) -> float:
-    # 5.1 之前的曲目信息将定数原样保留为字符串，缺失难度记录为 "-"，直接转换会中断整表构建。
+    # 旧版曲目信息将定数保存为字符串，缺失难度记录为 "-"，直接转换会中断整表构建。
     try:
         return float(value)
     except (TypeError, ValueError):
@@ -114,7 +114,7 @@ def _as_constant(value) -> float:
 
 
 def is_legacy_song_info(song_info: dict) -> bool:
-    """判断曲目信息是否为 5.1 之前的旧版结构。
+    """判断曲目信息是否为旧版结构。
 
     :param song_info: 曲目信息结构。
     """
@@ -139,10 +139,10 @@ def to_difficulty_table(song_info: dict) -> dict[str, list[float]]:
 
 
 def match_song(song_info: dict, query: str) -> tuple[str, dict] | None:
-    """按歌曲名称匹配曲目，比较前对输入与曲目名称均先标准化。
+    """按曲目名称匹配曲目，比较前先移除标点并转为小写。
 
     :param song_info: 曲目信息结构。
-    :param query: 用户输入的歌曲名称。
+    :param query: 待匹配的曲目名称。
     """
     normalized = remove_punctuations(query)
     if not normalized:
@@ -154,7 +154,7 @@ def match_song(song_info: dict, query: str) -> tuple[str, dict] | None:
 
 
 def illustration_path(song_id: str) -> Path | None:
-    """获取曲绘路径，未找到曲绘文件时返回 None。
+    """获取曲目封面路径，未找到封面文件时返回 None。
 
     :param song_id: 曲目 ID。
     """
@@ -197,7 +197,7 @@ def _missing_illustrations(song_info: dict[str, dict]) -> bool:
 async def _download_illustrations(song_ids: list[str]) -> None:
     illustration_dir.mkdir(parents=True, exist_ok=True)
     known = set(song_ids)
-    # 历史版本采用规范化的小写 ID 命名，无法与当前键名对应。按当前键名集合清理时，历史文件会自动进入待删除范围。
+    # 旧版封面文件按小写 ID 命名，无法与当前曲目 ID 对应，按当前集合清理时会一并删除。
     for path in illustration_dir.iterdir():
         if path.is_file() and path.stem not in known:
             path.unlink()
@@ -218,8 +218,7 @@ async def _update_assets_locked(update_illustration: bool, remote_version: str) 
     try:
         song_info = _load_valid_song_info()
         if remote_version == _local_version() and song_info is not None:
-            # 版本未变并且元数据已就位时跳过重建，但仍补全缺失曲绘，
-            # 用于修复上次中断遗留的数据缺失。
+            # 版本未变且元数据有效时跳过重建，仍会补全缺失的曲目封面，以修复上次更新中断造成的文件缺失。
             Logger.info(f"Phigros resource already at version {remote_version}, skipping metadata rebuild.")
         else:
             info_text = await get_url(INFO_TSV_URL, 200)
@@ -229,7 +228,7 @@ async def _update_assets_locked(update_illustration: bool, remote_version: str) 
                 Logger.error("Fetched empty song info from remote resource.")
                 return False
 
-            # 曲绘目录通过下载流程自行创建，元数据写入前必须单独确保数据目录存在。
+            # 曲目封面目录在下载流程中创建，写入元数据前必须先确保数据目录存在。
             pgr_data_path.mkdir(parents=True, exist_ok=True)
             temp_path = f"{random_cache_path()}.json"
             with open(temp_path, "wb") as f:
@@ -250,9 +249,9 @@ async def _update_assets_locked(update_illustration: bool, remote_version: str) 
 
 
 async def update_assets(update_illustration: bool = True) -> bool:
-    """更新曲目信息与曲绘。
+    """更新曲目信息与曲目封面。
 
-    :param update_illustration: 是否一并更新曲绘。
+    :param update_illustration: 是否一并更新曲目封面。
     :return: 是否更新成功。
     """
     async with _asset_update_lock:
@@ -267,8 +266,8 @@ async def update_assets(update_illustration: bool = True) -> bool:
 async def check_and_update_assets(update_illustration: bool = True) -> bool | None:
     """检查远端资源版本并在需要时更新。
 
-    :param update_illustration: 是否一并更新曲绘。
-    :return: 更新结果。资源已是最新且完整时返回 `None`。
+    :param update_illustration: 是否一并更新曲目封面。
+    :return: 更新结果。资源已是最新且完整时返回 None。
     """
     async with _asset_update_lock:
         try:

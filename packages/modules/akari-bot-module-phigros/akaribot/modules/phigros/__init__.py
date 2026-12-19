@@ -58,7 +58,7 @@ async def _auto_update_assets():
         Logger.warning("Phigros resource auto-update failed; it will be retried later.")
 
 
-# 在群聊场景绑定会导致会话令牌泄露，必须先行告警并撤回命令消息。
+# 在公开会话中绑定会导致会话令牌泄露，必须先发送警告并撤回命令消息。
 PUBLIC_TARGETS = [
     "Discord|Channel",
     "KOOK|Group",
@@ -260,7 +260,7 @@ async def _(msg: Bot.MessageSession):
         username=bind_info.username,
         is_international=bind_info.is_international,
     )
-    # 新令牌不回显，避免在公开场景再次泄露。
+    # 回复中隐藏新令牌明文，避免在公开会话中再次泄露。
     await msg.finish(I18NContext("phigros.message.refresh.success"), quote=False)
 
 

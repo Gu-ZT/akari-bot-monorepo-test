@@ -11,12 +11,12 @@ authors = [
     { name = "OasisAkari" },
     { name = "DoroWolf" },
 ]
-description = "查询 Phigros 相关内容。"
+description = "AkariBot 的 phigros 模块，用于查询 Phigros 曲目资料，并在绑定云存档后查询 B30、单曲成绩、解锁进度与账号信息。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    # genb30 曲绘的文字使用资源包中的 Noto Sans CJK，若缺失将导致曲绘渲染失败。
+    # genb30 渲染 B30 图片时需要使用该资源包中的 Noto Sans CJK 字体，缺失会导致图片渲染失败。
     "akari-bot-assets-fonts>=0.1.0,<1.0",
     "akari-bot-core>=0.1.0,<1.0",
     "pycryptodome>=4.8.0,<5.0.0",

@@ -8,9 +8,9 @@ table_prefix = "module_phigros_"
 
 class PhigrosBindInfo(DBModel):
     """
-    Phigros 用户绑定信息表。
+    Phigros 用户绑定信息数据表。
 
-    :param union_id: 用户联合 ID。
+    :param union_id: 用户 Union ID。
     :param session_token: 会话令牌。
     :param username: 玩家昵称。
     :param is_international: 是否为国际服账号。
