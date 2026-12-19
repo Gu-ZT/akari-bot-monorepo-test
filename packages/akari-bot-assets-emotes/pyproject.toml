@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-assets-emotes"
-version = "0.1.1"
+version = "0.1.0"
 readme = "README.md"
 description = "AkariBot 表情资源包，包含按钮验证码、输入状态与通用场景使用的表情 GIF"
 license = "AGPL-3.0-only"

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-module-coin"
-version = "0.1.1"
+version = "0.1.0"
 readme = "README.md"
 authors = [
     { name = "Light-Beacon" },

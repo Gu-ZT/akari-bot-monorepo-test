@@ -464,12 +464,12 @@ source = { editable = "packages/akari-bot-assets-brand" }
 
 [[package]]
 name = "akari-bot-assets-emotes"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/akari-bot-assets-emotes" }
 
 [[package]]
 name = "akari-bot-assets-fonts"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/akari-bot-assets-fonts" }
 
 [[package]]
@@ -657,7 +657,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-arcaea"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-arcaea" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -672,7 +672,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-arcaea-rss"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-arcaea_rss" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -755,7 +755,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-coin"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-coin" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -766,7 +766,7 @@ requires-dist = [{ name = "akari-bot-core", editable = "packages/akari-bot-core"
 
 [[package]]
 name = "akari-bot-module-color"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-color" }
 dependencies = [
     { name = "akari-bot-assets-fonts" },
@@ -789,7 +789,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-convert"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-convert" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -874,7 +874,7 @@ requires-dist = [{ name = "akari-bot-core", editable = "packages/akari-bot-core"
 
 [[package]]
 name = "akari-bot-module-github"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-github" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -885,7 +885,7 @@ requires-dist = [{ name = "akari-bot-core", editable = "packages/akari-bot-core"
 
 [[package]]
 name = "akari-bot-module-hitokoto"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-hitokoto" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -900,7 +900,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-idlist"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-idlist" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -926,7 +926,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-ip"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-ip" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -937,7 +937,7 @@ requires-dist = [{ name = "akari-bot-core", editable = "packages/akari-bot-core"
 
 [[package]]
 name = "akari-bot-module-langconv"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-langconv" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -1041,7 +1041,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-mcv-rss"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-mcv_rss" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -1101,7 +1101,7 @@ requires-dist = [{ name = "akari-bot-core", editable = "packages/akari-bot-core"
 
 [[package]]
 name = "akari-bot-module-mojang-status"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-mojang_status" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -1112,7 +1112,7 @@ requires-dist = [{ name = "akari-bot-core", editable = "packages/akari-bot-core"
 
 [[package]]
 name = "akari-bot-module-nbnhhsh"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-nbnhhsh" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -1127,7 +1127,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-ncmusic"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-ncmusic" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -1138,7 +1138,7 @@ requires-dist = [{ name = "akari-bot-core", editable = "packages/akari-bot-core"
 
 [[package]]
 name = "akari-bot-module-nintendo-err"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-nintendo_err" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -1221,7 +1221,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-twenty-four"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-twenty_four" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -1236,7 +1236,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-whois"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-whois" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -1290,7 +1290,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-wolframalpha"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-wolframalpha" }
 dependencies = [
     { name = "akari-bot-core" },
@@ -1305,7 +1305,7 @@ requires-dist = [
 
 [[package]]
 name = "akari-bot-module-wordle"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "packages/modules/akari-bot-module-wordle" }
 dependencies = [
     { name = "akari-bot-assets-fonts" },

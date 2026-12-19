@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "akari-bot-assets-fonts"
-version = "0.1.1"
+version = "0.1.0"
 readme = "README.md"
 description = "AkariBot 字体资源包，包含 Noto Sans CJK 与 Noto Sans Symbols2 字体"
 requires-python = ">=3.12,<4.0"
