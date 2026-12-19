@@ -1,6 +1,6 @@
 # github
 
-此模块用于查询 GitHub 仓库、用户或组织的信息，也支持按照关键词搜索仓库。仓库结果包含 Star 数、Fork 数、语言与许可证。用户结果包含关注数、公开仓库数与最近活跃时间。
+此模块用于查询 GitHub 仓库、用户或组织的信息，也支持按关键词搜索仓库。仓库结果包含 Star 数、Fork 数、语言与许可证等信息。用户结果包含关注者数、公开仓库数与最近活跃时间等信息。
 
 ## 命令
 
@@ -8,7 +8,15 @@
 
 <CommandUsage usage="github <name>" :params="['name=仓库全名或用户名']" permission="public" :aliases="['gh']" />
 
-此命令用于按照参数格式自动识别对象类型。参数包含 `/` 时查询仓库，未包含 `/` 时查询用户或组织。
+此命令用于查询 GitHub 仓库、用户或组织信息，并按参数格式自动识别查询对象。
+
+说明：
+
+- `<name>` 包含 `/` 时，按 `所有者/仓库名称` 查询仓库信息，结果与 `~github repo` 相同。
+- `<name>` 未包含 `/` 时，按用户名或组织名称查询公开资料，结果与 `~github user` 相同。
+- 未找到对应的仓库、用户或组织时，返回目标不存在的提示。
+
+示例：
 
 <ChatExample
   :messages="[
@@ -36,7 +44,16 @@
 
 <CommandUsage usage="github repo <name>" :params="['name=仓库全名，格式为所有者/名称']" permission="public" :aliases="['gh repo']" />
 
-此命令用于查询仓库的 Star 数、Fork 数、语言与许可证，并附带 OpenGraph 预览图。仓库不存在时返回未找到仓库的提示。
+此命令用于查询指定 GitHub 仓库的详细信息。
+
+说明：
+
+- `<name>` 为 `所有者/仓库名称` 格式的仓库全名。
+- 返回内容包含仓库名称、ID、Star 数、Fork 数、订阅数、语言、许可证、创建与更新时间及仓库链接，并附带 OpenGraph 预览图。
+- 若仓库存在简介、主页、镜像地址或 Fork 来源，结果中会一并展示。
+- 目标仓库不存在时，返回未找到仓库的提示。
+
+示例：
 
 <ChatExample
   :messages="[
@@ -66,7 +83,16 @@
 
 <CommandUsage usage="github user <name>" :params="['name=用户名或组织名']" permission="public" :aliases="['gh user']" />
 
-此命令用于查询用户或组织的关注数、公开仓库数与最近活跃时间。目标用户或组织不存在时，命令返回未找到用户的提示。
+此命令用于查询指定 GitHub 用户或组织的公开资料。
+
+说明：
+
+- `<name>` 为 GitHub 用户名或组织名称。
+- 返回内容包含账号类型、关注者数、正在关注数、公开仓库数、公开 Gist 数、账号创建时间、最近活跃时间及主页链接。
+- 若该用户或组织包含简介、公司、所在地、网站、Twitter 账号或求职状态等公开信息，结果中会一并展示。
+- 未找到对应的用户或组织时，返回目标不存在的提示。
+
+示例：
 
 <ChatExample
   :messages="[
@@ -89,7 +115,15 @@
 
 <CommandUsage usage="github search <keyword>" :params="['keyword=仓库搜索关键词']" permission="public" :aliases="['gh search']" />
 
-此命令用于按照关键词搜索仓库，最多列出 5 条结果。未检索到匹配项时返回未找到仓库的提示。
+此命令用于按关键词搜索 GitHub 仓库。
+
+说明：
+
+- `<keyword>` 为仓库搜索关键词。
+- 结果按仓库全名与链接逐行展示，单次最多列出 5 条结果。匹配数量超过 5 条时，结果末尾会附带折叠提示。
+- 无匹配仓库时，返回未找到结果的提示。
+
+示例：
 
 <ChatExample
   :messages="[

@@ -1,6 +1,6 @@
 {
-    "github.help": "尝试自动识别并区分仓库与用户。",
-    "github.help.desc": "GitHub 查询工具。",
+    "github.help": "按参数格式自动识别并查询 GitHub 仓库、用户或组织信息。",
+    "github.help.desc": "查询 GitHub 仓库、用户与组织信息，并支持按关键词搜索仓库。",
     "github.help.repo": "获取 GitHub 仓库信息。",
     "github.help.search": "搜索 GitHub 上的仓库。",
     "github.help.user": "获取 GitHub 用户或组织信息。",
@@ -29,5 +29,5 @@
     "github.message.time_ago.hours": "${count} 小时前",
     "github.message.time_ago.minutes": "${count} 分钟前",
     "github.message.time_ago.seconds": "${count} 秒前",
-    "config.comments.module_github_secret.github_pat": "GitHub 的个人访问令牌（Personal Access Token），用于提高 API 请求速率限制。"
+    "config.comments.module_github_secret.github_pat": "GitHub 个人访问令牌（Personal Access Token），用于提高 API 请求速率限制。"
 }
