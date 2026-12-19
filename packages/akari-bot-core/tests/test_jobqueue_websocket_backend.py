@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -20,7 +21,6 @@ from websockets.frames import Close
 
 import akaribot.core.client.init as client_init_module
 from akaribot.core.config.jobqueue import JobQueueConfig, JobQueueSecretConfig
-from akaribot.core.paths import Paths
 from akaribot.core.queue.base import current_peer, JobQueueBase
 from akaribot.core.queue.errors import RpcProtocolError, RpcUnavailableError
 from akaribot.core.queue.peer import PeerSelector, ServiceRoute, SignalContext
@@ -419,7 +419,7 @@ async def _test_websocket_independent_process_roundtrip(shared_hub: WebSocketHub
     else:
         hub = shared_hub
         token = hub.settings.token
-    worker = Paths.tests / "helpers" / "websocket_rpc_worker.py"
+    worker = Path(__file__).resolve().parent / "helpers" / "websocket_rpc_worker.py"
     environment = {**os.environ, "CI": "1", "PYTHONIOENCODING": "UTF-8"}
     processes = []
     try:

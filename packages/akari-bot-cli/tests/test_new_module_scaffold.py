@@ -72,7 +72,12 @@ def _test_readme_documents_default_command():
 def _test_generated_test_file_calls_module_name():
     with TemporaryDirectory() as tmp:
         source = (_build(Path(tmp)) / "tests" / "test_greet.py").read_text(encoding="utf-8")
-    return '"""default 命令返回预期文案。"""' in source and '"~greet",' in source
+    return (
+        '"""default 命令返回预期文案。"""' in source
+        and '"~greet",' in source
+        and "from akaribot.testing import HasI18N, Tester, func_case" in source
+        and 'HasI18N("greet.message.hello")' in source
+    )
 
 
 def _test_generated_module_omits_doc_param():
@@ -110,7 +115,9 @@ async def test_new_module_scaffold(tester: Tester):
     """new module 脚手架渲染测试"""
     _use_cli_locale()
     await tester.test(_test_readme_documents_default_command, "README 列出默认命令")
-    await tester.test(_test_generated_test_file_calls_module_name, "生成的测试文件以模块名称调用默认命令")
+    await tester.test(
+        _test_generated_test_file_calls_module_name, "生成的测试文件以模块名称调用默认命令并使用 HasI18N 验证回复"
+    )
     await tester.test(_test_generated_module_omits_doc_param, "生成的模块定义省略 doc 参数")
     await tester.test(_test_scaffold_module_auto_detects_docs, "脚手架模块按 docs/index.md 自动标记文档状态")
     return tester

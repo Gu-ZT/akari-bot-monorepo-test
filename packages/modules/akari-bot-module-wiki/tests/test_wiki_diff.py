@@ -7,11 +7,13 @@ from unittest.mock import AsyncMock, patch
 from bs4 import BeautifulSoup
 from PIL import Image
 
+from akaribot.core.builtins.bot import Bot
 from akaribot.core.i18n import Locale
-from akaribot.testing import Tester, func_case
+from akaribot.core.loader import ModulesManager
+from akaribot.testing import ContainsAll, Tester, func_case
 from akaribot.modules.wiki.utils.diff import DiffError, diff_document, fetch_diff, parse_diff_target
 from akaribot.modules.wiki.utils.screenshot_image import generate_screenshot
-from akaribot.modules.wiki.utils.wikilib import WikiInfo, WikiLib
+from akaribot.modules.wiki.utils.wikilib import WikiInfo, WikiLib, WikiStatus
 
 API = "https://zh.minecraft.wiki/api.php"
 SINGLE = "https://zh.minecraft.wiki/w/Special:Diff/1495502"
@@ -178,4 +180,60 @@ async def test_wiki_diff(tester: Tester):
     await tester.test(_test_document, "内置模板保留差异高亮、转义元数据并移除远程资源和脚本")
     await tester.test(_test_render, "仅渲染内置差异文档，复用 compare 响应并在失败时跳过页面请求")
     await tester.test(_test_hidden_and_empty, "区分无差异与隐藏内容")
+    return tester
+
+
+@func_case
+async def test_wiki_diff_entries(tester: Tester):
+    """wiki 差异命令、内联链接与 URL 入口集成测试。"""
+    info = WikiInfo(
+        api=API,
+        script="https://zh.minecraft.wiki/",
+        articlepath="https://zh.minecraft.wiki/w/$1",
+        realurl="https://zh.minecraft.wiki",
+        name="Minecraft Wiki",
+        is_allowed=True,
+    )
+
+    async def fixup(wiki):
+        wiki.wiki_info = info
+
+    async def background(session, factory, **kwargs):
+        await factory()
+
+    modules = ModulesManager.return_modules_list()
+    with (
+        patch.object(
+            ModulesManager, "return_modules_list", return_value={key: modules[key] for key in ("wiki", "wiki-inline")}
+        ),
+        patch.object(WikiLib, "fixup_wiki_info", new=fixup),
+        patch.object(
+            WikiLib, "check_wiki_info_from_database_cache", new=AsyncMock(return_value=WikiStatus(True, info, ""))
+        ),
+        patch.object(WikiLib, "check_wiki_available", new=AsyncMock(return_value=WikiStatus(True, info, ""))),
+        patch(
+            "akaribot.modules.wiki.wiki.WikiTargetInfo.get_by_target_id",
+            new=AsyncMock(
+                return_value=SimpleNamespace(
+                    api_link=API,
+                    headers={},
+                    interwikis={},
+                    prefix=None,
+                )
+            ),
+        ),
+        patch("akaribot.modules.wiki.wiki._start_background_with_release", new=background),
+        patch("akaribot.modules.wiki.inline._start_background_with_release", new=background),
+        patch.object(Bot.Info, "web_render_status", False),
+    ):
+        for value in [
+            "~wiki Special:Diff/1495502",
+            "[[Special:Diff/1495502]]",
+            "https://zh.minecraft.wiki/w/Special:Diff/1495502",
+        ]:
+            await tester.integrate(value, ContainsAll("1494706", "1495502", "Module:NameProvider/snapshot"), value)
+        for value in [
+            "https://zh.minecraft.wiki/w/%E5%88%BB?curid=7766&diff=1500031&oldid=1476854",
+        ]:
+            await tester.integrate(value, ContainsAll("刻", "1476854", "1500031"), value)
     return tester

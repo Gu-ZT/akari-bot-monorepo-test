@@ -6,12 +6,11 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from akaribot.core.paths import Paths
 from akaribot.testing import Tester, func_case
 
 
 async def _test_bidirectional_process_rpc():
-    worker = Paths.tests / "helpers" / "rpc_worker.py"
+    worker = Path(__file__).resolve().parent / "helpers" / "rpc_worker.py"
     processes = []
     with TemporaryDirectory(prefix="akari-rpc-") as directory:
         database = str(Path(directory) / "queue.sqlite3")

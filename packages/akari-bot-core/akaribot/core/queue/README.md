@@ -383,5 +383,5 @@ async def example(name: str, enabled: bool = True) -> list[str]:
 例如：
 
 ```bash
-CI=1 PYTHONIOENCODING=UTF-8 uv run --no-sync python tests/run_one.py packages/akari-bot-core/tests/test_rpc_process.py
+CI=1 PYTHONIOENCODING=UTF-8 uv run --no-sync python -m akaribot.testing.run_one packages/akari-bot-core/tests/test_rpc_process.py
 ```

@@ -4,7 +4,7 @@
 集成用例的前提是测试发送者具有超级用户身份、模块已加载，且该模块的 ``config.py`` 已被扫描。
 """
 
-from akaribot.testing import Contains, Tester, func_case
+from akaribot.testing import HasI18N, Tester, func_case
 {% for case in test_cases | default([]) %}
 
 @func_case
@@ -12,7 +12,7 @@ async def test_[@module_name@]_{{ case.token }}(tester: Tester):
     """{{ case.docs }}"""
     await tester.integrate(
         {{ case.input_literal }},
-        Contains({{ case.expected_literal }}),
+        HasI18N({{ case.expected_key_literal }}),
         {{ case.note_literal }},
     )
     return tester

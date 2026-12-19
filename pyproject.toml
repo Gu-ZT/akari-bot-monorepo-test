@@ -22,8 +22,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-# 单元测试由 pytest 运行，包内测试与集成用例由 akaribot.testing 运行。
-testpaths = ["tests/unit"]
+# pytest 收集各成员包与仓库脚本目录内的测试。
+testpaths = [".agents/scripts/tests", ".github/scripts/tests", "tools/tests", "packages"]
 markers = ["akari_timeout: 覆盖单个测试的超时秒数"]
 filterwarnings = ["ignore:cannot collect test class:pytest.PytestCollectionWarning"]
 

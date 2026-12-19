@@ -11,7 +11,7 @@ description: AkariBot 开发指南。用于修改核心框架、消息与会话�
 
 1. 阅读仓库根目录 `AGENTS.md`（流程大纲与文档索引）。按需查阅 `docs/agents/` 下的架构、文档与注释、测试、陷阱、提交与版本约定。
 2. 按照下表查找对应的文档页。涉及多个领域时请查阅对应页面。
-3. 修改代码前先检查 `tests/` 与包内 `tests/` 是否已覆盖该行为。
+3. 修改代码前先检查对应包内 `tests/` 与仓库级脚本测试目录是否已覆盖该行为。
 4. 提交前运行 5 道检查，参见下方“高频命令”与开发流程页。
 
 ## 文档路由
@@ -57,7 +57,7 @@ uv run python .agents/scripts/lint_comments.py
 uv run python .agents/scripts/lint_boundaries.py
 uv run python .agents/scripts/lint_versions.py
 CI=1 uv run python -m akaribot.testing
-uv run python tests/run_one.py packages/akari-bot-core/tests/test_registry.py
+uv run python -m akaribot.testing.run_one packages/akari-bot-core/tests/test_registry.py
 ```
 
 ## 维护

@@ -1,4 +1,4 @@
-"""tests/unit 的 pytest 插件，负责收集 ``@func_case`` 入口、引导运行时并控制超时。
+"""AkariBot 的 pytest 插件，负责收集 ``@func_case`` 入口、引导运行时并控制超时。
 
 根目录 conftest.py 通过 ``pytest_plugins`` 注册该模块。用例在 pytest 会话级事件循环中执行，
 全程仅使用单个事件循环，与生产环境中数据库连接、HTTP 客户端和队列节点的绑定方式一致。

@@ -12,8 +12,39 @@ from typing import Any
 from akaribot.core.paths import Paths
 from akaribot.testing.mock.http import HTTPMock, MockHTTPResponse, digest_request_body
 
-# 录制数据目录位于源码仓库内，直接复用 Paths.tests 定位，避免依赖该文件目录层级。
+# 默认录制数据目录，用于兼容未显式传入 fixture_dir 的调用方。
 FIXTURE_DIR = Paths.tests / "fixtures" / "http"
+
+
+def _resolve_repo_root() -> Path | None:
+    explicit = os.environ.get("AKARI_REPO_ROOT")
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    candidate = Paths.tests.parent
+    if (candidate / "packages").is_dir():
+        return candidate
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "packages").is_dir() and (parent / "pyproject.toml").is_file():
+            return parent
+    return None
+
+
+def discover_fixture_dirs(kind: str) -> list[Path]:
+    """发现全部存在的指定类型 Fixture 目录。
+
+    :param kind: Fixture 子目录名称，例如 ``"http"`` 或 ``"webrender"``。
+    :return: 按路径排序且去重后的目录列表。
+    """
+    candidates: list[Path] = []
+    default_dir = Paths.tests / "fixtures" / kind
+    if default_dir.is_dir():
+        candidates.append(default_dir)
+    repo_root = _resolve_repo_root()
+    if repo_root is not None:
+        for pattern in (f"packages/*/tests/fixtures/{kind}", f"packages/*/*/tests/fixtures/{kind}"):
+            candidates.extend(path for path in repo_root.glob(pattern) if path.is_dir())
+    unique = {path.resolve() for path in candidates}
+    return sorted(unique)
 
 
 def _url_to_filename(url: str, method: str | None = None, body_digest: str | None = None) -> str:
@@ -43,6 +74,7 @@ def save_fixture(
     json_data: Any = None,
     method: str | None = None,
     request_body: Any = None,
+    fixture_dir: Path | None = None,
 ) -> Path:
     """保存一个 HTTP 响应至 Fixture 文件。
 
@@ -54,11 +86,13 @@ def save_fixture(
     :param json_data: 解析后的 JSON 数据（用于 ``fmt="json"`` 的请求）。
     :param method: 请求方法，回放时用于区分同一 URL 上的不同方法。
     :param request_body: 请求体，回放时用于区分同一 URL 上请求体不同的调用。
+    :param fixture_dir: 目标 Fixture 目录，省略时写入 ``FIXTURE_DIR``。
     :return: 保存的文件路径。
     """
-    FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
+    target_dir = fixture_dir or FIXTURE_DIR
+    target_dir.mkdir(parents=True, exist_ok=True)
     body_digest = digest_request_body(request_body)
-    filepath = FIXTURE_DIR / _url_to_filename(url, method, body_digest)
+    filepath = target_dir / _url_to_filename(url, method, body_digest)
 
     data = {
         "url": url,
@@ -88,32 +122,14 @@ def save_fixture(
 _registered_dirs: dict[Path, int] = {}
 
 
-def load_http_fixtures(fixture_dir: Path | None = None) -> int:
-    """从 Fixture 目录加载全部模拟响应并注册至 HTTPMock。
-
-    同一目录仅注册一次，重复调用仅重置回放策略。
-
-    :param fixture_dir: Fixture 目录路径，默认为 ``tests/fixtures/http/``。
-    :return: 加载的 Fixture 数量。
-    """
-    if fixture_dir is None:
-        fixture_dir = FIXTURE_DIR
-
-    if not fixture_dir.exists():
-        return 0
-
-    # 未录制的 URL 访问真实网络会触发重试与超时（默认 3 次 × 20 秒），既拖慢执行又受外部状态影响，
-    # 因此默认禁止联网，录制新数据时通过环境变量放行。
-    # 每次调用均重置策略，防止中途停用 HTTP 模拟的用例波及后续入口。
-    HTTPMock.enable(strict=os.environ.get("AKARI_TEST_ALLOW_LIVE_HTTP") != "1")
-
-    resolved_dir = fixture_dir.resolve()
+def _load_http_fixture_dir(target_dir: Path) -> int:
+    resolved_dir = target_dir.resolve()
     # 录制数据在同一进程内不变，重复注册会导致匹配列表随入口数量持续膨胀。
     if resolved_dir in _registered_dirs:
         return _registered_dirs[resolved_dir]
 
     count = 0
-    for filepath in fixture_dir.glob("*.json"):
+    for filepath in target_dir.glob("*.json"):
         try:
             with open(filepath, "r", encoding="utf-8") as f:
                 data = json.load(f)
@@ -163,35 +179,60 @@ def load_http_fixtures(fixture_dir: Path | None = None) -> int:
     return count
 
 
+def load_http_fixtures(fixture_dir: Path | None = None) -> int:
+    """从 Fixture 目录加载全部模拟响应并注册至 HTTPMock。
+
+    同一目录仅注册一次，重复调用仅重置回放策略。未指定目录时自动扫描仓库内全部 HTTP Fixture 目录。
+
+    :param fixture_dir: Fixture 目录路径，省略时自动发现全部成员包与默认 HTTP Fixture 目录。
+    :return: 加载的 Fixture 数量。
+    """
+    if fixture_dir is not None:
+        if not fixture_dir.exists():
+            return 0
+        target_dirs = [fixture_dir]
+    else:
+        target_dirs = discover_fixture_dirs("http")
+        if not target_dirs:
+            return 0
+
+    # 未录制的 URL 访问真实网络会触发重试与超时（默认 3 次 × 20 秒），既拖慢执行又受外部状态影响，
+    # 因此默认禁止联网，录制新数据时通过环境变量放行。
+    # 每次调用均重置策略，防止中途停用 HTTP 模拟的用例波及后续入口。
+    HTTPMock.enable(strict=os.environ.get("AKARI_TEST_ALLOW_LIVE_HTTP") != "1")
+
+    return sum(_load_http_fixture_dir(target_dir) for target_dir in target_dirs)
+
+
 def list_fixtures(fixture_dir: Path | None = None) -> list[dict]:
     """列出全部已保存的 Fixture。
 
-    :param fixture_dir: Fixture 目录路径。
+    :param fixture_dir: Fixture 目录路径，省略时扫描自动发现的全部 HTTP Fixture 目录。
     :return: Fixture 信息列表。
     """
-    if fixture_dir is None:
-        fixture_dir = FIXTURE_DIR
-
-    if not fixture_dir.exists():
-        return []
+    if fixture_dir is not None:
+        target_dirs = [fixture_dir] if fixture_dir.exists() else []
+    else:
+        target_dirs = discover_fixture_dirs("http")
 
     fixtures = []
-    for filepath in sorted(fixture_dir.glob("*.json")):
-        try:
-            with open(filepath, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            fixtures.append(
-                {
-                    "file": filepath.name,
-                    "url": data.get("url", ""),
-                    "status_code": data.get("status_code", 200),
-                    "text_length": len(data.get("text", "")),
-                }
-            )
-        except Exception:
-            continue
+    for target_dir in target_dirs:
+        for filepath in sorted(target_dir.glob("*.json")):
+            try:
+                with open(filepath, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                fixtures.append(
+                    {
+                        "file": filepath.name,
+                        "url": data.get("url", ""),
+                        "status_code": data.get("status_code", 200),
+                        "text_length": len(data.get("text", "")),
+                    }
+                )
+            except Exception:
+                continue
 
     return fixtures
 
 
-__all__ = ["save_fixture", "load_http_fixtures", "list_fixtures", "FIXTURE_DIR"]
+__all__ = ["save_fixture", "load_http_fixtures", "list_fixtures", "discover_fixture_dirs", "FIXTURE_DIR"]

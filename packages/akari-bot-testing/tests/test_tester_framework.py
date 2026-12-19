@@ -52,11 +52,20 @@ def _test_mock_environment_derives_platform_ids():
 
 
 def _test_top_level_exports_include_mock_helpers():
-    from akaribot.testing import MockEnvironment, mock_config
+    import akaribot.testing as testing_pkg
+    from akaribot.testing import Any as TestingAny, HasI18N, MockEnvironment, mock_config
+    from akaribot.testing.expectations import Any as DirectAny, HasI18N as DirectHasI18N
     from akaribot.testing.mock.config import mock_config as direct_mock_config
     from akaribot.testing.mock.environment import MockEnvironment as direct_mock_env
 
-    return mock_config is direct_mock_config and MockEnvironment is direct_mock_env
+    return (
+        mock_config is direct_mock_config
+        and MockEnvironment is direct_mock_env
+        and HasI18N is DirectHasI18N
+        and TestingAny is DirectAny
+        and not hasattr(testing_pkg, "_lookup_locale_template")
+        and not hasattr(testing_pkg, "Locale")
+    )
 
 
 def _test_mock_session_signature_matches_real():
@@ -408,7 +417,11 @@ async def _test_unit_subtest_exception_keeps_running_and_counts_once():
         patch.object(tester_module, "load_modules", new=AsyncMock()),
         patch.object(tester_module, "get_registry", return_value=[]),
         patch.object(tester_module, "run_function_entry", new=AsyncMock(return_value=res)),
-        patch.object(tester_module, "_collect_test_files", return_value=[str(Path("tests/integration/_fake_case.py"))]),
+        patch.object(
+            tester_module,
+            "_collect_test_files",
+            return_value=[str(Path("packages/akari-bot-testing/tests/_fake_case.py"))],
+        ),
         patch.object(tester_module.importlib.util, "spec_from_file_location", return_value=fake_spec),
         patch.object(tester_module, "junit_func_suite", func_suite),
         patch.object(tester_module, "junit_registry_suite", registry_suite),
@@ -637,6 +650,141 @@ def _test_http_fixtures_registered_once_per_directory():
     return first == 1 and second == 1 and added == 1
 
 
+async def _test_schedules_report_failure_explicitly():
+    from akaribot.core.constants.info import Info
+    from akaribot.core.utils.http import get_url
+    from akaribot.testing.mock.scheduler import strict_http
+
+    with strict_http():
+        if not Info.http_mock_strict:
+            return False
+        try:
+            await get_url("https://never-recorded.example/nothing", attempt=1)
+        except Exception as e:
+            return "No HTTP fixture recorded" in str(e)
+    return False
+
+
+def _test_fixture_autodiscovery_across_packages():
+    import os
+
+    from akaribot.testing.mock import fixtures, webrender
+    from akaribot.testing.mock.http import HTTPMock
+
+    with tempfile.TemporaryDirectory(prefix="akari-fixture-discovery-") as raw:
+        repo_root = Path(raw)
+        http_a = repo_root / "packages" / "pkg-a" / "tests" / "fixtures" / "http"
+        http_b = repo_root / "packages" / "modules" / "pkg-b" / "tests" / "fixtures" / "http"
+        wr_a = repo_root / "packages" / "pkg-a" / "tests" / "fixtures" / "webrender"
+        wr_b = repo_root / "packages" / "modules" / "pkg-b" / "tests" / "fixtures" / "webrender"
+        fake_default = repo_root / "nonexistent_tests"
+
+        saved_http_a = fixtures.save_fixture(
+            url="https://pkg-a.example/data",
+            status_code=200,
+            text="alpha",
+            method="GET",
+            fixture_dir=http_a,
+        )
+        saved_http_b = fixtures.save_fixture(
+            url="https://pkg-b.example/data",
+            status_code=200,
+            text="beta",
+            method="GET",
+            fixture_dir=http_b,
+        )
+        saved_wr_a = webrender.save_webrender_fixture("https://pkg-a.example/page", "<html>a</html>", fixture_dir=wr_a)
+        saved_wr_b = webrender.save_webrender_fixture("https://pkg-b.example/page", "<html>b</html>", fixture_dir=wr_b)
+
+        original_http_responses = list(HTTPMock._responses)
+        original_http_registered = dict(fixtures._registered_dirs)
+        original_wr_responses = dict(webrender.WebRenderMock._responses)
+        original_wr_registered = dict(webrender._registered_dirs)
+        original_wr_enabled = webrender.WebRenderMock.is_enabled()
+        original_http_paths = fixtures.Paths.tests
+        original_wr_paths = webrender.Paths.tests
+        try:
+            HTTPMock.clear()
+            fixtures._registered_dirs.clear()
+            webrender.WebRenderMock.clear()
+            if original_wr_enabled:
+                webrender.WebRenderMock.disable()
+
+            with (
+                patch.dict(os.environ, {"AKARI_REPO_ROOT": str(repo_root)}),
+                patch.object(fixtures.Paths, "tests", fake_default),
+                patch.object(webrender.Paths, "tests", fake_default),
+            ):
+                http_count = fixtures.load_http_fixtures()
+                listed = fixtures.list_fixtures()
+                wr_count = webrender.load_webrender_fixtures()
+                wr_enabled = webrender.WebRenderMock.is_enabled()
+                resp_a = HTTPMock.get_response("https://pkg-a.example/data", method="GET")
+                resp_b = HTTPMock.get_response("https://pkg-b.example/data", method="GET")
+                page_a = webrender.WebRenderMock.get("https://pkg-a.example/page")
+                page_b = webrender.WebRenderMock.get("https://pkg-b.example/page")
+        finally:
+            HTTPMock._responses = original_http_responses
+            fixtures._registered_dirs.clear()
+            fixtures._registered_dirs.update(original_http_registered)
+            webrender.WebRenderMock._responses = original_wr_responses
+            webrender._registered_dirs.clear()
+            webrender._registered_dirs.update(original_wr_registered)
+            if original_wr_enabled and not webrender.WebRenderMock.is_enabled():
+                webrender.WebRenderMock.enable()
+            elif not original_wr_enabled and webrender.WebRenderMock.is_enabled():
+                webrender.WebRenderMock.disable()
+            fixtures.Paths.tests = original_http_paths
+            webrender.Paths.tests = original_wr_paths
+
+    return (
+        saved_http_a.parent == http_a
+        and saved_http_b.parent == http_b
+        and saved_wr_a.parent == wr_a
+        and saved_wr_b.parent == wr_b
+        and http_count == 2
+        and len(listed) == 2
+        and wr_count == 2
+        and wr_enabled
+        and resp_a is not None
+        and resp_a.text == "alpha"
+        and resp_b is not None
+        and resp_b.text == "beta"
+        and page_a == "<html>a</html>"
+        and page_b == "<html>b</html>"
+    )
+
+
+def _test_collect_test_files_discovers_all_roots_and_skips_helpers():
+    from akaribot.testing.parallel import collect_test_files
+
+    with tempfile.TemporaryDirectory(prefix="akari-collect-roots-") as raw:
+        repo_root = Path(raw)
+        expected_paths = [
+            repo_root / "packages" / "pkg-a" / "tests" / "test_a.py",
+            repo_root / "packages" / "modules" / "pkg-b" / "tests" / "test_b.py",
+            repo_root / ".agents" / "scripts" / "tests" / "test_agents.py",
+            repo_root / ".github" / "scripts" / "tests" / "test_github.py",
+            repo_root / "tools" / "tests" / "test_tools.py",
+        ]
+        ignored_paths = [
+            repo_root / "packages" / "pkg-a" / "tests" / "_private.py",
+            repo_root / "packages" / "pkg-a" / "tests" / ".hidden.py",
+            repo_root / "packages" / "pkg-a" / "tests" / "helpers" / "helper.py",
+            repo_root / "packages" / "modules" / "pkg-b" / "tests" / "sub" / "helpers" / "nested_helper.py",
+        ]
+        for path in (*expected_paths, *ignored_paths):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("", encoding="utf-8")
+
+        collected = collect_test_files((), repo_root, repo_root / "tests")
+        filtered = collect_test_files((), repo_root, repo_root / "tests", test_filter="tools/tests")
+
+    return collected == sorted(str(p.resolve()) for p in expected_paths) and filtered == [
+        str((repo_root / "tools" / "tests" / "test_tools.py").resolve())
+    ]
+
+
 async def _test_main_reports_registry_case_before_next_entry():
     import tester as tester_module
 
@@ -830,6 +978,43 @@ async def _test_tester_awaits_awaitable_callables():
     )
 
 
+async def _test_mock_session_captures_i18n_across_multi_turn_sessions():
+    from akaribot.core.builtins.message.elements import PlainElement
+    from akaribot.core.builtins.message.internal import ActionText, I18NContext
+    from akaribot.testing import HasI18N
+
+    root = MockMessageSession(["~trigger", "reply-1", "reply-2"], is_ci=True)
+    await root.async_init(root.trigger_msg)
+
+    await root.send_message(I18NContext("parser.module.disabled.prompt", module="coin", cmd=ActionText("~enable coin")))
+    turn2 = await root.wait_next_message(I18NContext("parser.module.disabled.to_enable"))
+    await turn2.send_message(I18NContext("core.message.module.enable.success", module="coin"))
+    turn3 = await turn2.wait_next_message(I18NContext("core.message.admin.list"))
+    await turn3.send_message(PlainElement.assign(str(I18NContext("coin.message.mix.head_and_tail", head=2, tail=3))))
+
+    result = {
+        "output": root.sent,
+        "action": root.action,
+        "i18n": root.i18n,
+        "session_info": root.session_info,
+    }
+    root_keys = [record.key for record in root.i18n]
+    turn2_keys = [record.key for record in turn2.i18n]
+    turn3_keys = [record.key for record in turn3.i18n]
+
+    return (
+        await HasI18N("parser.module.disabled.prompt", module="coin", cmd=Contains("enable coin")).match(result)
+        and await HasI18N("parser.module.disabled.to_enable").match(result)
+        and await HasI18N("core.message.module.enable.success", module="coin").match(result)
+        and await HasI18N("core.message.admin.list").match(result)
+        and await HasI18N("coin.message.mix.head_and_tail", head=2, tail=3).match(result)
+        and root_keys.count("core.message.module.enable.success") == 1
+        and root_keys.count("coin.message.mix.head_and_tail") == 1
+        and turn2_keys.count("coin.message.mix.head_and_tail") == 1
+        and turn3_keys == ["coin.message.mix.head_and_tail"]
+    )
+
+
 @func_case
 async def test_tester_framework(tester: Tester):
     """akaribot.testing 测试框架自身一致性测试"""
@@ -867,6 +1052,12 @@ async def test_tester_framework(tester: Tester):
     await tester.test(_test_main_reports_registry_case_before_next_entry, "注册表用例逐条输出结果测试")
     await tester.test(_test_load_modules_reuses_locale_snapshot, "语言包快照每个进程仅构建 1 次测试")
     await tester.test(_test_http_fixtures_registered_once_per_directory, "HTTP 录制数据每个目录仅注册 1 次测试")
+    await tester.test(_test_schedules_report_failure_explicitly, "缺少 HTTP 录制数据时明确抛出异常测试")
+    await tester.test(_test_fixture_autodiscovery_across_packages, "多成员包 HTTP 与 WebRender Fixture 自动发现测试")
+    await tester.test(
+        _test_collect_test_files_discovers_all_roots_and_skips_helpers,
+        "测试文件收集覆盖全部根目录并跳过 helpers 与私有文件",
+    )
     await tester.test(_plugin_cancels_orphan_tasks_after_test, "pytest 插件在用例结束后回收遗留任务测试")
     await tester.test(_plugin_async_timeout_is_failure, "pytest 插件将异步用例超时判定为失败测试")
     await tester.test(_plugin_timeout_error_from_test_is_not_timeout, "用例自身抛出的 TimeoutError 不判定为测试超时")
@@ -881,5 +1072,9 @@ async def test_tester_framework(tester: Tester):
     await tester.test(_test_setup_timing_reports_runtime_state, "准备耗时日志记录 CPU、线程与任务计数测试")
     await tester.test(_test_union_merge_logs_stay_out_of_repo_data, "合并日志不写入 data/ 测试")
     await tester.test(_test_tester_awaits_awaitable_callables, "Tester 正确等待各类异步可调用对象测试")
+    await tester.test(
+        _test_mock_session_captures_i18n_across_multi_turn_sessions,
+        "模拟会话捕获多语言记录并跨多轮父会话汇总测试",
+    )
 
     return tester

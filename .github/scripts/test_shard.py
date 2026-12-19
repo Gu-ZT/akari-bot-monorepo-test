@@ -3,7 +3,7 @@
 CI 将全量用例拆分为多个 job 并行执行。
 分片按加权最长耗时优先（LPT）策略分配，优先使用历史 JUnit 报告中的耗时，缺失时按内置启发式权重估算，使各分片耗时均衡。
 
-收集范围与 runner 的 `_test_roots` 一致（仓库根目录的 `tests/` 与各成员包的 `tests/`），确保分片完整覆盖默认运行收集的全部测试文件。
+收集范围与 runner 的 `REPO_TEST_ROOT_PATTERNS` 一致（各成员包与仓库脚本目录的 `tests/`），确保分片完整覆盖默认运行收集的全部测试文件。
 
 用法：
     python .github/scripts/test_shard.py --shard 1 --total 8
@@ -21,8 +21,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TEST_ROOT_PATTERNS = ("tests", "packages/*/tests", "packages/*/*/tests")
-INTEGRATION_DIR = REPO_ROOT / "tests" / "integration"
+TEST_ROOT_PATTERNS = (
+    "packages/*/tests",
+    "packages/*/*/tests",
+    ".agents/scripts/tests",
+    ".github/scripts/tests",
+    "tools/tests",
+)
 
 # 无历史 JUnit 数据时的静态启发式权重（单位近似为秒），与真实 JUnit 耗时保持同一量纲。
 _TUI_BASE_WEIGHT = 15.0
@@ -37,19 +42,22 @@ _MIN_FILE_WEIGHT = 0.001
 def collect_test_files(repo_root: Path = REPO_ROOT) -> list[str]:
     """按仓库相对路径列出全部测试文件，顺序固定。
 
-    runner 收集 `tests/integration` 时跳过 `_` 与 `.` 开头的文件，其余测试根目录全部收集。
-    此处沿用同一规则，确保分片与默认运行收集的测试文件集合一致。
+    跳过以下划线或点开头的文件及 `helpers/` 子目录下的辅助模块，与 `parallel.collect_test_files()` 保持一致。
 
     :param repo_root: 仓库根目录路径。
     :return: 已排序的测试文件路径列表。
     """
-    integration_dir = repo_root / "tests" / "integration"
-    files = {
-        path
-        for pattern in TEST_ROOT_PATTERNS
-        for path in repo_root.glob(f"{pattern}/**/*.py")
-        if not (path.name.startswith(("_", ".")) and integration_dir in path.parents)
-    }
+    files: set[Path] = set()
+    for pattern in TEST_ROOT_PATTERNS:
+        for root in sorted(repo_root.glob(pattern)):
+            if not root.is_dir():
+                continue
+            for path in root.rglob("*.py"):
+                if path.name.startswith(("_", ".")):
+                    continue
+                if "helpers" in path.relative_to(root).parts[:-1]:
+                    continue
+                files.add(path)
     return [str(path.relative_to(repo_root).as_posix()) for path in sorted(files)]
 
 

@@ -10,8 +10,9 @@ from urllib.parse import urlparse
 
 from akaribot.core.logger import Logger
 from akaribot.core.paths import Paths
+from akaribot.testing.mock.fixtures import discover_fixture_dirs
 
-# 录制数据目录位于源码仓库内，直接复用 Paths.tests 定位，避免依赖该文件目录层级。
+# 默认录制数据目录，用于兼容未显式传入 fixture_dir 的调用方。
 FIXTURE_DIR = Paths.tests / "fixtures" / "webrender"
 
 # 1 × 1 透明 PNG 的 base64 文本。截图方法固定返回 base64 字符串供调用方（例如 cb64imglst）直接解码，
@@ -31,15 +32,17 @@ def _url_to_filename(url: str) -> str:
     return f"{domain}_{url_hash}.json"
 
 
-def save_webrender_fixture(url: str, text: str) -> Path:
+def save_webrender_fixture(url: str, text: str, fixture_dir: Path | None = None) -> Path:
     """保存一份 WebRender 录制数据。
 
     :param url: 请求的 URL。
     :param text: 渲染生成的源码。
+    :param fixture_dir: 目标 Fixture 目录，省略时写入 ``FIXTURE_DIR``。
     :return: 保存的文件路径。
     """
-    FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
-    filepath = FIXTURE_DIR / _url_to_filename(url)
+    target_dir = fixture_dir or FIXTURE_DIR
+    target_dir.mkdir(parents=True, exist_ok=True)
+    filepath = target_dir / _url_to_filename(url)
     with open(filepath, "w", encoding="utf-8") as f:
         json.dump({"url": url, "text": text}, f, ensure_ascii=False, indent=2)
     return filepath
@@ -138,28 +141,14 @@ class WebRenderMock:
         cls._enabled = False
 
 
-def load_webrender_fixtures(fixture_dir: Path | None = None) -> int:
-    """加载全部 WebRender 录制数据并接管 ``web_render`` 的数据获取方法。
-
-    同一目录仅读取一次，重复调用仅重新接管模拟方法。
-
-    :param fixture_dir: 录制数据目录，默认为 ``tests/fixtures/webrender/``。
-    :return: 加载的录制数据数量。
-    """
-    if fixture_dir is None:
-        fixture_dir = FIXTURE_DIR
-    if not fixture_dir.exists():
-        return 0
-
-    resolved_dir = fixture_dir.resolve()
+def _load_webrender_fixture_dir(target_dir: Path) -> int:
+    resolved_dir = target_dir.resolve()
     # 录制数据在同一进程内不变，复用已读取结果以避免重复遍历磁盘文件。
     if resolved_dir in _registered_dirs:
-        if _registered_dirs[resolved_dir]:
-            WebRenderMock.enable()
         return _registered_dirs[resolved_dir]
 
     count = 0
-    for filepath in fixture_dir.glob("*.json"):
+    for filepath in target_dir.glob("*.json"):
         try:
             with open(filepath, "r", encoding="utf-8") as f:
                 data = json.load(f)
@@ -172,13 +161,35 @@ def load_webrender_fixtures(fixture_dir: Path | None = None) -> int:
             continue
 
     _registered_dirs[resolved_dir] = count
-    if count:
-        WebRenderMock.enable()
     return count
+
+
+def load_webrender_fixtures(fixture_dir: Path | None = None) -> int:
+    """加载全部 WebRender 录制数据并接管 ``web_render`` 的数据获取方法。
+
+    同一目录仅读取一次，重复调用仅重新接管模拟方法。未指定目录时自动扫描仓库内全部 WebRender Fixture 目录。
+
+    :param fixture_dir: 录制数据目录，省略时自动发现全部成员包与默认 WebRender Fixture 目录。
+    :return: 加载的录制数据数量。
+    """
+    if fixture_dir is not None:
+        if not fixture_dir.exists():
+            return 0
+        target_dirs = [fixture_dir]
+    else:
+        target_dirs = discover_fixture_dirs("webrender")
+        if not target_dirs:
+            return 0
+
+    total = sum(_load_webrender_fixture_dir(target_dir) for target_dir in target_dirs)
+    if total:
+        WebRenderMock.enable()
+    return total
 
 
 __all__ = [
     "WebRenderMock",
+    "discover_fixture_dirs",
     "load_webrender_fixtures",
     "save_webrender_fixture",
     "FIXTURE_DIR",

@@ -24,9 +24,9 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BASELINE_PATH = PROJECT_ROOT / ".agents" / "scripts" / "comment_lint_baseline.txt"
 
-# 收录仓库自有 Python 源码，即 packages/ 下的成员包源码与 tests/、templates/、tools/、.agents/scripts/、.github/scripts/。
+# 收录仓库自有 Python 源码，即 packages/ 下的成员包源码与 templates/、tools/、.agents/scripts/、.github/scripts/。
 # 排除第三方内嵌库与迁移产物。
-SCAN_DIRS = ("packages", "tests", "templates", "tools", ".agents/scripts", ".github/scripts")
+SCAN_DIRS = ("packages", "templates", "tools", ".agents/scripts", ".github/scripts")
 SCAN_ROOT_FILES = ("bot.py", "tester.py", "conftest.py")
 EXCLUDED_DIR_NAMES = {"__pycache__", ".venv", ".git"}
 # 内嵌的第三方副本保持上游原样，豁免仓库书写规范检查。

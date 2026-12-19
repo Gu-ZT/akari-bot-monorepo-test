@@ -1,4 +1,4 @@
-"""twenty_four 模块单元测试，覆盖表达式求解、结果校验与 Markdown 乘号转义。"""
+"""twenty_four 模块测试，覆盖求解器校验、Markdown 乘号转义与游戏命令集成。"""
 
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 from akaribot.core.builtins.parser.args import ArgumentPattern
 from akaribot.core.loader import ModulesManager
-from akaribot.testing import func_case, Tester
+from akaribot.testing import All, Any, HasI18N, Tester, func_case
 from akaribot.modules.twenty_four import calc, check_valid, contains_all_numbers, find_solution
 
 # 需要借助分数除法与括号才能组合为 24 的典型输入，用于检验求解器对小数中间结果的处理。
@@ -142,4 +142,36 @@ async def test_twenty_four_solver(tester: Tester):
     await tester.test(_test_no_solution_returns_none, "无解返回 None 测试")
     await tester.test(_test_markdown_escapes_asterisks, "Markdown 场景乘号转义测试")
 
+    return tester
+
+
+@func_case
+async def test_twenty_four(tester: Tester):
+    """twenty_four 模块测试，验证 24 点游戏。"""
+    await tester.integrate(
+        ["~twenty_four", "1+2+3+4"],
+        All(HasI18N("twenty_four.message"), HasI18N("twenty_four.message.incorrect")),
+        "twenty_four 应显示数字组合",
+    )
+    return tester
+
+
+@func_case
+async def test_twenty_four_no_solution(tester: Tester):
+    """twenty_four 无解测试。"""
+    await tester.integrate(
+        ["~twenty_four", "无解"],
+        All(
+            HasI18N("twenty_four.message"),
+            Any(HasI18N("twenty_four.message.correct"), HasI18N("twenty_four.message.incorrect.have_solution")),
+        ),
+        "twenty_four 提交无解时应返回回答反馈",
+    )
+    return tester
+
+
+@func_case
+async def test_twenty_four_stop(tester: Tester):
+    """twenty_four stop 测试，验证停止未开始的游戏。"""
+    await tester.integrate("~twenty_four stop", HasI18N("game.message.stop.none"), "twenty_four stop 应提示游戏状态")
     return tester

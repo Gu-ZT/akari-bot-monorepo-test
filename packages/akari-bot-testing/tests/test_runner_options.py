@@ -21,7 +21,7 @@ from akaribot.testing import Tester, func_case
 from akaribot.testing import parallel, runner
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SAMPLE = REPO_ROOT / "tests" / "unit" / "test_check_versions.py"
+SAMPLE = REPO_ROOT / ".agents" / "scripts" / "tests" / "test_check_versions.py"
 
 
 def _test_parse_paths_and_cases():
@@ -313,7 +313,7 @@ def _test_directory_path_expands_to_python_files():
 def _test_unmatched_path_yields_nothing():
     original = runner.OPTIONS
     try:
-        runner.OPTIONS = runner.RunOptions(paths=("tests/unit/definitely_absent.py",))
+        runner.OPTIONS = runner.RunOptions(paths=("packages/akari-bot-core/tests/definitely_absent.py",))
         collected = runner._collect_test_files()
     finally:
         runner.OPTIONS = original

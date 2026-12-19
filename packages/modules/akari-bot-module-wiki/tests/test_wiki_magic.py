@@ -5,11 +5,13 @@ from unittest.mock import AsyncMock, patch
 from akaribot.core.builtins.bot import Bot
 from akaribot.core.builtins.message.chain import MessageChain
 from akaribot.core.builtins.message.elements import ImageElement, PlainElement, URLElement
+from akaribot.core.builtins.message.internal import Plain
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.builtins.session.internal import MessageSession
 from akaribot.core.constants.exceptions import SessionFinished
 from akaribot.core.i18n import Locale
-from akaribot.testing import Tester, func_case
+from akaribot.core.loader import ModulesManager
+from akaribot.testing import All, Contains, HasI18N, Match, Regex, Tester, func_case
 from akaribot.modules.wiki.utils.magic import (
     MagicRegistry,
     MagicWordError,
@@ -22,6 +24,7 @@ from akaribot.modules.wiki.utils.wikilib import InvalidWikiError, WikiInfo, Wiki
 from akaribot.modules.wiki.wiki import query_expressions
 
 API = "https://example.org/api.php"
+START_WIKI = "~wiki set https://zh.minecraft.wiki/api.php"
 
 
 def _metadata():
@@ -531,4 +534,77 @@ async def test_wiki_magic(tester: Tester):
         (_test_long_result_rejection_and_url_policy, "长文本拒绝确认与长链接保持短提示"),
     ]:
         await tester.test(function, note)
+    return tester
+
+
+@func_case
+async def test_wiki_magic_commands(tester: Tester):
+    """wiki magic 命令入口集成测试。"""
+    _REGISTRY_CACHE.clear()
+    await tester.integrate(START_WIKI, HasI18N("wiki.message.set.success"), "绑定查询站点")
+    for command, expected in [
+        ("~wiki magic {{#expr:2 * 3 + 4}}", Match("10")),
+        ("~wiki magic #expr:2*3+4", Match("10")),
+        ('~wiki magic {{PAGENAME}} -p "Help:Some page"', Match("Some page")),
+        ("~wiki {{SITENAME}}", Match("Minecraft Wiki")),
+        ("~wiki {{#if:1| magic |none}}", Match("magic")),
+        ("~wiki magic #len:AkariBot", Match("8")),
+        ("~wiki magic {{#if:{{#vardefine:sample|42}}|no|{{#var:sample}}}}", Match("42")),
+        ("~wiki magic {{#language:zh|en}}", Match("中文")),
+        ("~wiki magic {{#bcp47:zh-cn}}", Match("zh-Hans-CN")),
+        ("~wiki magic {{PAGENAME}}", HasI18N("wiki.message.magic.page_required")),
+        ("~wiki magic {{#expr:1/0}}", HasI18N("wiki.message.magic.evaluation_failed")),
+        ("~wiki magic {{#invoke:Example|main}}", HasI18N("wiki.message.magic.unsupported")),
+    ]:
+        await tester.integrate(command, expected, command)
+    return tester
+
+
+@func_case
+async def test_wiki_magic_inline(tester: Tester):
+    """wiki-inline 魔术字与模板分流集成测试。"""
+    _REGISTRY_CACHE.clear()
+    await tester.integrate(START_WIKI, HasI18N("wiki.message.set.success"), "绑定内联查询站点")
+    await tester.integrate(["~module enable wiki-inline", "是"], Contains("wiki-inline"), "启用 Wiki 内联查询")
+    modules = ModulesManager.return_modules_list()
+    cases = [
+        ("{{#expr:2*3+4}}", Match("10")),
+        ("{{站点名称}}", Match("Minecraft Wiki")),
+        ("{{#长度:AkariBot}}", Match("8")),
+        ("{{#language:zh|en}}", Match("中文")),
+        ("{{完整URL:石头}}", Contains("https://zh.minecraft.wiki/w/")),
+        ("{{PAGENAME}}", HasI18N("wiki.message.magic.page_required")),
+        ("{{SITENAME}} {{CURRENTYEAR}}", All(Contains("SITENAME = Minecraft Wiki"), Regex(r"CURRENTYEAR = \d{4}"))),
+    ]
+    with patch.object(
+        ModulesManager, "return_modules_list", return_value={key: modules[key] for key in ("wiki", "wiki-inline")}
+    ):
+        for command, expected in cases:
+            await tester.integrate(command, expected, command)
+
+        async def template_query(msg, titles, **kwargs):
+            assert kwargs["template"] is True
+            message = kwargs.get("preset_message") or MessageChain.create()
+            message.append(Plain("Template:" + titles[0]))
+            await msg.finish(message)
+
+        with patch("akaribot.modules.wiki.wiki.query_pages", new=template_query):
+            for command, expected in [
+                ("{{Infobox|name={{SITENAME}}}}", Match("Template:Infobox")),
+                ("{{Template:SITENAME}}", Match("Template:SITENAME")),
+                ("~wiki {{Template:SITENAME}}", Match("Template:SITENAME")),
+                ("{{SITENAME}} {{Infobox}}", All(Contains("Minecraft Wiki"), Contains("Template:Infobox"))),
+            ]:
+                await tester.integrate(command, expected, command)
+
+        async def page_query(msg, title, **kwargs):
+            assert title == "List of magic words" and kwargs["lang"] == "en"
+            await msg.finish(Plain(title))
+
+        with patch("akaribot.modules.wiki.wiki.query_pages", new=page_query):
+            await tester.integrate(
+                "~wiki List of magic words -l en",
+                Match("List of magic words"),
+                "页面名称包含 magic 时执行常规查询",
+            )
     return tester

@@ -653,7 +653,7 @@ def prepare_test_cases(plan: ModulePlan, commands: list[dict[str, object]]) -> l
 
     :param plan: 模块生成参数。
     :param commands: :func:`prepare_commands` 的结果。
-    :return: 每个用例的简称、输入、期望文案与说明。
+    :return: 每个用例的简称、输入、期望文案、locale 键与说明。
     """
     cases: list[dict[str, str]] = []
     for command in commands:
@@ -668,6 +668,7 @@ def prepare_test_cases(plan: ModulePlan, commands: list[dict[str, object]]) -> l
                 "docs": _scaffold_t("cli.new.scaffold.test_doc", token=token),
                 "input_literal": python_literal(f"~{plan.name} {example}".strip()),
                 "expected_literal": python_literal(message_text),
+                "expected_key_literal": python_literal(str(command["message_key"])),
                 "note_literal": python_literal(note),
             }
         )

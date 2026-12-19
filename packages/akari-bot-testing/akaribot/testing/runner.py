@@ -22,6 +22,7 @@ from loguru import logger
 
 from akaribot.testing.parallel import (
     JUNIT_PATH_ENV,
+    REPO_TEST_ROOT_PATTERNS,
     RunOptions,
     discover_tasks,
     parse_options,
@@ -86,7 +87,7 @@ _created_paths: list[Path] = []
 
 def _install_test_union_merge_logs() -> Path:
     # 日志仍会正常写入并在进程退出时清理，需要留存时可设置 `AKARI_UNION_MERGE_LOGS_PATH`。
-    # 已明确设置该环境变量的运行器（例如 `tests/run_one.py`）直接使用已有目录。
+    # 已明确设置该环境变量的运行器（例如 `python -m akaribot.testing.run_one`）直接使用已有目录。
     configured = os.environ.get(TEST_UNION_MERGE_LOGS_PATH_ENV)
     if configured:
         return Path(configured)
@@ -290,9 +291,8 @@ junit_report = JUnitReport()
 junit_registry_suite = JUnitTestSuite("Registry Tests")
 junit_func_suite = JUnitTestSuite("Function Tests")
 
-# 本机仅运行部分集成测试时，使用路径子串筛选。
+# 本机仅运行部分测试时，使用路径子串筛选。
 TEST_FILTER_ENV = "AKARI_TEST_FILTER"
-INTEGRATION_TESTS_PATH = Path(tests_path) / "integration"
 
 
 @dataclass
@@ -448,13 +448,12 @@ class FuncTestStats:
 
 
 def _test_roots() -> list[Path]:
-    # 仓库根目录 `tests/` 存放跨包用例与共享测试数据，各成员包目录内的 `tests/` 仅在克隆的源码仓库中可见。
-    # 仓库根目录未知时，仅收集 `Paths.tests`（可由 `AKARI_TESTS_PATH` 指定）。
-    roots = [Path(tests_path)]
+    # 收集仓库内各成员包及脚本目录的 `tests/`，外部指定的 `Paths.tests` 仅在目录存在时纳入。
+    roots = [Path(tests_path)] if Path(tests_path).is_dir() else []
     if REPO_ROOT is not None:
-        for pattern in ("packages/*/tests", "packages/*/*/tests"):
+        for pattern in REPO_TEST_ROOT_PATTERNS:
             roots.extend(root for root in sorted(REPO_ROOT.glob(pattern)) if root.is_dir())
-    return [root for root in roots if root.is_dir()]
+    return roots
 
 
 def _test_module_key(path: str) -> str:
@@ -470,7 +469,7 @@ def _test_module_key(path: str) -> str:
 
 
 def _explicit_test_files() -> list[str]:
-    # 目录递归收集 `*.py`，文件按原样收集。相对路径按仓库根目录解析，与 `tests/run_one.py` 一致。
+    # 目录递归收集 `*.py`，文件按原样收集。相对路径按仓库根目录解析，与 `python -m akaribot.testing.run_one` 一致。
     # 传入无效路径时返回空列表，由调用方提示错误，避免静默回退为全量运行。
     files: list[str] = []
     for raw in OPTIONS.paths:
@@ -484,30 +483,22 @@ def _explicit_test_files() -> list[str]:
     return sorted({str(Path(path).resolve()) for path in files})
 
 
-def _iter_integration_files() -> list[str]:
-    pattern = str(INTEGRATION_TESTS_PATH / "**" / "*.py")
-    files = [
-        path for path in sorted(glob.glob(pattern, recursive=True)) if not os.path.basename(path).startswith(("_", "."))
-    ]
+def _collect_test_files() -> list[str]:
+    # 传入位置参数时仅收集指定路径，否则按默认测试目录收集，跳过辅助模块与以下划线或点开头的文件。
+    if OPTIONS.paths:
+        return _explicit_test_files()
+    files: list[str] = []
+    for root in _test_roots():
+        for path in glob.glob(os.path.join(root, "**", "*.py"), recursive=True):
+            if os.path.basename(path).startswith(("_", ".")):
+                continue
+            if "helpers" in Path(path).relative_to(root).parts[:-1]:
+                continue
+            files.append(path)
     selector = os.environ.get(TEST_FILTER_ENV, "").strip().replace("\\", "/")
     if selector:
         files = [path for path in files if selector in path.replace("\\", "/")]
-    return files
-
-
-def _collect_test_files() -> list[str]:
-    # 传入位置参数时仅收集指定路径，否则按默认测试目录收集，并由 _iter_integration_files
-    # 单独收集集成用例以跳过辅助模块。2 种情形均按路径排序并去重。
-    if OPTIONS.paths:
-        return _explicit_test_files()
-    files: list[str] = list(_iter_integration_files())
-    for root in _test_roots():
-        files.extend(
-            path
-            for path in glob.glob(os.path.join(root, "**", "*.py"), recursive=True)
-            if INTEGRATION_TESTS_PATH not in Path(path).parents
-        )
-    return sorted(set(files))
+    return sorted({str(Path(path).resolve()) for path in files})
 
 
 async def _run_func_test(fn: FunctionType, path: str) -> FuncTestResult:

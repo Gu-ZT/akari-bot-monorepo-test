@@ -4,7 +4,7 @@
 
 - `import bot`：将 `sys.modules["bot"]` 替换为 `run` 模块本身，保留原有模块的全部名称（包含私有名称）。
   采用模块替换而非逐个重新导出，因为 `packages/akari-bot-core/tests/test_jobqueue_daemon.py` 与
-  `tests/unit/test_multi_instance.py` 会修改模块级变量（例如 `daemon.server_stop_event`）后再调用
+  `packages/akari-bot-core/tests/test_multi_instance.py` 会修改模块级变量（例如 `daemon.server_stop_event`）后再调用
   `daemon.cleanup_processes()`，`bot` 与 `run` 必须为同一模块对象。
 - `python bot.py`：转发至 `run` 模块的 `main()`，由其获取实例级锁并启动守护循环。
 

@@ -130,8 +130,9 @@
 export UV_CACHE_DIR="$PWD/.uvcache"
 uv sync --all-extras --dev
 
-.venv/bin/python tests/run_one.py packages/akari-bot-core/tests/test_registry.py   # 运行改动相关的用例
-.venv/bin/python -m pytest tests/unit                                               # 运行单元测试，约 5 秒
+.venv/bin/python -m akaribot.testing.run_one packages/akari-bot-core/tests/test_registry.py   # 运行改动相关的用例
+.venv/bin/python -m pytest .agents/scripts/tests .github/scripts/tests tools/tests            # 运行仓库级脚本测试
+.venv/bin/python -m pytest packages/akari-bot-core/tests                                      # 运行指定包的 pytest 用例
 CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing       # 运行全量测试，默认启用 -j auto 并发
 CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing -j 1  # 运行全量测试，单进程串行
 ```

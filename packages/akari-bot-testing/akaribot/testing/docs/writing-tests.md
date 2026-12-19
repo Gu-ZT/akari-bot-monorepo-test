@@ -8,12 +8,12 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| `tests/unit/` | 纯函数与类型测试，由 pytest 收集 |
-| `tests/integration/` | 覆盖完整命令执行流程的集成测试 |
-| `tests/fixtures/http/` | 录制的 HTTP 响应 |
-| `tests/fixtures/webrender/` | 录制的 WebRender 源码 |
-| `tests/helpers/` | RPC 节点等辅助进程 |
-| `packages/*/tests/` | 包内测试用例 |
+| `packages/<包名>/tests/` | 核心、CLI、测试框架与平台适配器包的单元及集成测试 |
+| `packages/<分类>/<包名>/tests/` | 模块、资源等分类包的单元及集成测试 |
+| `packages/<分类>/<包名>/tests/fixtures/http/` | 录制的 HTTP 响应，由 `load_http_fixtures()` 自动发现 |
+| `packages/<分类>/<包名>/tests/fixtures/webrender/` | 录制的 WebRender 源码，由 `load_webrender_fixtures()` 自动发现 |
+| `packages/akari-bot-core/tests/helpers/` | RPC 节点等辅助进程 |
+| `.agents/scripts/tests/`、`.github/scripts/tests/`、`tools/tests/` | 仓库级脚本测试，由 pytest 收集 |
 
 文件名以 `test_` 开头。不同包可以存在同名文件，运行器按仓库相对路径生成模块名称。
 
@@ -24,12 +24,16 @@
 示例：
 
 ```python
-from akaribot.testing import Contains, Tester, func_case
+from akaribot.testing import HasI18N, Tester, func_case
 
 
 @func_case
 async def test_version(tester: Tester):
-    await tester.integrate("~version", Contains("版本"), "version 应输出版本信息")
+    await tester.integrate(
+        "~version",
+        HasI18N("core.message.about.version") | HasI18N("core.message.about.version.unknown"),
+        "version 应输出版本信息",
+    )
     return tester
 ```
 
@@ -79,9 +83,16 @@ async def _(msg: Bot.MessageSession, word: str):
 | `Empty` / `AnyOutput` | 无输出 / 有输出 |
 | `Raise` / `NoException` | 期望异常 / 期望不抛出异常 |
 | `ActionContains` | 平台操作包含指定内容 |
+| `HasI18N(key, **params)` | 包含指定本地化键名及对应插值参数 |
 | `Predicate(func)` | 自定义判定函数 |
 
 `Contains` 同时检查纯文本与带媒体描述的完整文本。`ActionContains` 用于撤回、禁止发言等平台操作。
+
+`HasI18N(key, **params)` 用于校验本地化文案键名与插值参数，按以下规则判定：
+
+- **捕获与参数匹配**：在 `as_sendable()` 渲染前捕获 `I18NContext` 与内嵌的 `{I18N:...}` 记录。支持按 `params` 子集匹配，参数值可传入具体值、`Expectation` 或布尔判断函数。
+- **渲染回退**：对于直接调用 `session.locale.t(...)` 的命令，当 `params` 提供了模板声明的全部占位符取值时，匹配器会自动改用当前 `session_info` 渲染文案并匹配输出文本。
+- **键名与完整性校验**：语言文件中不存在指定键名时直接抛出 `KeyError`，防止拼写错误或已删除的键在 `Not(HasI18N(...))` 中误判定为通过。输出中残留未展开的 `{I18N:...}`、`${...}` 或 `{TERM:...}` 标记时判定为失败。
 
 ## 测试环境
 
@@ -103,8 +114,16 @@ async def _(msg: Bot.MessageSession, word: str):
 示例：
 
 ```python
-await tester.integrate(["~coin", "是"], ContainsAll("未启用", "硬币"), require_enable=True)
-await tester.integrate("~wiki-audit query ...", Contains("你没有使用该命令的权限"), superuser=False)
+await tester.integrate(
+    ["~coin", "是"],
+    HasI18N("parser.module.disabled.prompt", module="coin") & HasI18N("coin.message.single.prompt"),
+    require_enable=True,
+)
+await tester.integrate(
+    "~wiki-audit query ...",
+    HasI18N("parser.superuser.permission.denied"),
+    superuser=False,
+)
 ```
 
 每次调用 `tester.integrate()` 前，测试框架都会清除解析器的重复匹配指纹缓存，确保连续发送相同格式的正则消息都能独立触发。用例本身仍应仅校验对外可观察行为，避免依赖这些内部实现细节。
@@ -125,12 +144,14 @@ await tester.integrate("~wiki-audit query ...", Contains("你没有使用该命�
 
 ## Fixture
 
-`load_modules()` 默认加载 `tests/fixtures/http/` 与 `tests/fixtures/webrender/` 下的录制数据，默认拦截未录制的网络请求。
+`load_modules()` 默认调用 `load_http_fixtures()` 与 `load_webrender_fixtures()`，自动发现并加载各包 `tests/fixtures/http/` 与 `tests/fixtures/webrender/` 下的录制数据，同时默认拦截未录制的网络请求。
 
-新增网络模块用例时，请使用以下工具录制数据：
+新增网络模块用例或合成数据时，请使用以下工具录制或构造数据：
 
-- HTTP 响应使用 `tests/capture_http_fixtures.py` 录制，手动构造时可调用 `save_fixture()`。
-- WebRender 数据使用 `tests/capture_webrender_fixtures.py` 录制。
+- HTTP 响应使用 `tools/capture_http_fixtures.py` 录制，手动构造时可调用 `save_fixture()`。
+- WebRender 数据使用 `tools/capture_webrender_fixtures.py` 录制。
+- 定时任务的 HTTP 与 WebRender Fixture 使用 `tools/capture_schedule_fixtures.py` 捕获。
+- 无法录制的合成 Fixture 使用 `tools/build_synthetic_fixtures.py` 构造。
 
 设置 `AKARI_TEST_ALLOW_LIVE_HTTP=1` 时放行未录制的请求。
 
@@ -139,10 +160,10 @@ HTTP 录制数据的文件名根据 URL、请求方法与请求体摘要计算�
 ## 常见陷阱
 
 - 自动化运行必须设置 `CI=1`，未设置时人工复核与交互输入会在非交互终端中阻塞。
-- `tests/unit/` 中的 `@func_case` 用例由 pytest 收集。子测试失败时，该 pytest 用例直接判定为失败。
+- 包内 `@func_case` 用例也可由 pytest 收集。子测试失败时，该 pytest 用例直接判定为失败。
 - pytest 前端的单个用例超时通过 `@pytest.mark.akari_timeout` 或 `AKARI_TEST_TIMEOUT` 调整。
-- `tests/run_one.py` 强制启用 CI 模式，仅适用于自动化验证用例。结束时调用的 `os._exit` 会跳过常规清理。
-- 仅检查对外行为，避免依赖私有属性、调用次数、日志条数或提示文案的完整措辞。
+- `python -m akaribot.testing.run_one` 强制启用 CI 模式，仅适用于自动化验证用例。结束时调用的 `os._exit` 会跳过常规清理。
+- 仅检查对外行为，避免依赖私有属性、调用次数、日志条数或提示文案的完整措辞。校验固定提示、状态消息或错误分支时，优先使用 `HasI18N` 匹配本地化键名与关键参数。
 - 比较结构化返回值时优先声明必需字段，避免因新增字段导致既有用例失败。
 - 集成用例会启动队列轮询与后台任务。用例结束前确保会话正常关闭，避免残留未完成的后台任务。
 - 在 Windows 下运行中文测试时，请设置 `PYTHONIOENCODING=UTF-8`。

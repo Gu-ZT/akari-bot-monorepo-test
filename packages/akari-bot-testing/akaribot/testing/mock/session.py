@@ -1,13 +1,23 @@
 import asyncio
+from copy import deepcopy
+from dataclasses import dataclass, field
+import html
 import os
+import re
+from typing import Any
 
-from akaribot.core.builtins.message.chain import get_message_chain, MessageChain
+from akaribot.core.builtins.message.chain import MessageChain, MessageNodes, get_message_chain
 from akaribot.core.builtins.message.elements import (
-    ButtonFrameElement,
-    PlainElement,
-    ImageElement,
-    MentionElement,
+    ActionTextElement,
     BaseElement,
+    ButtonFrameElement,
+    CardElement,
+    EmbedElement,
+    I18NContextElement,
+    ImageElement,
+    MarkdownElement,
+    MentionElement,
+    PlainElement,
 )
 from akaribot.core.builtins.message.internal import Button
 from akaribot.core.builtins.session.info import SessionInfo
@@ -18,6 +28,96 @@ from akaribot.core.config.base import CoreConfig
 from akaribot.core.constants.exceptions import SessionFinished
 from akaribot.core.utils.button import bind_callback_reply_ids
 from akaribot.testing.mock.environment import MockEnvironment
+
+I18NCODE_PATTERN = re.compile(r"\{I18N:([^\s,{}]+)(?:,([^{}]*))?\}")
+
+
+@dataclass(frozen=True)
+class I18NRecord:
+    """记录模拟会话发送消息前捕获的多语言键与参数。"""
+
+    key: str
+    kwargs: dict[str, Any] = field(default_factory=dict)
+
+
+def _parse_i18ncode_kwargs(params_str: str | None) -> dict[str, Any]:
+    if not params_str:
+        return {}
+    parsed: dict[str, Any] = {}
+    for pair in params_str.split(","):
+        if "=" not in pair:
+            continue
+        name, value = pair.split("=", 1)
+        name = name.strip()
+        if name:
+            parsed[html.unescape(name)] = html.unescape(value)
+    return parsed
+
+
+def _scan_i18ncodes(text: str, records: list[I18NRecord]) -> None:
+    for match in I18NCODE_PATTERN.finditer(text):
+        key = html.unescape(match.group(1))
+        records.append(I18NRecord(key=key, kwargs=_parse_i18ncode_kwargs(match.group(2))))
+
+
+def _snapshot_i18n_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
+    # as_sendable() 会原地改写 I18NContextElement.kwargs 及其内嵌消息对象，因此先复制参数并深拷贝消息元素，保留原始值。
+    return {
+        name: deepcopy(value) if isinstance(value, (MessageChain, MessageNodes, BaseElement)) else value
+        for name, value in kwargs.items()
+    }
+
+
+def _collect_into(obj: Any, records: list[I18NRecord]) -> None:
+    if obj is None:
+        return
+    if isinstance(obj, I18NContextElement):
+        records.append(I18NRecord(key=obj.key, kwargs=_snapshot_i18n_kwargs(obj.kwargs)))
+        for value in obj.kwargs.values():
+            _collect_into(value, records)
+        return
+    if isinstance(obj, ActionTextElement):
+        _collect_into(obj.text, records)
+        if obj.show is not None:
+            _collect_into(obj.show, records)
+        return
+    if isinstance(obj, (PlainElement, MarkdownElement)):
+        if obj.allow_parse:
+            _scan_i18ncodes(obj.text, records)
+        return
+    if isinstance(obj, EmbedElement):
+        for attr in ("title", "description", "author", "footer"):
+            _collect_into(getattr(obj, attr), records)
+        fields = obj.fields if isinstance(obj.fields, (list, tuple)) else ([obj.fields] if obj.fields else [])
+        for embed_field in fields:
+            _collect_into(getattr(embed_field, "name", None), records)
+            _collect_into(getattr(embed_field, "value", None), records)
+        return
+    if isinstance(obj, CardElement):
+        _collect_into(obj.title, records)
+        _collect_into(obj.description, records)
+        return
+    if isinstance(obj, (MessageChain, MessageNodes)):
+        for item in obj.values:
+            _collect_into(item, records)
+        return
+    if isinstance(obj, (list, tuple)):
+        for item in obj:
+            _collect_into(item, records)
+        return
+    if isinstance(obj, str):
+        _scan_i18ncodes(obj, records)
+
+
+def collect_i18n_records(obj: Any) -> list[I18NRecord]:
+    """收集消息对象在渲染前包含的全部多语言记录。
+
+    :param obj: 待扫描的消息链、消息元素或文本。
+    :return: 按出现顺序排列的多语言记录列表。
+    """
+    records: list[I18NRecord] = []
+    _collect_into(obj, records)
+    return records
 
 
 class MockMessageSession(MessageSession):
@@ -39,6 +139,7 @@ class MockMessageSession(MessageSession):
         self.matched_msg = None
         self.sent = []
         self.action = []
+        self.i18n: list[I18NRecord] = []
         # 单独记录随消息发送的按钮数据供测试检查，与 action 列表分离以免影响数量类检查。
         self.buttons = []
         self.parent_session = parent_session
@@ -70,6 +171,12 @@ class MockMessageSession(MessageSession):
         message = get_message_chain(self.session_info, chain=message_chain)
         if callback:
             bind_callback_reply_ids(message, callback_id)
+        records = collect_i18n_records(message)
+        self.i18n.extend(records)
+        parent = self.parent_session
+        while parent is not None:
+            parent.i18n.extend(records)
+            parent = parent.parent_session
         for x in message.as_sendable(self.session_info):
             self.sent.append(x)
             if isinstance(x, PlainElement):

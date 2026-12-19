@@ -108,10 +108,52 @@ def _test_lazy_import_skips_heavy_subsystems():
     return True
 
 
+_FORBIDDEN_CHAT_ADAPTER_MODULES = (
+    "akaribot.core.utils.web_render",
+    "akaribot.core.queue.server",
+    "playwright",
+    "tortoise",
+    "asyncmy",
+)
+
+
+def _run_isolated_import_guard(script: str, forbidden: tuple[str, ...]) -> bool:
+    check_script = (
+        "import sys\n"
+        f"{script}\n"
+        f"forbidden = {forbidden!r}\n"
+        "loaded = [\n"
+        "    prefix for prefix in forbidden\n"
+        "    if any(name == prefix or name.startswith(prefix + '.') for name in sys.modules)\n"
+        "]\n"
+        "assert not loaded, f'unexpected modules loaded: {loaded}'\n"
+    )
+    probe = subprocess.run(
+        [sys.executable, "-c", check_script],
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    return probe.returncode == 0
+
+
+def _test_core_api_imports_skip_heavy_modules() -> bool:
+    info_ok = _run_isolated_import_guard(
+        "from akaribot.core.api import Info",
+        _FORBIDDEN_CHAT_ADAPTER_MODULES,
+    )
+    adapters_ok = _run_isolated_import_guard(
+        "from akaribot.core.api.adapters import Features",
+        _FORBIDDEN_CHAT_ADAPTER_MODULES,
+    )
+    return info_ok and adapters_ok
+
+
 @func_case
 async def test_api_lazy(tester: Tester):
     """core.api 延迟加载测试"""
     await tester.test(_test_all_matches_lazy_modules_and_dir, "导出清单与延迟索引及 dir() 保持一致")
     await tester.test(_test_all_public_symbols_resolve_and_cache, "公开导出按需解析并缓存至模块命名空间")
     await tester.test(_test_lazy_import_skips_heavy_subsystems, "按需导入轻量符号不加载重型子系统")
+    await tester.test(_test_core_api_imports_skip_heavy_modules, "core.api 按需导入隔离重型模块")
     return tester

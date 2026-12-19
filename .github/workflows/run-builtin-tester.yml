@@ -135,7 +135,7 @@ jobs:
           PYTHONIOENCODING: "UTF-8"
           AKARI_TEST_TIME_SCALE: "10"
         run: |
-          uv run python -m pytest tests/unit -q --junitxml=junit-unit.xml
+          uv run python -m pytest .agents/scripts/tests .github/scripts/tests tools/tests packages/akari-bot-core/tests/test_doc_facts.py -q --junitxml=junit-unit.xml
 
       - name: Upload unit test report
         if: always()

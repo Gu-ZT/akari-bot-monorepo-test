@@ -14,7 +14,7 @@ from akaribot.core.builtins.utils import command_prefix
 from akaribot.core.config.base import CoreConfig
 from akaribot.core.i18n import Locale
 from akaribot.core.utils.brand import find_brand_asset
-from akaribot.testing import Contains, Tester, func_case
+from akaribot.testing import HasI18N, Tester, func_case
 from akaribot.modules.core.common_tools.about import (
     CHARACTER_IMAGE_MAX_WIDTH,
     build_about_message,
@@ -182,7 +182,6 @@ async def test_about(tester: Tester):
     await tester.test(_test_credits_message_markdown_and_plain, "制作人员名单消息测试")
     await tester.test(_test_button_rows_and_qq_only_entry, "关于菜单按钮与 QQBot 专属入口测试")
     await tester.test(_test_no_button_support_has_no_frame, "无按钮能力时回退为文本链接测试")
-    credits_title = Locale("zh_cn").t("core.message.about.credits")
-    await tester.integrate("~about credits", Contains(credits_title), "开发人员名单子命令测试")
+    await tester.integrate("~about credits", HasI18N("core.message.about.credits"), "开发人员名单子命令测试")
     await tester.test(_test_missing_artwork_degrades_instead_of_failing, "缺失立绘时回退为纯文本")
     return tester

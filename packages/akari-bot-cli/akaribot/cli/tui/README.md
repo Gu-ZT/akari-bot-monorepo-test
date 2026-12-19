@@ -288,10 +288,10 @@ export UV_CACHE_DIR="$PWD/.uvcache"
 .venv/bin/akaribot tui --headless
 .venv/bin/akaribot tui --no-mouse
 
-CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python tests/run_one.py packages/akari-bot-cli/tests/test_tui_navigation.py
-CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python tests/run_one.py packages/akari-bot-cli/tests/test_tui_dialogs.py
-CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python tests/run_one.py packages/akari-bot-cli/tests/test_tui_quit.py
-CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python tests/run_one.py packages/akari-bot-cli/tests/test_tui_run_layout.py
+CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing.run_one packages/akari-bot-cli/tests/test_tui_navigation.py
+CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing.run_one packages/akari-bot-cli/tests/test_tui_dialogs.py
+CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing.run_one packages/akari-bot-cli/tests/test_tui_quit.py
+CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing.run_one packages/akari-bot-cli/tests/test_tui_run_layout.py
 ```
 
 页面专项测试位于 `packages/akari-bot-cli/tests/test_tui_*.py`，按更改范围选择运行。布局测试覆盖 80×24、60×20 等尺寸。真实终端的输入法、鼠标协议与网络重绘仍需要在目标环境中验证。

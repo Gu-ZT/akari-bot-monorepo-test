@@ -383,6 +383,8 @@ async def run_test_case(
             "input": input_,
             "output": msg.sent,
             "action": msg.action,
+            "i18n": msg.i18n,
+            "session_info": msg.session_info,
             "expected": expected,
         }
 

@@ -25,7 +25,7 @@ jobs:
       - name: Package code
         run: |
           ZIP_NAME="AkariBot-nightly.zip"
-          zip -r "$ZIP_NAME" . -x '*.git*' 'tests/*' 'tests/**'
+          zip -r "$ZIP_NAME" . -x '*.git*' 'packages/*/tests/*' 'packages/*/tests/**' 'packages/*/*/tests/*' 'packages/*/*/tests/**' '.agents/scripts/tests/*' '.github/scripts/tests/*' 'tools/tests/*'
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7

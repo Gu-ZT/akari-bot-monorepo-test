@@ -39,6 +39,14 @@ MPL_CONFIG_DIR_ENV = "MPLCONFIGDIR"
 COVERAGE_FILE_ENV = "COVERAGE_FILE"
 JUNIT_PATH_ENV = "AKARI_TEST_JUNIT_PATH"
 
+REPO_TEST_ROOT_PATTERNS = (
+    "packages/*/tests",
+    "packages/*/*/tests",
+    ".agents/scripts/tests",
+    ".github/scripts/tests",
+    "tools/tests",
+)
+
 # 工作进程退出时最长等待 10 秒，超时后强制终止整个进程组。
 _WORKER_SHUTDOWN_TIMEOUT = 10.0
 # 无历史 junit.xml 时，按启发式权重优先调度耗时较长的 TUI 与子进程测试。
@@ -245,7 +253,7 @@ def collect_test_files(
 
     :param paths: 命令行明确指定的文件或目录列表，为空时按默认范围收集。
     :param repo_root: 源码仓库根目录。
-    :param tests_path: 仓库 ``tests/`` 目录路径。
+    :param tests_path: 外部或自定义测试目录路径，仅在该目录存在时纳入收集。
     :param test_filter: ``AKARI_TEST_FILTER`` 子串筛选条件。
     :return: 排序去重后的文件路径列表。
     """
@@ -261,28 +269,23 @@ def collect_test_files(
                 selected.append(str(candidate))
         return sorted({str(Path(path).resolve()) for path in selected})
 
-    integration_dir = tests_path / "integration"
-    integration_files = [
-        path
-        for path in sorted(glob.glob(str(integration_dir / "**" / "*.py"), recursive=True))
-        if not os.path.basename(path).startswith(("_", "."))
-    ]
-    selector = test_filter.strip().replace("\\", "/")
-    if selector:
-        integration_files = [path for path in integration_files if selector in path.replace("\\", "/")]
-
-    roots: list[Path] = [tests_path]
+    roots: list[Path] = [tests_path] if tests_path.is_dir() else []
     if repo_root is not None:
-        for pattern in ("packages/*/tests", "packages/*/*/tests"):
+        for pattern in REPO_TEST_ROOT_PATTERNS:
             roots.extend(root for root in sorted(repo_root.glob(pattern)) if root.is_dir())
 
-    files: list[str] = list(integration_files)
-    for root in (item for item in roots if item.is_dir()):
-        files.extend(
-            path
-            for path in glob.glob(os.path.join(root, "**", "*.py"), recursive=True)
-            if integration_dir not in Path(path).parents
-        )
+    files: list[str] = []
+    for root in roots:
+        for path in glob.glob(os.path.join(root, "**", "*.py"), recursive=True):
+            if os.path.basename(path).startswith(("_", ".")):
+                continue
+            if "helpers" in Path(path).relative_to(root).parts[:-1]:
+                continue
+            files.append(path)
+
+    selector = test_filter.strip().replace("\\", "/")
+    if selector:
+        files = [path for path in files if selector in path.replace("\\", "/")]
     return sorted({str(Path(path).resolve()) for path in files})
 
 
@@ -1352,6 +1355,7 @@ if __name__ == "__main__":
 
 
 __all__ = [
+    "REPO_TEST_ROOT_PATTERNS",
     "RunOptions",
     "TaskSpec",
     "build_worker_env",

@@ -26,7 +26,7 @@ uv sync --all-extras --dev
 | 用途 | 命令 |
 | --- | --- |
 | 全量测试 | `CI=1 MPLCONFIGDIR=/tmp/mplconfig PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing` |
-| 单个测试文件 | `.venv/bin/python tests/run_one.py packages/akari-bot-core/tests/test_registry.py` |
+| 单个测试文件 | `.venv/bin/python -m akaribot.testing.run_one packages/akari-bot-core/tests/test_registry.py` |
 | 静态与格式检查 | `.venv/bin/ruff check .` 与 `.venv/bin/ruff format --check .` |
 | 注释与排版检查 | `.venv/bin/python .agents/scripts/lint_comments.py` |
 | 分层与依赖检查 | `.venv/bin/python .agents/scripts/lint_boundaries.py` |
@@ -36,7 +36,7 @@ uv sync --all-extras --dev
 
 `python -m akaribot.testing` 与 `akaribot test` 均支持 `-j` / `--workers <N|auto>` 参数，按 `@func_case` 入口为单位在多个独立工作进程间并行调度测试。具体规则如下：
 
-- **默认策略**：非交互终端或 `CI=1` 且任务数超过 1 时默认启用 `auto`（工作进程数采用 CPU 核心数与任务数中的较小值）。交互模式或单任务（例如 `tests/run_one.py`）自动回退至 `1`。
+- **默认策略**：非交互终端或 `CI=1` 且任务数超过 1 时默认启用 `auto`（工作进程数采用 CPU 核心数与任务数中的较小值）。交互模式或单任务（例如 `python -m akaribot.testing.run_one`）自动回退至 `1`。
 - **手动控制**：传入正整数可指定工作进程数，传入 `-j 1` 可强制单进程串行执行。
 - **环境隔离与汇总**：每个工作进程均独立隔离实例、配置、缓存与覆盖率目录，并在结束后按原始收集顺序汇总标准 `junit.xml`。
 

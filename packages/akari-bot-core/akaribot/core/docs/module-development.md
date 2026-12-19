@@ -107,17 +107,20 @@ async def _(msg: Bot.MessageSession):
 }
 ```
 
-若生成时勾选了测试，请同步更新 `tests/test_greet.py` 中的验证文案。
+若生成时勾选了测试，`tests/test_greet.py` 会通过 `HasI18N("greet.message.hello")` 按本地化键名验证回复。调整 `locales/zh_cn.json` 中的文案措辞时无需修改该测试，仅当键名变更时才需要同步更新用例。
 
 示例：
 
 ```python
+from akaribot.testing import HasI18N, Tester, func_case
+
+
 @func_case
 async def test_greet_default(tester: Tester):
     """default 命令返回预期文案。"""
     await tester.integrate(
         "~greet",
-        Contains("你好，世界！"),
+        HasI18N("greet.message.hello"),
         "greet 的 default 命令应返回预期文案",
     )
     return tester

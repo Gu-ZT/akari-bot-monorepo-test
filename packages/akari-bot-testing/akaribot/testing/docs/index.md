@@ -4,8 +4,8 @@
 
 日常开发通常按场景选择入口：
 
-- 调试单个测试文件或测试函数时，请使用 `tests/run_one.py`，启动最快。
-- 运行纯函数与类型单元测试时，请使用 `pytest tests/unit`。
+- 调试单个测试文件或测试函数时，请使用 `python -m akaribot.testing.run_one`，启动最快。
+- 运行仓库级脚本测试或指定包内用例时，请使用 `pytest`。
 - 运行完整集成测试与包内测试用例时，请使用 `python -m akaribot.testing` 或 `akaribot test --ci`。
 
 2 种测试前端的对应入口与适用场景如下：
@@ -13,7 +13,7 @@
 | 前端 | 入口 | 适用场景 |
 | --- | --- | --- |
 | 自研运行器 | `python -m akaribot.testing`、根目录 `tester.py` | 集成用例与包内用例 |
-| pytest 插件 | `pytest tests/unit` | 单元测试 |
+| pytest 插件 | `pytest .agents/scripts/tests .github/scripts/tests tools/tests` 或 `pytest packages/<包名>/tests` | 仓库级脚本测试与包内用例 |
 
 根目录 `conftest.py` 在导入阶段初始化测试环境，并注册 pytest 插件。
 
@@ -30,7 +30,8 @@ CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing
 单元测试由 pytest 执行，运行命令如下：
 
 ```sh
-CI=1 .venv/bin/python -m pytest tests/unit
+CI=1 .venv/bin/python -m pytest .agents/scripts/tests .github/scripts/tests tools/tests
+CI=1 .venv/bin/python -m pytest packages/<包名>/tests
 ```
 
 包安装至实例后，也可以使用以下 CLI 命令：
@@ -62,11 +63,15 @@ akaribot test packages/akari-bot-core/tests/test_registry.py --ci
 
 运行器按以下范围收集测试文件：
 
-- 仓库根目录 `tests/` 下的全部测试文件（包括 `tests/unit/`），其中 `tests/integration/` 会跳过以 `_` 或 `.` 开头的辅助模块。
-- 在源码仓库中运行时，额外收集 `packages/*/tests` 与 `packages/*/*/tests`。
-- 设置 `AKARI_TEST_FILTER` 后，仅保留路径包含该子串的集成用例。
+- 源码仓库中的 `packages/*/tests/` 与 `packages/*/*/tests/`，跳过 `helpers/` 辅助进程目录以及名称以 `_` 或 `.` 开头的辅助模块。
+- 设置 `AKARI_TEST_FILTER` 后，仅保留路径包含该子串的测试文件。
 
-测试文件放在 `tests/unit/`（纯函数）、`tests/integration/`（完整命令流程）与 `packages/*/tests/`（包内测试用例）。跨包共享的 HTTP 测试数据放在 `tests/fixtures/http/`。
+测试文件按归属目录存放：
+
+- 包内单元与集成测试存放在 `packages/<包名>/tests/` 与 `packages/<分类>/<包名>/tests/`。
+- 包级 HTTP 与 WebRender 录制数据存放在 `packages/<分类>/<包名>/tests/fixtures/{http,webrender}/`。
+- RPC 辅助进程存放在 `packages/akari-bot-core/tests/helpers/`。
+- 仓库级脚本测试存放在 `.agents/scripts/tests/`、`.github/scripts/tests/` 与 `tools/tests/`。
 
 ## CI 模式
 
@@ -101,13 +106,13 @@ pytest 插件将每个 `@func_case` 收集为独立用例，并将 `Tester` 替�
 开发阶段若仅需运行单个测试文件或单个入口函数，可执行以下命令：
 
 ```sh
-CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python tests/run_one.py packages/akari-bot-core/tests/test_registry.py
-CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python tests/run_one.py tests/unit/test_message.py test_message_plain
+CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing.run_one packages/akari-bot-core/tests/test_registry.py
+CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python -m akaribot.testing.run_one packages/akari-bot-core/tests/test_message.py test_message_chain
 ```
 
-第二个参数为入口函数名称，省略时运行该文件中全部以 `test_` 开头的入口函数。该脚本强制启用 CI 模式，结束时调用 `os._exit` 退出，避免框架残留的后台任务阻塞进程。
+第二个参数为入口函数名称，省略时运行该文件中全部以 `test_` 开头的入口函数。该模块强制启用 CI 模式，结束时调用 `os._exit` 退出，避免框架残留的后台任务阻塞进程。
 
-该脚本跳过 JUnit 报告生成，且仅适用于自动化验证用例（需要 `expected=None` 人工复核的用例，请使用完整运行器）。
+该模块跳过 JUnit 报告生成，且仅适用于自动化验证用例（需要 `expected=None` 人工复核的用例，请使用完整运行器）。
 
 ## 环境隔离
 
@@ -117,7 +122,7 @@ CI=1 PYTHONIOENCODING=UTF-8 .venv/bin/python tests/run_one.py tests/unit/test_me
 - 环境变量 `AKARI_UNION_MERGE_LOGS_PATH` 默认指向临时目录，用于保存 Union 合并日志，测试结束后自动清理。外部明确设置该环境变量时优先采用外部值。
 - 环境变量 `AKARI_BOT_I18N_CACHE_DIR` 默认指向临时目录，用于保存语言快照缓存，测试结束后自动清理。外部明确设置该环境变量时优先采用外部值。
 - 数据库使用内存 SQLite，在每个测试函数执行前重新构建。
-- HTTP 与 WebRender 的录制数据从 `tests/fixtures/` 回放，默认拦截未录制的网络请求。设置 `AKARI_TEST_ALLOW_LIVE_HTTP=1` 时放行未录制的请求。
+- HTTP 与 WebRender 的录制数据从各包的 `tests/fixtures/{http,webrender}/` 目录自动发现并回放，默认拦截未录制的网络请求。设置 `AKARI_TEST_ALLOW_LIVE_HTTP=1` 时放行未录制的请求。
 
 需要留存合并日志时，将 `AKARI_UNION_MERGE_LOGS_PATH` 指向待保存的目录即可。
 

@@ -1,12 +1,64 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
+import inspect
 import re
-from typing import Callable
+from typing import Any as _Any, Callable
 
 from akaribot.core.builtins.message.chain import MessageChain
+from akaribot.core.builtins.message.elements import BaseElement, I18NContextElement, PlainElement
 from akaribot.core.builtins.session.info import SessionInfo
 from akaribot.core.builtins.types import MessageElement, MultimediaElement
+from akaribot.core.config.base import BaseConfig
+from akaribot.core.i18n import Locale
+
+_PLACEHOLDER_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_TERM_PLACEHOLDER_PATTERN = re.compile(r"(?<!\{)\{TERM:[a-z][a-z0-9_]*(?:,[A-Za-z_][A-Za-z0-9_]*=[^,{}]*)*\}")
+
+
+def _lookup_locale_template(locale: Locale, key: str) -> str | None:
+    template = locale[key]
+    if template is not None:
+        return template
+    for lang in locale.fallback_lng:
+        template = locale.with_locale(lang)[key]
+        if template is not None:
+            return template
+    return None
+
+
+def _output_is_clean(rendered_output: str, raw_template: str, key: str) -> bool:
+    if f"{{I18N:{key}}}" in rendered_output or f"{{I18N:{key}," in rendered_output:
+        return False
+    for name in _PLACEHOLDER_PATTERN.findall(raw_template):
+        if f"${{{name}}}" in rendered_output:
+            return False
+    for term_placeholder in _TERM_PLACEHOLDER_PATTERN.findall(raw_template):
+        if term_placeholder in rendered_output:
+            return False
+    return True
+
+
+def _render_param(value: _Any, session_info: SessionInfo | None) -> str:
+    if isinstance(value, (MessageChain, BaseElement)):
+        return MessageChain.assign(deepcopy(value)).as_sendable(session_info).to_str()
+    return str(value)
+
+
+async def _param_matches(actual_val: _Any, expected_val: _Any, session_info: SessionInfo | None) -> bool:
+    if isinstance(expected_val, Expectation):
+        rendered = _render_param(actual_val, session_info)
+        param_result: dict[str, _Any] = {"output": [PlainElement.assign(rendered)]}
+        if session_info is not None:
+            param_result["session_info"] = session_info
+        return await expected_val.match(param_result)
+    if callable(expected_val):
+        matched = expected_val(actual_val)
+        if inspect.isawaitable(matched):
+            matched = await matched
+        return bool(matched)
+    return actual_val == expected_val or _render_param(actual_val, session_info) == str(expected_val)
 
 
 def _searchable_texts(result: dict) -> tuple[str, ...]:
@@ -622,3 +674,85 @@ class ActionContains(Expectation):
 
     def __str__(self):
         return f"ActionContains({self.text!r}, case_sensitive={self.case_sensitive})"
+
+
+class HasI18N(Expectation):
+    """检查消息输出是否包含指定多语言键并完成渲染。
+
+    :param key: 期望的多语言键名。
+    :param params: 期望的模板参数，取值可为字面量、Expectation 或布尔判断函数。
+    """
+
+    def __init__(self, key: str, /, **params: _Any):
+        self.key = key
+        self.params = params
+
+    async def match(self, result: dict) -> bool:
+        session_info = result.get("session_info")
+        locale = session_info.locale if session_info is not None else Locale(BaseConfig.default_locale)
+        raw_template = _lookup_locale_template(locale, self.key)
+        if raw_template is None:
+            raise KeyError(f"Unknown i18n key: {self.key!r}")
+
+        searchable = _searchable_texts(result)
+        is_clean = all(_output_is_clean(text, raw_template, self.key) for text in searchable)
+
+        for record in result.get("i18n") or ():
+            if record.key != self.key:
+                continue
+            matched = True
+            for name, expected_val in self.params.items():
+                if name not in record.kwargs or not await _param_matches(
+                    record.kwargs[name], expected_val, session_info
+                ):
+                    matched = False
+                    break
+            if matched:
+                return is_clean
+
+        placeholders = _PLACEHOLDER_PATTERN.findall(raw_template)
+        can_fallback = all(
+            not isinstance(value, Expectation) and not callable(value) for value in self.params.values()
+        ) and all(name in self.params for name in placeholders)
+        if can_fallback and raw_template:
+            element = I18NContextElement(key=self.key, kwargs=deepcopy(self.params), disable_joke=True)
+            expected_text = MessageChain.assign(element).as_sendable(session_info).to_str()
+            if expected_text and any(expected_text.lower() in candidate.lower() for candidate in searchable):
+                return is_clean
+
+        return False
+
+    def __str__(self) -> str:
+        if not self.params:
+            return f"HasI18N({self.key!r})"
+        params_str = ", ".join(f"{name}={value!r}" for name, value in self.params.items())
+        return f"HasI18N({self.key!r}, {params_str})"
+
+
+__all__ = [
+    "ActionContains",
+    "All",
+    "Any",
+    "AnyOutput",
+    "Contains",
+    "ContainsAll",
+    "ContainsAny",
+    "Count",
+    "Empty",
+    "EndsWith",
+    "Equal",
+    "Exist",
+    "Expectation",
+    "HasI18N",
+    "InOrder",
+    "Length",
+    "Match",
+    "NoException",
+    "Not",
+    "OutputCount",
+    "Predicate",
+    "Raise",
+    "Regex",
+    "StartsWith",
+    "StructureEqual",
+]

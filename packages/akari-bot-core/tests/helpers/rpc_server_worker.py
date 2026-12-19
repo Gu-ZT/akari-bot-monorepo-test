@@ -3,8 +3,7 @@
 父用例通过 stdin 逐行发送 `snapshot` 与 `quit`，每条 `snapshot` 输出一行 `STATE` JSON。
 实例根目录由父用例通过 `AKARI_INSTANCE_DIR` 注入，数据库仅位于该临时实例内。
 
-该文件会被测试运行器视为测试文件导入，因此模块级不得读取 `sys.argv`（与 `tests/helpers` 下的
-worker 遵循同一约定），全部逻辑集中在 `main()` 中。
+全部逻辑集中在 `main()` 中，模块级不读取 `sys.argv`，避免导入该文件时触发命令行参数解析。
 """
 
 import asyncio

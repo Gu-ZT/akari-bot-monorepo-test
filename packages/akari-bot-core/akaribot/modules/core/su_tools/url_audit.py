@@ -18,7 +18,7 @@ def _url_rule_error(msg: Bot.MessageSession, list_name: str, error: URLRuleError
 
 def _url_rule_details(msg: Bot.MessageSession, list_name: str, rules) -> str:
     return "\n".join(
-        f"[{msg.session_info.locale.t(f'core.message.url-audit.source.{list_name}.{rule.source}')}] {rule.serialized}"
+        f"[{msg.session_info.locale.t(f'core.message.url-audit.{list_name}.source.{rule.source}')}] {rule.serialized}"
         for rule in rules
     )
 
