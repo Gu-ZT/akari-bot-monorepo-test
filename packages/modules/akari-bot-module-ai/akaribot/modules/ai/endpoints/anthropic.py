@@ -60,7 +60,7 @@ def _messages_to_anthropic(messages: list[dict]) -> tuple[str, list[dict]]:
             last_is_tool_result = False
         elif role == "assistant":
             blocks = []
-            # 启用思考时 Anthropic 要求原样回传上一轮的 thinking 块，否则工具续轮时会报告错误。
+            # 启用思考时，Anthropic 要求原样回传上一轮的 thinking 块，否则后续工具调用会返回错误。
             for raw in msg.get("_anthropic_blocks") or []:
                 if raw.get("type") in ("thinking", "redacted_thinking"):
                     blocks.append(raw)
@@ -93,7 +93,7 @@ def _anthropic_thinking(effort: str) -> dict | None:
 
 
 def _anthropic_effort(effort: str) -> str | None:
-    # Anthropic 仅接受 low/medium/high/xhigh/max，OpenAI 的 none/minimal 需要剔除。
+    # Anthropic 仅接受 low/medium/high/xhigh/max，OpenAI 的 none/minimal 需要忽略。
     effort = effort.lower()
     return effort if effort in ("low", "medium", "high", "xhigh", "max") else None
 

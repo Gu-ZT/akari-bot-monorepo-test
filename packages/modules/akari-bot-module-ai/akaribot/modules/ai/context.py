@@ -2,7 +2,7 @@ import uuid
 
 from akaribot.core.api import ExpiringTempDict
 
-CONTEXT_EXPIRY = 900  # 上下文窗口有效期（单位为 s）。
+CONTEXT_EXPIRY = 900  # 对话上下文窗口有效期（单位为秒）。
 
 _context_windows = ExpiringTempDict(exp=CONTEXT_EXPIRY)
 

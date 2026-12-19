@@ -92,7 +92,7 @@ async def ask_llm(
     if extra_instructions:
         system_messages.append({"role": "system", "content": extra_instructions})
 
-    # 延续上下文时，仅将历史对话中的非 system 消息拼接到本次请求之前。
+    # 延续上下文时，仅将历史对话中的非 system 消息拼接至本次请求之前。
     conversation = list(history) if history else []
     conversation.append(
         {
@@ -140,7 +140,7 @@ async def ask_llm(
             iterations += 1
             messages = await tool_function_calls(result.tool_calls, messages, context=tool_context)
             if tool_context.image_tool_used:
-                # 本轮已调用过图片工具，后续迭代隐藏生图与改图工具。
+                # 本轮已调用过图片工具，后续迭代中隐藏图片生成与编辑工具。
                 available_tools = [tool for tool in TOOLS if tool["function"]["name"] not in IMAGE_TOOL_NAMES]
             if iterations == max_iterations:
                 Logger.warning("LLM tool calling reached maximum iterations.")

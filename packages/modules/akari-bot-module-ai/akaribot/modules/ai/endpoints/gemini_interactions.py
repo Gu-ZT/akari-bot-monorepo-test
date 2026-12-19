@@ -77,7 +77,7 @@ def _messages_to_interactions(
                 steps.append({"type": "user_input", "content": content_parts})
         elif role == "assistant":
             if msg.get("_gemini_steps"):
-                # 无状态续轮需要原样回传 thought 签名与函数调用步骤。
+                # 无状态多轮对话需要原样回传 thought 签名与函数调用步骤。
                 replayed = _replayable_steps(msg, model_name, replay_signatures)
                 steps.extend(replayed)
                 has_signatures = has_signatures or any(step.get("type") == "thought" for step in replayed)
@@ -178,7 +178,7 @@ class GeminiInteractionsEndpoint:
         except Exception as exc:
             if not has_signatures or not base._is_signature_error(exc):
                 raise base.gemini_error(exc, base.GeminiInteractionError, base.GeminiInteractionRateLimitError) from exc
-            # 服务端判定签名失效时，使用不包含 thought 步骤的上下文重试一次。
+            # 服务端判定签名失效时，使用不包含 thought 步骤的上下文重试 1 次。
             system_instruction, steps, _ = _messages_to_interactions(messages, self.model_name, replay_signatures=False)
             try:
                 interaction = await self._call(system_instruction, steps, tool_choice, tools)
@@ -237,7 +237,7 @@ class GeminiInteractionsEndpoint:
 
         text = "".join(text_parts)
         assistant_message = base._build_assistant_message(text, raw_tool_calls)
-        # 无状态续轮依赖原样回传 thought 与 function_call 步骤。
+        # 无状态多轮对话依赖原样回传 thought 与 function_call 步骤。
         if model_steps:
             assistant_message["_gemini_steps"] = model_steps
             assistant_message["_gemini_model"] = self.model_name

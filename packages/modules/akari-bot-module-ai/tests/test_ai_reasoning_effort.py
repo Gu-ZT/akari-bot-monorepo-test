@@ -341,22 +341,22 @@ async def test_ai_reasoning_effort(tester: Tester):
     """akaribot.modules.ai 模型的采样、思考强度与对数概率覆盖测试"""
     await tester.test(_test_qwen_thinking_support_detection, "仅混合思考模式的千问模型支持 enable_thinking")
     await tester.test(_test_generation_extracts_overrides, "仅提取已配置的覆盖项")
-    await tester.test(_test_completions_uses_generation_overrides, "模型覆盖项透传给端点")
-    await tester.test(_test_completions_uses_module_defaults_when_absent, "未配置时回落模块默认")
-    await tester.test(_test_completions_omits_null_sampling_params, "空值采样参数不下发")
-    await tester.test(_test_completions_forwards_negative_module_defaults, "负数模块采样参数照常下发")
-    await tester.test(_test_completions_omits_default_module_sampling, "默认值 1 的模块采样参数不下发")
+    await tester.test(_test_completions_uses_generation_overrides, "模型覆盖项原样传递至端点")
+    await tester.test(_test_completions_uses_module_defaults_when_absent, "未配置时使用模块默认值")
+    await tester.test(_test_completions_omits_null_sampling_params, "省略空值采样参数")
+    await tester.test(_test_completions_forwards_negative_module_defaults, "负数模块采样参数正常发送")
+    await tester.test(_test_completions_omits_default_module_sampling, "省略默认值为 1 的模块采样参数")
     await tester.test(_test_completions_uses_top_logprobs, "Chat Completions 请求对数概率")
     await tester.test(_test_responses_uses_top_logprobs, "Responses 请求对数概率")
     await tester.test(
         _test_completions_omits_reasoning_effort_when_none,
         "Chat Completions 端点在 none 时省略 reasoning_effort",
     )
-    await tester.test(_test_completions_enables_qwen_thinking, "Chat Completions 端点开启千问思考模式")
-    await tester.test(_test_completions_disables_qwen_thinking, "Chat Completions 端点关闭千问思考模式")
-    await tester.test(_test_completions_skips_qwen_switch_for_other_models, "非千问模型不传 enable_thinking")
+    await tester.test(_test_completions_enables_qwen_thinking, "Chat Completions 端点启用千问思考模式")
+    await tester.test(_test_completions_disables_qwen_thinking, "Chat Completions 端点停用千问思考模式")
+    await tester.test(_test_completions_skips_qwen_switch_for_other_models, "非千问模型省略 enable_thinking")
     await tester.test(_test_completions_keeps_deepseek_thinking, "DeepSeek 仍使用 thinking.type")
-    await tester.test(_test_anthropic_thinking_adaptive_when_enabled, "Anthropic 开启思考时使用 adaptive")
-    await tester.test(_test_anthropic_uses_adaptive_thinking, "Anthropic 端点开启思考并透传思考强度")
-    await tester.test(_test_anthropic_omits_thinking_when_none, "Anthropic 端点未开启思考时不透传 thinking")
+    await tester.test(_test_anthropic_thinking_adaptive_when_enabled, "Anthropic 启用思考时使用 adaptive")
+    await tester.test(_test_anthropic_uses_adaptive_thinking, "Anthropic 端点启用思考并传递思考强度")
+    await tester.test(_test_anthropic_omits_thinking_when_none, "Anthropic 端点未启用思考时省略 thinking")
     return tester

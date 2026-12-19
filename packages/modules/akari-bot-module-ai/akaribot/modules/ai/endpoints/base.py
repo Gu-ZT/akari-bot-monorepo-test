@@ -36,7 +36,7 @@ def _split_api_url(api_url: str) -> tuple[str, str]:
 def create_gemini_client(api_url: str, api_key: str) -> GenaiClient:
     base_url, api_version = _split_api_url(api_url)
     return GenaiClient(
-        # SDK 拒绝空密钥，关闭鉴权的自建代理会忽略该请求标头。
+        # SDK 拒绝空密钥，未启用鉴权的自建代理会忽略该请求标头。
         api_key=api_key or "-",
         http_options=genai_types.HttpOptions(
             base_url=base_url,

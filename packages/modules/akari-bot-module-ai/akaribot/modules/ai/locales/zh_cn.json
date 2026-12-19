@@ -14,7 +14,7 @@
     "ai.message.context.hint.reply": "提示：在 ${expiry} 分钟内引用回复此消息或使用“${cmd}”可继续对话。",
     "ai.message.context.id": "对话轮次 ID：${turn_id}",
     "ai.message.context.invalid": "对话轮次不存在或已过期。",
-    "ai.message.no_prompt": "请发送 Prompt 消息以开始对话。",
+    "ai.message.no_prompt": "请发送提问内容以开始对话。",
     "ai.message.llm.instruct.clear.success": "已清除自定义提示词。",
     "ai.message.llm.instruct.set.success": "已设置自定义提示词。",
     "ai.message.llm.invalid": "无效的大语言模型。",
@@ -37,8 +37,8 @@
     "config.comments.module_ai.llm_max_tokens": "限制大语言模型的最大 Token 数量。",
     "config.comments.module_ai.llm_presence_penalty": "大语言模型的存在惩罚，取值范围为 -2 到 2。",
     "config.comments.module_ai.llm_reasoning_effort": "大语言模型的思考强度，若为 none 则不启用思维链。",
-    "config.comments.module_ai.llm_temperature": "大语言模型的温度采样，取值范围为 0 到 2，建议避免与 top_p 同时修改。",
+    "config.comments.module_ai.llm_temperature": "大语言模型的采样温度，取值范围为 0 到 2，建议避免与 top_p 同时修改。",
     "config.comments.module_ai.llm_timeout": "大语言模型单次请求的最长等待时间（单位为秒）。",
-    "config.comments.module_ai.llm_top_logprobs": "大语言模型返回的候选 Token 对数概率数量，取值范围为 0 到 20。传入负数时不向模型传递该参数。",
-    "config.comments.module_ai.llm_top_p": "大语言模型的核采样，取值范围为 0 到 1，建议避免与 temperature 同时修改。"
+    "config.comments.module_ai.llm_top_logprobs": "大语言模型返回对数概率的候选 Token 数量，取值范围为 0 到 20。设为负数时省略该参数。",
+    "config.comments.module_ai.llm_top_p": "大语言模型的核采样概率阈值，取值范围为 0 到 1，建议避免与 temperature 同时修改。"
 }

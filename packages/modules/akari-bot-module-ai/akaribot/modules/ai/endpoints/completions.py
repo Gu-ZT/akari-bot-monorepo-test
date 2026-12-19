@@ -8,7 +8,7 @@ from . import base
 
 
 def _strip_internal_keys(messages: list[dict]) -> list[dict]:
-    # 历史消息可能包含其他端点的内部键（例如 _anthropic_blocks、_responses_reasoning），转发前需要剔除。
+    # 历史消息可能包含其他端点的内部键（例如 _anthropic_blocks、_responses_reasoning），转发前需要移除。
     return [{k: v for k, v in msg.items() if not k.startswith("_")} for msg in messages]
 
 
@@ -48,7 +48,7 @@ class OpenAICompletionsEndpoint:
 
         is_deepseek = "deepseek" in self.model_name.lower()
         extra_body = {}
-        if is_deepseek:  # 兼容 DeepSeek。
+        if is_deepseek:
             extra_body["thinking"] = {"type": reasoning_state}
         if base._supports_qwen_thinking(self.model_name):
             extra_body["enable_thinking"] = reasoning_state == "enabled"

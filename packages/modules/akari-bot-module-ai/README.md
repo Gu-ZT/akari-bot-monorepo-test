@@ -1,10 +1,12 @@
 # akari-bot-module-ai
 
-调用大语言模型完成多轮对话、网页检索与图片生成。
+`akari-bot-module-ai` 用于调用大语言模型完成多轮对话、网页检索与图片生成。
 
 ## 安装
 
 Python 版本要求以包内 `pyproject.toml` 的 `requires-python` 为准。
+
+使用以下命令安装：
 
 ```sh
 pip install akari-bot-module-ai

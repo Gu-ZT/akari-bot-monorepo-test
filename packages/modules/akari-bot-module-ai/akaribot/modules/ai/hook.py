@@ -1,4 +1,4 @@
-"""ai.ask 带名称的 Hook，供其他模块调用 AI 对话能力。"""
+"""ai.ask 带名称的 Hook，供其他模块发起大语言模型对话调用。"""
 
 from attrs import define, field
 
@@ -19,7 +19,7 @@ class AiHookResult:
     :param status: 调用状态，`ok` 表示调用成功。
     :param text: 模型回答的纯文本内容。
     :param chain: 可直接发送的消息元素列表。
-    :param petal: 本次调用扣除的花瓣数。
+    :param petal: 本次调用扣除的花瓣数量。
     :param llm: 实际使用的模型名称。
     """
 
@@ -33,7 +33,7 @@ class AiHookResult:
 def resolve_llm(name: str | None, session_info) -> dict | None:
     """按调用方指定、场景默认、模块默认的顺序确定模型。
 
-    调用方明确指定模型时按该名称返回。场景默认模型已下线时回退至模块默认模型。
+    调用方明确指定模型时按该名称返回。场景默认模型不可用时回退至模块默认模型。
 
     :param name: 调用方指定的模型名称。
     :param session_info: 调用方所在会话。
@@ -57,9 +57,9 @@ async def ask_ai(ctx: Bot.ModuleHookContext) -> AiHookResult:
     `ctx.args` 支持的参数：
 
     - `prompt`：提问内容，字符串或 `MessageChain`。
-    - `instructions`：追加在系统提示之后的任务说明，用于约束本次输出。
+    - `instructions`：追加在系统提示词之后的任务说明，用于约束本次输出。
     - `llm`：指定模型名称，未指定时依次使用场景默认模型与模块默认模型。
-    - `use_tools`：是否允许工具调用，默认为关闭。
+    - `use_tools`：是否允许工具调用，默认为 False。
 
     :param ctx: 模块 Hook 上下文。
     :return: 调用结果。`status` 非 `ok` 时不包含回答内容。
