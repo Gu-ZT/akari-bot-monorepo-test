@@ -9,7 +9,7 @@ import AkariTheme from "./theme-entry";
 import { provideAkariComponents } from "./composables/useAkariConfig";
 
 /**
- * 站点主题入口沿用模板主题，替换 `Footer` 插槽并注册引擎自带的自动生成组件。
+ * 站点主题入口沿用模板主题，替换 `Footer` 插槽并注册引擎内置的自动生成组件。
  * 模板主题原样保留在 `theme-entry.ts`，升级模板时可避免与引擎扩展冲突。
  */
 export default {

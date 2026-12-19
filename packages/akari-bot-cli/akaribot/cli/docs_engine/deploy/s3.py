@@ -1,7 +1,7 @@
 """S3 兼容存储的部署提供方。
 
-同步仅比较 ``prefix`` 下的键，本机文件的 MD5 及文件大小均与远端 ETag 一致时跳过，其余文件通过 PUT 上传。
-``delete`` 为 ``True`` 时删除远端多余的键。上传过程并发执行，单个文件失败不中断其余文件，最后汇总为单个异常。
+同步仅比较 ``prefix`` 下的键，本机文件的 MD5 及文件大小均与远程 ETag 一致时跳过，其余文件通过 PUT 上传。
+``delete`` 为 ``True`` 时删除远程多余的键。上传过程并发执行，单个文件失败时继续处理其余文件，最后汇总为单个异常。
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ class S3Provider:
 
     :param config: ``docs.toml`` 的 ``[deploy.s3]`` 子表。
     :param instance_root: 实例根目录。
-    :param transport: httpx transport，测试可注入。
+    :param transport: httpx transport，可供测试注入。
     :raises DocsDeployError: 端点或存储桶缺失、端点无效。
     """
 
@@ -109,7 +109,7 @@ class S3Provider:
     ) -> DeployResult:
         """将站点目录同步至存储桶。
 
-        试运行时仍会列出远端对象以计算准确的上传与删除数量，并跳过全部远端写入。
+        试运行时仍会列出远程对象以计算准确的上传与删除数量，并跳过全部远程写入。
         """
         site = _require_site(site_dir)
         local = {item.key: item for item in _scan(site, self._prefix)}

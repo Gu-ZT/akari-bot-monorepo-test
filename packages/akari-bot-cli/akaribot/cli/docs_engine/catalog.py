@@ -39,8 +39,8 @@ def load_catalog(
 
     :param instance: 包含 ``root`` 与 ``run_core_capture`` 属性的实例。
     :param include_cli: 是否合并 CLI 自身文档。
-    :param labels: 界面文案，用于首页与开发页的默认标题，默认使用内置的默认值。
-    :param locales: 非默认语言标签，其目录不进入默认语言的页面清单。
+    :param labels: 界面文案，用于概览页（``index.md``）的默认标题，未提供时使用内置默认值。
+    :param locales: 非默认语言标签，用于从默认语言页面清单中排除对应子目录。
     :param summary: 为 ``True`` 时向 core 入口传入 ``--summary``，仅采集包清单与页面元数据。
     :return: 已按 ``order`` 排序的目录。
     """
@@ -350,7 +350,7 @@ def _read_submenu(path: Path) -> str:
 
 
 def _page_sort_key(page: DocPage) -> tuple[int, int, str]:
-    # 首页与开发页固定首尾，其余页面按 order 与路径排序，侧边栏标签顺序才稳定。
+    # 首页与开发页固定首尾，其余页面按 order 与路径排序，以确保侧边栏标签顺序稳定。
     name = Path(page.path).name
     role = 0 if name == "index.md" else 2 if name == "development.md" else 1
     return (role, page.order, page.path)

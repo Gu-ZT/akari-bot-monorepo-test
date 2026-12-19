@@ -1,7 +1,7 @@
-"""Node 工具链模块，负责探测环境、安装依赖与执行 VitePress 构建。
+"""Node 工具链模块，负责检测环境、安装依赖与执行 VitePress 构建。
 
-依赖固定在模板的 ``package-lock.json`` 中，安装仅执行 ``npm ci``。构建直接调用 VitePress 的
-入口脚本，跳过 shell 解析，参数顺序与日志均可预测。
+内置模板的依赖固定在 ``package-lock.json`` 中，通过 ``npm ci`` 安装。外部主题根据清单声明的依赖
+通过 ``npm install`` 安装。构建直接以进程参数列表调用 VitePress 入口脚本，参数顺序与日志均可预测。
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ LogSink = Callable[[str], None]
 
 
 def detect(min_major: int = MIN_NODE_MAJOR) -> ToolchainInfo:
-    """探测本机的 node 与 npm。
+    """检测本机的 node 与 npm。
 
     :param min_major: 主题要求的 Node 主版本下限。
     """
@@ -90,9 +90,9 @@ def ensure_toolchain(
     :param cache_dir: 实例缓存目录，依赖安装在其 ``docs`` 子目录中。
     :param template_dir: 兼容参数，未提供 ``theme`` 时以该目录构造内置主题。
     :param offline: 设为 ``True`` 时仅使用已安装依赖，跳过在线安装。
-    :param runner: 子进程执行器，测试可注入。
+    :param runner: 子进程执行器，可供测试注入。
     :param theme: 主题，确定 VitePress 版本、Node 下限与依赖清单。
-    :param log: 子进程输出行的回调，用于实时展示安装进度。
+    :param log: 子进程输出行的回调函数，用于实时展示安装进度。
     :raises DocsError: 主题缺少文件、离线且依赖缺失，或安装失败。
     """
     spec = theme or _theme_from_template(template_dir or TEMPLATE_DIR)
@@ -235,7 +235,7 @@ def run_build(
 ) -> str:
     """执行构建并返回标准输出。
 
-    :param log: 子进程输出行的回调，用于实时展示 VitePress 日志。
+    :param log: 子进程输出行的回调函数，用于实时展示 VitePress 日志。
     :raises DocsError: VitePress 入口缺失或构建失败。
     """
     binary = Path(docs_dir) / VITEPRESS_BIN
@@ -305,7 +305,7 @@ def _execute(
 
 
 def _run_streaming(argv: Sequence[str], cwd: Path, log: LogSink) -> subprocess.CompletedProcess[str]:
-    # 输出同时转发至终端与 TUI，颜色转义码在非终端输出环境中会原样显示，因此统一关闭颜色。
+    # 输出同时转发至终端与 TUI，颜色转义码在非终端输出环境中会原样显示，因此统一禁用颜色输出。
     env = {**os.environ, "NO_COLOR": "1", "FORCE_COLOR": "0"}
     process = subprocess.Popen(  # noqa: S603 - 命令参数完全由该模块内部组装，来源受控。
         list(argv),

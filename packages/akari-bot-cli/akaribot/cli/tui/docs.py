@@ -161,7 +161,7 @@ class DocsPackageRow:
         """按空白分词执行子串匹配，全部词均匹配时才判定为匹配。
 
         :param query: 搜索词。
-        :return: 是否命中。
+        :return: 是否匹配。
         """
         tokens = query.casefold().split()
         if not tokens:
@@ -172,7 +172,7 @@ class DocsPackageRow:
 
 @dataclass(frozen=True)
 class ToolchainInfo:
-    """Node.js 与 npm 的探测结果。
+    """Node.js 与 npm 的检测结果。
 
     :param node: node 可执行文件路径。
     :param npm: npm 可执行文件路径。
@@ -284,13 +284,13 @@ class DocsSource(Protocol):
         """返回文档包、工具链与最近状态。"""
 
     async def build(self, keys: Sequence[str], on_line: Callable[[str], None] | None = None) -> OperationResult:
-        """构建指定包。``keys`` 为空时构建全部，输出行逐条传递至 ``on_line`` 回调。"""
+        """构建指定包。``keys`` 为空时构建全部，输出行逐条传递至 ``on_line`` 回调函数。"""
 
     async def sync_theme(self, on_line: Callable[[str], None] | None = None) -> OperationResult:
-        """同步主题模板子模块，git 输出行逐条传递至 ``on_line`` 回调。"""
+        """同步主题模板子模块，Git 输出行逐条传递至 ``on_line`` 回调函数。"""
 
     async def install_dependencies(self, on_line: Callable[[str], None] | None = None) -> OperationResult:
-        """安装主题依赖，npm 输出行逐条传递至 ``on_line`` 回调。"""
+        """安装主题依赖，npm 输出行逐条传递至 ``on_line`` 回调函数。"""
 
     async def start_server(self) -> str:
         """启动预览服务并返回站点 URL。"""
@@ -299,7 +299,7 @@ class DocsSource(Protocol):
         """停止预览服务。"""
 
     async def start_dev(self, on_event: Callable[[Mapping[str, Any]], None] | None = None) -> str:
-        """启动开发模式预览并返回站点 URL。就绪后的事件逐条传递至 ``on_event`` 回调。"""
+        """启动开发模式预览并返回站点 URL。就绪后的事件逐条传递至 ``on_event`` 回调函数。"""
 
     async def stop_dev(self) -> None:
         """停止开发模式预览。"""
@@ -462,11 +462,11 @@ class SubprocessDocsSource:
     """通过 ``akaribot docs ...`` 子进程读取状态并执行操作。
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
-    :param query_timeout: 查询类调用的秒数上限。
-    :param action_timeout: 构建与部署的秒数上限。
-    :param serve_timeout: 等待预览服务就绪的秒数上限。
-    :param dev_timeout: 等待开发模式就绪的秒数上限。首次运行可能先安装依赖。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param query_timeout: 查询类调用的超时秒数。
+    :param action_timeout: 构建与部署的超时秒数。
+    :param serve_timeout: 等待预览服务就绪的超时秒数。
+    :param dev_timeout: 等待开发模式就绪的超时秒数。首次运行可能先安装依赖。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -548,7 +548,7 @@ class SubprocessDocsSource:
             if "key" in params:
                 params["name"] = params.pop("key")
             raise DocsSourceError(i18n.t(error.key, **params)) from error
-        except Exception as error:  # noqa: BLE001 - 本地文档目录读取失败统一转换为数据源异常。
+        except Exception as error:  # noqa: BLE001 - 本机文档目录读取失败时统一转换为数据源异常。
             raise DocsSourceError(str(error)) from error
         state = load_state(target)
         build_state = state.get("build")
@@ -622,7 +622,7 @@ class SubprocessDocsSource:
         }
 
     async def build(self, keys: Sequence[str], on_line: Callable[[str], None] | None = None) -> OperationResult:
-        """参见 :meth:`DocsSource.build`。``--json`` 输出构建摘要，stderr 逐行返回日志。"""
+        """参见 :meth:`DocsSource.build`。启用 ``--json`` 输出构建摘要，标准错误流逐行传递日志。"""
         self.calls["build"] += 1
         argv = ["docs", "build", "--json"]
         for key in keys:
@@ -630,7 +630,7 @@ class SubprocessDocsSource:
         return await self._stream_action(argv, self.action_timeout, on_line)
 
     def deploy(self, provider: str | None, dry_run: bool) -> OperationResult:
-        """参见 :meth:`DocsSource.deploy`。界面已确认，子进程指定 ``--yes``。"""
+        """参见 :meth:`DocsSource.deploy`。界面确认后由子进程传递 ``--yes`` 自动确认。"""
         self.calls["deploy"] += 1
         argv = ["docs", "deploy", "--json", "--yes"]
         if provider:
@@ -689,7 +689,7 @@ class SubprocessDocsSource:
         await self._terminate(process)
 
     async def start_dev(self, on_event: Callable[[Mapping[str, Any]], None] | None = None) -> str:
-        """启动 ``docs dev --json`` 并读取就绪事件。其余事件传递至 ``on_event`` 回调。"""
+        """启动 ``docs dev --json`` 并读取就绪事件。其余事件传递至 ``on_event`` 回调函数。"""
         self.calls["dev"] += 1
         try:
             process = await self._client.spawn_async(("docs", "dev", "--json", "--port", "0"))
@@ -888,7 +888,7 @@ class SubprocessDocsSource:
         )
 
     async def sync_theme(self, on_line: Callable[[str], None] | None = None) -> OperationResult:
-        """参见 :meth:`DocsSource.sync_theme`。git 输出逐行返回。"""
+        """参见 :meth:`DocsSource.sync_theme`。通过回调函数逐行传递 Git 输出。"""
         self.calls["sync_theme"] += 1
         args = ("docs", "sync-theme", "--json")
         try:
@@ -911,7 +911,7 @@ class SubprocessDocsSource:
         return OperationResult(True, message, detail or tail_text(_text(payload.get("log")), OUTPUT_LIMIT))
 
     async def install_dependencies(self, on_line: Callable[[str], None] | None = None) -> OperationResult:
-        """参见 :meth:`DocsSource.install_dependencies`。npm 输出逐行返回。"""
+        """参见 :meth:`DocsSource.install_dependencies`。通过回调函数逐行传递 npm 输出。"""
         self.calls["install_deps"] += 1
         args = ("docs", "install-deps", "--json")
         try:
@@ -1024,7 +1024,7 @@ class DocsLayout:
     :param key_width: key 列宽。
     :param version_width: 版本列宽。
     :param title_width: 标题列宽。
-    :param group_width: 分组列宽。``0`` 表示本屏没有这一列。
+    :param group_width: 分组列宽。``0`` 表示隐藏该列。
     """
 
     key_width: int
@@ -1037,10 +1037,10 @@ class DocsPage(compat.Vertical):
     """文档页控件。
 
     :param source: 数据源，默认为 :class:`SubprocessDocsSource`。
-    :param cache_ttl: 缓存有效期秒数。构建成功后立即标记站点可用。
+    :param cache_ttl: 缓存有效期（秒）。构建成功后立即标记站点可用。
     """
 
-    # 页脚仅保留高频键，部署与打开浏览器等低频操作通过按钮与详情提示展示。
+    # 页脚仅保留高频快捷键，部署与打开浏览器等低频操作通过按钮与详情提示展示。
     BINDINGS = compat.bindings(
         ("r", "refresh", i18n.t("cli.tui.docs.action_refresh")),
         ("slash", "focus_search", i18n.t("cli.tui.docs.bind_search")),
@@ -1265,8 +1265,6 @@ class DocsPage(compat.Vertical):
         """聚焦包列表。列表为空时聚焦页面容器，以保留全局键位。"""
         compat.focus_first(self, "#docs-list")
 
-    # region 状态读取（供测试与 App 使用）
-
     @property
     def view(self) -> DocsView | None:
         """仅返回最近一次缓存的视图。"""
@@ -1349,7 +1347,7 @@ class DocsPage(compat.Vertical):
 
     @property
     def dev_synced(self) -> int:
-        """返回最近一次同步涉及的文件数。"""
+        """返回最近一次同步涉及的文件数量。"""
         return self._dev_synced
 
     def row_texts(self) -> tuple[str, ...]:
@@ -1359,10 +1357,6 @@ class DocsPage(compat.Vertical):
     def column_text(self) -> str:
         """返回最近一次渲染结果中的表头文本。"""
         return self._columns_rendered
-
-    # endregion
-
-    # region 数据读取。
 
     def refresh_view(self, *, force: bool = False) -> None:
         """读取文档目录。
@@ -1386,7 +1380,7 @@ class DocsPage(compat.Vertical):
     async def _load(self) -> bool:
         try:
             view = await asyncio.to_thread(self.source.load)
-        except Exception as error:  # noqa: BLE001 - 数据源任意异常都不应中断界面。
+        except Exception as error:  # noqa: BLE001 - 数据源任意异常均不应中断界面。
             self._view = None
             self._loaded_at = time.monotonic()
             self.last_error = f"{type(error).__name__}: {error}"
@@ -1401,7 +1395,7 @@ class DocsPage(compat.Vertical):
         self._selected &= known
         if self._selected_key not in known:
             self._selected_key = None
-        # 构建记录存在即视为已有可预览站点。本会话内的成功构建另由 _built 标记。
+        # 构建记录存在即视为已有可预览站点。当前会话内的成功构建由 _built 标记。
         self._built = self._built or view.build is not None
         self.last_result = i18n.t("cli.tui.docs.status_loaded", count=len(view.packages))
         self._render_list()
@@ -1413,10 +1407,6 @@ class DocsPage(compat.Vertical):
     def _is_built(self) -> bool:
         build = self._view.build if self._view else None
         return self._built or build is not None
-
-    # endregion
-
-    # region 渲染（仅读取缓存）
 
     def _list_inner_width(self, list_view: compat.ListView) -> int:
         try:
@@ -1628,10 +1618,6 @@ class DocsPage(compat.Vertical):
         if self._view is not None:
             self._render_list()
 
-    # endregion
-
-    # region 交互。
-
     @compat.on(compat.Input.Changed, "#search")
     def _on_search_changed(self, event: compat.Input.Changed) -> None:
         self._confirm.reset()
@@ -1640,7 +1626,7 @@ class DocsPage(compat.Vertical):
 
     @compat.on(compat.ListView.Highlighted)
     def _on_highlighted(self, event: compat.ListView.Highlighted) -> None:
-        # 待确认的部署必须与当前选择无关，切换选中项时仍应重置状态以防误触。
+        # 即使待确认的部署与当前选中项无关，切换高亮项时仍重置待确认状态以防误触。
         self._confirm.reset()
         self._sync_detail()
 
@@ -1751,7 +1737,7 @@ class DocsPage(compat.Vertical):
         self._finish_task(result, i18n.t("cli.tui.docs.action_build"))
 
     def request_sync_theme(self) -> None:
-        """同步主题模板 submodule。"""
+        """同步主题模板子模块。"""
         if self._busy:
             self._notify_busy()
             return
@@ -2013,7 +1999,7 @@ class DocsPage(compat.Vertical):
         if self._busy:
             self._notify_busy()
             return
-        # 防抖窗口内忽略重复请求，避免叠加确认框。
+        # 防抖间隔内忽略重复请求，避免叠加确认框。
         if not self._confirm.accept("deploy"):
             return
         compat.ask_choice(
@@ -2031,7 +2017,7 @@ class DocsPage(compat.Vertical):
     def start_deploy(self, choice: str | None) -> None:
         """按选择执行试运行或真实部署。
 
-        :param choice: ``dry`` 仅统计，``deploy`` 发布。``None`` 表示取消。
+        :param choice: ``dry`` 仅试运行统计，``deploy`` 执行部署，``None`` 表示取消。
         """
         # 关闭确认框后清除防抖记录，允许重新发起操作。
         self._confirm.reset()
@@ -2070,7 +2056,7 @@ class DocsPage(compat.Vertical):
         self._sync_actions()
 
     def reset_pending(self) -> None:
-        """重置待确认状态。切换页面或该页状态发生变化时调用。"""
+        """重置待确认状态。切换页面或该页面状态发生变化时调用。"""
         self._confirm.reset()
 
     def dirty_note(self) -> str:
@@ -2220,8 +2206,6 @@ class DocsPage(compat.Vertical):
         """清空搜索框的键位动作。"""
         self.clear_search()
 
-    # endregion
-
     async def wait_for_idle(self) -> None:
-        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页面发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)

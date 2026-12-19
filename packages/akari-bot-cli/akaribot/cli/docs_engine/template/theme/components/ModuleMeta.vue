@@ -63,7 +63,7 @@ function labelFor(value: string, labels: Record<string, string>): string {
         <span v-if="item.permission" class="meta-badge" :class="`meta-badge--permission-${item.permission}`">
           模块权限 {{ labelFor(item.permission, permissionLabels) }}
         </span>
-        <span v-if="item.forced" class="meta-badge meta-badge--forced">强制开启</span>
+        <span v-if="item.forced" class="meta-badge meta-badge--forced">强制启用</span>
         <span v-if="item.hidden" class="meta-badge meta-badge--hidden">已隐藏</span>
         <span v-for="platform in item.platforms" :key="platform" class="meta-badge meta-badge--platform">
           仅 {{ labelFor(platform, platformLabels) }}

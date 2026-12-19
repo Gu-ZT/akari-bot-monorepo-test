@@ -92,7 +92,7 @@ function useBrandAsset(key: string, fallback: string) {
     const raw = brand && typeof brand === "object" ? (brand as Record<string, unknown>)[key] : undefined;
     const path = (typeof raw === "string" && raw.trim()) || fallback;
     if (BRAND_EXTERNAL.test(path)) return path;
-    // 基础路径由模板中的 `asset()` 拼接，该函数返回的路径不带基础路径，避免项目站点地址叠加 2 层基础路径。
+    // 基础路径由模板中的 `asset()` 拼接，此处仅返回相对根路径，避免项目站点地址叠加 2 层基础路径。
     return path.startsWith("/") ? path : `/${path}`;
   });
 }
@@ -172,10 +172,10 @@ function asset(value: string): string {
 }
 
 /**
- * 分类图片加载动画的底色。
+ * 获取分类图片加载动画的底色。
  *
- * 主色在构建站点时已经采样过一次（主题的 `media-colors` 插件），懒加载时直接
- * 从同一份颜色表中获取，加载占位区域无需等待图片解码完成即可显示对应底色。
+ * 主题的 `media-colors` 插件在构建站点阶段已采样主色，懒加载时直接从同一颜色表中读取，
+ * 使加载占位区域无需等待图片解码完成即可显示对应底色。
  */
 function mediaStyle(value: string): Record<string, string> | undefined {
   const meta = lookupImageMeta(imageColors, asset(value), page.value.filePath, site.value.base);
@@ -186,11 +186,10 @@ const homeRoot = ref<HTMLElement | null>(null);
 let lazyObserver: IntersectionObserver | undefined;
 
 /**
- * 首页的分类图片与贡献卡片图标在图集进入视口前不下载。
+ * 延迟加载首页的分类图片与贡献卡片图标，在元素接近视口时再发起请求。
  *
- * 浏览器原生的 `loading="lazy"` 仅在图片距视口 3000 px 以内触发下载，首页图片
- * 位于该预取范围内，仍会进入首屏请求队列。此处通过 IntersectionObserver 接管加载，
- * 初始仅写入 `data-akari-src`，靠近视口时再赋值给 `src`。
+ * 浏览器原生的 `loading="lazy"` 会在图片距视口 3000 px 以内触发下载，首页图片位于该预取范围内，仍会进入首屏请求队列。
+ * 此处通过 IntersectionObserver 接管加载，初始仅写入 `data-akari-src`，接近视口时再赋值给 `src`。
  */
 function observeLazyImages(): void {
   const images = homeRoot.value?.querySelectorAll<HTMLImageElement>("img[data-akari-src]");
@@ -220,7 +219,7 @@ function adoptLazyImage(image: HTMLImageElement): void {
   image.src = source;
 }
 
-/** 图片到达（或失败）后收起加载动画。 */
+/** 图片加载完成或失败后隐藏加载动画。 */
 function settleTopicImage(event: Event): void {
   const image = event.currentTarget as HTMLImageElement | null;
   image?.closest<HTMLElement>(".akari-lazy-media")?.setAttribute("data-state", "loaded");

@@ -26,7 +26,7 @@ async def _test_two_venvs_are_distinct():
         base = Path(raw)
         first = _make_venv(base / "one")
         second = _make_venv(base / "two")
-        # macOS 临时目录本身为符号链接，环境根目录按真实路径返回，因此此处调用 resolve() 对齐路径。
+        # macOS 临时目录为符号链接，环境根目录按真实路径返回，此处调用 resolve() 解析为真实路径后再比较。
         one = (base / "one" / ".venv").resolve()
         two = (base / "two" / ".venv").resolve()
         return (
@@ -56,7 +56,7 @@ async def _test_bare_interpreter_is_not_a_venv():
 @func_case
 async def test_venv_identity(tester: Tester):
     """cli.venv 环境所属范围判定测试"""
-    await tester.test(_test_two_venvs_are_distinct, "两个 venv 判为不同环境")
-    await tester.test(_test_same_venv_is_identical, "同一 venv 的不同解释器名判为同一环境")
-    await tester.test(_test_bare_interpreter_is_not_a_venv, "裸解释器不算 venv")
+    await tester.test(_test_two_venvs_are_distinct, "2 个 venv 判定为不同环境")
+    await tester.test(_test_same_venv_is_identical, "同一 venv 的不同解释器名称判定为同一环境")
+    await tester.test(_test_bare_interpreter_is_not_a_venv, "独立解释器不视作 venv")
     return tester

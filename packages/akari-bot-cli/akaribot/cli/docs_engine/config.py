@@ -69,7 +69,7 @@ class DocsFooterConfig:
 class DocsDefaults:
     """内置的默认文案与图标。
 
-    :param labels: 界面文案，键为 ``home``、``overview``、``usage``、``development``。
+    :param labels: 界面文案，例如 ``home``、``overview``、``usage``、``development`` 与 ``gen_*``。
     :param group_titles: 侧边栏分组标题，键为包分组名称。
     :param icons: 分组与 ``home`` 的图标名称。
     :param category_icons: 分类图标名称，键为 ``docs.toml`` 的 ``category``。
@@ -143,7 +143,7 @@ class DocsThemeConfig:
     """站点主题设置。
 
     :param source: 主题来源，可选 ``auto``、``bundled``、``file:<路径>`` 或实例内的相对路径。
-    :param color: M3E 主题基准色，格式为 ``#rrggbb``。空字符串表示使用主题默认值。
+    :param color: Material 3 Expressive（M3E）主题基准色，格式为 ``#rrggbb``。空字符串表示使用主题默认值。
     """
 
     source: str = DEFAULT_THEME_SOURCE
@@ -204,7 +204,7 @@ class DocsConfig:
     :param theme: 主题来源与清单解析设置。
     :param labels: 界面文案，``defaults.toml`` 提供默认值，实例可逐键覆盖。
     :param group_titles: 侧边栏分组标题，``defaults.toml`` 提供默认值。
-    :param icons: 侧边栏一级项的图标名称，键为分组或 ``home``。
+    :param icons: 侧边栏顶层项的图标名称，键为分组或 ``home``。
     :param category_icons: 侧边栏分类的图标名称，键为 ``docs.toml`` 的 ``category``。
     :param assets: 内置站点素材，``defaults.toml`` 提供默认值。
     :param locales: 站点语言，首项为默认语言。为空时由 ``site.lang`` 推导。
@@ -415,7 +415,7 @@ def _merge_config(base: dict[str, Any], override: Mapping[str, Any]) -> dict[str
 def read_command_prefix(root: Path) -> str:
     """读取实例核心配置中的首个命令前缀。
 
-    核心配置缺失、无法解析或无可用前缀时返回空字符串，文档站点正常构建，用法行不附加前缀。
+    核心配置缺失、无法解析或无可用前缀时返回空字符串，文档站点正常构建且用法行保持无前缀。
     先读取 ``config/global`` 中的默认层，再由 ``config/config.toml`` 覆盖。
 
     :param root: 实例根目录。
@@ -679,7 +679,7 @@ def _build_flag(data: Mapping[str, Any], name: str, path: Path) -> bool | None:
 
 
 def site_asset_path(root: Path, value: str) -> Path | None:
-    """将 ``site.logo`` 或 ``site.favicon`` 解析为本机文件路径。
+    """将站点或页脚素材配置值（例如 ``site.logo``、``site.favicon``）解析为本机文件路径。
 
     URL 与站点绝对路径（以 ``/`` 开头）返回 ``None``。相对路径必须位于实例根目录内且文件存在。
 

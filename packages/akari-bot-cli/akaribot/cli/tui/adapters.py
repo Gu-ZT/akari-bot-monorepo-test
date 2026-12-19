@@ -99,10 +99,10 @@ def _status_column_width() -> int:
 class AdapterRecord:
     """一个适配器实例。
 
-    :param platform: 平台名称（entry point 名称），如 ``telegram``。
+    :param platform: 平台名称（entry point 名称），例如 ``telegram``。
     :param instance_id: 实例 ID。默认实例为空字符串。
-    :param client_name: 路由用的 ``client_name``，如 ``Telegram-alt``。
-    :param table: 配置表名，如 ``bot_telegram-alt``。
+    :param client_name: 路由用的 ``client_name``，例如 ``Telegram-alt``。
+    :param table: 配置表名，例如 ``bot_telegram-alt``。
     :param config_file: 配置文件路径文本。
     :param enable: ``enable`` 原始值。配置缺少该键时为 ``None``。
     :param enabled: 是否已启用。
@@ -111,7 +111,7 @@ class AdapterRecord:
     :param legacy_layout: 配置是否采用扁平布局。
     :param client_name_inferred: ``client_name`` 是否为按平台名称推断的结果。
     :param issues: ``adapter list`` 返回的备注。
-    :param developers: 适配器作者，取自包的 ``pyproject.toml``。仅可安装清单提供。
+    :param developers: 适配器作者，来自包的 ``pyproject.toml``，仅由可安装清单提供。
     """
 
     platform: str
@@ -161,7 +161,7 @@ class AdapterRecord:
 
     @property
     def configured(self) -> bool:
-        """是否已有配置表。由可安装清单合成的记录没有配置。"""
+        """判断是否已有配置表，由可安装清单合成的记录无配置表。"""
         return bool(self.table)
 
     @property
@@ -180,10 +180,10 @@ class PeerStatus:
     """一个 ``client_name`` 的连接状态，取自节点记录。
 
     :param client_name: 该记录声明的 ``client_name``。
-    :param state: 节点的原始状态，如 ``ready``。无记录时为空字符串。
-    :param alive: 是否在线。无法判定时为 ``None``。
+    :param state: 节点的原始状态，例如 ``ready``，无记录时为空字符串。
+    :param alive: 是否在线，无法确定时为 ``None``。
     :param error: 节点元数据中的最近错误。
-    :param detail: 无法判定或状态异常时的说明。
+    :param detail: 无法确定状态或状态异常时的说明。
     """
 
     client_name: str
@@ -389,7 +389,7 @@ class AdapterSource(Protocol):
         """返回可安装的适配器包，包含尚未安装的平台。"""
 
     async def stream_install(self, record: AdapterRecord, on_line: Callable[[str], None]) -> OperationResult:
-        """安装适配器包，通过 ``on_line`` 逐行返回输出。"""
+        """安装适配器包，并将输出行逐条传递至 ``on_line`` 回调。"""
 
     def peer_status(self) -> PeerSnapshot:
         """返回节点连接状态快照。节点状态不可用时通过 ``available=False`` 返回原因。"""
@@ -527,7 +527,7 @@ def normalize_peer_snapshot(payload: Any, now: float | None = None) -> PeerSnaps
     """将 core 的节点快照转换为 :class:`PeerSnapshot`。
 
     :param payload: ``json.loads`` 的结果。
-    :param now: 判定租约用的当前时刻，默认取 :func:`time.time`。
+    :param now: 判定租约用的当前时刻，默认使用 :func:`time.time`。
     :return: 连接状态快照。状态为 ready 且租约有效时判定为在线。
     """
     if not isinstance(payload, Mapping):
@@ -630,7 +630,7 @@ class SubprocessAdapterSource:
             "remove_instance": 0,
         }
         self._client = CliClient(root=root, timeout=timeout, runner=runner)
-        # 配置读写与配置页共用一套实现，CLI 调用规则仅有一份。
+        # 配置读写复用配置页实现，CLI 调用规则仅维护 1 份。
         self._config = SubprocessConfigSource(root=root, timeout=timeout, runner=runner)
 
     def config_fields(self, table: str) -> Sequence[ConfigField]:
@@ -665,7 +665,7 @@ class SubprocessAdapterSource:
             target = open_local_instance(self.root)
             scan = scan_adapter_instances(target)
             registry = fetch_registry_snapshot(target.root, timeout=self.timeout).adapters
-        except Exception as error:  # noqa: BLE001 - 本地适配器清单读取失败统一转换为数据源异常。
+        except Exception as error:  # noqa: BLE001 - 本机适配器清单读取失败时统一转换为数据源异常。
             raise AdapterSourceError(str(error)) from error
         rows: list[dict[str, Any]] = []
         for config in scan.instances:
@@ -709,14 +709,14 @@ class SubprocessAdapterSource:
         if self._client.is_local:
             try:
                 payload = local_available_payload(self.root, kind="adapter", timeout=self.timeout)
-            except Exception as error:  # noqa: BLE001 - 本地可安装清单读取失败统一转换为数据源异常。
+            except Exception as error:  # noqa: BLE001 - 本机可安装清单读取失败时统一转换为数据源异常。
                 raise AdapterSourceError(str(error)) from error
             return available_adapter_records(payload)
         payload = self._run_json(("module", "available", "--json", "--kind", "adapter"), "module available --json")
         return available_adapter_records(payload)
 
     async def stream_install(self, record: AdapterRecord, on_line: Callable[[str], None]) -> OperationResult:
-        """通过模块数据源安装适配器，并逐行返回进度。"""
+        """通过模块数据源安装适配器，并将输出行逐条传递至 ``on_line`` 回调。"""
         self.calls["install"] += 1
         installer = SubprocessModuleSource(root=self.root, timeout=self.timeout, action_timeout=self.action_timeout)
         result = await installer.stream_operation("install", ModuleRecord(name=record.platform), on_line)
@@ -818,7 +818,7 @@ class SubprocessAdapterSource:
         return f"{platform}/{instance_id}" if instance_id else i18n.t("cli.tui.adapters.default_id")
 
     def cli_argv(self, *args: str) -> list[str]:
-        """构造调用当前 CLI 的 argv，规则参见 :mod:`akaribot.cli.invocation`。"""
+        """构造调用当前 CLI 的命令参数列表，规则参见 :mod:`akaribot.cli.invocation`。"""
         return self._client.argv(*args)
 
     def _translate_error(self, error: CliClientError, label: str) -> AdapterSourceError:
@@ -869,7 +869,7 @@ class SubprocessAdapterSource:
 
 @dataclass(frozen=True)
 class ColumnLayout:
-    """列表列宽，单位终端列。宽度为 0 的列不渲染。
+    """列表列宽，单位为终端列。宽度为 0 的列跳过渲染。
 
     :param id_width: 实例列。
     :param client_width: ``client_name`` 列。
@@ -1046,7 +1046,6 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
             self.call_after_refresh(self._render_all)
 
     def on_mount(self) -> None:
-
         compat.set_text_selection(self, False)
         self._mount_status_log()
 
@@ -1137,7 +1136,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
     def refresh_instances(self, *, force: bool = False) -> None:
         """读取实例清单与节点快照。
 
-        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内仅重绘不读取数据。
+        :param force: 为 ``True`` 时忽略缓存，否则在缓存有效期内仅重绘。
         """
         self.reset_pending()
         if not force and self._snapshot.instances and self.cache_age() < self.cache_ttl:
@@ -1252,7 +1251,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         self._sync_actions()
 
     async def _rebuild_rows(self, items: Sequence[compat.ListItem], index: int) -> None:
-        # 分组标题行带禁用与样式，条目仅能自行创建。clear() 的移除是异步的，必须等待移除完成后再恢复高亮。
+        # 分组标题行包含禁用状态与样式，条目必须自行创建。clear() 移除为异步操作，等待完成后再恢复高亮。
         if not compat.mounted(self):
             return
         list_view = self.query_one("#adapter-list", compat.ListView)
@@ -1485,7 +1484,6 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         self._append_log_line(text, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
-
         if self._snapshot.instances:
             self._render_all()
 
@@ -1542,7 +1540,6 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def on_add_chosen(self, choice: tuple[str, str] | None) -> None:
-
         self.reset_pending()
         if choice is None:
             self._set_status(i18n.t("cli.tui.adapters.add_cancelled"))
@@ -1588,7 +1585,6 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def on_config_form_closed(self, name: str, table: str, count: int) -> None:
-
         # 表单打开前的重绘会使用旧高亮覆盖选中键，必须在关闭时再指向新实例。
         self._selected_key = table
         if count:
@@ -1606,7 +1602,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         self._set_status(message)
 
     def _installed_platforms(self) -> tuple[str, ...]:
-        # 可安装清单依赖 registry 来源，读取失败时仍以 core 清单为基准列出已安装平台。
+        # 可安装清单依赖软件源，读取失败时仍以 core 清单为基准列出已安装平台。
         installed = {record.platform for record in self._snapshot.instances if record.installed}
         return tuple(sorted(installed | set(self._snapshot.installed_platforms)))
 
@@ -1638,7 +1634,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         return ""
 
     def request_remove_instance(self) -> None:
-        """请求确认移除实例配置，忽略防抖窗口内的重复请求。"""
+        """请求确认移除实例配置，忽略防抖间隔内的重复请求。"""
         record = self._removal_target()
         if record is None:
             return
@@ -1655,7 +1651,6 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def on_remove_chosen(self, record: AdapterRecord, choice: str | None) -> None:
-
         self.reset_pending()
         if choice != "remove":
             self._set_status(i18n.t("cli.tui.adapters.remove_cancelled"))
@@ -1663,7 +1658,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         self._start_remove(record)
 
     def reset_pending(self) -> None:
-        """重置待确认的移除操作。切换页面、刷新或更换选中项时调用。"""
+        """重置该页面的待确认状态。切换页面、刷新或更换选中项时调用。"""
         self._gate.reset()
 
     def _removal_target(self) -> AdapterRecord | None:
@@ -1790,7 +1785,6 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def on_install_chosen(self, platform: str | None) -> None:
-
         self.reset_pending()
         record = next((item for item in self._installable_records() if item.platform == platform), None)
         if record is None:
@@ -1799,7 +1793,7 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         self._start_install(record)
 
     def _installable_records(self) -> tuple[AdapterRecord, ...]:
-        # 每个平台获取一条记录，可安装清单的记录包含作者信息。
+        # 每个平台保留 1 条记录，优先采用包含作者信息的可安装清单记录。
         picked: dict[str, AdapterRecord] = {}
         for record in self._snapshot.instances:
             if record.installable and (record.platform not in picked or record.developers):
@@ -1921,19 +1915,15 @@ class AdaptersPage(compat.StatusLogMixin, compat.Vertical):
         self.refresh_instances(force=True)
 
     def action_install(self) -> None:
-
         self.request_install()
 
     def action_add_instance(self) -> None:
-
         self.request_add_instance()
 
     def action_remove_instance(self) -> None:
-
         self.request_remove_instance()
 
     def action_toggle_enable(self) -> None:
-
         self.request_toggle()
 
     async def wait_for_idle(self) -> None:

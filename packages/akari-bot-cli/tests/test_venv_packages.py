@@ -1,7 +1,7 @@
 """``akaribot venv add/remove/status`` 测试，覆盖环境中的全部包与清单记录的运行库。
 
 这组命令是对 uv 的轻量封装，``add`` 与 ``remove`` 用于安装与卸载运行库。
-``--save`` 控制是否记录至 ``akaribot.toml`` 的 ``runtime.requirements``，用例注入模拟对象以离线验证 argv、清单写入与 JSON 结构。
+``--save`` 控制是否记录至 ``akaribot.toml`` 的 ``runtime.requirements``，用例注入模拟对象以离线验证命令参数、清单写入与 JSON 结构。
 """
 
 import io
@@ -27,7 +27,7 @@ def _use_cli_locale() -> None:
 
 # 仅记录 uv 调用并跳过实际执行。dry_run 与 verbose 与真实执行器同名，由命令层原样传入。
 class _FakeRunner:
-    # 命令层自行构造执行器，因此按构造顺序保留引用，供用例读取实际 argv。
+    # 命令层自行构造执行器，因此按构造顺序保留引用，供用例读取实际命令参数。
     created: list["_FakeRunner"] = []
 
     def __init__(self, *, dry_run: bool = False, verbose: bool = False) -> None:
@@ -47,7 +47,7 @@ def _instance(tmp: Path, *, requirements: tuple[str, ...] = ()):
     if requirements:
         instance.meta.set_requirements(list(requirements))
     instance.meta.save()
-    # 解释器存在与否仅影响状态探测，写入占位文件即可。
+    # 解释器存在与否仅影响状态检查，写入占位文件即可。
     engine.venv_python_path(root / ".venv").write_text("", encoding="utf-8")
     return instance
 
@@ -132,7 +132,7 @@ def _test_add_dry_run_changes_nothing():
         instance = _instance(Path(raw))
         result, runner, _text = _invoke(instance, ["add", "httpx", "--dry-run"])
         recorded = _requirements(instance)
-    # 试运行由执行器直接跳过，命令层仍构造执行器并传递 argv，跳过磁盘与清单写入。
+    # 试运行由执行器直接跳过，命令层仍构造执行器并传递命令参数，跳过磁盘与清单写入。
     return result.exit_code == 0 and recorded == () and runner.dry_run is True and runner.calls != []
 
 
@@ -226,7 +226,7 @@ def _test_recreate_reinstalls_recorded_requirements():
 
 
 def _test_probe_sees_distributions_without_entry_points():
-    # 环境探测函数按包名前缀判定 AkariBot 包，资源包这类不包含入口点的包也必须被枚举到。
+    # 环境检查函数按包名前缀判定 AkariBot 包，资源包这类不包含入口点的包也必须被枚举到。
     found = engine.probe_environment(engine.system_python())
     return "akari-bot-core" in found and "akari-bot-html2text" in found
 
@@ -235,17 +235,19 @@ def _test_probe_sees_distributions_without_entry_points():
 async def test_venv_packages(tester: Tester):
     """cli.venv 环境包清单与运行库安装卸载测试"""
     _use_cli_locale()
-    await tester.test(_test_status_json_lists_every_distribution, "status --json 列出全部分发与记录标记")
-    await tester.test(_test_add_saves_pinned_spec, "add 记录补版本的需求串")
-    await tester.test(_test_add_without_save_keeps_manifest, "--no-save 只装不记录")
-    await tester.test(_test_add_dry_run_changes_nothing, "试运行不改环境也不改清单")
-    await tester.test(_test_add_repository_url_records_named_spec, "仓库地址补 git+ 并记录分发名")
-    await tester.test(_test_add_unresolvable_reference_warns_and_skips_record, "认不出分发名时只装不记录")
-    await tester.test(_test_remove_save_drops_record, "remove 同时删记录并卸载")
-    await tester.test(_test_remove_without_save_keeps_record, "--no-save 卸载但保留记录")
-    await tester.test(_test_remove_record_without_install_only_drops_record, "环境里没有时只删记录")
-    await tester.test(_test_remove_absent_fails, "既没装也没记录时报错")
-    await tester.test(_test_recreate_reinstalls_recorded_requirements, "环境重建按清单补装运行库")
-    await tester.test(_test_probe_sees_distributions_without_entry_points, "探针按前缀认出无入口点的 AkariBot 包")
+    await tester.test(_test_status_json_lists_every_distribution, "status --json 列出全部包与记录标记")
+    await tester.test(_test_add_saves_pinned_spec, "add 记录固定版本的依赖声明")
+    await tester.test(_test_add_without_save_keeps_manifest, "指定 --no-save 时仅安装包并保持清单不变")
+    await tester.test(_test_add_dry_run_changes_nothing, "试运行保持环境与清单不变")
+    await tester.test(_test_add_repository_url_records_named_spec, "仓库地址补充 git+ 前缀并记录包名")
+    await tester.test(_test_add_unresolvable_reference_warns_and_skips_record, "无法识别包名时仅安装并输出警告")
+    await tester.test(_test_remove_save_drops_record, "remove 同时删除清单记录并卸载包")
+    await tester.test(_test_remove_without_save_keeps_record, "指定 --no-save 时卸载包但保留清单记录")
+    await tester.test(_test_remove_record_without_install_only_drops_record, "环境中未安装该包时仅删除清单记录")
+    await tester.test(_test_remove_absent_fails, "未安装且未记录时返回非零退出码")
+    await tester.test(_test_recreate_reinstalls_recorded_requirements, "环境重建按清单补充安装运行库")
+    await tester.test(
+        _test_probe_sees_distributions_without_entry_points, "环境检查按包名前缀识别无入口点的 AkariBot 包"
+    )
 
     return tester

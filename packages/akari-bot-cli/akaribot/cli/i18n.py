@@ -30,7 +30,7 @@ _cache: dict[str, Any] = {}
 
 
 def _backend() -> Any:
-    # 延迟导入底层 i18n 包，避免 --version 等无文案调用加载 sqlite3 与快照模块。
+    # 延迟导入底层 i18n 包，避免 `--version` 等无文案调用加载 sqlite3 与快照模块。
     from akari_bot_i18n import i18n as backend
 
     return backend
@@ -84,7 +84,7 @@ def locales_dir() -> str:
 
 
 def normalize(value: str | None) -> str:
-    """将各种写法规范化为受支持的语言代码。
+    """将语言标识规范化为受支持的语言代码。
 
     接受 ``zh-CN``、``zh_CN.UTF-8``、``en`` 等系统 locale 写法。
 

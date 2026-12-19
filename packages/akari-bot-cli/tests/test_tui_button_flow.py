@@ -1,4 +1,4 @@
-"""按钮区的宽度适配、语义分组与动态重排测试。"""
+"""按钮区的宽度适配、语义分组与动态重新排列测试。"""
 
 from akaribot.cli import i18n
 from akaribot.cli.tui import _compat as compat
@@ -8,7 +8,7 @@ from akaribot.testing import Tester, func_case
 
 RECORD = ModuleRecord(name="coin", dist="akari-bot-module-coin", version="0.1.0", state="installed")
 
-# 每个标签 4 个汉字（8 格）加 2 格内边距，因此每个按钮 10 格。8 个按钮一行需要 80 格。
+# 每个标签 4 个汉字（8 格）加 2 格内边距，因此每个按钮 10 格。8 个按钮排为 1 行需要 80 格。
 SPECS = tuple((f"b{index}", "切换实例") for index in range(8))
 MIXED_SPECS = (
     ("b0", "安装"),
@@ -32,7 +32,7 @@ def _rows(flow: compat.ButtonFlow) -> list[list[str]]:
     return [rows[key] for key in sorted(rows)]
 
 
-# 仅包含一个按钮区域的测试页面。
+# 仅包含 1 个按钮区域的测试页面。
 class _FlowPage(compat.Vertical):
     def __init__(self, *, specs=SPECS, breaks=("b3",), id=None):
         super().__init__(id=id)
@@ -233,14 +233,14 @@ async def _test_arrow_keys_move_focus_between_buttons():
 async def test_tui_button_flow(tester: Tester):
     """cli.tui._compat 按钮区按宽度折行测试"""
     _use_cli_locale()
-    await tester.test(_test_wide_screen_keeps_one_row, "宽终端下一行放完")
-    await tester.test(_test_narrow_screen_breaks_at_group, "窄终端在语义分组处折行")
-    await tester.test(_test_buttons_exist_before_first_layout, "挂载即可按 id 取到按钮")
-    await tester.test(_test_longer_label_repacks, "标签变长后重新装箱且不溢出")
+    await tester.test(_test_wide_screen_keeps_one_row, "宽屏幕终端下所有按钮排在 1 行")
+    await tester.test(_test_narrow_screen_breaks_at_group, "窄屏幕终端按语义分组折行")
+    await tester.test(_test_buttons_exist_before_first_layout, "挂载后即可按 id 获取按钮")
+    await tester.test(_test_longer_label_repacks, "标签变长后重新排布且不超出边界")
     await tester.test(_test_mixed_labels_fit_after_resize, "长短标签在窄宽往返缩放时无越界或重叠")
-    await tester.test(_test_hidden_mixed_buttons_repack, "隐藏与恢复按钮后按可见按钮重排")
-    await tester.test(_test_dynamic_mixed_labels_keep_controls_visible, "动态长标签与超宽标签不挤出控件")
+    await tester.test(_test_hidden_mixed_buttons_repack, "隐藏与恢复按钮后按可见按钮重新排列")
+    await tester.test(_test_dynamic_mixed_labels_keep_controls_visible, "动态更新长标签与超宽标签时控件保持在容器内")
     await tester.test(_test_arrow_keys_move_focus_between_buttons, "左右方向键在可用按钮间移动焦点")
-    await tester.test(_test_navigation_still_reports_all_pages, "页面清单不变")
+    await tester.test(_test_navigation_still_reports_all_pages, "页面清单顺序与预期一致")
 
     return tester

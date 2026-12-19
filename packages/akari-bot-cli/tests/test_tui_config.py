@@ -117,7 +117,7 @@ async def _with_page(body, source=None, size=(110, 32)):
 
 
 async def _test_worker_marks_stop_after_unmount():
-    # 页面卸载后 worker 仍可能完成，异步渲染入口需要在访问控件前检查挂载状态。
+    # 页面卸载后后台任务仍可能完成，异步渲染入口需要在访问控件前检查挂载状态。
     async def body(app, page, pilot, source):
         content = app.query_one("#content", compat.Vertical)
         await content.remove_children()
@@ -601,27 +601,29 @@ async def _test_editor_action_asks_before_discarding_edits():
 async def test_tui_config(tester: Tester):
     """cli.tui.config 未保存更改的拦截与外部编辑器操作测试"""
     _use_cli_locale()
-    # 缩短防抖窗口，避免功能测试依赖实际按键间隔。
+    # 缩短防抖间隔，避免功能测试依赖实际按键间隔。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_worker_marks_stop_after_unmount, "页面卸载后异步渲染入口安全返回")
-        await tester.test(_test_refresh_keeps_table_highlighted, "刷新后选中表仍然高亮")
-        await tester.test(_test_dirty_note_tracks_edits, "脏值说明随编辑出现")
-        await tester.test(_test_table_switch_keeps_edits, "换表选择保留则不切换")
-        await tester.test(_test_table_switch_discards_edits, "换表选择放弃才切换")
-        await tester.test(_test_reload_asks_before_rereading, "重读前先问")
-        await tester.test(_test_forced_refresh_asks, "强制刷新前先问")
-        await tester.test(_test_mode_switch_asks_before_switching, "切模式前先问")
-        await tester.test(_test_raw_edits_count_as_dirty, "原始文本的编辑也算脏值")
-        await tester.test(_test_form_hint_reads_widget_text, "表单区提示可按纯文本读回")
+        await tester.test(_test_worker_marks_stop_after_unmount, "页面卸载后异步渲染入口正常返回 False 或 None")
+        await tester.test(_test_refresh_keeps_table_highlighted, "刷新后选中的配置表仍然保持高亮")
+        await tester.test(_test_dirty_note_tracks_edits, "编辑配置后显示未保存更改提示")
+        await tester.test(_test_table_switch_keeps_edits, "切换配置表时选择保留更改则保持当前表")
+        await tester.test(_test_table_switch_discards_edits, "切换配置表时选择放弃更改后完成切换")
+        await tester.test(_test_reload_asks_before_rereading, "重新加载配置前先弹出确认框")
+        await tester.test(_test_forced_refresh_asks, "强制刷新前先弹出确认框")
+        await tester.test(_test_mode_switch_asks_before_switching, "切换编辑模式前先弹出确认框")
+        await tester.test(_test_raw_edits_count_as_dirty, "原始文本模式下的编辑也会标记为未保存更改")
+        await tester.test(_test_form_hint_reads_widget_text, "表单区提示可按纯文本读取")
         await tester.test(_test_bool_field_toggles_and_saves, "布尔项可切换并写入")
-        await tester.test(_test_low_frequency_bindings_stay_out_of_footer, "低频键位不进页脚")
+        await tester.test(_test_low_frequency_bindings_stay_out_of_footer, "低频快捷键未显示在页脚中")
         await tester.test(_test_editor_command_resolution, "编辑器命令按 VISUAL 与 EDITOR 解析")
         await tester.test(_test_derived_instance_table_keeps_its_own_file, "实例表按生成的表名定位文件")
-        await tester.test(_test_editor_button_reports_command_outside_terminal, "非交互终端只报路径与命令")
-        await tester.test(_test_editor_action_suspends_and_rereads, "交互终端下挂起界面并重读")
-        await tester.test(_test_editor_action_reports_missing_table_or_file, "拿不到表或文件只说状态栏")
-        await tester.test(_test_editor_action_reports_unusable_editor, "编辑器不可用时只说状态栏")
-        await tester.test(_test_editor_action_asks_before_discarding_edits, "未保存改动前先问")
+        await tester.test(_test_editor_button_reports_command_outside_terminal, "非交互终端仅提示配置文件路径与命令")
+        await tester.test(_test_editor_action_suspends_and_rereads, "交互终端下暂停终端界面并在退出后重新加载配置")
+        await tester.test(_test_editor_action_reports_missing_table_or_file, "缺少配置表或文件时仅更新状态栏提示")
+        await tester.test(_test_editor_action_reports_unusable_editor, "编辑器不可用时仅更新状态栏提示")
+        await tester.test(
+            _test_editor_action_asks_before_discarding_edits, "打开外部编辑器前存在未保存更改时先弹出确认框"
+        )
     return tester
 
 
@@ -654,5 +656,5 @@ async def test_tui_config_cli_write(tester: Tester):
             and write_kwargs["env"]["AKARI_INSTANCE_DIR"] == str(root.resolve())
         )
 
-    await tester.test(check, "配置 schema 读取与写入均通过 CLI 并保留实例表和目标目录")
+    await tester.test(check, "配置结构读取与写入均通过 CLI 并保留实例表和目标目录")
     return tester

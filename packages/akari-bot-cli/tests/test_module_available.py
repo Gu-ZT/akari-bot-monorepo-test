@@ -1,7 +1,7 @@
 """``akaribot module available`` 可安装集合列举测试。
 
 ``add`` 仅接受包名，该命令将可安装包集合连同安装状态一并列出。
-工作区模式下安装一律使用工作区源码，registry 不包含工作区成员，因此可安装集合读取自工作区成员。
+工作区模式下安装一律使用工作区源码，包注册表不包含工作区成员，因此可安装集合读取自工作区成员。
 """
 
 import contextlib
@@ -168,11 +168,11 @@ def _test_registry_mode_uses_catalog():
 async def test_module_available(tester: Tester):
     """cli.commands.module 可安装包列举测试"""
     _use_cli_locale()
-    await tester.test(_test_workspace_mode_lists_local_members, "工作区模式列本地成员")
+    await tester.test(_test_workspace_mode_lists_local_members, "工作区模式列出工作区成员包")
     await tester.test(_test_core_is_not_offered, "core 不作为可安装候选")
-    await tester.test(_test_installed_state_is_marked, "区分已装与可安装")
-    await tester.test(_test_kind_and_search_filters, "--kind 与 --search 过滤")
-    await tester.test(_test_json_payload_shape, "--json 字段稳定")
-    await tester.test(_test_no_match_reports_source_and_hint, "空结果说明来源与下一步")
-    await tester.test(_test_registry_mode_uses_catalog, "无工作区时列 registry 条目")
+    await tester.test(_test_installed_state_is_marked, "区分已安装与可安装状态")
+    await tester.test(_test_kind_and_search_filters, "按 --kind 与 --search 选项过滤结果")
+    await tester.test(_test_json_payload_shape, "指定 --json 时输出完整结构字段")
+    await tester.test(_test_no_match_reports_source_and_hint, "无匹配结果时说明来源与操作提示")
+    await tester.test(_test_registry_mode_uses_catalog, "非工作区模式列出包注册表条目")
     return tester

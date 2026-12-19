@@ -22,7 +22,7 @@ DEBUG_NAME = "BotDaemon_debug_2026-09-25.log"
 
 
 class _FakeInstance:
-    # 命令仅读取实例根目录的 `logs` 子目录，模拟对象仅需提供一个 root。
+    # 命令仅读取实例根目录的 `logs` 子目录，模拟对象仅需提供 `root` 属性。
     def __init__(self, root: Path) -> None:
         self.root = Path(root)
 
@@ -297,16 +297,16 @@ async def _test_follow_batch_payload_is_structured():
 async def test_logs_cli(tester: Tester):
     """cli.logs 日志解析、增量读取与命令输出测试"""
     _use_cli_locale()
-    await tester.test(_test_parse_log_name_rules, "文件名解析出进程、debug 与日期")
+    await tester.test(_test_parse_log_name_rules, "文件名解析提取进程名称、debug 标记与日期")
     await tester.test(_test_tui_page_shares_parse_rule, "界面日志页共用同一份解析规则")
     await tester.test(_test_list_log_files_orders_and_filters, "文件清单按最新排序并支持进程过滤")
-    await tester.test(_test_read_since_keeps_half_line_for_next_round, "增量读取不消费未写完的半行")
-    await tester.test(_test_read_last_lines_reports_truncation, "按行取尾部并报告截断")
+    await tester.test(_test_read_since_keeps_half_line_for_next_round, "增量读取保留未写完的残缺日志行待下次读取")
+    await tester.test(_test_read_last_lines_reports_truncation, "按行数读取文件尾部并返回截断状态")
     await tester.test(_test_ring_buffer_counts_dropped_lines, "环形缓冲统计丢弃行数")
-    await tester.test(_test_command_tails_default_file_and_lines, "命令默认打印末尾 50 行并支持过滤与路径")
+    await tester.test(_test_command_tails_default_file_and_lines, "命令默认输出末尾 50 行并支持进程过滤与路径输出")
     await tester.test(_test_command_selects_level_and_emits_json, "级别选择与 JSON 输出")
     await tester.test(_test_command_rejects_bad_requests, "互斥选项与无效参数被拒绝")
-    await tester.test(_test_empty_file_is_reported, "空日志文件给出说明")
-    await tester.test(_test_follow_file_emits_new_lines, "跟随只输出新增行")
-    await tester.test(_test_follow_batch_payload_is_structured, "跟随批次是结构化 JSON")
+    await tester.test(_test_empty_file_is_reported, "空日志文件输出提示说明")
+    await tester.test(_test_follow_file_emits_new_lines, "跟随模式仅输出新增行")
+    await tester.test(_test_follow_batch_payload_is_structured, "跟随批次返回结构化 JSON 数据")
     return tester

@@ -88,9 +88,9 @@ def collect_cli_groups(
 ) -> dict[str, list[dict[str, str]]]:
     """按顶层命令整理 CLI 子命令清单，并在 ``"*"`` 键下汇总顶层命令导航。
 
-    :param commands: 由 :func:`collect_cli_commands` 采集的命令映射，默认现场采集。
+    :param commands: 由 :func:`collect_cli_commands` 采集的命令映射，默认实时采集。
     :param locale: 目标语言标识，默认 ``zh_cn``。
-    :return: 以顶层命令名及 ``"*"`` 为键的命令概要列表，供 ``<CliCommandList />`` 渲染。
+    :return: 以顶层命令名称及 ``"*"`` 为键的命令概要列表，供 ``<CliCommandList />`` 渲染。
     """
     resolved = dict(commands) if commands is not None else collect_cli_commands()
     if not resolved:
@@ -153,7 +153,7 @@ def collect_cli_facts(locale: str = "zh_cn") -> dict[str, dict[str, Any]]:
     """采集 CLI 与 TUI 的 5 组结构化文档清单。
 
     :param locale: 目标语言标识，支持 BCP-47 或下划线形式，默认 ``zh_cn``。
-    :return: 以固定点号 ``source_id`` 为键的 ``FactDataset`` 映射，覆盖
+    :return: 以固定点号 ``source_id`` 为键的 ``FactDataset`` 映射，包含
         ``cli.env_vars``、``cli.exit_codes``、``tui.pages``、``tui.global_bindings`` 与 ``tui.key_syntax``。
     """
     tag = normalize_locale_tag(locale)
@@ -315,7 +315,7 @@ def _summary(command: Any) -> str:
 
 
 def _usage(command: Any, path: str) -> str:
-    # 命令内置所属 click 的上下文类型，可避免依赖未在包内声明的 click。
+    # 直接读取命令对象的 context_class，避免导入未在依赖中声明的 click。
     context_class = getattr(command, "context_class", None)
     if context_class is not None:
         try:

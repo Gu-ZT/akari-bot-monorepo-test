@@ -1,7 +1,7 @@
 """模块作者的声明位置与读取路径测试。
 
 作者信息声明在各成员包 ``pyproject.toml`` 的 ``[project] authors`` 中，运行时由发现层按包根目录读取。
-该文件验证解析器识别正确文件、wheel 场景回退至分发元数据，以及 ``module()`` 不接受 ``developers`` 参数。
+该文件验证解析器识别正确文件、wheel 场景回退至包元数据，以及 ``module()`` 不接受 ``developers`` 参数。
 """
 
 import inspect
@@ -116,7 +116,7 @@ def _test_tui_record_and_detail_use_authors():
 
 
 def _test_defined_module_resolves_its_own_package():
-    # `module()` 从调用帧提取模块名称再传递给发现层，多回溯一层会获取到 `importlib._bootstrap`。
+    # `module()` 从调用帧提取模块名称再传递给发现层，多回溯 1 层会获取到 `importlib._bootstrap`。
     # 这会导致 `_py_module_name` 与作者同时为空，使热加载、locale 校验信息与依赖图失去依据。
     import akaribot.modules.coin  # noqa: F401 - 导入即执行 module() 注册。
     from akaribot.core.loader import ModulesManager
@@ -131,15 +131,15 @@ def _test_defined_module_resolves_its_own_package():
 async def test_module_authors(tester: Tester):
     """模块作者的 pyproject 声明与读取路径测试"""
     _use_cli_locale()
-    await tester.test(_test_definition_layer_no_longer_accepts_developers, "module() 不再接 developers")
+    await tester.test(_test_definition_layer_no_longer_accepts_developers, "module() 不接受 developers 参数")
     await tester.test(_test_definition_layer_has_no_hand_written_authors, "定义层无手写作者")
-    await tester.test(_test_authors_read_from_package_pyproject, "按包根读 pyproject 作者")
-    await tester.test(_test_unrelated_pyproject_is_not_used, "名字不符的 pyproject 不误取")
+    await tester.test(_test_authors_read_from_package_pyproject, "按包根目录读取 pyproject.toml 作者")
+    await tester.test(_test_unrelated_pyproject_is_not_used, "忽略名称不符的 pyproject.toml")
     await tester.test(_test_declared_packages_carry_authors, "仓库内声明与读取一致")
-    await tester.test(_test_missing_metadata_yields_empty, "无声明时返回空")
-    await tester.test(_test_cli_package_info_carries_authors, "CLI 包信息带作者")
-    await tester.test(_test_cli_reads_authors_from_workspace_pyproject, "CLI 读工作区 pyproject")
-    await tester.test(_test_registry_entry_carries_authors, "registry 条目带作者")
-    await tester.test(_test_tui_record_and_detail_use_authors, "TUI 记录认作者字段")
-    await tester.test(_test_defined_module_resolves_its_own_package, "定义模块认出所属包并取到作者")
+    await tester.test(_test_missing_metadata_yields_empty, "无作者声明时返回空列表")
+    await tester.test(_test_cli_package_info_carries_authors, "CLI 包信息包含作者列表")
+    await tester.test(_test_cli_reads_authors_from_workspace_pyproject, "CLI 读取工作区 pyproject.toml 中的作者")
+    await tester.test(_test_registry_entry_carries_authors, "包注册表条目包含作者列表")
+    await tester.test(_test_tui_record_and_detail_use_authors, "TUI 模块记录解析作者字段")
+    await tester.test(_test_defined_module_resolves_its_own_package, "定义模块可识别所属包并读取作者")
     return tester

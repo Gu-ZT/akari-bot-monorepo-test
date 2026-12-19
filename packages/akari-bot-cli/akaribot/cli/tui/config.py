@@ -92,18 +92,9 @@ _DEFAULT_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
 )
 
 
-# region 外部编辑器。
-
-
 def _stdin_isatty() -> bool:
     # 标准输入必须连接终端设备，否则外部编辑器无法交互。
     return bool(sys.stdin.isatty())
-
-
-# endregion
-
-
-# region 字段模型与值文本。
 
 
 def kind_of_type(type_name: str) -> str:
@@ -160,7 +151,7 @@ def write_text(value: Any, kind: str = "") -> str:
 
     :param value: 运行时值。
     :param kind: 规范化类型。默认按值推断。
-    :return: 布尔为 ``true`` / ``false``，列表为 TOML 数组字面量，字符串不加引号。
+    :return: 布尔值为 ``true`` 或 ``false``，列表为 TOML 数组字面量，字符串原样输出。
     """
     if value is None:
         return ""
@@ -204,7 +195,7 @@ class ConfigField:
     """单个配置项，字段名称按 ``config schema --json`` 的格式约定规范化。
 
     :param key: 键名。
-    :param table: 逻辑表名，如 ``module_wiki``。
+    :param table: 逻辑表名，例如 ``module_wiki``。
     :param kind: 规范化类型，参见 :func:`kind_of_type`。
     :param type_name: 对端返回的原始类型名称，用于未知类型展示。
     :param default: 配置模板声明的默认值。
@@ -303,7 +294,7 @@ def parse_field(field: ConfigField, text: str) -> tuple[bool, str, str]:
 def aligned_headers(fields: Sequence[ConfigField]) -> dict[str, str]:
     """为每个字段生成按显示宽度对齐的表头行。
 
-    键列宽度取最长键，类型列宽度取最宽的本地化标签，因此中英混排仍可逐列对齐。
+    键列宽度采用最长键的长度，类型列宽度采用最宽的本地化标签，确保中英混排逐列对齐。
 
     :param fields: 字段序列。
     :return: 键名到表头文本的映射。
@@ -381,12 +372,6 @@ def _text(value: Any) -> str:
     return str(value)
 
 
-# endregion
-
-
-# region 原始文本的解析与展平。
-
-
 @dataclass(frozen=True)
 class RawParseResult:
     """原始 TOML 文本的解析结果。
@@ -394,7 +379,7 @@ class RawParseResult:
     :param ok: 是否解析成功。
     :param document: ``tomlkit.parse`` 的结果，失败时为 ``None``。
     :param message: 失败说明，包含出错行与列。
-    :param line: 出错行号（从 1 起），定位不到时为 ``None``。
+    :param line: 出错行号（从 1 开始计数），未定位时为 ``None``。
     """
 
     ok: bool
@@ -418,7 +403,7 @@ class RawEntry:
 
     @property
     def label(self) -> str:
-        """返回“表.键=值”形式的一行说明。"""
+        """返回“表.键=值”形式的单行说明。"""
         return f"{self.section}.{self.key}={self.text}"
 
 
@@ -538,12 +523,6 @@ def diff_document(
             continue
         changes.append(entry)
     return changes, skipped, unchanged
-
-
-# endregion
-
-
-# region 数据源。
 
 
 class ConfigSourceError(RuntimeError):
@@ -739,7 +718,7 @@ class SubprocessConfigSource:
         )
 
     def cli_argv(self, *args: str) -> list[str]:
-        """构造调用当前 CLI 的 argv，规则参见 :mod:`akaribot.cli.invocation`。"""
+        """构造调用当前 CLI 的命令参数列表，规则参见 :mod:`akaribot.cli.invocation`。"""
         return self._client.argv(*args)
 
     def config_file(self, table: str) -> Path | None:
@@ -759,7 +738,7 @@ class SubprocessConfigSource:
                 target = open_local_instance(self.root)
                 config_dir = target.root / "config"
                 tables = sorted(path.stem for path in config_dir.rglob("*.toml")) if config_dir.is_dir() else []
-            except Exception as error:  # noqa: BLE001 - 本地配置目录读取失败由调用方回退或展示。
+            except Exception as error:  # noqa: BLE001 - 本机配置目录读取失败由调用方回退或展示。
                 raise ConfigSourceError(str(error)) from error
             return normalize_tables(tables)
         return normalize_tables(self._run_json(("config", "list", "--json"), "config list --json"))
@@ -868,12 +847,6 @@ def _toml_literal(value: Any, kind: str) -> str:
     return write_text(value, kind)
 
 
-# endregion
-
-
-# region 控件。
-
-
 def _optional_widget(name: str) -> Any | None:
     # 原生控件是否可用取决于兼容实现，页面通过属性检测选择适配实现。
     return getattr(compat, name, None)
@@ -883,7 +856,7 @@ class BoolToggle(compat.Horizontal):
     """布尔开关，当 ``_compat`` 未导出 ``Switch`` / ``Checkbox`` 时以按钮模拟。
 
     :param value: 初始值。
-    :param classes: 附加的 CSS 类。
+    :param classes: 附加 CSS 类名。
     """
 
     DEFAULT_CSS = """
@@ -904,7 +877,7 @@ class BoolToggle(compat.Horizontal):
         yield compat.Button(self.label_text(), classes="bool-button", variant="success" if self._value else "default")
 
     def on_button_pressed(self, event: compat.Button.Pressed) -> None:
-        """切换开关。事件不向上传递，避免被所在页面作为操作按钮处理。"""
+        """切换开关并阻止事件向上冒泡，避免所在页面将其视为操作按钮。"""
         event.stop()
         self.toggle()
 
@@ -1043,7 +1016,7 @@ class FieldRow(compat.Vertical):
             control.value = text.strip().casefold() in _TRUE_WORDS
 
     def toggle(self) -> None:
-        """切换布尔控件。非布尔行不执行操作。"""
+        """切换布尔控件，仅对布尔行生效。"""
         control = self.control()
         if isinstance(control, BoolToggle):
             control.toggle()
@@ -1096,10 +1069,11 @@ def _form_order(field: ConfigField) -> tuple[bool, bool, str]:
 
 
 class ConfigFormScreen(compat.Screen):
-    """逐项填写一张配置表的模态框。
+    """逐项填写配置表的模态框。
 
-    待填写项排在最前并以空输入框呈现，未填写时不写入。``enable`` 排在最后，保证登录信息先于启用写入。
-    写入失败时停在出错项，已写入的项不重复提交。关闭时返回已写入的项数。
+    待填写项排在最前并以空输入框呈现，未填写时跳过写入。``enable`` 排在最后，确保登录信息先于启用状态写入。
+
+    写入失败时停留在出错项，仅提交尚未写入的项。关闭时返回已写入的配置项数量。
 
     :param title: 标题。
     :param hint: 操作说明。
@@ -1176,7 +1150,7 @@ class ConfigFormScreen(compat.Screen):
 
     @staticmethod
     def _editable(field: ConfigField) -> ConfigField:
-        # 占位符不进入输入框，为空即表示未填写，避免手动清空模板文字或误写占位符。
+        # 占位符以空输入框呈现，为空表示未填写，避免手动清空模板文字或误写占位符。
         if not field.is_placeholder:
             return field
         return replace(field, value=bool(field.default) if field.kind == KIND_BOOL else "", is_placeholder=False)
@@ -1211,11 +1185,11 @@ class ConfigFormScreen(compat.Screen):
             self.request_close()
 
     def key_escape(self) -> None:
-        """Esc 等同稍后填写。"""
+        """按 Esc 键触发稍后填写。"""
         self.request_close()
 
     def action_save(self) -> None:
-        """校验并写入已修改的配置项。全部成功后关闭。"""
+        """校验并写入已修改配置项的键位动作，全部成功后关闭对话框。"""
         if self._saving:
             return
         plan, errors = plan_form_rows(self.rows())
@@ -1333,7 +1307,7 @@ class RawTextEditor(compat.VerticalScroll):
         await self._remount_lines()
 
     async def append_line(self) -> None:
-        """在末尾追加一空行。"""
+        """在末尾追加 1 个空行。"""
         textarea = self._textarea()
         if textarea is not None:
             textarea.load_text(f"{textarea.text}\n")
@@ -1365,12 +1339,6 @@ class RawTextEditor(compat.VerticalScroll):
         await self.mount(
             *[compat.Input(line, id=f"raw-line-{index}", classes="raw-line") for index, line in enumerate(self._lines)]
         )
-
-
-# endregion
-
-
-# region 页面。
 
 
 class ConfigPage(compat.StatusLogMixin, compat.Vertical):
@@ -1521,7 +1489,7 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         self._caption_rendered: str = ""
         self._status_rendered: str = i18n.t("cli.tui.common.status_ready")
         self._init_status_log()
-        # 终端挂起和编辑器启动支持依赖注入模拟对象，避免自动化测试启动交互式子进程。
+        # 暂停终端界面与编辑器启动支持依赖注入模拟对象，避免自动化测试启动交互式子进程。
         self._editor_runner: Callable[..., Any] = subprocess.run
         self._suspend: Callable[[], Any] | None = None
         self._stdin_isatty: Callable[[], bool] = _stdin_isatty
@@ -1603,8 +1571,6 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         self._activated = True
         self.refresh_tables()
 
-    # region 状态读取（供测试与 App 使用）
-
     @property
     def tables(self) -> tuple[str, ...]:
         """仅返回缓存中的配置表列表。"""
@@ -1670,7 +1636,7 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         return self._raw_table is not None and self.raw_editor().text != self._raw_original
 
     def dirty_note(self) -> str:
-        """返回未保存更改的说明。没有更改时为空字符串。"""
+        """返回未保存更改的说明，无更改时为空字符串。"""
         if not self.is_dirty():
             return ""
         return i18n.t("cli.tui.config.dirty_note", table=self._selected or i18n.t("cli.tui.common.none"))
@@ -1679,7 +1645,7 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         # 重新挂载期间输入控件可能尚未创建，此时使用载入值。
         try:
             return row.text
-        except Exception:  # noqa: BLE001 - 未初始化完成的行不构成脏值。
+        except Exception:  # noqa: BLE001 - 未初始化完成的行按未修改处理。
             return row.initial_text
 
     def raw_editor(self) -> RawTextEditor:
@@ -1704,18 +1670,14 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
             hint = self.query_one("#form-hint", compat.Static)
         except Exception:  # noqa: BLE001 - 无提示控件时按空字符串处理。
             return ""
-        # `Static.content` 是 update() 传入的原对象，文本控件接收到的则是 rich 的 Text。
+        # `Static.content` 为 update() 传入的原始对象，文本控件接收的则是 Rich 的 Text 对象。
         content = hint.content
         return str(getattr(content, "plain", content))
-
-    # endregion
-
-    # region 读取与渲染。
 
     def refresh_tables(self, *, force: bool = False) -> None:
         """读取配置表列表。
 
-        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内仅重绘不读取数据。
+        :param force: 为 ``True`` 时忽略缓存，否则在缓存有效期内仅重绘。
         """
         # 强制刷新会重建编辑区，必须确认未保存更改的处理方式。
         if force and self.is_dirty():
@@ -1821,7 +1783,7 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
     async def set_mode(self, mode: str) -> None:
         """在表单模式与原始文本模式之间切换编辑模式。
 
-        :param mode: ``form`` 或 ``raw``。其他取值不执行操作。
+        :param mode: ``form`` 或 ``raw``，其他取值直接忽略。
         """
         if mode not in (MODE_FORM, MODE_RAW):
             return
@@ -1969,10 +1931,6 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
         if self._tables:
             self._render_tables()
 
-    # endregion
-
-    # region 保存。
-
     async def save(self) -> bool:
         """保存当前表，返回是否全部写入成功。
 
@@ -2092,10 +2050,6 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
             title=self._selected,
         )
         return True
-
-    # endregion
-
-    # region 交互。
 
     @compat.on(compat.Input.Changed, "#field-search")
     def _on_field_search_changed(self, event: compat.Input.Changed) -> None:
@@ -2313,8 +2267,3 @@ class ConfigPage(compat.StatusLogMixin, compat.Vertical):
     async def wait_for_idle(self) -> None:
         """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
         await self.app.workers.wait_for_complete()
-
-    # endregion
-
-
-# endregion

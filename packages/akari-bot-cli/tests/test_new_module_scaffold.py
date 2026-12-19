@@ -1,8 +1,8 @@
 """``akaribot new module`` 脚手架渲染测试。
 
-模板引用的上下文键必须与 ``prepare_commands`` 及 ``prepare_test_cases`` 生成的键一致。
-键名不一致时会在 README 与测试文件处抛出 Jinja 未定义错误，该文件验证这 2 处的渲染结果，
-同时验证生成的模块定义省略 ``doc`` 参数并在存在 ``docs/index.md`` 时自动具备文档标记。
+模板引用的上下文键必须与 ``prepare_commands`` 及 ``prepare_test_cases`` 生成的键一致，否则在渲染 README 与测试文件时会抛出 Jinja 未定义错误。
+
+该文件验证 README 与测试文件的渲染结果，以及生成的模块定义省略 ``doc`` 参数并在存在 ``docs/index.md`` 时自动具备文档标记。
 """
 
 import ast
@@ -110,7 +110,7 @@ async def test_new_module_scaffold(tester: Tester):
     """new module 脚手架渲染测试"""
     _use_cli_locale()
     await tester.test(_test_readme_documents_default_command, "README 列出默认命令")
-    await tester.test(_test_generated_test_file_calls_module_name, "用例以模块名调用默认命令")
+    await tester.test(_test_generated_test_file_calls_module_name, "生成的测试文件以模块名称调用默认命令")
     await tester.test(_test_generated_module_omits_doc_param, "生成的模块定义省略 doc 参数")
     await tester.test(_test_scaffold_module_auto_detects_docs, "脚手架模块按 docs/index.md 自动标记文档状态")
     return tester

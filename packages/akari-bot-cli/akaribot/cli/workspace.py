@@ -20,7 +20,7 @@ from packaging.utils import canonicalize_name
 from akaribot.cli.instance import Instance
 from akaribot.cli.venv import find_workspace_root, workspace_index
 
-# setuptools 为可编辑安装写入的指针文件名，后缀为分发名。
+# setuptools 为可编辑安装写入的指针文件名前缀，完整文件名为 `_editable_impl_<分发名>.pth`。
 EDITABLE_PTH_PREFIX = "_editable_impl_"
 DIRECT_URL_FILENAME = "direct_url.json"
 RECORD_FILENAME = "RECORD"
@@ -225,7 +225,7 @@ def apply_links(scan: LinkScan, *, dry_run: bool = False) -> tuple[LinkPlan, ...
     """改写扫描结果中需要同步的指针。
 
     :param scan: :func:`scan_links` 的结果。
-    :param dry_run: 为 ``True`` 时不写入文件。
+    :param dry_run: 为 ``True`` 时保持磁盘文件不变。
     :return: 已改写的指针，试运行时为空。
     """
     if dry_run or scan.site_packages is None:
@@ -307,7 +307,7 @@ def _write_direct_url(path: Path, target: Path) -> None:
     except (OSError, ValueError):
         return
     url = data.get("url")
-    # 仅在记录本机目录安装时改写，远端来源与该指针无关。
+    # 仅在记录本机目录安装时改写，远程来源与该指针无关。
     if not isinstance(url, str) or not url.startswith("file:"):
         return
     data["url"] = target.as_uri()

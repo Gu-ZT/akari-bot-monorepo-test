@@ -6,17 +6,17 @@ build-backend = "hatchling.build"
 name = "akari-bot-cli"
 version = "0.4.0"
 readme = "README.md"
-description = "AkariBot 实例管理 CLI 与 TUI"
+description = "AkariBot 的实例管理工具，提供命令行子命令与终端界面（TUI）。"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<4.0"
 # 全部实例操作通过子进程调用 `python -m akaribot.core.entrypoints.*` 执行，
-# 确保 CLI 在实例 venv 之外正常运行（系统解释器、pipx 安装）。
+# 确保 CLI 在实例 venv 之外正常运行（例如系统解释器或 pipx 安装）。
 dependencies = [
     # 本地化直接使用发布于 PyPI 的 i18n 依赖包。
     "akari-bot-i18n==0.2.2",
     "httpx>=0.28.1,<1.0.0",
-    # 用于脚手架渲染，core 也依赖该库，因此独立声明依赖。
+    # 脚手架模板渲染依赖该库，CLI 独立于 core 运行，因此单独声明该依赖。
     "jinja2>=3.1.6,<4.0.0",
     "packaging>=26.0",
     "psutil>=7.0.0,<8.0.0",

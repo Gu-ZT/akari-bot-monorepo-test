@@ -1,4 +1,4 @@
-"""``cli.docs.deploy.vercel`` 的 Vercel 部署提供方测试。
+"""``akaribot.cli.docs_engine.deploy.vercel`` 的 Vercel 部署提供方测试。
 
 用例注入模拟子进程执行器，离线验证命令在实例 ``.docs/vercel`` 目录下执行且令牌仅通过环境变量传递。
 同时覆盖项目链接、失败日志脱敏与 Windows 命令包装逻辑。
@@ -238,12 +238,12 @@ def _use_cli_locale() -> None:
 
 @func_case
 async def test_docs_deploy_vercel(tester: Tester):
-    """cli.docs.deploy.vercel 的 Vercel 部署提供方测试"""
+    """cli.docs_engine.deploy.vercel 的 Vercel 部署提供方测试"""
     _use_cli_locale()
-    await tester.test(_test_plan_and_dry_run_start_nothing, "计划与试运行不启动子进程")
-    await tester.test(_test_deploy_sends_token_only_through_env, "令牌只经环境变量传递")
-    await tester.test(_test_project_is_linked_before_deploy, "仅配置项目名时先 link 再 deploy")
-    await tester.test(_test_missing_credentials_and_project_are_reported, "缺少令牌、项目与站点目录时报错")
+    await tester.test(_test_plan_and_dry_run_start_nothing, "计划与试运行跳过启动子进程")
+    await tester.test(_test_deploy_sends_token_only_through_env, "令牌仅通过环境变量传递")
+    await tester.test(_test_project_is_linked_before_deploy, "仅配置项目名称时先 link 再 deploy")
+    await tester.test(_test_missing_credentials_and_project_are_reported, "缺少令牌、项目与站点目录时抛出异常")
     await tester.test(_test_failure_tail_is_redacted, "失败尾部输出脱敏")
-    await tester.test(_test_windows_wraps_batch_launchers, "Windows 下经 cmd 启动批处理")
+    await tester.test(_test_windows_wraps_batch_launchers, "Windows 下通过 cmd 启动批处理")
     return tester

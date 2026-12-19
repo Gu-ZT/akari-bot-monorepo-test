@@ -870,7 +870,7 @@ async def _test_remove_message_states_data_kept():
 
 
 def _test_pending_confirm_gate_debounce_and_reset():
-    # 防抖窗口内忽略重复请求。窗口结束或重置状态后允许重新触发。
+    # 防抖间隔内忽略重复请求，间隔结束或重置状态后允许重新触发。
     gate = compat.PendingConfirm()
     accepted = gate.accept("x", now=100.0)
     burst = gate.accept("x", now=100.1)
@@ -944,49 +944,51 @@ async def _test_narrow_layout_keeps_controls_visible():
 async def test_tui_adapters(tester: Tester):
     """cli.tui.adapters 未安装平台与安装入口测试"""
     _use_cli_locale()
-    await tester.test(_test_pending_confirm_gate_debounce_and_reset, "确认闸门防抖与复位")
-    # 放大防抖窗口，避免执行速度影响重复请求的判断。
+    await tester.test(_test_pending_confirm_gate_debounce_and_reset, "待确认检查的防抖与状态重置")
+    # 放大防抖间隔，避免执行速度影响重复请求的判断。
     with mock.patch.object(compat.PendingConfirm, "debounce", 60.0):
-        await tester.test(_test_remove_repeat_within_debounce_opens_one_modal, "连发两次请求不叠模态框")
+        await tester.test(_test_remove_repeat_within_debounce_opens_one_modal, "连续触发 2 次移除请求仅保留单层模态框")
     # 将防抖延迟设为 0，使交互用例无需等待。防抖行为由专项用例验证。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_list_hides_uninstalled_disabled, "未安装且未启用的平台不进列表")
+        await tester.test(_test_list_hides_uninstalled_disabled, "未安装且未启用的平台不显示在列表中")
         await tester.test(_test_uninstalled_row_marked, "未安装行标注状态与详情")
         await tester.test(_test_button_follows_state, "按钮随安装状态切换")
-        await tester.test(_test_install_action_streams_output, "按 i 从对话框选择未安装平台安装并显示进度")
-        await tester.test(_test_toggle_on_uninstalled_installs, "缺包的已启用配置按 e 走安装")
-        await tester.test(_test_toggle_still_works_for_installed, "已安装时按 e 切换启用")
-        await tester.test(_test_summary_counts_instances_only, "摘要只计真实例")
+        await tester.test(_test_install_action_streams_output, "按 i 键从对话框选择未安装平台执行安装并显示进度")
+        await tester.test(_test_toggle_on_uninstalled_installs, "缺少依赖包的已启用配置按 e 键进入安装流程")
+        await tester.test(_test_toggle_still_works_for_installed, "已安装适配器按 e 键切换启用状态")
+        await tester.test(_test_summary_counts_instances_only, "摘要仅统计实际配置的实例")
         await tester.test(_test_refresh_keeps_row_highlighted, "刷新后选中行仍然高亮")
-        await tester.test(_test_available_failure_keeps_instances, "清单失败不清空实例")
-        await tester.test(_test_modules_page_excludes_adapters, "模块页不列适配器")
+        await tester.test(_test_available_failure_keeps_instances, "可安装清单读取失败时保留已有实例列表")
+        await tester.test(_test_modules_page_excludes_adapters, "模块页不列出适配器记录")
         await tester.test(_test_available_normalizer_reads_module_available_json, "解析可安装清单")
-        await tester.test(_test_adapter_record_installable_semantics, "缺包但有配置也算可安装")
-        await tester.test(_test_peer_status_reads_core_snapshot, "解析 core peer 快照的真实字段")
+        await tester.test(_test_adapter_record_installable_semantics, "缺少依赖包但已有配置的记录标记为可安装")
+        await tester.test(_test_peer_status_reads_core_snapshot, "解析 core 节点快照的字段")
         await tester.test(_test_peer_status_unavailable_reports_note, "入口不可用时以 note 作为原因")
-        await tester.test(_test_peer_status_shape_anomaly_degrades, "快照形状异常降级为未知")
+        await tester.test(_test_peer_status_shape_anomaly_degrades, "快照结构异常时回退为未知状态")
         await tester.test(_test_peer_unavailable_page_shows_note, "快照不可用时页面显示未知与原因")
         await tester.test(_test_add_instance_dialog_creates_on_chosen_platform, "对话框列出已安装平台并按所选平台新建")
-        await tester.test(_test_add_instance_rejects_invalid_ids, "空、非法与重名实例 ID 在对话框内提示且不执行")
+        await tester.test(_test_add_instance_rejects_invalid_ids, "实例 ID 为空、无效或重名时在对话框内提示并保持打开")
         await tester.test(
-            _test_add_instance_form_writes_filled_fields, "新增实例后弹表单，只写入已填项且 enable 最后写入"
+            _test_add_instance_form_writes_filled_fields, "新增实例后弹出配置表单，仅写入已填写项且最后写入 enable"
         )
         await tester.test(
-            _test_add_instance_form_stops_at_failure_and_resumes, "表单写入失败停在出错项，重试不重复写入"
+            _test_add_instance_form_stops_at_failure_and_resumes, "表单写入失败时停留在出错项，重试时跳过已成功写入的项"
         )
         await tester.test(
-            _test_add_instance_form_can_be_skipped, "表单可跳过且未保存内容先确认，读不到配置项不影响新增"
+            _test_add_instance_form_can_be_skipped, "表单可跳过且关闭未保存内容前先确认，无法读取配置项时仍完成新增"
         )
-        await tester.test(_test_subprocess_instance_ops_call_cli, "实例新增与移除经 adapter instance 子命令执行")
-        await tester.test(_test_remove_instance_opens_modal_on_first_press, "请求移除即弹模态")
-        await tester.test(_test_remove_choice_cancel_keeps_instance, "取消移除模态不执行并提示")
-        await tester.test(_test_remove_confirm_resets_on_refresh, "刷新作废待确认的移除")
-        await tester.test(_test_remove_confirm_resets_on_highlight, "换选中项作废待确认的移除")
-        await tester.test(_test_remove_confirm_resets_on_page_switch, "切页作废待确认的移除")
-        await tester.test(_test_remove_requires_control_key, "仅 Ctrl+D 触发移除，单字母 d 不执行操作")
-        await tester.test(_test_ctrl_d_opens_same_remove_modal, "ctrl+d 弹同一个仅移除确认框")
+        await tester.test(_test_subprocess_instance_ops_call_cli, "实例新增与移除通过 adapter instance 子命令执行")
+        await tester.test(_test_remove_instance_opens_modal_on_first_press, "触发移除实例时立即弹出确认框")
+        await tester.test(_test_remove_choice_cancel_keeps_instance, "取消移除确认框时不执行移除并更新提示")
+        await tester.test(_test_remove_confirm_resets_on_refresh, "刷新列表后重置待确认移除状态")
+        await tester.test(_test_remove_confirm_resets_on_highlight, "切换选中项后重置待确认移除状态")
+        await tester.test(_test_remove_confirm_resets_on_page_switch, "切换页面后重置待确认移除状态")
+        await tester.test(_test_remove_requires_control_key, "仅按 Ctrl+D 键触发移除，按单字母 d 键不执行操作")
+        await tester.test(_test_ctrl_d_opens_same_remove_modal, "按 ctrl+d 键弹出相同的移除确认框")
         await tester.test(_test_remove_message_states_data_kept, "移除后提示写明数据保留")
-        await tester.test(_test_footer_keeps_page_bindings_within_80_columns, "80 列页脚不溢出")
-        await tester.test(_test_instance_op_reloads_list, "实例变更后重载列表")
-        await tester.test(_test_narrow_layout_keeps_controls_visible, "窄屏下列表、操作按钮与新增实例对话框保持可见")
+        await tester.test(_test_footer_keeps_page_bindings_within_80_columns, "80 列宽度下页脚完整显示")
+        await tester.test(_test_instance_op_reloads_list, "实例变更后重新加载列表")
+        await tester.test(
+            _test_narrow_layout_keeps_controls_visible, "窄屏幕终端下列表、操作按钮与新增实例对话框均保持可见"
+        )
     return tester

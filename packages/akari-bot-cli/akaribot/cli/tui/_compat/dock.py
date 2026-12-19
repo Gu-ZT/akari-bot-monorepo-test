@@ -340,7 +340,7 @@ class DockPaneHeader(Horizontal):
         return widget is not None and widget.has_class("dock-pane-action")
 
     def on_mouse_down(self, event: events.MouseDown) -> None:
-        """按下鼠标左键时准备拖拽内容框，点击操作标签则不启动拖拽。"""
+        """按下鼠标左键时准备拖拽内容框，点击操作标签时跳过拖拽。"""
         if event.button != 1 or self._is_action_widget(event.widget):
             return
         self._pointer_down = True
@@ -600,7 +600,7 @@ class DockWorkspace(Horizontal):
 
     :param workspace_id: 工作区唯一标识，用于偏好持久化。
     :param default_tree: 默认布局树根节点。
-    :param initial_tree: 可选初始布局树（如从本机偏好恢复）。
+    :param initial_tree: 可选初始布局树（例如从本机偏好恢复）。
     :param compact_min_width: 低于该列宽时进入紧凑模式并隐藏标题栏。
     :param compact_min_height: 低于该行数时进入紧凑模式并隐藏标题栏。
     :param compact_hide_splitters: 紧凑模式下是否隐藏分隔条以保留全部行列。
@@ -714,7 +714,7 @@ class DockWorkspace(Horizontal):
         return self._last_plan
 
     def compose(self) -> ComposeResult:
-        """预先创建分隔条对象池与停靠预览浮层，以在拖拽期间保持内容框实例常驻。"""
+        """预先创建分隔条对象池与停靠预览浮层，确保拖拽期间内容框实例保持常驻。"""
         reserved_names = list(self._splitter_ids.items())
         for split_key, widget_id in reserved_names:
             handle = self._make_splitter(widget_id=widget_id)
@@ -1463,7 +1463,7 @@ class DockWorkspace(Horizontal):
             local = self._resolve_drop_target(source_id, screen_x, screen_y)
             return None if local is None else (self, local[0], local[1], local[2])
 
-        # 优先判定主工作区四边外缘通栏停靠，便于从页面内或浮层直接拖回外层独占整行或整列。
+        # 优先判定主工作区四周外缘通栏停靠，便于从页面内或浮层直接拖回外层独占整行或整列。
         shell_root = shell_ws._resolve_root_zone(
             source_id,
             screen_x,
@@ -1473,7 +1473,7 @@ class DockWorkspace(Horizontal):
         if shell_root is not None:
             return shell_ws, "", shell_root[0], shell_root[1]
 
-        # 指针位于外层侧边导航框时始终归入外层停靠，中央区域默认对齐至侧边栏下方。
+        # 指针位于外层侧边导航框时始终归入外层停靠，中央区域默认停靠至侧边栏下方。
         nav_pane = shell_ws.pane("nav")
         nav_local = shell_ws._last_plan.panes.get("nav")
         if (
@@ -1493,7 +1493,7 @@ class DockWorkspace(Horizontal):
                 nav_zone = "bottom"
             return shell_ws, "nav", nav_zone, layout_tree.preview_rect(nav_local, nav_zone)
 
-        # 指针位于活跃页面内部工作区时，边缘触发页内停靠，中央开阔区不触发停靠以允许脱离为自由浮层。
+        # 指针位于活跃页面内部工作区时，边缘触发页内停靠，中央开阔区保留为脱离浮层区域。
         if (
             page_ws is not None
             and page_ws.display
@@ -1512,7 +1512,7 @@ class DockWorkspace(Horizontal):
                 return page_ws, page_hit[0], page_hit[1], page_hit[2]
             return None
 
-        # 页面工作区之外的主内容框边缘（如底栏与标题行）支持外层相对主内容框停靠，中央区域用于脱离浮层。
+        # 页面工作区之外的主内容框边缘（例如底栏与标题行）支持外层相对主内容框停靠，中央区域用于脱离浮层。
         shell_pane = shell_ws._resolve_pane_drop_target(
             source_id,
             screen_x,

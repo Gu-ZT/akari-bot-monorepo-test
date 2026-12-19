@@ -1,7 +1,7 @@
 """模块的数据库模型。
 
-表名一律以 ``module_[@module_name@]_`` 作前缀，禁止包含 ``-``。模块名称中的连字符
-在目录名与表名中统一写作下划线。模型由核心的 ``init_db()`` 自动导入。
+数据表名一律以 ``module_[@module_name@]_`` 作前缀，禁止包含 ``-``。
+模块名称中的连字符在目录名与表名中统一写作下划线，模型由 core 的 ``init_db()`` 自动导入。
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ table_prefix = "module_[@module_name@]_"
 class [@module_class@]Data(DBModel):
     """示例记录。
 
-    :param union_id: 场景联合 ID，主键。
+    :param union_id: 场景 Union ID，主键。
     :param value: 记录内容。
     """
 

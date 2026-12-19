@@ -110,7 +110,7 @@ def write_crash_log(report: str, path: Path) -> Path | None:
 def emit_fatal_stderr(header: str, report: str) -> None:
     """向标准错误输出完整崩溃信息，避免流重定向导致输出丢失。
 
-    :param header: 简要中文说明行。
+    :param header: 简要说明行。
     :param report: 完整错误报告文本。
     """
     payload = f"{header}\n{report}" if header else report
@@ -161,7 +161,7 @@ class FatalAppBase(App[Any]):
         self._suppress_textual_error_print = False
 
     def record_fatal_error(self, error: BaseException, *, formatted: str | None = None) -> None:
-        """记录一条未捕获致命异常及其纯文本 traceback。
+        """记录未捕获致命异常及其纯文本 traceback。
 
         :param error: 异常实例。
         :param formatted: 可选预格式化 traceback 文本。

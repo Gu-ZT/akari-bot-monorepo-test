@@ -139,10 +139,10 @@ class EnvironmentState:
     :param python: 当前生效的解释器。
     :param venv_dir: 托管 venv 的目标目录。
     :param ready: 解释器是否存在。
-    :param packages: 环境中已安装的包。探测失败时为 ``None``。
+    :param packages: 环境中已安装的包。读取失败时为 ``None``。
     :param core_version: core 版本号。
     :param error: 读取失败的原因。
-    :param requirements: 实例清单中的运行库需求声明。
+    :param requirements: 实例清单中的运行库依赖声明。
     """
 
     mode: str = ""
@@ -163,7 +163,7 @@ class EnvironmentState:
         return i18n.t("cli.tui.environment.mode_unknown")
 
     def package_count(self) -> int:
-        """返回已安装的依赖包数量。探测失败时为 ``-1``。"""
+        """返回已安装的依赖包数量。读取失败时为 ``-1``。"""
         return -1 if self.packages is None else len(self.packages)
 
     def count_text(self) -> str:
@@ -202,7 +202,7 @@ def recorded_name(spec: str) -> str:
 
 
 def requirement_matches(spec: str, name: str) -> bool:
-    """判断一条记录是否指向某个包。"""
+    """判断依赖声明是否匹配指定包名。"""
     wanted = name.strip().casefold()
     return bool(wanted) and recorded_name(spec).casefold() == wanted
 
@@ -226,7 +226,7 @@ class EnvironmentSource(Protocol):
         """返回环境快照。"""
 
     def running(self) -> bool | None:
-        """返回实例是否在运行。探测失败时返回 ``None``。"""
+        """返回实例是否正在运行。检查失败时返回 ``None``。"""
 
     def action(self, kind: str, *, dry_run: bool = False) -> OperationResult:
         """执行 ``adopt`` / ``release`` / ``recreate``。``dry_run`` 为 ``True`` 时仅预览计划。"""
@@ -332,9 +332,9 @@ class SubprocessEnvironmentSource:
     """通过 ``akaribot`` 子进程读取环境状态并执行操作。
 
     :param root: 实例根目录，默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
-    :param query_timeout: 查询类调用的秒数上限。
-    :param action_timeout: 环境操作的秒数上限。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param query_timeout: 查询类调用的超时秒数。
+    :param action_timeout: 环境操作的超时秒数。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -396,7 +396,7 @@ class SubprocessEnvironmentSource:
         try:
             target = open_local_instance(self.root)
             state = engine.venv_status(target)
-        except Exception as error:  # noqa: BLE001 - 本地环境探测失败统一转换为数据源异常。
+        except Exception as error:  # noqa: BLE001 - 本机环境检查失败时统一转换为数据源异常。
             raise EnvironmentSourceError(str(error)) from error
         recorded = engine.requirement_names(state.requirements)
         parsed: tuple[EnvironmentPackage, ...] | None = None
@@ -432,7 +432,7 @@ class SubprocessEnvironmentSource:
         if self._client.is_local:
             try:
                 return bool(open_local_instance(self.root).is_running())
-            except Exception:  # noqa: BLE001 - 探测异常按未知状态返回空值。
+            except Exception:  # noqa: BLE001 - 状态检查异常时返回 None 表示未知状态。
                 return None
         try:
             payload = self._invoke(("run", "--status", "--json"), timeout=self.query_timeout)
@@ -441,7 +441,7 @@ class SubprocessEnvironmentSource:
         return bool(payload.get("running"))
 
     def action(self, kind: str, *, dry_run: bool = False) -> OperationResult:
-        """参见 :meth:`EnvironmentSource.action`。``--yes`` 由界面自动确认。"""
+        """参见 :meth:`EnvironmentSource.action`。界面通过传递 ``--yes`` 自动确认。"""
         self.calls["action"] = self.calls.get("action", 0) + 1
         label = i18n.t(f"cli.tui.environment.label_{kind}")
         args = ["venv", kind, "--yes"]
@@ -682,7 +682,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
                 yield compat.Static("", id="count", markup=False)
                 yield compat.Static("", id="columns", markup=False)
                 yield compat.ListView(id="package-list")
-        # 包管理与解释器操作分组排列，窄屏幕终端优先在组间换行。
+        # 包管理与解释器操作顺序排列，窄屏幕终端按可用宽度自动换行。
         yield compat.ButtonFlow(
             ("install", compat.key_hint(i18n.t("cli.tui.environment.button_install"), "i"), "primary"),
             ("uninstall", compat.key_hint(i18n.t("cli.tui.environment.button_uninstall"), "u"), "error"),
@@ -698,7 +698,6 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
             self.call_after_refresh(self._render_all)
 
     def on_mount(self) -> None:
-
         compat.set_text_selection(self, False)
         self._mount_status_log()
         self._sync_compact_buttons(self.size.height < 22)
@@ -726,7 +725,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
 
     @property
     def running(self) -> bool | None:
-        """返回最近一次运行状态探测结果。"""
+        """返回最近一次运行状态检查结果。"""
         return self._running
 
     @property
@@ -757,25 +756,20 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         return visible[index]
 
     def action_refresh(self) -> None:
-
         self.reset_pending()
         self._pending_status = ""
         self.refresh_state(force=True)
 
     def action_focus_search(self) -> None:
-
         self.query_one("#package-search", compat.Input).focus()
 
     def action_install_package(self) -> None:
-
         self.request_install()
 
     def action_uninstall_package(self) -> None:
-
         self.request_uninstall()
 
     def action_interpreter(self) -> None:
-
         self.request_interpreter()
 
     def action_clear_search(self) -> None:
@@ -825,7 +819,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         self.last_error = state.error
         self.last_result = i18n.t("cli.tui.environment.status_loaded", count=max(state.package_count(), 0))
         self._render_all()
-        # 操作结束后的自动刷新逻辑必须保留失败原因。
+        # 操作结束后的自动刷新必须保留待展示的操作结果或重启提示。
         self._set_status(self._pending_status or self.last_result)
         self._sync_actions()
         return True
@@ -931,11 +925,10 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         self.run_worker(self._operate(kind, label, dry_run=dry_run), group="environment-action", exclusive=True)
 
     def reset_pending(self) -> None:
-        """重置待确认的解释器操作。切换页面时由 :meth:`TuiApp.show_page` 调用。"""
+        """重置该页面的待确认状态。切换页面或刷新时调用。"""
         self._gate.reset()
 
     def _blocker(self, kind: str) -> str:
-
         if self._busy:
             return i18n.t("cli.tui.common.busy_title")
         if self._running:
@@ -977,7 +970,6 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def on_install_spec_entered(self, spec: str | None) -> None:
-
         text = (spec or "").strip()
         if not text:
             self._set_status(i18n.t("cli.tui.environment.install_cancelled"))
@@ -987,7 +979,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
             ("once", i18n.t("cli.tui.environment.install_to_env")),
         ]
         if self._installed_named(text):
-            # 对已安装的包提供升级选项，对应 CLI 的 -U 参数。
+            # 已安装的包额外提供升级选项，对应 CLI 的 `--upgrade` 参数。
             options.append(("upgrade", i18n.t("cli.tui.environment.install_upgrade")))
         compat.ask_choice(
             self.app,
@@ -999,7 +991,6 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def _installed_named(self, spec: str) -> bool:
-
         name = recorded_name(spec)
         if not name:
             return False
@@ -1010,7 +1001,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         """按所选方式安装运行库。
 
         :param spec: 依赖声明。
-        :param mode: ``save`` 同时写入清单，``once`` 仅安装至当前环境。``None`` 表示取消。
+        :param mode: ``save`` 同时写入清单，``once`` 仅安装至当前环境，``upgrade`` 升级并写入清单，``None`` 表示取消。
         """
         if mode not in (*SAVE_MODES, "upgrade"):
             self._set_status(i18n.t("cli.tui.environment.install_cancelled"))
@@ -1110,7 +1101,7 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
             self.last_result = result.message
             compat.notify(self.app, result.message, severity="information", title=label)
             if self._running:
-                # 已导入的模块保留在进程中，更改包后需要重启实例。
+                # 已导入的模块保留在进程中，更改包后需要重启实例才能生效。
                 self._pending_status = i18n.t("cli.tui.environment.restart_needed", label=label)
         else:
             self.last_error = result.detail or result.message
@@ -1172,7 +1163,6 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         return separator.join(parts)
 
     def _dependents_of(self, dist: str) -> tuple[str, ...]:
-
         wanted = dist.strip().casefold()
         if not wanted:
             return ()
@@ -1210,7 +1200,6 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         self._render_fields()
 
     def _render_columns(self, layout: EnvironmentLayout, inner_width: int) -> None:
-
         cells = [
             f"  {compat.fit_cells(i18n.t('cli.tui.environment.column_name'), layout.name_width)}",
             compat.fit_cells(i18n.t("cli.tui.environment.column_version"), layout.version_width),
@@ -1229,7 +1218,6 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
         return max(outer - 6, 16)
 
     def _sync_actions(self) -> None:
-
         for kind in ("install", "uninstall", "interpreter", "refresh"):
             self.query_one(f"#{kind}", compat.Button).disabled = self._busy
 
@@ -1281,5 +1269,5 @@ class EnvironmentPage(compat.StatusLogMixin, compat.Vertical):
             self.refresh_state(force=True)
 
     async def wait_for_idle(self) -> None:
-        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页面发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)

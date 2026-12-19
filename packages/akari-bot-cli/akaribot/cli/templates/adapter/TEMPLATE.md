@@ -21,7 +21,7 @@
 
 ## 维护工具
 
-生成器会跳过 `TEMPLATE.md` 与 `selfcheck.py`，两者仅保留在仓库模板目录中。修改模板后请执行一次自检：
+生成器会跳过 `TEMPLATE.md` 与 `selfcheck.py`，两者仅保留在仓库模板目录中。修改模板后请运行以下命令执行自检：
 
 ```sh
 .venv/bin/python packages/akari-bot-cli/akaribot/cli/templates/adapter/selfcheck.py <生成目录>
@@ -29,7 +29,7 @@
 
 该脚本会对目标目录下的每个 `akari-bot-adapter-*` 包依次执行以下检查：
 
-- 运行 `ruff check` 与 `ruff format`（分别按仓库配置与 `ruff` 默认配置各执行一次）。
+- 运行 `ruff check` 与 `ruff format`（分别按仓库配置与 `ruff` 默认配置执行一次）。
 - 使用 `tomllib` 校验 TOML 文件解析。
 - 核对 entry point 名称与 core 版本约束。
 - 运行导入边界检查。

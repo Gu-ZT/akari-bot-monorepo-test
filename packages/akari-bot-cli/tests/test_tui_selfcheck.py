@@ -433,21 +433,25 @@ async def _test_available_check_passes() -> bool:
 
 @func_case
 async def test_tui_selfcheck(tester: Tester):
-    """cli.tui 自检逐页 worker 等待、异常处理与未运行项判定测试"""
+    """cli.tui 自检逐页后台任务等待、异常处理与未运行项判定测试"""
     _use_cli_locale()
-    await tester.test(_test_navigation_passes_with_static_sources, "逐页切换等待取数后仍通过")
-    await tester.test(_test_navigation_without_instance_uses_static_sources, "无实例的默认导航自检不启动子进程")
-    await tester.test(_test_navigation_reports_page_source_failure, "页面数据源抛异常时导航检查失败")
-    await tester.test(_test_navigation_waits_for_each_page_load, "逐页切换串行等到每页取数完成")
-    await tester.test(_test_page_failure_reads_worker_error, "页面异常取 worker 错误、等待异常与页面错误状态")
+    await tester.test(_test_navigation_passes_with_static_sources, "逐页切换等待数据读取完成后通过")
     await tester.test(
-        _test_headless_first_screen_mounts_default_page, "无头基本检查默认首屏停在概览页且三个关键控件已挂载"
+        _test_navigation_without_instance_uses_static_sources, "无实例时默认导航自检直接通过，无需启动子进程"
     )
-    await tester.test(_test_headless_first_screen_requires_widgets, "首屏缺关键控件或焦点为空即判失败")
-    await tester.test(_test_headless_modules_smoke_requires_fetch, "模块页基本检查要求数据源实际取数")
-    await tester.test(_test_headless_exit_code_covers_both_segments, "无头基本检查任一段失败即非零退出码")
-    await tester.test(_test_report_separates_warning_from_skipped, "环境警告不影响退出码、产品检查未执行则非零")
-    await tester.test(_test_unreadable_resources_are_not_run, "资源枚举不到时记未执行而非警告")
-    await tester.test(_test_settle_bounded_wait, "单帧读数不足时按条件等待，超时返回否")
-    await tester.test(_test_available_check_passes, "可安装列表与安装进度检查在静态源下通过")
+    await tester.test(_test_navigation_reports_page_source_failure, "页面数据源抛出异常时导航检查失败")
+    await tester.test(_test_navigation_waits_for_each_page_load, "逐页切换串行等待每页数据读取完成")
+    await tester.test(_test_page_failure_reads_worker_error, "页面异常汇总读取后台任务错误、等待异常与页面错误状态")
+    await tester.test(
+        _test_headless_first_screen_mounts_default_page, "无界面基本检查默认首屏为概览页且 3 个关键控件已挂载"
+    )
+    await tester.test(_test_headless_first_screen_requires_widgets, "首屏缺少关键控件或焦点为空时判定为失败")
+    await tester.test(_test_headless_modules_smoke_requires_fetch, "模块页基本检查要求数据源实际读取数据")
+    await tester.test(_test_headless_exit_code_covers_both_segments, "无界面基本检查任一段失败时返回非零退出码")
+    await tester.test(
+        _test_report_separates_warning_from_skipped, "仅有环境警告时返回退出码 0，检查项未执行时返回非零退出码"
+    )
+    await tester.test(_test_unreadable_resources_are_not_run, "未枚举到可读资源时记录为未执行而非警告")
+    await tester.test(_test_settle_bounded_wait, "单帧读取未就绪时按条件等待，超时返回 False")
+    await tester.test(_test_available_check_passes, "可安装列表与安装进度检查在静态数据源下通过")
     return tester

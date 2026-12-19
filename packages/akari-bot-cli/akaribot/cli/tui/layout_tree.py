@@ -784,7 +784,7 @@ def detect_drop_zone(
     :param rect: 目标内容框矩形区域。
     :param px: 指针横坐标。
     :param py: 指针纵坐标。
-    :param allow_center: 是否允许判定为中央交换位置，为 ``False`` 时始终返回最近的四边方位。
+    :param allow_center: 是否允许判定为中央交换位置，为 ``False`` 时始终返回最近的边缘方位。
     :return: 停靠方位标识。
     """
     if rect.width <= 0 or rect.height <= 0:

@@ -171,12 +171,10 @@ class _NavList(compat.ListView):
     )
 
     def action_fold_group(self) -> None:
-        """折叠高亮条目所属分组的键位动作。"""
         if self.index is not None:
             self.app.set_nav_group(self.index, collapsed=True)
 
     def action_unfold_group(self) -> None:
-        """展开高亮分组标题的键位动作。"""
         if self.index is not None and NAV_PLAN[self.index][0] == "group":
             self.app.set_nav_group(self.index, collapsed=False)
 
@@ -310,7 +308,7 @@ class TuiApp(compat.FatalAppBase):
     :param mascot_size: 角色装饰的初始像素分辨率，指定时覆盖本次会话的偏好设置。
     :param mascot_render: 本次会话的角色装饰渲染模式（``auto``、``image``、``block`` 或 ``half``），为 ``None`` 时读取本机偏好。
     :param mascot_placement: 本次会话的角色显示位置模式（``shell``、``page``、``floating`` 或 ``pet``），为 ``None`` 时读取本机偏好。
-    :param mascot_provider: 角色装饰插槽提供者，未传入时自动由入口发现，传入 ``None`` 则跳过装饰区。
+    :param mascot_provider: 角色装饰插槽提供方，未传入时自动由入口发现，传入 ``None`` 则跳过装饰区。
     :param prefs_store: 本机界面偏好存储实例。
     :param persist_prefs: 交互变更角色装饰开关与尺寸时是否写入偏好文件。
     :param mouse_enabled: 是否启用鼠标交互提示。
@@ -375,7 +373,7 @@ class TuiApp(compat.FatalAppBase):
         self.first_paint_ms: float = 0.0
         self._quit_confirming = False
         self._quit_gate = compat.PendingConfirm()
-        # 折叠状态仅在当前会话内有效，切换实例不重建侧边栏，相关状态随之保留。
+        # 折叠状态仅在当前会话内有效，切换实例时侧边栏保持常驻，相关状态随之保留。
         self._collapsed_groups: set[str] = set()
         self._boot_started_at = boot_started_at if boot_started_at is not None else time.monotonic()
         self._explicit_prefs_store = prefs_store is not None
@@ -400,7 +398,7 @@ class TuiApp(compat.FatalAppBase):
         self._mouse_enabled = bool(mouse_enabled)
         prefs = self._prefs_store.load()
         self._mascot_enabled: bool = prefs.mascot.enabled if mascot_enabled is None else bool(mascot_enabled)
-        # 未注入角色提供者时推迟加载入口，停用时跳过角色资源导入，启用时放到首帧之后加载。
+        # 未注入插槽提供方时延迟发现入口，停用时跳过资源导入，启用时推迟至首帧之后加载。
         self._mascot_slot: slots.MascotSlotProvider | None = None if mascot_provider is _UNSET else mascot_provider
         self._mascot_slot_deferred: bool = mascot_provider is _UNSET
         self._mascot_slot_resolved: bool = mascot_provider is not _UNSET
@@ -575,7 +573,7 @@ class TuiApp(compat.FatalAppBase):
                 dock.refresh_canvas()
 
     def action_toggle_mascot(self) -> None:
-        """启用或停用右侧角色装饰停靠区的键位动作。"""
+        """启用或停用角色装饰的键位动作。"""
         if self._mascot_slot is None:
             if not self._mascot_slot_resolved:
                 self._request_deferred_mascot_load(
@@ -968,7 +966,7 @@ class TuiApp(compat.FatalAppBase):
             created = slots.load_mascot_slot(seed=seed)
             provider = created if created is not None else self._mascot_slot
         elif not self._page_mascot_providers:
-            # 注入单个插槽提供者用于测试时，首个激活页面复用该实例，其余页面优先创建独立实例。
+            # 注入单个插槽提供方用于测试时，首个激活页面复用该实例，其余页面优先创建独立实例。
             provider = self._mascot_slot
         else:
             seed = (sum(ord(ch) for ch in page_key) * 31) % 997 + 17
@@ -1152,7 +1150,7 @@ class TuiApp(compat.FatalAppBase):
 
         :param dt_s: 距上一帧的时间步长，单位为秒。
         :param mood: 角色当前情绪或场景状态。
-        :return: 本步是否发生了浮层横坐标位移。
+        :return: 该次步进是否发生了浮层横坐标位移。
         """
         step_s = max(0.0, float(dt_s))
         if step_s <= 0.0 or not self.mascot_pet_mode:
@@ -2253,7 +2251,7 @@ class TuiApp(compat.FatalAppBase):
         # Textual 的默认聚焦发生在挂载后，页面焦点需要在首帧之后设置。
         self.call_after_refresh(self.focus_active_page)
         if self._mascot_slot_deferred and self._mascot_enabled:
-            # 启用角色装饰时放到首帧渲染完成之后再加载，防止资源初始化阻塞首帧。
+            # 启用角色装饰时推迟至首帧渲染完成后加载，防止资源初始化阻塞首帧。
             self.call_after_refresh(self._start_deferred_mascot_load)
 
     def on_unmount(self) -> None:
@@ -2456,7 +2454,7 @@ class TuiApp(compat.FatalAppBase):
         return self.page("modules")  # type: ignore[return-value]
 
     def action_quit(self) -> None:
-        """退出应用。未保存更改或后台任务存在时请求确认。"""
+        """退出应用的键位动作。存在未保存更改或后台任务时先请求确认。"""
         if self._quit_confirming:
             return
         notes = self._dirty_notes()
@@ -2610,7 +2608,7 @@ def run_tui(
     :param initial_page: 初始页面标识。
     :param mouse: 是否启用鼠标追踪。
     :param headless: 是否以无界面模式运行，用于自检。
-    :param boot_note: 启动通知。空字符串表示不显示通知。
+    :param boot_note: 启动通知，仅非空时显示。
     :param mascot_enabled: 本次会话是否启用角色装饰，为 ``None`` 时读取本机偏好。
     :param mascot_size: 角色装饰的初始像素分辨率，指定时覆盖本次会话的偏好设置。
     :param mascot_render: 本次会话的角色装饰渲染模式（``auto``、``image``、``block`` 或 ``half``），为 ``None`` 时读取本机偏好。

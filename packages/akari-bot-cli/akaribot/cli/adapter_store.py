@@ -109,7 +109,7 @@ class LocalInstance:
 
     @property
     def python(self) -> Path:
-        """实例 venv 的解释器。``runtime.venv`` 为空或解释器缺失时，回退至当前解释器。"""
+        """实例 venv 的解释器。``runtime.venv`` 为空或解释器缺失时，回退至系统 Python。"""
         venv_setting = meta_get(meta_get(self.meta, "runtime"), "venv")
         venv_dir = DEFAULT_VENV_DIR if venv_setting is None else str(venv_setting).strip()
         if not venv_dir:
@@ -138,7 +138,7 @@ def venv_python(venv_dir: Path) -> Path:
     """由 venv 目录推导解释器路径。
 
     :param venv_dir: venv 目录。
-    :return: venv 目录下的解释器路径，未找到时回退至当前解释器。
+    :return: venv 目录下的解释器路径，未找到时回退至系统 Python。
     """
     candidates = (venv_dir / "bin" / "python", venv_dir / "Scripts" / "python.exe")
     for candidate in candidates:
@@ -284,7 +284,7 @@ def instance_python(instance: InstanceLike) -> Path:
     """获取实例解释器。
 
     :param instance: 目标实例。
-    :return: 解释器路径，实例未提供可用解释器时回退至当前解释器。
+    :return: 解释器路径，实例未提供可用解释器时回退至系统 Python。
     """
     try:
         candidate = Path(instance.python)
@@ -343,8 +343,8 @@ def spawn_core(instance: InstanceLike, *args: str, timeout: float = CORE_TIMEOUT
     ``spawn_core(instance, "config", "schema", "--table", "bot_telegram", "--json")`` 对应
     ``<解释器> -m akaribot.core.entrypoints.config schema --table bot_telegram --json``。
 
-    启动逻辑以实例对象为准。``akaribot.cli.instance.Instance`` 提供 ``run_core_capture``，解释器、环境
-    变量与编码均由其控制。仅当该方法缺失时自行启动子进程（``run_core`` 仅返回退出码，无法获取
+    启动逻辑以实例对象为准。``akaribot.cli.instance.Instance`` 提供 ``run_core_capture``，解释器、
+    环境变量与编码均由其控制。仅当该方法缺失时自行启动子进程（``run_core`` 仅返回退出码，无法获取
     ``--json`` 输出）。
 
     :param instance: 目标实例。
@@ -395,12 +395,12 @@ def spawn_core(instance: InstanceLike, *args: str, timeout: float = CORE_TIMEOUT
 class InstalledAdapter:
     """一个已安装的适配器包。
 
-    :param name: entry point 名称，即命令中的平台名称，如 ``telegram``。
+    :param name: entry point 名称，即命令中的平台名称，例如 ``telegram``。
     :param dist: 包名。
     :param version: 已安装版本。
     :param import_path: 导入路径。
-    :param config_table: 基础配置表名，如 ``bot_telegram``，registry 未提供时为空。
-    :param platform_name: 平台展示名称，如 ``Telegram``，registry 未提供时为空。
+    :param config_table: 基础配置表名，例如 ``bot_telegram``，registry 未提供时为空。
+    :param platform_name: 平台展示名称，例如 ``Telegram``，registry 未提供时为空。
     :param credential_fields: manifest 声明的登录信息字段，供重复登录信息检查使用。
     :param listen_fields: manifest 声明的监听字段，供端口冲突检查使用。
     """
@@ -540,8 +540,8 @@ class AdapterInstanceConfig:
     """一个适配器实例的配置。
 
     :param path: 配置文件路径。
-    :param table: 非密钥表名，如 ``bot_telegram-alt``。
-    :param platform: 平台名称（entry point 名称），如 ``telegram``。
+    :param table: 非密钥表名，例如 ``bot_telegram-alt``。
+    :param platform: 平台名称（entry point 名称），例如 ``telegram``。
     :param instance_id: 实例 ID，默认实例为空字符串。
     :param values: 非密钥表的键值。
     :param secrets: 密钥表的键值。
@@ -597,7 +597,7 @@ def parse_bot_table(table: str) -> tuple[str, str] | None:
 
     平台名称不包含 ``-``（由 CI 检查），因此首个 ``-`` 之后即实例 ID。
 
-    :param table: 表名，如 ``bot_telegram`` / ``bot_telegram-alt``。
+    :param table: 表名，例如 ``bot_telegram`` / ``bot_telegram-alt``。
     :return: 包含平台名称与实例 ID 的二元组，非 ``bot_`` 表时返回 ``None``。
     """
     if not table.startswith(BOT_TABLE_PREFIX):
@@ -684,9 +684,9 @@ def scan_adapter_instances(instance: InstanceLike) -> AdapterScan:
 def resolve_client_name(platform_display: str, instance_id: str) -> str:
     """按平台名称与实例 ID 拼接 ``client_name``。
 
-    :param platform_display: 平台展示名称，如 ``Telegram``。
+    :param platform_display: 平台展示名称，例如 ``Telegram``。
     :param instance_id: 实例 ID，默认实例为空字符串。
-    :return: ``client_name``，如 ``Telegram-alt``。
+    :return: ``client_name``，例如 ``Telegram-alt``。
     """
     return platform_display if not instance_id else f"{platform_display}-{instance_id}"
 
@@ -760,8 +760,8 @@ def _endpoint_from_value(value: Any) -> ListenEndpoint:
 
 
 def _guess_listen_fields(values: Mapping[str, Any]) -> tuple[str, ...]:
-    # 当前内置适配器的 manifest 均未声明 `listen_fields`，因此端口检查依赖
-    # 此处推断，匹配 `web_host` / `web_port` / `qq_host` 等字段名称，其余平台不受影响。
+    # 当前内置适配器的 manifest 均未声明 `listen_fields`，端口检查依赖此处推断。
+    # 推断规则匹配 `web_host` / `web_port` / `qq_host` 等字段名称，其余平台不受影响。
     names: list[str] = []
     for key in values:
         lowered = str(key).lower()
@@ -816,8 +816,8 @@ def listen_endpoints(values: Mapping[str, Any], declared: Iterable[str] = ()) ->
 def hosts_overlap(first: str, second: str) -> bool:
     """判断 2 个监听主机是否可能争用同一端口。
 
-    :param first: 主机一。
-    :param second: 主机二。
+    :param first: 第一个主机。
+    :param second: 第二个主机。
     :return: 通配地址、回环地址或同名地址视为重叠。
     """
     left = first.strip().lower()
@@ -843,12 +843,12 @@ class SchemaField:
     """``config schema --json`` 返回的一个配置项。
 
     :param key: 键名。
-    :param type_name: 类型名称，如 ``str`` / ``(str, int)`` / ``list``。
+    :param type_name: 类型名称，例如 ``str`` / ``(str, int)`` / ``list``。
     :param default: 模板默认值，无默认值时为 ``None``。
     :param secret: 是否属于密钥表。
     :param comment: i18n 注释。
     :param placeholder: 该键在模板中是否为待填写占位符。
-    :param placeholder_text: 模板中的占位符原文（如 ``<Replace me with str value>``）。
+    :param placeholder_text: 模板中的占位符原文（例如 ``<Replace me with str value>``）。
     """
 
     key: str
@@ -915,7 +915,7 @@ def fetch_schema(instance: InstanceLike, table: str) -> list[SchemaField]:
     """获取某个基础配置表的配置模板。
 
     :param instance: 目标实例。
-    :param table: 基础配置表名，如 ``bot_telegram``。
+    :param table: 基础配置表名，例如 ``bot_telegram``。
     :raises CoreCallError: 入口不可用或输出无法解析。
     :return: 配置项列表，顺序即模板声明顺序。
     """
@@ -950,8 +950,8 @@ def render_instance_config(
     """按配置模板生成实例配置文件的内容。
 
     :param fields: 配置项清单，顺序即文件中的书写顺序。
-    :param table: 非密钥表名，如 ``bot_telegram-alt``。
-    :param secret_table: 密钥表名，如 ``bot_telegram-alt_secret``。
+    :param table: 非密钥表名，例如 ``bot_telegram-alt``。
+    :param secret_table: 密钥表名，例如 ``bot_telegram-alt_secret``。
     :param header_lines: 复用自基础配置表文件的文件头注释行。
     :return: TOML 文本。
     """
@@ -1003,14 +1003,14 @@ def base_config_path(instance: InstanceLike, base_table: str) -> Path:
     不可见，因此每个配置表采用独立文件的扁平布局。写入一律保存在 ``config/`` 根目录，读取同时兼容扁平与分层 2 种布局。
 
     :param instance: 目标实例。
-    :param base_table: 基础配置表名，如 ``bot_telegram``。
+    :param base_table: 基础配置表名，例如 ``bot_telegram``。
     :return: 配置文件路径。
     """
     return config_root(instance) / f"{base_table}.toml"
 
 
 def base_table_stem(base_table: str) -> str:
-    """将基础配置表名转换为文件名主干，如 ``bot_telegram`` 对应 ``telegram.toml``。
+    """将基础配置表名转换为文件名主干，例如 ``bot_telegram`` 对应 ``telegram``。
 
     :param base_table: 基础配置表名。
     :return: 文件名主干。

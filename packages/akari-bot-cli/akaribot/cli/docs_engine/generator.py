@@ -86,7 +86,7 @@ def generate(
     :param theme: 主题，默认使用 CLI 内置主题。
     :param link_packages: 用于跨包链接重写的全部包，默认仅使用 ``catalog``。子集构建时传入完整目录，
         使指向未选包的源码相对链接仍能转换为站点地址。
-    :param warnings: 编译期告警收集列表，省略时忽略告警输出。
+    :param warnings: 构建阶段警告收集列表，省略时忽略警告输出。
     :raises DocsError: 目标路径越界、包 key 无效或源文件通过符号链接逃逸。
     """
     spec = theme or bundled_theme()
@@ -1674,7 +1674,7 @@ def _write_vitepress_config(
     if not isinstance(search, Mapping):
         search = {"provider": "local"}
     default_view = views[0]
-    # 结构化数据在构建阶段仅采集一次，默认语言与其余语言复用同一份数据，文案与目录链接按语言各自组装。
+    # 结构化数据在构建阶段仅采集 1 次，默认语言与其余语言复用同一份数据，文案与目录链接按语言各自组装。
     generated = _generated_facts(default_view.packages, locale=default_view.locale.tag)
     pixel_preview = _pixel_preview_payload(brand, config)
     theme_config = _locale_theme(default_view, config, theme_key, brand, color, dict(search), source)
@@ -1917,7 +1917,6 @@ def _footer_section(
 
 
 def _brand_css(color: str) -> str:
-
     return (
         ":root{"
         f"--vp-c-brand-1:{color};--vp-c-brand-2:{color};--vp-c-brand-3:{color};"
@@ -2150,7 +2149,7 @@ def _native_page_items(
     pages = list(package.pages)
     parallel = akari and _uses_parallel_tabs(package)
     if parallel:
-        # Akari 主题使用标签切换开发页，开发页不进入侧边栏，其他主题保留全部页面。
+        # Akari 主题通过页内标签切换开发页，侧边栏仅展示其余页面。其他主题保留全部页面。
         pages = [page for page in pages if Path(page.path).name != "development.md"]
 
     def page_item(page: DocPage) -> dict[str, object]:

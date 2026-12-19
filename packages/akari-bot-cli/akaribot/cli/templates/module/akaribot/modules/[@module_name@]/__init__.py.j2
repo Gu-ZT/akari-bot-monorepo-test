@@ -65,10 +65,12 @@ def read_asset(name: str) -> str:
 {% if has_data_dir | default(false) %}
 
 def data_dir() -> Path:
-    """该模块在实例内的可写数据目录。
+    """返回该模块在实例内的可写数据目录。
 
-    目录不在此处创建，写入方通过 ``mkdir(parents=True, exist_ok=True)`` 创建目录。
-    路径遵循实例布局，``AKARI_INSTANCE_DIR`` 未设置时与 core 一致地使用进程工作目录。
+    该函数仅返回路径，写入方需要通过 ``mkdir(parents=True, exist_ok=True)`` 创建目录。
+    路径遵循实例布局，未设置 ``AKARI_INSTANCE_DIR`` 时使用进程工作目录，与 core 保持一致。
+
+    :return: 模块数据目录路径。
     """
     root = Path(os.environ.get("AKARI_INSTANCE_DIR") or ".").resolve()
     return root / "data" / "module" / "[@module_name@]"

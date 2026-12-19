@@ -1,7 +1,7 @@
 """构建编排流程，依次执行目录采集、配置读取、工具链检查、站点生成与 VitePress 构建。
 
-构建校验信息覆盖所选文档内容、模板版本、VitePress 版本与基础路径。校验信息未变且构建产物仍存在时直接复用，
-避免每次预览都重新执行完整构建。
+构建校验信息包含所选文档内容、模板版本、VitePress 版本与基础路径。校验信息未变且构建产物仍存在时直接复用，
+避免每次预览均重复完整构建。
 """
 
 from __future__ import annotations
@@ -44,11 +44,11 @@ def build(
     """构建实例的文档站点。
 
     :param instance: 包含 ``root`` 与 ``run_core_capture`` 属性的实例。
-    :param keys: 仅构建这些包，``None`` 表示全部。
+    :param keys: 仅构建指定的包，``None`` 表示构建全部包。
     :param force: 设为 ``True`` 时忽略构建校验信息与既有构建产物，强制重新构建。
     :param offline: 设为 ``True`` 时跳过在线安装 Node 依赖。
-    :param reporter: 阶段回调，参数为 ``toolchain`` / ``generate`` / ``build`` / ``done``。
-    :param log: 子进程输出行的回调，覆盖依赖安装与 VitePress 构建。
+    :param reporter: 阶段回调函数，参数为 ``toolchain`` / ``generate`` / ``build`` / ``done``。
+    :param log: 子进程输出行的回调函数，用于接收依赖安装与 VitePress 构建日志。
     :return: 构建结果。
     :raises DocsError: 目录过滤失败、工具链不可用或构建失败。
     """
@@ -116,7 +116,7 @@ def build(
 def fingerprint_catalog(catalog: DocCatalog, config: DocsConfig, theme: ThemeSpec | None = None) -> str:
     """计算构建校验信息。
 
-    文档文件按内容参与摘要，因此修改页面、增删图片、切换主题或调整基础路径都会触发重建。
+    文档文件按内容参与摘要，因此修改页面、增删图片、切换主题或调整基础路径均会触发重新构建。
     """
     spec = theme or bundled_theme()
     digest = hashlib.sha256()

@@ -149,7 +149,7 @@ function isExternal(link: string): boolean {
 </template>
 
 <style scoped>
-/* 波浪分隔线画在页面背景上，页脚本身是顶端圆角、向页面底部展开的独立表面。 */
+/* 波浪分隔线绘制在页面背景上，页脚本身是顶端圆角、向页面底部展开的独立表面。 */
 .akari-docs-footer {
   display: flex;
   flex: none;
@@ -308,7 +308,7 @@ function isExternal(link: string): boolean {
   gap: 8px 24px;
 }
 
-/* 关于区块是收束性的结尾，它下面这一行居中。 */
+/* 关于区块作为页面结尾，其下方的一行文字居中对齐。 */
 .akari-docs-footer__bottom--about {
   justify-content: center;
 }

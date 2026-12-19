@@ -141,6 +141,6 @@ async def test_tui_dialogs(tester: Tester):
     await tester.test(_test_short_choice_stays_compact, "简短确认框按内容收缩")
     await tester.test(_test_prompt_keeps_input_and_cancel_visible, "长说明输入框仍可输入和取消")
     await tester.test(_test_choice_digit_shortcut, "选择弹窗支持数字键直接选中")
-    await tester.test(_test_help_screen_closes_on_f1, "帮助弹窗按 F1 可关闭")
-    await tester.test(_test_log_toggle_keyboard_activation, "日志折叠条支持聚焦并用 Enter/Space 切换")
+    await tester.test(_test_help_screen_closes_on_f1, "帮助弹窗按 F1 键可关闭")
+    await tester.test(_test_log_toggle_keyboard_activation, "日志折叠条支持聚焦并按 Enter 键或 Space 键切换")
     return tester

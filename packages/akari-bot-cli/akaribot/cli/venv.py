@@ -115,9 +115,11 @@ def is_frozen() -> bool:
 def frozen_candidate_dirs() -> tuple[Path, ...]:
     """独立打包产物中可能存放包内资源的目录，按可信度排序。
 
-    各探测点均基于 Nuitka 的既有机制定位，随产物目录自动推导。``__compiled__.containing_dir`` 是
-    Nuitka 直接提供的产物目录，``sys.argv[0]`` 在 standalone 下与资源位于同一目录，该文件 ``__file__``
-    在 onefile 下位于解包目录内，其父目录必然包含资源根目录。
+    各探测点均基于 Nuitka 的既有机制定位，随产物目录自动推导：
+
+    - ``__compiled__.containing_dir`` 是 Nuitka 直接提供的产物目录。
+    - ``sys.argv[0]`` 在 standalone 下与资源位于同一目录。
+    - 该文件 ``__file__`` 在 onefile 下位于解包目录内，其父目录必然包含资源根目录。
 
     :return: 去重后的候选目录。
     """
@@ -153,7 +155,7 @@ def frozen_bundled_uv() -> Path | None:
 
 
 def frozen_resource_root() -> Path | None:
-    """用 Nuitka 打包后的产物用于存放包内资源的根目录，供后续内置资源复用。
+    """用 Nuitka 打包后产物中存放包内资源的根目录，供其他内置资源复用。
 
     当前通过内置 uv 判断目录是否存在。随产物打包的数据文件与二进制文件位于同级目录，找到可执行的 uv 即表明该
     目录为资源根目录。
@@ -282,7 +284,7 @@ def git_spec(url: str, *, ref: str = "", subdir: str = "", dist: str = "") -> st
     :param url: 仓库地址。
     :param ref: 分支、标签或提交。
     :param subdir: 包在仓库中的子目录。
-    :param dist: 分发名，指定时写成 ``name @`` 形式，否则由 uv 从仓库的 pyproject.toml 推断。
+    :param dist: 分发名，指定时组装为 ``name @`` 形式，否则由 uv 从仓库的 ``pyproject.toml`` 推断。
     :return: 传递给 ``uv pip install`` 的参数项。
     :raises CliError: 地址为空，或地址中已包含 ref 或片段而参数又重复指定。
     """
@@ -643,9 +645,9 @@ class WorkspacePackage:
     :param dependencies: ``[project].dependencies`` 的原始依赖声明。
     :param module_names: ``akaribot.modules`` entry point 名称。
     :param adapter_names: ``akaribot.adapters`` entry point 名称。
-    :param requires_core_api: manifest.toml 声明的 core API 区间。
-    :param provides_modules: manifest.toml 声明的模块名称。
-    :param owned_tables: manifest.toml 声明的数据表。
+    :param requires_core_api: ``manifest.toml`` 声明的 core API 区间。
+    :param provides_modules: ``manifest.toml`` 声明的模块名称。
+    :param owned_tables: ``manifest.toml`` 声明的数据表。
     """
 
     dist: str
@@ -673,7 +675,7 @@ def package_root_from_entry_point(pyproject: Path, import_path: str) -> Path | N
     CLI 独立实现该规则以保持与 core 及仓库工具彼此独立，并通过用例验证一致性。
 
     :param pyproject: 该包的 ``pyproject.toml``。
-    :param import_path: entry point 的取值，如 ``akaribot.modules.wiki``。
+    :param import_path: entry point 的取值，例如 ``akaribot.modules.wiki``。
     :return: 导入包目录，2 种布局均不存在时为 ``None``。
     """
     for base in (pyproject.parent, pyproject.parent / "src"):
@@ -691,7 +693,7 @@ def entry_point_manifest(pyproject: Path, entry_points: Mapping[str, Any]) -> di
     仓库约定 manifest 位于 entry point 指向的导入包目录，分发包根目录下的同名文件不作为清单。
     发现层与 registry 生成工具均按导入路径定位包根目录，locales、assets 与 migrations 均相对该目录解析。
 
-    存在多个入口点时使用第一个能定位到包目录的清单，与生成工具“每个成员包恰好一个模块或适配器入口点”的标准一致。
+    存在多个入口点时使用第一个能定位到包目录的清单。该规则与生成工具“每个成员包恰好包含 1 个模块或适配器入口点”的标准一致。
 
     :param pyproject: 该包的 ``pyproject.toml``。
     :param entry_points: ``[project.entry-points]`` 表。
@@ -823,7 +825,7 @@ class InstallTarget:
     :param provides_modules: 该包提供的模块名称。
     :param owned_tables: 该包拥有的数据表。
     :param dependencies: 该包的依赖声明（本机源码可见时非空）。
-    :param source: ``workspace`` / ``path`` / ``registry`` / ``dist``。
+    :param source: ``workspace`` / ``path`` / ``registry`` / ``dist`` / ``git``。
     :param editable: 是否以可编辑方式安装。
     :param path: 本机包根目录。
     """
@@ -850,7 +852,7 @@ def path_target(
     :param extra: 该包需要安装的 extra。
     :param workspace_root: 已知的工作区根目录，默认自动向上查找。
     :return: 安装目标。
-    :raises CliError: 目录中未包含可识别的 pyproject.toml。
+    :raises CliError: 目录中未包含可识别的 ``pyproject.toml``。
     """
     root = Path(path).expanduser().resolve()
     data = _read_toml(root / "pyproject.toml")
@@ -966,7 +968,7 @@ class RegistryEntry:
 
 @dataclass
 class RegistryCatalog:
-    """远端 registry.json 的本机视图。"""
+    """远程 registry.json 的本机视图。"""
 
     entries: dict[str, RegistryEntry] = field(default_factory=dict)
     generated_at: str = ""
@@ -1013,7 +1015,7 @@ class RegistryCatalog:
         :param cache_dir: 缓存目录，默认为 ``$AKARIBOT_CACHE_DIR`` 或 ``~/.cache/akaribot``。
         :param ttl: 缓存的软过期秒数。
         :param offline: 为 ``True`` 时仅使用缓存。
-        :return: 远端索引视图。
+        :return: 远程索引视图。
         :raises CliError: 全部来源不可用且无可用缓存。
         """
         directory = cache_dir or default_cache_dir()
@@ -1078,7 +1080,7 @@ class RegistryCatalog:
         return self
 
     def find(self, name: str) -> RegistryEntry | None:
-        """按照包名、简称、provides_modules 或旧版名称查找。"""
+        """按照包名、简称、``provides_modules`` 或旧版名称查找。"""
         wanted = canonical(name)
         if wanted in self.entries:
             return self.entries[wanted]
@@ -1302,7 +1304,7 @@ def venv_status(instance: Instance, *, all_distributions: bool = True) -> VenvSt
 
 
 def requirement_names(specs: Sequence[str]) -> dict[str, str]:
-    """将记录的依赖声明映射到分发名，无法识别分发名的写法（如直接 URL）将跳过。
+    """将记录的依赖声明映射到分发名，无法识别分发名的声明（例如直接 URL）直接跳过。
 
     :param specs: 依赖声明列表。
     :return: 规范化分发名到原始依赖声明的映射。
@@ -1325,8 +1327,8 @@ def install_runtime_requirements(
 ) -> tuple[str, ...]:
     """将实例清单中记录的运行库安装至目标环境，返回实际传递给 uv 的依赖声明。
 
-    adopt / recreate 会新建一个环境，仅当运行库记录在清单中时才会迁移过去，“仅安装至当前环境”的部分
-    按约定保留在原有环境中。
+    adopt / recreate 会新建环境，仅当运行库记录在清单中时才会迁移至新环境。
+    “仅安装至当前环境”的部分按约定保留在原有环境中。
     """
     specs = instance.meta.requirements
     if not specs:
@@ -1400,6 +1402,7 @@ def adopt(
     """从“使用当前环境”切换为“CLI 托管 venv”。
 
     执行步骤严格按以下顺序运行：
+
     - 枚举源环境已安装的 akaribot 包与版本。
     - 在目标环境全部安装完成并验证 entry points 一致。
     - 卸载源环境的包并更新实例元数据。
@@ -1408,7 +1411,7 @@ def adopt(
 
     :param instance: 目标实例。
     :param runner: 命令执行器。
-    :param host_python: 源解释器，默认为当前解释器。
+    :param host_python: 源解释器，默认由 :func:`system_python` 解析。
     :param python: 创建 venv 使用的解释器，默认与源解释器相同以保持版本一致。
     :param keep_source: 设为 ``True`` 时不卸载源环境的包。
     :param force: 目标 venv 已存在时是否覆盖重建。
@@ -1748,7 +1751,7 @@ def dependency_conflicts(
     发现的矛盾以“谁要求什么、实际是什么”的可读形式返回，避免将 uv 解析器的原始错误信息直接呈现给用户。
     待安装包自身依赖的版本调整参见 :func:`unmet_dependencies`。
 
-    :param candidate: 待安装目标，``version`` 仅在本机模式可读。
+    :param candidate: 待安装目标，包含包名及已知的目标版本。
     :param installed: 目标环境的已安装包。
     :return: 冲突说明列表，为空表示检查通过。
     """
@@ -1811,8 +1814,8 @@ def planned_versions(output: str) -> dict[str, str]:
 def current_requires(info: InstalledDist) -> tuple[str, ...]:
     """返回已安装包当前生效的依赖声明。
 
-    可编辑安装的元数据仅在安装时生成，运行时实际加载的是源码。源码 ``pyproject.toml`` 后续修改的依赖需要重新安装
-    才会写入元数据，因此以源码声明为准，无法读取或依赖为动态字段时回退至元数据。
+    可编辑安装的元数据仅在安装时生成，运行时实际加载的是源码。修改源码 ``pyproject.toml`` 中的依赖后，
+    需要重新安装才会更新元数据。因此以源码声明为准，无法读取或依赖为动态字段时回退至元数据。
     """
     if info.editable and info.path is not None:
         try:
@@ -1962,9 +1965,9 @@ def count_placeholders(paths: Sequence[Path]) -> int:
 
 
 def config_sync(instance: Instance, dist: str) -> None:
-    """第 4 步，写入该包的配置。
+    """写入指定包的配置模板。
 
-    机器人与 server 一律以只读配置运行，``CFGManager._ensure_writable()`` 会拒绝其写入请求，
+    机器人与 Server 一律以只读配置运行，``CFGManager._ensure_writable()`` 会拒绝其写入请求，
     因此写入必须发生在 CLI 子进程中。调用方应在调用前获取 :class:`ConfigSnapshot`，以便失败时回滚本次写入。
     """
     run_core_checked(
@@ -1999,7 +2002,7 @@ def config_sync_many(instance: Instance, dists: Sequence[str]) -> None:
 
 
 def db_upgrade(instance: Instance, dist: str | None = None) -> None:
-    """第 5 步，应用数据库迁移。``dist`` 为 ``None`` 时批量应用全部包的迁移。"""
+    """应用数据库迁移。``dist`` 为 ``None`` 时批量应用全部包的迁移。"""
     if dist is None:
         run_core_checked(
             instance,

@@ -1,8 +1,8 @@
 """数据表迁移。
 
-新模块的初始表结构无需手动编写 DDL。``db upgrade`` 会在全部迁移记录（revision）执行完毕后
-调用 ``generate_schemas()``，该文件仅作为迁移起点。仅当需要修改既有表结构时，才在
-``upgrade()`` 中编写幂等的 DDL。
+新模块的初始表结构无需手动编写 DDL。
+数据库迁移流程会在全部迁移记录（revision）执行完毕后调用 ``generate_schemas()``，该文件仅作为迁移起点。
+仅当需要修改既有表结构时，才在 ``upgrade()`` 中编写幂等的 DDL。
 """
 
 from __future__ import annotations

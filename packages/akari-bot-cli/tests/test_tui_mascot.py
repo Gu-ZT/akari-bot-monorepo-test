@@ -1560,7 +1560,7 @@ async def _test_mascot_bottom_transparent_pet_mode() -> bool:
                 and store.load().mascot.float_pet is False
             )
 
-            # 6. 按 F9 键选择 5 可切换回底部透明桌宠，随后重启恢复并在按 F8 键后重置。
+            # 6. 按 F9 键选择 5 可切换回底部透明桌宠并保存偏好。
             await pilot.press("f9")
             await pilot.pause()
             await pilot.press("5")
@@ -1573,7 +1573,7 @@ async def _test_mascot_bottom_transparent_pet_mode() -> bool:
             )
             await pilot.press("q")
 
-        # 7. 重启恢复底部透明桌宠模式，以及 --mascot-placement pet 启动覆盖与无品牌包回退校验。
+        # 7. 重启恢复底部透明桌宠模式、按 F8 键重置，以及 --mascot-placement pet 启动覆盖校验。
         restored = TuiApp(
             source=_module_source(),
             sources=_base_sources(),
@@ -1714,14 +1714,14 @@ async def _test_clean_quit_and_focus_invariants() -> bool:
 async def test_tui_mascot(tester: Tester):
     """cli.tui.mascot 角色装饰插槽、交互反应与偏好持久化测试"""
     _use_cli_locale()
-    await tester.test(_test_decoupling_without_brand_slot, "缺少品牌插槽时停靠区不挂载且切换键不异常")
+    await tester.test(_test_decoupling_without_brand_slot, "缺少品牌插槽时不挂载停靠区且按 Ctrl+B 键保持应用运行")
     await tester.test(_test_entry_point_discovers_brand_slot, "入口发现机制加载品牌包小可插槽")
     await tester.test(_test_custom_third_party_slot_provider, "自定义第三方插槽可挂载渲染并接收界面事件")
-    await tester.test(_test_entrance_and_idle_animations, "登场演出与待机动画正常运行且不新增后台任务")
-    await tester.test(_test_direct_user_interactions, "点击连击升级、双击表演与 F6 不抢占页面焦点")
+    await tester.test(_test_entrance_and_idle_animations, "登场表演与待机动画正常运行且不新增后台任务")
+    await tester.test(_test_direct_user_interactions, "点击连击升级、双击表演与按 F6 键均保持页面焦点")
     await tester.test(_test_page_content_aware_reactions, "页面切换、实时状态、错误通知与主题切换触发对应反馈")
     await tester.test(_test_toggle_and_prefs_persistence, "开关切换、关闭按钮、启动覆盖与偏好持久化正确")
-    await tester.test(_test_responsive_autohide_and_resize_scaling, "窄屏幕自动隐藏并在扩大终端时提升像素分辨率")
+    await tester.test(_test_responsive_autohide_and_resize_scaling, "窄屏幕终端下自动隐藏并在扩大终端时提升像素分辨率")
     return tester
 
 
@@ -1744,11 +1744,11 @@ async def test_tui_mascot_rendering_and_modes(tester: Tester):
     )
     await tester.test(
         _test_mascot_three_placement_modes,
-        "侧边栏下方外层停靠、各页独立渲染与独立自由浮层三种位置模式及持久化生效",
+        "侧边栏下方外层停靠、各页独立渲染与独立自由浮层 3 种位置模式及持久化生效",
     )
     await tester.test(
         _test_mascot_bottom_transparent_pet_mode,
         "浮层拖至底部进入透明桌宠模式、透出下层页面、自主漫步与交互退出生效",
     )
-    await tester.test(_test_clean_quit_and_focus_invariants, "动画运行期间初始焦点留在活跃页且按 q 直接退出")
+    await tester.test(_test_clean_quit_and_focus_invariants, "动画运行期间初始焦点位于当前页面且按 q 键直接退出")
     return tester

@@ -49,7 +49,7 @@ class PixelCanvas(Widget):
     :param on_hover: 鼠标移入回调。
     :param on_scroll: 滚轮滚动回调，向上传入 1，向下传入 -1。
     :param on_resize_stage: 舞台尺寸变更回调，传入内容区宽度与高度。
-    :param on_key_action: 聚焦按键回调，传入键名并返回是否已处理该按键。
+    :param on_key_action: 聚焦按键回调，传入按键名称并返回是否已处理该按键。
     :param render_mode: 绘制方式，支持 ``image``、``block`` 与 ``half``。
     :param fallback_render_mode: 原生图像受遮挡或不可用时的字符回退方式，支持 ``block`` 与 ``half``。
     :param graphics_protocol: 终端原生图像协议标识（``kitty``、``iterm2``、``sixel`` 或空字符串）。
@@ -601,7 +601,7 @@ class PixelCanvas(Widget):
         canvas_px_h = height * 2
         effective_headroom = min(headroom, max(0, canvas_px_h - size))
         total_px_h = size + effective_headroom
-        # 底部透明桌宠将角色双脚贴齐画布底缘，使跳跃向上展开、落地紧贴底栏上方。
+        # 将角色双脚对齐画布底缘，使跳跃向上展开且落地贴合底边。
         stage_top_px = max(0, canvas_px_h - total_px_h)
         sprite_top_px = stage_top_px + effective_headroom + offset_y
         raw_left = (width - size) // 2 + offset_x
@@ -730,7 +730,7 @@ class PixelCanvas(Widget):
         canvas_px_h = height * 2
         effective_headroom = min(headroom, max(0, canvas_px_h - size))
         total_px_h = size + effective_headroom
-        # 底部透明桌宠将角色双脚贴齐画布底缘，使跳跃向上展开、落地紧贴底栏上方。
+        # 透明模式下将角色双脚对齐画布底缘，使跳跃向上展开、落地紧贴底栏上方。
         stage_top_px = max(0, canvas_px_h - total_px_h)
         sprite_top_px = stage_top_px + effective_headroom + offset_y
         raw_left = (width - size) // 2 + offset_x

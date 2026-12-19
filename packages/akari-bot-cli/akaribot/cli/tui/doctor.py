@@ -49,7 +49,7 @@ _IMPLEMENTATION_KEYS = {
     IMPLEMENTATION_UNKNOWN: "cli.tui.doctor.impl_unknown",
 }
 _ORPHAN_KEYS = {ORPHAN_RAN: "cli.tui.doctor.orphan_ran", ORPHAN_SKIPPED: "cli.tui.doctor.orphan_skipped"}
-# 结论默认级别与 CLI 判定标准一致，端口与登录信息出现重复时抛出异常，孤立配置仅产生告警。
+# 结论默认级别与 CLI 判定标准一致，端口、登录信息与配置冲突记为错误，孤立配置记为警告。
 _DEFAULT_LEVELS = {"port": LEVEL_ERROR, "credential": LEVEL_ERROR, "orphan": LEVEL_WARNING, "config": LEVEL_ERROR}
 
 PAGE_DASHBOARD = "dashboard"
@@ -184,7 +184,7 @@ class DoctorConflict:
 class DoctorChecks:
     """``doctor --json`` 的 ``checks`` 段。
 
-    :param instances: 扫描到的适配器实例数。
+    :param instances: 扫描到的适配器实例数量。
     :param installed_adapters: 已安装适配器的平台名称。
     :param unconfigured_adapters: 已安装但未配置实例的平台名称。
     :param orphan_check: 孤立配置检查的执行状态，``ran`` 或 ``skipped``。
@@ -214,8 +214,8 @@ class DoctorSnapshot:
     :param registry_available: 已安装适配器清单是否可用。
     :param registry_note: 清单不可用时的原因。
     :param conflicts: 结论列表，顺序与 CLI 输出一致。
-    :param error_count: error 级结论数。
-    :param warning_count: warning 级结论数。
+    :param error_count: ``error`` 级别结论数量。
+    :param warning_count: ``warning`` 级别结论数量。
     :param checks: 检查项统计。
     :param errors: 数据读取错误。有值时结论不完整。
     """
@@ -353,7 +353,7 @@ class SubprocessDoctorSource:
 
     :param root: 实例根目录，默认使用当前实例。
     :param timeout: 子进程的超时秒数。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -378,7 +378,7 @@ class SubprocessDoctorSource:
         if self._client.is_local:
             try:
                 payload = local_doctor_payload(self.root, timeout=self.timeout)
-            except Exception as error:  # noqa: BLE001 - 本地诊断失败仅展示错误文本，保持界面运行。
+            except Exception as error:  # noqa: BLE001 - 进程内诊断失败时仅展示错误文本，保持界面运行。
                 return DoctorSnapshot(errors=(str(error),))
             try:
                 return normalize_snapshot(payload)
@@ -572,12 +572,11 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
             self.call_after_refresh(self._render_report)
 
     def on_mount(self) -> None:
-
         compat.set_text_selection(self, False)
         self._mount_status_log()
 
     def activate(self) -> None:
-        """首次显示时读取一次诊断结果。"""
+        """首次显示时读取诊断结果。"""
         if self._activated:
             return
         self._activated = True
@@ -786,7 +785,7 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         conflict = self.selected_conflict
         if conflict is None:
             return [self._empty_detail_line()]
-        # 终端高度受限时优先显示结论与处理步骤，定位信息与详情按需滚动查看。
+        # 终端高度受限时优先显示结论与处理步骤，将定位信息与详情置于下方。
         kind = conflict.kind or i18n.t("cli.tui.common.unknown")
         rows: list[tuple[str, str]] = [
             (i18n.t("cli.tui.doctor.field_message"), conflict.message),
@@ -827,7 +826,6 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         self._append_log_line(self._status_rendered, dedupe_last=True)
 
     def on_resize(self, event: compat.events.Resize) -> None:
-
         if self._loaded_at:
             self._render_report()
 
@@ -858,7 +856,6 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         self.refresh_report()
 
     def action_open_conflict(self) -> None:
-
         self.open_selected_conflict()
 
     def open_selected_conflict(self) -> None:
@@ -873,5 +870,5 @@ class DoctorPage(compat.StatusLogMixin, compat.Vertical):
         compat.notify(self.app, self._status_rendered, title=i18n.t("cli.tui.doctor.bind_open"))
 
     async def wait_for_idle(self) -> None:
-        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页面发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)

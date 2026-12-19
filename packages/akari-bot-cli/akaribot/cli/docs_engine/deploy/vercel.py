@@ -35,8 +35,8 @@ class VercelProvider:
 
     :param config: ``docs.toml`` 的 ``[deploy.vercel]`` 子表。
     :param instance_root: 实例根目录，命令状态目录位于其 ``.docs/vercel``。
-    :param runner: 子进程执行器，测试可注入。
-    :param which: 可执行文件查找函数，测试可注入。
+    :param runner: 子进程执行器，可供测试注入。
+    :param which: 可执行文件查找函数，可供测试注入。
     :param windows: 是否按 Windows 规则包装命令，默认按当前平台判断。
     """
 
@@ -162,7 +162,7 @@ def _default_runner(
     cwd: Path,
     environment: Mapping[str, str],
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 - 命令由该模块组装，登录信息仅通过环境变量传递。
+    return subprocess.run(  # noqa: S603 - 命令由该模块组装，令牌仅通过环境变量传递。
         list(argv),
         cwd=str(cwd),
         env=dict(environment),

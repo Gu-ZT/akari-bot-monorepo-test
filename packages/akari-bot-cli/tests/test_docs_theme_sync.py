@@ -113,9 +113,9 @@ async def _test_missing_repository_is_reported():
 
 @func_case
 async def test_docs_theme_sync(tester: Tester):
-    """cli.docs.theme_sync 的子模块同步、提交报告与失败映射测试"""
+    """cli.docs_engine.theme_sync 的子模块同步、提交报告与失败映射测试"""
     await tester.test(_test_sync_updates_and_reports_change, "同步命令顺序、提交前后与日志")
     await tester.test(_test_sync_failure_is_reported, "同步失败映射为引擎错误")
     await tester.test(_test_missing_git_is_reported, "缺少 git 时报告安装提示")
-    await tester.test(_test_missing_repository_is_reported, "缺少 submodule 仓库时报错")
+    await tester.test(_test_missing_repository_is_reported, "缺少子模块仓库时抛出异常")
     return tester

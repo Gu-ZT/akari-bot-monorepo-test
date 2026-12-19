@@ -185,10 +185,10 @@ def _test_cli_set_dry_run_then_apply():
 @func_case
 async def test_workspace_sync(tester: Tester):
     """cli.workspace 的指针扫描、改写与试运行行为测试"""
-    await tester.test(_test_scan_reports_moved_pointer, "扫描把旧目标已不存在的指针判定为 moved")
+    await tester.test(_test_scan_reports_moved_pointer, "扫描将旧目标不存在的指针判定为 moved")
     await tester.test(_test_set_workspace_rewrites_pointers, "写入工作区根目录并改写 pth、direct_url 与 RECORD")
-    await tester.test(_test_dry_run_leaves_pointer_intact, "试运行不写入文件")
-    await tester.test(_test_unknown_pointer_is_reported, "工作区外的旧目标报告为 unknown")
-    await tester.test(_test_cli_show_reports_links, "show --json 返回指针状态与逐条指针")
-    await tester.test(_test_cli_set_dry_run_then_apply, "set 的试运行与写入通过命令行可用")
+    await tester.test(_test_dry_run_leaves_pointer_intact, "试运行保持原有指针文件不变")
+    await tester.test(_test_unknown_pointer_is_reported, "工作区外的旧目标判定为 unknown 状态")
+    await tester.test(_test_cli_show_reports_links, "show --json 返回工作区状态与逐条指针信息")
+    await tester.test(_test_cli_set_dry_run_then_apply, "命令行 set 支持试运行与实际写入")
     return tester

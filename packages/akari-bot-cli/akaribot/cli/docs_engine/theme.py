@@ -1,8 +1,7 @@
 """文档主题清单与解析。
 
-文档引擎仅读取主题清单、复制主题目录并生成 VitePress 配置，本身不承载主题实现。主题可以是 CLI 内置的
-最小主题，也可以是独立维护的外部模板。两者均通过根目录的 ``docs-theme.json`` 描述依赖、入口与
-VitePress 版本。
+文档引擎仅读取主题清单、复制主题目录并生成 VitePress 配置。主题可以是 CLI 内置的最小主题，
+也可以是独立维护的外部模板。两者均通过根目录的 ``docs-theme.json`` 描述依赖、入口与 VitePress 版本。
 """
 
 from __future__ import annotations

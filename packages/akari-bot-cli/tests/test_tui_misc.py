@@ -214,7 +214,7 @@ async def _test_dry_run_option_prints_plan():
 
 
 async def _test_confirm_within_debounce_is_ignored():
-    # 防抖窗口内的连续提交不能触发迁移。
+    # 防抖间隔内的连续提交不能触发迁移。
     async def body(app, page, pilot, source):
         await _enter_path(app, page, pilot)
         await _choose(app, pilot, 1)
@@ -398,21 +398,23 @@ async def _test_switches_ride_along_with_dispatch():
 async def test_tui_misc(tester: Tester):
     """cli.tui.misc 迁移项目的按钮、确认与预览测试"""
     _use_cli_locale()
-    # 缩短防抖窗口，避免功能测试依赖实际按键间隔。
+    # 缩短防抖间隔，避免功能测试依赖实际按键间隔。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_page_offers_migrate_and_dry_run, "页面放迁移与试运行按钮，试运行在首次预览前不可用")
-        await tester.test(_test_click_opens_prompt_and_cancel_is_safe, "点击弹出输入框且取消安全")
-        await tester.test(_test_prompt_asks_before_migrating, "输入路径后仍需确认")
-        await tester.test(_test_enter_key_submits_prompt, "回车提交输入框")
-        await tester.test(_test_cancel_choice_clears_pending, "确认框取消后路径作废")
-        await tester.test(_test_switch_page_clears_pending_path, "切页作废待确认的路径")
-        await tester.test(_test_dry_run_option_prints_plan, "先试运行只回显计划")
-        await tester.test(_test_confirm_within_debounce_is_ignored, "防抖窗口内的确认被忽略")
+        await tester.test(_test_page_offers_migrate_and_dry_run, "页面提供迁移与试运行按钮，首次预览前禁用试运行按钮")
+        await tester.test(
+            _test_click_opens_prompt_and_cancel_is_safe, "点击迁移按钮弹出输入框，取消后关闭弹窗并跳过迁移"
+        )
+        await tester.test(_test_prompt_asks_before_migrating, "输入路径后先弹出确认框")
+        await tester.test(_test_enter_key_submits_prompt, "按 Enter 键提交输入框")
+        await tester.test(_test_cancel_choice_clears_pending, "取消确认框后清除待迁移路径")
+        await tester.test(_test_switch_page_clears_pending_path, "切换页面后清除待确认路径")
+        await tester.test(_test_dry_run_option_prints_plan, "试运行仅展示迁移计划")
+        await tester.test(_test_confirm_within_debounce_is_ignored, "防抖间隔内的重复确认被忽略")
         await tester.test(_test_failure_keeps_page_usable, "迁移失败后界面仍可用")
-        await tester.test(_test_output_panel_hidden_until_output, "无输出时输出区不占屏幕")
-        await tester.test(_test_option_row_lists_switches, "开关行默认全不勾且在 80 列内完整可见")
-        await tester.test(_test_confirm_hint_lists_switches, "确认框列出本次将下发的开关")
-        await tester.test(_test_switches_ride_along_with_dispatch, "勾选的开关随试运行与迁移一起下发")
+        await tester.test(_test_output_panel_hidden_until_output, "无输出时隐藏输出面板")
+        await tester.test(_test_option_row_lists_switches, "选项行默认均未勾选且在 80 列宽度内完整可见")
+        await tester.test(_test_confirm_hint_lists_switches, "确认框列出本次将传递的选项开关")
+        await tester.test(_test_switches_ride_along_with_dispatch, "勾选的选项开关随试运行与迁移一同传递")
         await tester.test(_test_subprocess_source_appends_dry_run_and_switches, "生产数据源追加 --dry-run 与勾选的开关")
-    await tester.test(_test_pending_confirm_windows, "确认闸门的防抖与超时窗口")
+    await tester.test(_test_pending_confirm_windows, "待确认检查的防抖与超时重置")
     return tester

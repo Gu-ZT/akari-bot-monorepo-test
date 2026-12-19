@@ -198,7 +198,7 @@ def compute_pixel_size(
         h_cap = max(1, int(int(canvas_height) / 1.14))
         return max(low, min(high, w_cap, h_cap))
     w_cap = max(1, int(canvas_width))
-    # 半块字符每行呈现 2 像素，额外预留 14% 顶部留白容纳跳跃与漂浮动作。
+    # 半块字符每行呈现 2 像素，额外预留 14% 顶部留白容纳跳跃与漂浮动画。
     h_cap = max(1, int((int(canvas_height) * 2) / 1.14))
     return max(low, min(high, w_cap, h_cap))
 
@@ -607,8 +607,8 @@ def collect_page_context(page_key: str, page: Any) -> dict[str, Any]:
 class MascotDock(compat.Vertical):
     """角色装饰内容框主体，负责画布驱动、自适应分辨率同步与鼠标键盘互动。
 
-    :param provider: 实现 :class:`MascotSlotProvider` 协议的插槽提供者。
-    :param initial_size: 可选初始像素边长，未指定时使用提供者默认值。
+    :param provider: 实现 :class:`MascotSlotProvider` 协议的插槽提供方。
+    :param initial_size: 可选初始像素边长，未指定时使用提供方默认值。
     :param render_mode: 像素画布渲染模式偏好，支持 ``auto``、``image``、``block`` 与 ``half``。
     :param manual_layout: 所属内容框是否处于自定义布局状态。
     :param floating: 是否运行在独立自由浮层中。
@@ -624,7 +624,7 @@ class MascotDock(compat.Vertical):
     :param classes: 附加 CSS 类名。
     """
 
-    # 停靠区容器不抢占页面焦点，画布仅在点击或 Tab 移入时获取焦点。
+    # 停靠区容器禁止聚焦，画布仅在点击或按 Tab 键移入时获取焦点。
     can_focus = False
 
     def __init__(
@@ -724,7 +724,7 @@ class MascotDock(compat.Vertical):
 
     @property
     def provider(self) -> MascotSlotProvider:
-        """返回当前绑定的插槽提供者实例。"""
+        """返回当前绑定的插槽提供方实例。"""
         return self._provider
 
     @property
@@ -894,7 +894,7 @@ class MascotDock(compat.Vertical):
 
         :param canvas_w: 画布宽度，单位为终端列。
         :param canvas_h: 画布高度，单位为终端行。
-        :param announce: 边长变化时是否向提供者派发 ``resize`` 事件。
+        :param announce: 边长变化时是否向提供方派发 ``resize`` 事件。
         :return: 当前像素边长。
         """
         if canvas_w <= 0 or canvas_h <= 0:
@@ -923,9 +923,9 @@ class MascotDock(compat.Vertical):
         return self._pixel_size
 
     def interact(self, action: str = "click", payload: Mapping[str, Any] | None = None) -> None:
-        """向插槽提供者派发直接交互并立即刷新画面。
+        """向插槽提供方派发直接交互并立即刷新画面。
 
-        :param action: 交互操作标识，如 ``click``、``double_click`` 或 ``hover``。
+        :param action: 交互操作标识，例如 ``click``、``double_click`` 或 ``hover``。
         :param payload: 可选附加参数。
         """
         if payload is None:
@@ -935,7 +935,7 @@ class MascotDock(compat.Vertical):
         self._render_current()
 
     def handle_event(self, kind: str, payload: Mapping[str, Any] | None = None) -> None:
-        """向插槽提供者派发界面状态事件并立即刷新画面。
+        """向插槽提供方派发界面状态事件并立即刷新画面。
 
         :param kind: 事件类型标识。
         :param payload: 可选事件数据。

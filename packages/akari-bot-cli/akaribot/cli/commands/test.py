@@ -43,7 +43,7 @@ def test(
     workers: Annotated[str | None, typer.Option("-j", "--workers", help=i18n.t("cli.test.option_workers"))] = None,
     instance: InstancePathOption = None,
 ) -> None:
-    """在实例环境中运行测试。未知参数原样传递给 akaribot.testing。"""
+    """在实例环境中运行测试。未知参数原样传递给 ``akaribot.testing``。"""
     target = require_instance(instance)
     try:
         _ensure_testing_installed(target)

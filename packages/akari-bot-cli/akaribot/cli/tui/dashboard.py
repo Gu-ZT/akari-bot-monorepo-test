@@ -46,7 +46,7 @@ CORE_DIST_CANDIDATES = ("akari-bot-core", "akaribot-core", "akaribot", "core")
 """``module list --json`` 中 core 的候选分发名与模块名称，比较时不区分大小写。"""
 
 UPDATE_SOURCE_PENDING_KEY = "cli.tui.dashboard.update_source_pending"
-"""更新提示的占位来源说明文案键，未注入探测回调时该行为空并显示该说明。"""
+"""更新提示的占位来源说明文案键，未注入更新检查回调函数时该行为空并显示该说明。"""
 
 
 def _pending_update_source() -> str:
@@ -69,7 +69,7 @@ SETUP_BUTTONS: tuple[tuple[str, str], ...] = (
     ("run", "goto-run"),
     ("doctor", "goto-doctor"),
 )
-"""首次使用引导区的 3 个按钮定义，包含页面键与控件 ID，文案键为 ``setup_button_<页面键>``。"""
+"""首次使用引导区的按钮定义，包含页面键与控件 ID，文案键为 ``setup_button_<页面键>``。"""
 
 _WORKSPACE_ID = "page-dashboard"
 _DEFAULT_LAYOUT: layout_tree.DockNode = layout_tree.DockSplit(
@@ -145,7 +145,7 @@ class DashboardSnapshot:
     :param locale: 实例默认语言。
     :param core_version: core 版本号。无法获取时为空字符串。
     :param core_origin: core 版本的来源说明（``akaribot.toml`` 或 ``module list --json``）。
-    :param running: 运行状态。``None`` 表示锁文件探测不可用。
+    :param running: 运行状态。``None`` 表示锁文件检查不可用。
     :param running_detail: 运行状态的判断依据说明，包含锁文件路径与回退原因。
     :param update_hint: 更新提示。空字符串表示无更新提示。
     :param update_source: 更新提示的来源说明。
@@ -185,7 +185,7 @@ class InstanceRow:
     :param name: 注册名称。未注册的当前实例为空字符串。
     :param root: 实例根目录。
     :param locale: 实例默认语言。
-    :param running: 是否在运行。探测失败时为 ``None``。
+    :param running: 是否正在运行。检查失败时为 ``None``。
     :param autostart: 是否在服务启动时自动启动。
     :param restart_on_crash: 崩溃后是否自动重启。
     :param registered: 是否已在注册表中。
@@ -219,11 +219,11 @@ class InstanceRow:
 
 @dataclass(frozen=True)
 class ServiceRow:
-    """服务状态的一行摘要。
+    """服务状态的单行摘要。
 
     :param backend: ``launchd`` / ``systemd`` / ``unsupported``。
     :param installed: 单元文件是否存在。
-    :param enabled: 系统是否已注册。无法探测时为 ``None``。
+    :param enabled: 系统是否已注册。无法检查时为 ``None``。
     :param path: 单元文件路径。
     :param detail: 面向用户的简要说明。
     """
@@ -253,7 +253,7 @@ class SystemServiceControl:
     """通过 ``akaribot service`` 子进程读取服务状态并生成预览。
 
     :param timeout: 子进程超时秒数。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -285,7 +285,7 @@ class SystemServiceControl:
                 from akaribot.cli.service import ServiceBackend, detect_backend
 
                 report = ServiceBackend(kind=detect_backend(), home=Path.home()).status()
-            except Exception as error:  # noqa: BLE001 - 服务状态探测失败仅展示原因，保持界面运行。
+            except Exception as error:  # noqa: BLE001 - 服务状态检查失败时仅展示原因，保持界面运行。
                 return ServiceRow(backend="unsupported", installed=False, detail=f"{type(error).__name__}: {error}")
             return self._row(report.as_dict())
         try:
@@ -356,7 +356,7 @@ class CliRunner(Protocol):
     def run(self, args: Sequence[str], *, label: str) -> OperationResult:
         """执行子命令并返回操作结果。
 
-        :param args: 仅包含子命令及其参数，省略解释器与入口。
+        :param args: 仅包含子命令及其参数。
         :param label: 操作结果使用的名称。
         """
 
@@ -365,7 +365,7 @@ class SubprocessCliRunner:
     """通过 CLI 子进程调用写入子命令。
 
     :param timeout: 子进程超时秒数。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -403,7 +403,7 @@ class SubprocessInitRunner:
     """默认实现，通过 ``akaribot init`` 子进程创建实例。
 
     :param timeout: 子进程超时秒数。包含 core 与适配器的安装时间。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -455,10 +455,10 @@ class InstanceListSource(Protocol):
 
 
 class RegistryInstanceListSource:
-    """读取本机注册表，逐条探测锁文件。
+    """读取本机注册表，逐条检查锁文件。
 
     :param registry: 注册表，默认使用默认位置。
-    :param probe: 探测运行状态的函数 ``(root) -> bool | None``，测试可注入。
+    :param probe: 检查运行状态的函数 ``(root) -> bool | None``，可供测试注入。
     """
 
     def __init__(
@@ -513,8 +513,8 @@ class SetupSummary:
 
     :param unconfigured_adapters: 已安装但未配置的适配器数量。``None`` 表示未获取。
     :param pending_placeholders: 待填写的占位符数量。``None`` 表示未获取。
-    :param doctor_errors: 最近一次诊断的错误级结论数。``None`` 表示未获取。
-    :param doctor_warnings: 最近一次诊断的告警级结论数。``None`` 表示未获取。
+    :param doctor_errors: 最近一次诊断的错误级别结论数量。``None`` 表示未获取。
+    :param doctor_warnings: 最近一次诊断的警告级别结论数量。``None`` 表示未获取。
     :param adapters_reason: 适配器数量未获取的原因。获取成功时为空字符串。
     :param placeholders_reason: 占位符数量的统计方式说明。core 返回完整统计时为空字符串。
     :param doctor_reason: 诊断结论未获取的原因。获取成功时为空字符串。
@@ -579,7 +579,7 @@ class LocalSetupSummarySource:
 
     :param root: 实例根目录。默认在读取数据时按界面当前实例解析。
     :param timeout: 子进程超时秒数。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -620,7 +620,7 @@ class LocalSetupSummarySource:
         if self._client.is_local:
             try:
                 payload: Mapping[str, Any] = local_doctor_payload(root, timeout=self.timeout)
-            except Exception as error:  # noqa: BLE001 - 诊断失败仅记录原因，不中断其余摘要字段。
+            except Exception as error:  # noqa: BLE001 - 诊断失败时仅记录原因，其余摘要字段继续读取。
                 reason = i18n.t("cli.tui.dashboard.setup_doctor_unreadable", code=1)
                 detail = str(error).strip()
                 if detail:
@@ -734,13 +734,13 @@ def meta_core_version(doc: Any) -> str:
 
 @runtime_checkable
 class DashboardSource(Protocol):
-    """Dashboard 数据源接口。测试注入模拟对象，运行时通过文件系统与子进程读取。"""
+    """概览页数据源接口。测试注入模拟对象，运行时通过文件系统与子进程读取。"""
 
     def snapshot(self) -> DashboardSnapshot:
         """返回完整快照，包括版本查询结果。"""
 
     def probe_running(self) -> bool | None:
-        """仅探测运行状态，代价必须与读取一个锁文件相当。"""
+        """仅检查运行状态，开销与读取单个锁文件相当。"""
 
 
 class StaticDashboardSource:
@@ -793,10 +793,10 @@ class LocalDashboardSource:
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param start: 向上查找的起点，默认为当前工作目录。
     :param timeout: 子进程超时秒数，仅在需要补充获取版本时使用。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
-    :param instance_factory: 构造 ``Instance`` 的回调，测试可注入。
-    :param module_source: 用于获取版本的模块数据源。默认复用 Modules 页的子进程实现。
-    :param update_probe: 返回更新提示的回调。未注入时更新提示为空。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
+    :param instance_factory: 构造 ``Instance`` 的回调函数，可供测试注入。
+    :param module_source: 用于获取版本的模块数据源。默认复用模块页的子进程实现。
+    :param update_probe: 返回更新提示的回调函数。未注入时更新提示为空。
     """
 
     def __init__(
@@ -863,7 +863,7 @@ class LocalDashboardSource:
         if instance is not None:
             try:
                 return bool(instance.is_running())
-            except Exception as error:  # noqa: BLE001 - 异常时回退至本机锁文件探测，保持界面运行。
+            except Exception as error:  # noqa: BLE001 - 异常时回退至本机锁文件检查，保持界面运行。
                 self.last_probe_error = i18n.t(
                     "cli.tui.dashboard.src_probe_failed", kind=type(error).__name__, error=error
                 )
@@ -965,7 +965,7 @@ class LocalDashboardSource:
             return "", _pending_update_source()
         try:
             hint = str(self._update_probe() or "").strip()
-        except Exception as error:  # noqa: BLE001 - 探测失败不影响其余字段的展示。
+        except Exception as error:  # noqa: BLE001 - 更新检查失败时记录错误说明，其余字段正常展示。
             return "", i18n.t("cli.tui.dashboard.src_probe_callback_failed", kind=type(error).__name__, error=error)
         if not hint:
             return "", i18n.t(
@@ -985,13 +985,13 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
 
     :param source: 数据源，默认为 :class:`LocalDashboardSource`。
     :param instances: 实例清单数据源，默认读取本机注册表。
-    :param service_control: 服务状态与预览接口，默认直接使用 CLI 的 service 模块。
+    :param service_control: 服务状态与预览接口，默认为 :class:`SystemServiceControl`。
     :param setup: 首次使用摘要的数据源。默认使用应用注入的 ``dashboard_setup``，未提供时使用
         :class:`LocalSetupSummarySource`。
     :param init_runner: 新建实例的执行接口，默认通过 ``akaribot init`` 子进程执行。
     :param cli_runner: 写入操作的执行接口，默认通过 ``akaribot <子命令>`` 子进程执行。
     :param cache_ttl: 快照缓存有效期（秒）。缓存有效期内刷新仅重绘界面并复用已缓存版本。
-    :param refresh_interval: 锁文件探测周期（秒）。自动化检查可调大以避免定时刷新干扰。
+    :param refresh_interval: 锁文件检查周期（秒）。自动化检查可调大该值以避免定时刷新干扰。
     """
 
     DEFAULT_CSS = """
@@ -1084,7 +1084,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     }
     """ + compat.status_log_css("DashboardPage")
 
-    # 文案在类定义时解析，更改 --lang 后必须重启进程。
+    # 文案在类定义时解析，更改 --lang 后必须重启进程才能生效。
     # 低频键位通过按钮和帮助提供，避免页脚超出 80 列。
     BINDINGS = compat.bindings(
         ("r", "refresh", i18n.t("cli.tui.dashboard.bind_refresh")),
@@ -1214,13 +1214,13 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     def on_mount(self) -> None:
         compat.set_text_selection(self, False)
         self._mount_status_log()
-        # CSS 不接受值为零的 line-pad，必须通过样式对象设置，确保单行按钮的标签可见。
+        # CSS 仅支持正整数 line-pad，必须通过样式对象设为 0，确保单行按钮的标签可见。
         for _, button_id in SETUP_BUTTONS:
             self.query_one(f"#{button_id}", compat.Button).styles.line_pad = 0
         self._adapt_height()
 
     def activate(self) -> None:
-        """首次显示时读取快照与首次使用摘要，并按周期探测锁文件。"""
+        """首次显示时读取快照与首次使用摘要，并按周期检查锁文件。"""
         if self._activated:
             return
         self._activated = True
@@ -1383,7 +1383,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         name = row.name
         note = i18n.t("cli.tui.dashboard.use_calling", name=name)
         if getattr(app, _USE_REQUEST_ATTR, "") == name:
-            # 同一目标仅启动一次注册表写入进程。
+            # 同一目标仅启动 1 次注册表写入进程。
             return note
         setattr(app, _USE_REQUEST_ATTR, name)
         label = i18n.t("cli.tui.dashboard.use_label", name=name)
@@ -1637,7 +1637,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self._start_service(action, force=force)
 
     def preview_service(self, action: str) -> None:
-        """执行 ``akaribot service <操作> --dry-run``，在状态栏与预览区显示输出。"""
+        """执行 ``akaribot service <操作> --dry-run``，在状态栏与操作日志中显示输出。"""
         if self._reject_when_busy():
             return
         self._set_status(
@@ -1928,7 +1928,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     def refresh_snapshot(self, *, force: bool = False) -> None:
         """读取快照。
 
-        :param force: 为 ``True`` 时忽略缓存。否则缓存有效期内仅重绘不读取数据。
+        :param force: 为 ``True`` 时忽略缓存，否则在缓存有效期内仅重绘缓存内容。
         """
         # 手动刷新会导致待确认目标失效，必须重新确认。
         self.reset_pending()
@@ -1942,7 +1942,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     async def _load_snapshot(self) -> bool:
         try:
             snapshot = await asyncio.to_thread(self.source.snapshot)
-        except Exception as error:  # noqa: BLE001 - 数据源异常都不应中断界面。
+        except Exception as error:  # noqa: BLE001 - 数据源异常均不应中断界面。
             self._loaded_at = time.monotonic()
             self.last_error = f"{type(error).__name__}: {error}"
             self._snapshot = DashboardSnapshot(error=self.last_error)
@@ -1960,14 +1960,14 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         return True
 
     def refresh_running(self) -> bool | None:
-        """仅探测运行状态并就地更新该行，返回探测结果。
+        """仅检查运行状态并就地更新该行，返回检查结果。
 
         判断依据与 :meth:`DashboardSource.probe_running` 一致，在进程内读取锁文件或查询实例对象，
-        并沿用已缓存版本。探测结果与缓存相同时跳过重绘。
+        并沿用已缓存版本。检查结果与缓存相同时跳过重绘。
         """
         try:
             value = self.source.probe_running()
-        except Exception as error:  # noqa: BLE001 - 探测失败按未知展示。
+        except Exception as error:  # noqa: BLE001 - 检查失败时按未知状态展示。
             self.last_error = f"{type(error).__name__}: {error}"
             self._set_status(i18n.t("cli.tui.dashboard.status_probe_failed", error=self.last_error))
             return None
@@ -2090,7 +2090,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         except Exception:  # noqa: BLE001 - 未挂载时按保守宽度排版。
             return 72
         if outer < 8:
-            # 首次激活时宽度可能为零，使用默认宽度并在 resize 时重新布局。
+            # 首次激活时宽度可能为 0，使用默认宽度并在 resize 时重新布局。
             return 72
         return max(outer - 6, 16)
 
@@ -2114,7 +2114,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
             button.styles.line_pad = 0 if compact else 1
 
     def reset_pending(self) -> None:
-        """重置该页的待确认状态。切换页面、刷新或更换选中项后必须重新确认。"""
+        """重置该页面的待确认状态。切换页面、刷新或更换选中项后必须重新确认。"""
         self._pending_service.reset()
         self._pending_remove.reset()
         self._pending_menu.reset()
@@ -2126,7 +2126,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     @compat.on(compat.ListView.Highlighted, "#instance-list")
     def _on_instance_highlighted(self, event: compat.ListView.Highlighted) -> None:
         if compat.highlighted_index(event.list_view) is None:
-            # 重建列表时 clear() 会清空高亮状态，该项非主动交互选择，按“保持不变”处理。
+            # 重建列表时 clear() 会清空高亮状态，此处并非主动选择操作，保持当前状态不变。
             return
         # 重建列表也会触发高亮事件，必须比较目标以排除显示刷新。
         key = self._highlight_key(self.selected_instance())
@@ -2158,19 +2158,19 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
                 self.open_setup_page(page_key)
 
     def action_setup_adapters(self) -> None:
-        """快捷跳转到适配器页。"""
+        """跳转至适配器页的键位动作。"""
         self.open_setup_page("adapters")
 
     def action_setup_config(self) -> None:
-        """快捷跳转到配置页。"""
+        """跳转至配置页的键位动作。"""
         self.open_setup_page("config")
 
     def action_setup_run(self) -> None:
-        """快捷跳转到运行页。"""
+        """跳转至运行页的键位动作。"""
         self.open_setup_page("run")
 
     def action_setup_doctor(self) -> None:
-        """快捷跳转到诊断页。"""
+        """跳转至诊断页的键位动作。"""
         self.open_setup_page("doctor")
 
     def _sync_setup_actions(self) -> None:
@@ -2205,7 +2205,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
     def open_setup_page(self, page_key: str) -> None:
         """切换到首次使用引导区指向的页面。前提不满足时仅在状态栏说明原因。
 
-        :param page_key: 页面键，取自 :data:`SETUP_BUTTONS`。
+        :param page_key: 页面键，来自 :data:`SETUP_BUTTONS`。
         """
         _, reason = self._setup_button_state(page_key)
         if reason:
@@ -2225,7 +2225,7 @@ class DashboardPage(compat.StatusLogMixin, compat.Vertical):
         self.refresh_setup()
 
     async def wait_for_idle(self) -> None:
-        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页面发起的后台任务结束，供自动化检查与脚本使用。"""
         await self.app.workers.wait_for_complete()
 
 

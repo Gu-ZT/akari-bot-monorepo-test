@@ -1,8 +1,9 @@
-"""编译期 ``<ChatExample>`` 本地化预处理与 JS 字面量解析。
+"""构建阶段 ``<ChatExample>`` 本地化预处理与 JS 字面量解析。
 
-文档页面中的 ``<ChatExample>`` 允许在机器人回复、按钮与卡片字段中传入本地化键名与参数。
+文档页面中的 ``<ChatExample>`` 支持在机器人回复、按钮与卡片字段中传入本地化键名与参数。
+
 该模块在生成 VitePress 源码时按当前语言视图读取对应包与核心包的 ``locales/``，
-完成 ``${var}``、``{TERM:...}`` 与 ``{I18N:...}`` 替换，输出外部主题与内置主题均可直接渲染的标准属性。
+完成 ``${var}``、``{TERM:...}`` 与 ``{I18N:...}`` 替换，输出标准组件属性。
 """
 
 from __future__ import annotations
@@ -131,7 +132,7 @@ def locale_dirs_for_packages(packages: Sequence[DocPackage]) -> dict[str, Path]:
 
 
 def locale_files_for_package(doc_path: Path) -> tuple[Path, ...]:
-    """列出与包文档目录同级的全部 locale JSON 文件（含 ``terms/`` 子目录）。
+    """列出与包文档目录同级的全部 locale JSON 文件（包含 ``terms/`` 子目录）。
 
     :param doc_path: 包文档目录。
     :return: 按路径排序的 JSON 文件元组。
@@ -189,7 +190,7 @@ def _parse_scope(scope: Any) -> tuple[str, ...]:
 
 
 class LocaleBundle:
-    """与全局 i18n 单例隔离的只读编译期翻译解析器。
+    """与全局 i18n 单例隔离的只读构建阶段翻译解析器。
 
     按“当前包 > 内置模块 > 核心包 > 其余包”的优先级叠加词条，
     按与 ``akari-bot-i18n`` 一致的顺序执行 ``${var}``、``{TERM:...}`` 与 ``{I18N:...}`` 替换。
@@ -226,7 +227,7 @@ class LocaleBundle:
 
         :param locale: 目标站点语言标签。
         :param current_key: 当前页面所属包的 key。
-        :param locale_dirs: 各包的 key 到 ``locales/`` 目录的映射。
+        :param locale_dirs: 各成员包的 key 到 ``locales/`` 目录的映射。
         :param fallback_locales: 语言回退顺序。
         :return: 构造完成的只读翻译解析器。
         """
@@ -348,9 +349,9 @@ class LocaleBundle:
 
         :param key: 本地化键名。
         :param params: 插值参数，值支持标量或嵌套的本地化描述对象。
-        :param candidates: 术语候选链。
-        :param warnings: 收集缺键、缺参数与未解析占位符的列表。
-        :param source: 当前文档位置标识，用于构造告警前缀。
+        :param candidates: 术语候选列表。
+        :param warnings: 收集缺失键、缺失参数与未解析占位符的列表。
+        :param source: 当前文档位置标识，用于构造警告前缀。
         :return: 渲染后的文本。
         """
         template_text = self._lookup_key(key)
@@ -986,14 +987,14 @@ def compile_chat_examples(
     source: str = "",
     warnings: list[str] | None = None,
 ) -> str:
-    """将 Markdown 正文中的编译期 ``<ChatExample>`` 本地化键展开为标准属性。
+    """将 Markdown 正文中的构建阶段 ``<ChatExample>`` 本地化键展开为标准属性。
 
     仅处理包含 ``scope``、``key``、``parts`` 或 ``lines`` 的标签。纯文本与 ``:log`` 标签保持原样。
 
     :param text: Markdown 页面文本。
     :param bundle: 当前包与语言视图对应的翻译解析器。
-    :param source: 当前页面路径标识，用于告警定位。
-    :param warnings: 告警收集列表，省略时忽略告警输出。
+    :param source: 当前页面路径标识，用于警告定位。
+    :param warnings: 警告收集列表，省略时忽略警告输出。
     :return: 处理后的 Markdown 页面文本。
     """
     if "<ChatExample" not in text:
@@ -1031,7 +1032,7 @@ def inject_module_fact_props(text: str, facts: Mapping[str, Any]) -> str:
     """为省略参数的 ``<ModuleData />`` 与 ``<ModuleAlias />`` 自动补齐包级静态属性。
 
     :param text: Markdown 页面文本。
-    :param facts: 当前包的静态采集事实映射。
+    :param facts: 当前包的静态采集结构化数据映射。
     :return: 处理后的 Markdown 页面文本。
     """
     if "<ModuleData" not in text and "<ModuleAlias" not in text:

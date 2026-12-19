@@ -205,7 +205,7 @@ class FloatingMascotOverlay(Vertical):
 
     @property
     def is_interacting(self) -> bool:
-        """返回浮层当前是否正在执行鼠标拖拽或缩放操作。"""
+        """返回浮层当前是否处于鼠标拖拽或缩放状态。"""
         return bool(self._drag_mode)
 
     def set_pet_mode(self, active: bool) -> None:

@@ -51,7 +51,7 @@ def _merged_locale_dir() -> Path:
 
 
 def _use_cli_locale() -> None:
-    # CLI 首次读取文案时使用包内 locales 重建快照，会覆盖合并目录。先获取一次以完成重建，再创建合并快照。
+    # CLI 首次读取文案时使用包内 locales 重建快照，会覆盖合并目录。先读取 1 次以触发初始化，再构建合并快照。
     i18n.t("cli.common.error_label")
     i18n.build_locale_snapshot(list(i18n.SUPPORTED_LOCALES), [str(_merged_locale_dir())], "akaribot-cli")
     i18n.connect_locale_snapshot("akaribot-cli")
@@ -138,7 +138,7 @@ def _test_placeholders_reports_failed_tables():
 
 
 def _test_placeholders_empty_instance_omits_tables():
-    # 实例不存在配置表时不传入 --tables，由 core 按照自身的配置目录判定，输出如实记录无可用配置表。
+    # 实例不存在配置表时省略 --tables，由 core 按照自身配置目录判定，输出提示无可用配置表。
     instance = _FakeInstance({"tables": {}, "count": 0, "scanned": [], "failed": {}})
     with TemporaryDirectory(prefix="akari-config-placeholders-empty-") as raw:
         instance.meta = SimpleNamespace(root=Path(raw))
@@ -180,11 +180,11 @@ def _test_fragment_covers_command_keys():
 async def test_config_placeholders(tester: Tester):
     """cli.config.placeholders 占位符统计命令测试"""
     _use_cli_locale()
-    await tester.test(_test_placeholders_passes_table_list, "表名清单取实例配置目录并下发给 core")
-    await tester.test(_test_placeholders_json_is_passthrough, "--json 原样透出 core 结构")
-    await tester.test(_test_placeholders_reports_failed_tables, "失败表在明细里给出原因")
-    await tester.test(_test_placeholders_empty_instance_omits_tables, "实例无配置表时不传表名清单")
-    await tester.test(_test_placeholders_core_failure_is_reported, "core 失败时透出原因与退出码")
-    await tester.test(_test_placeholders_unparseable_output_is_reported, "输出不可解析时按契约错误报出")
-    await tester.test(_test_fragment_covers_command_keys, "命令引用的文案键都在片段里定义")
+    await tester.test(_test_placeholders_passes_table_list, "表名清单提取实例配置目录并传递给 core")
+    await tester.test(_test_placeholders_json_is_passthrough, "指定 --json 时原样输出 core 返回结构")
+    await tester.test(_test_placeholders_reports_failed_tables, "失败配置表在明细中列出原因")
+    await tester.test(_test_placeholders_empty_instance_omits_tables, "实例无配置表时省略表名清单")
+    await tester.test(_test_placeholders_core_failure_is_reported, "core 失败时输出失败原因与退出码")
+    await tester.test(_test_placeholders_unparseable_output_is_reported, "输出不可解析时按格式错误返回")
+    await tester.test(_test_fragment_covers_command_keys, "命令引用的文案键均在片段中定义")
     return tester

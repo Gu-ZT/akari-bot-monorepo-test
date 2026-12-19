@@ -69,7 +69,7 @@ class LegacyProject:
 
     :param root: 旧项目根目录。
     :param config_files: 旧项目下的 ``config/*.toml`` 配置文件列表。
-    :param database_files: SQLite 主数据库文件，快照同时包含已提交的 WAL 数据。
+    :param database_files: SQLite 主数据库文件，快照同时包含已提交的预写日志（WAL）数据。
     :param database_file: 配置指定的主数据库文件。
     :param module_dirs: ``modules/`` 下的模块目录名。
     :param enabled_modules: 旧数据库 ``module_status`` 中 ``load = 1`` 的模块名称。

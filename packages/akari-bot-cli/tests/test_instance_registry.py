@@ -1,6 +1,6 @@
 """本机实例注册表与 ``akaribot instance`` 子命令测试。
 
-注册表仅记录路径与策略（自动启动、崩溃重启、最后已知的期望状态），删除记录不影响实例目录。
+注册表仅记录路径与策略（自动启动、崩溃重启、最后已知的期望状态），删除记录时保留实例目录。
 在所有实例目录之外执行时，实例解析回退至注册表中的默认实例。
 """
 
@@ -223,7 +223,7 @@ async def _test_policy_requires_a_flag():
 
 
 async def _test_probe_running_reports_unknown_when_unreadable():
-    # 探测失败时静默返回 None，确保清单中单个条目未知时整页仍正常展示。
+    # 探测失败时返回 None，确保清单中单个条目未知时整页仍正常展示。
     with TemporaryDirectory(prefix="akari-reg-") as raw:
         root = Path(raw) / "broken"
         root.mkdir()
@@ -237,14 +237,14 @@ async def test_instance_registry(tester: Tester):
     """cli.instances 注册表与 instance 子命令测试"""
     _use_cli_locale()
     await tester.test(_test_add_list_remove, "添加、列出与移除")
-    await tester.test(_test_duplicate_root_keeps_existing_entry, "同目录重复添加不产生第二条")
+    await tester.test(_test_duplicate_root_keeps_existing_entry, "同一目录重复添加时保留既有条目")
     await tester.test(_test_add_rejects_non_instance, "非实例目录拒绝添加")
     await tester.test(_test_add_parent_lists_child_instances, "添加父目录时列出可添加的子实例")
-    await tester.test(_test_register_existing_is_idempotent, "自动添加幂等，非实例与重复调用不改注册表")
+    await tester.test(_test_register_existing_is_idempotent, "自动添加具备幂等性，非实例与重复调用保持注册表不变")
     await tester.test(_test_register_existing_keeps_locale, "自动添加沿用实例自身的语言")
     await tester.test(_test_policy_and_default, "策略与默认实例写回注册表")
-    await tester.test(_test_resolution_falls_back_to_default, "实例解析回落到默认实例")
-    await tester.test(_test_cli_add_use_policy_remove, "instance 子命令增删改查")
-    await tester.test(_test_policy_requires_a_flag, "policy 未给参数时报错")
+    await tester.test(_test_resolution_falls_back_to_default, "实例解析回退至默认实例")
+    await tester.test(_test_cli_add_use_policy_remove, "instance 子命令添加、切换、设置策略与移除")
+    await tester.test(_test_policy_requires_a_flag, "policy 未传入策略选项时返回非零退出码")
     await tester.test(_test_probe_running_reports_unknown_when_unreadable, "探测失败按未知处理")
     return tester

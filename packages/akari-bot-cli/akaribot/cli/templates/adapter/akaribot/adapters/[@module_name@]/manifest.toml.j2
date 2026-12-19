@@ -1,10 +1,9 @@
-# 适配器包清单。
-# schema 与 requires_core_api 供发现层校验该包与当前 core 的公开 API 约定。
-# config_table 为适配器 config.py 中 on_bot_config() 声明的配置表，
-# credential_fields 供守护进程在启动前检查同一平台的 2 个实例是否配置了同一账号。
+# 适配器包清单，schema 与 requires_core_api 供发现层校验该包与当前 core 的公开 API 约定。
 # 平台入口在 pyproject.toml 的 akaribot.adapters entry point，展示名称在 info.py 的 platform_name。
 schema = 1
 requires_core_api = ">=1,<2"
 locales = "locales"
-{% if has_config | default(false) %}config_table = "bot_[@module_name@]"
+{% if has_config | default(false) %}# config_table 为 config.py 中 on_bot_config() 声明的配置表。
+# credential_fields 供守护进程在启动前检查同一平台的 2 个实例是否配置了同一账号。
+config_table = "bot_[@module_name@]"
 credential_fields = {{ credential_fields_toml | default("[]") }}{% else %}# 未生成 config.py 时不声明 config_table，守护进程不会启动该平台。{% endif %}

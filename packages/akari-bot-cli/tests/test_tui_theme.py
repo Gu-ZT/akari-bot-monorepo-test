@@ -101,7 +101,7 @@ async def test_tui_theme(tester: Tester):
     """cli.tui.theme 品牌主题与切换测试"""
     _use_cli_locale()
     await tester.test(_test_dark_theme_is_default, "默认使用品牌深色主题")
-    await tester.test(_test_palette_stays_in_the_brand_family, "调色板取自立绘色系")
+    await tester.test(_test_palette_stays_in_the_brand_family, "调色板提取自立绘色系")
     await tester.test(_test_stylesheet_parses_under_brand_theme, "样式表在品牌主题下全部变量可解析")
-    await tester.test(_test_toggle_switches_palette, "ctrl+t 在深色与浅色之间切换")
+    await tester.test(_test_toggle_switches_palette, "按 ctrl+t 键在深色与浅色主题之间切换")
     return tester

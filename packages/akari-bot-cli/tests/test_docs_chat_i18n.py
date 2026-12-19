@@ -1,4 +1,4 @@
-"""``akaribot.cli.docs_engine.chat_i18n`` 的编译期本地化展开与模块属性注入测试。"""
+"""``akaribot.cli.docs_engine.chat_i18n`` 的构建阶段本地化展开与模块属性注入测试。"""
 
 import html
 import json
@@ -350,14 +350,14 @@ def _test_real_repo_chat_examples_zero_warnings():
 
 @func_case
 async def test_docs_chat_i18n(tester: Tester):
-    """cli.docs_engine.chat_i18n 编译期本地化与静态属性注入测试"""
+    """cli.docs_engine.chat_i18n 构建阶段本地化与静态属性注入测试"""
     await tester.test(_test_parse_js_literal, "解析 Vue 属性中的 JS 对象与数组字面量")
     await tester.test(_test_basic_key_params_and_nested_i18n, "展开 key、params、嵌套 i18n 与 v-bind 前缀")
     await tester.test(_test_parts_lines_and_markdown, "展开 parts、lines 拼接并保留 markdown 标志")
     await tester.test(_test_scope_term_and_recursive_i18n, "按 scope 展开 TERM 与递归 I18N 引用")
     await tester.test(_test_buttons_caption_and_card, "递归展开 buttons、caption 与 card")
     await tester.test(_test_backticks_and_code_exclusions, "保留属性值内反引号并跳过代码区与注释区")
-    await tester.test(_test_locale_fallback_isolation_and_warnings, "多语言回退、全局存储隔离与告警记录")
+    await tester.test(_test_locale_fallback_isolation_and_warnings, "多语言回退、全局存储隔离与警告记录")
     await tester.test(_test_inject_module_fact_props, "为省略参数的 ModuleData 与 ModuleAlias 注入静态属性")
-    await tester.test(_test_real_repo_chat_examples_zero_warnings, "全仓文档 ChatExample 编译零告警")
+    await tester.test(_test_real_repo_chat_examples_zero_warnings, "整个仓库文档 ChatExample 构建阶段展开无警告")
     return tester

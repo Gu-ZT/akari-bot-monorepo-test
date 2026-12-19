@@ -1,7 +1,7 @@
 """CLI 包变更通知的结果解析与卸载顺序测试。
 
 ``Instance.notify_package_change`` 仅解析 core 入口返回的 JSON，用例将子进程结果替换为固定的 ``CompletedProcess``。
-测试离线覆盖未运行、投递失败、远端拒绝与超时等分支，并验证卸载阻塞判定以及热卸载未确认时不执行 uv uninstall。
+测试离线覆盖未运行、投递失败、实例拒绝与超时等分支，并验证卸载阻塞判定以及热卸载未确认时不执行 uv uninstall。
 """
 
 import contextlib
@@ -82,7 +82,7 @@ async def _test_rejected_surfaces_reason_and_blocks():
             },
             returncode=4,
         )
-    # 仅检查 returncode 会丢失“远端拒绝”状态及 core 返回的具体原因。
+    # 仅检查 returncode 会丢失“实例拒绝”状态及 core 返回的具体原因。
     return (
         result.attempted
         and not result.delivered
@@ -193,7 +193,7 @@ class _RecordingRunner:
         return self.run(argv, env=env)
 
     def run_checked(self, argv: Any, *, what: str, env: Any = None, stream: bool = False) -> None:
-        # run_streaming 仅控制输出传输方式，因此仅在此处记录一次。
+        # run_streaming 仅控制输出传输方式，因此仅在此处记录 1 次。
         self.streamed.append(stream)
         (self.run_streaming if stream else self.run)(argv, env=env)
 
@@ -224,7 +224,7 @@ def _remove_with_notify(notify: dict, returncode: int) -> tuple[int | None, list
         with TemporaryDirectory(prefix="akari-cli-remove-") as directory:
             root = Path(directory)
             instance = _make_instance(root)
-            # 仅由热加载读取使用，因此仅写入热加载通知。
+            # 模拟运行中实例，仅返回注册表查询与热卸载通知结果。
             instance.is_running = lambda: True
             instance.run_core_capture = lambda entrypoint, *args, timeout=120.0, **env: subprocess.CompletedProcess(
                 [entrypoint, *args],
@@ -263,7 +263,7 @@ async def _test_remove_uninstalls_after_confirmed_detach():
         {"ok": True, "status": "delivered", "remote": "server.post_package_remove", "result": True, "detail": ""},
         0,
     )
-    # 已卸载的包仍记录在通知中，由热加载负责卸载运行时模块。
+    # 卸载过程可能耗时数分钟，必须启用实时转发，避免界面在执行期间无输出反馈。
     return code is None and len(calls) == 1 and DIST in calls[0] and "uninstall" in calls[0] and streamed == [True]
 
 
@@ -383,7 +383,7 @@ async def _test_update_does_not_detach_adapters():
         _notify_payload("delivered", "server.post_package_install"),
         kind="adapter",
     )
-    # 适配器不支持整包热替换，安装后跳过热卸载并直接提示需要重启。
+    # 适配器更新跳过热卸载阶段，仅在安装后发送热加载通知。
     return remotes == ["server.post_package_install"] and payload["restart_required"] is False
 
 
@@ -407,19 +407,19 @@ async def test_cli_notify(tester: Tester):
     """cli.instance 包变更通知的结果解析与卸载顺序测试"""
     _use_cli_locale()
     await tester.test(_test_delivered_confirms_and_unblocks, "实例确认后视为已送达，不阻塞卸载")
-    await tester.test(_test_rejected_surfaces_reason_and_blocks, "远端拒绝时保留原因并阻塞卸载")
-    await tester.test(_test_remote_not_running_blocks_uninstall, "实例在跑但 Server 缺席时阻塞卸载")
-    await tester.test(_test_timeout_is_not_silently_ok, "超时按结果未知处理，不当作成功")
-    await tester.test(_test_missing_entrypoint_keeps_reason, "入口缺失时给出真实原因，安装侧仍只告警")
+    await tester.test(_test_rejected_surfaces_reason_and_blocks, "实例拒绝时保留原因并阻塞卸载")
+    await tester.test(_test_remote_not_running_blocks_uninstall, "实例运行中但 Server 未在线时阻塞卸载")
+    await tester.test(_test_timeout_is_not_silently_ok, "超时按结果未知处理并阻塞卸载")
+    await tester.test(_test_missing_entrypoint_keeps_reason, "入口缺失时保留实际原因，安装操作仅输出告警")
     await tester.test(_test_instance_not_running_does_not_block, "实例未运行时不阻塞卸载")
-    await tester.test(_test_unknown_action_raises, "未知动作直接报错")
+    await tester.test(_test_unknown_action_raises, "未知操作类型直接抛出异常")
     await tester.test(_test_payload_parser_tolerates_noise, "结果解析容忍 stdout 噪声")
     await tester.test(
-        _test_remove_aborts_before_uninstall_when_detach_unconfirmed, "热拆卸未确认时不得执行 uv uninstall"
+        _test_remove_aborts_before_uninstall_when_detach_unconfirmed, "热卸载未确认时中止执行 uv uninstall"
     )
-    await tester.test(_test_remove_uninstalls_after_confirmed_detach, "热拆卸确认后才执行 uv uninstall")
-    await tester.test(_test_update_detaches_before_reloading, "更新先热拆卸旧代际再热装载")
-    await tester.test(_test_update_skips_reload_when_detach_unconfirmed, "热拆卸未确认时跳过热装载并标记需重启")
-    await tester.test(_test_update_does_not_detach_adapters, "适配器更新不投递热拆卸")
-    await tester.test(_test_deferred_update_does_not_wait_for_runtime, "延迟运行时更新只安装同步并标记重启")
+    await tester.test(_test_remove_uninstalls_after_confirmed_detach, "热卸载确认后执行 uv uninstall")
+    await tester.test(_test_update_detaches_before_reloading, "更新先热卸载旧版本再热加载新版本")
+    await tester.test(_test_update_skips_reload_when_detach_unconfirmed, "热卸载未确认时跳过热加载并标记需要重启")
+    await tester.test(_test_update_does_not_detach_adapters, "适配器更新跳过热卸载通知")
+    await tester.test(_test_deferred_update_does_not_wait_for_runtime, "延迟运行时更新仅安装同步并标记需要重启")
     return tester

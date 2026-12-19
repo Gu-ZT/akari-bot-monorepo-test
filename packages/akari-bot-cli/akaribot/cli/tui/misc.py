@@ -64,7 +64,7 @@ class SubprocessMiscSource:
 
     :param root: 实例根目录。默认按 ``AKARI_INSTANCE_DIR`` 与向上查找定位。
     :param timeout: 迁移子进程的超时秒数。
-    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，测试可注入。
+    :param runner: 子进程执行函数，签名与 :func:`subprocess.run` 相同，可供测试注入。
     """
 
     def __init__(
@@ -215,7 +215,6 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         compat.save_page_layout(self, self._WORKSPACE_ID, tree, self._DEFAULT_LAYOUT)
 
     def on_mount(self) -> None:
-
         compat.set_text_selection(self, False)
         self._mount_status_log()
         self._sync_output()
@@ -225,11 +224,11 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         """该页面无需预取数据。"""
 
     def focus_primary(self) -> None:
-        """聚焦按钮。"""
+        """聚焦迁移按钮。"""
         compat.focus_first(self, "#migrate")
 
     def action_toggle_option(self, index: int) -> None:
-        """按数字键 1–4 切换对应的迁移开关。"""
+        """按数字键 1–4 切换对应迁移开关的键位动作。"""
         if not 0 <= index < len(MIGRATE_SWITCHES):
             return
         flag = MIGRATE_SWITCHES[index][0]
@@ -268,11 +267,9 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         self._sync_actions()
 
     def action_migrate(self) -> None:
-
         self.request_migrate()
 
     def action_dry_run(self) -> None:
-
         if self._busy:
             self._notify_busy()
             return
@@ -286,7 +283,7 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         if self._busy:
             self._notify_busy()
             return
-        # 防抖窗口内忽略重复请求，避免叠加确认框。
+        # 防抖间隔内忽略重复请求，避免叠加确认框。
         if not self._confirm.accept(MIGRATE_REQUEST):
             return
         project = self._pending_project
@@ -304,7 +301,6 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def on_project_entered(self, project: str | None) -> None:
-
         if not project:
             self._set_status(i18n.t("cli.tui.misc.cancelled"))
             return
@@ -340,17 +336,16 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
         )
 
     def on_migration_choice(self, choice: str | None) -> None:
-
         project = self._pending_project
         if not project or not choice:
             self.reset_pending()
             self._set_status(i18n.t("cli.tui.misc.cancelled"))
             return
         if choice == CHOICE_DRY_RUN:
-            # 迁移预览仅作只读检查，直接启动以跳过防抖确认。
+            # 迁移预览属于只读检查，直接启动并跳过防抖确认。
             self._start_migration(project, dry_run=True)
             return
-        # 防抖检查用于避免提交路径后因连续按 Enter 键误触确认执行迁移。
+        # 防抖检查用于避免提交路径后因连续按 Enter 键误触迁移执行。
         if not self._confirm.accept(project):
             self._set_status(i18n.t("cli.tui.misc.confirm_migrate_again", project=project))
             return
@@ -408,7 +403,7 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
 
     def _sync_actions(self) -> None:
         self.query_one("#migrate", compat.Button).disabled = self._busy
-        # 试运行沿用最近一次预览或迁移的源目录。若无可用源目录则禁用。
+        # 试运行复用当前待迁移的源目录，未设置时禁用按钮。
         self.query_one("#dry-run", compat.Button).disabled = self._busy or not self._pending_project
 
     def _sync_output(self) -> None:
@@ -451,5 +446,5 @@ class MiscPage(compat.StatusLogMixin, compat.Vertical):
             self.action_dry_run()
 
     async def wait_for_idle(self) -> None:
-        """等待该页发起的后台任务结束，供自动化检查与脚本使用。"""
+        """等待该页面发起的后台任务结束，供自动化检查与脚本使用。"""
         await compat.wait_for_idle(self.app, lambda: self._busy)

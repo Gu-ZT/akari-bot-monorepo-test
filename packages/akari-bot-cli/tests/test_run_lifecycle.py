@@ -22,7 +22,6 @@ from akaribot.cli.instance import Instance, InstanceMeta
 from akaribot.cli.main import app
 from akaribot.testing import Tester, func_case
 
-# 将运行页语言片段合并至临时语言目录，以便检查时比对真实的文案渲染结果。
 FRAGMENT = Path(__file__).resolve().parents[1] / "fixtures" / "i18n_fragments" / "config_run.json"
 
 # 模拟实例进程会获取锁、写入进程记录、按参数确定是否响应 SIGTERM，然后一直等待。
@@ -391,8 +390,8 @@ async def _with_run_page(body, source=None, size=(110, 32)):
 
 
 def _test_pending_confirm_gate():
-    # 验证防抖检查逻辑本身，同一操作在窗口内仅放行一次。
-    # 超出防抖窗口、切换操作或重置状态后均立即放行。
+    # 验证防抖检查逻辑本身，同一操作在防抖间隔内仅放行 1 次。
+    # 超出防抖间隔、切换操作或重置状态后均立即放行。
     from akaribot.cli.tui import _compat as compat
 
     gate = compat.PendingConfirm()
@@ -483,7 +482,7 @@ async def _test_four_paths_confirm_through_modal():
             "restart_hint": restart_hint,
             "stop_hint": stop_hint,
             "labels": labels,
-            # 文案中禁止残留未替换的占位符。二次确认统一通过模态框完成，替代“再按一次”式提示。
+            # 文案中不得残留未替换的占位符，二次确认统一通过模态框完成。
             "texts": (start_hint, cancelled, *adapter, restart_hint, stop_hint, *labels),
             "calls": dict(source.calls),
             "adapters": list(source.adapters),
@@ -584,7 +583,7 @@ async def _test_refresh_invalidates_confirmation():
 
 
 async def _test_poll_keeps_confirmation():
-    # 周期轮询保持待确认状态，同一操作在防抖窗口内仅保留单层模态框并正常完成确认。
+    # 周期轮询保持待确认状态，同一操作在防抖间隔内仅保留单层模态框并正常完成确认。
     source = _running_source()
 
     async def body(app, page, pilot, source):
@@ -667,7 +666,7 @@ async def _test_foreground_only_prints_command():
 
 
 async def _test_subprocess_start_passes_adapter():
-    # 仅启动指定适配器时，argv 中必须包含 `--adapter <平台>`。
+    # 仅启动指定适配器时，命令参数中必须包含 `--adapter <平台>`。
     from akaribot.cli.tui.run import SubprocessRunSource
 
     seen: list[list[str]] = []
@@ -752,30 +751,32 @@ async def test_run_lifecycle(tester: Tester):
         # 模拟实例进程依赖 fcntl 获取锁，Windows 环境下跳过该用例。
         return tester
     await tester.test(_test_status_reports_stopped_without_lock, "未运行时状态为空")
-    await tester.test(_test_detach_records_pid_and_survives_parent, "后台启动写下进程记录并可被读到")
-    await tester.test(_test_stop_takes_over_foreign_process, "能停止由别的控制器启动的实例")
-    await tester.test(_test_stop_force_kills_unresponsive_process, "不响应信号的实例被强制终止")
+    await tester.test(_test_detach_records_pid_and_survives_parent, "后台启动写入进程记录并可正常读取")
+    await tester.test(_test_stop_takes_over_foreign_process, "可停止由其他控制器启动的实例")
+    await tester.test(_test_stop_force_kills_unresponsive_process, "忽略 SIGTERM 信号的实例会被强制终止")
     await tester.test(_test_stop_when_idle_is_success, "未运行时停止视为成功")
-    await tester.test(_test_json_stop_failure_prevents_restart, "JSON 停止失败返回非零且不继续重启")
+    await tester.test(_test_json_stop_failure_prevents_restart, "JSON 模式停止失败时返回非零退出码并中止重启")
     await tester.test(_test_json_restart_emits_single_json_object, "JSON 重启成功仅输出单个 JSON 对象")
-    await tester.test(_test_stop_refuses_without_record, "没有进程记录时拒绝停止")
-    await tester.test(_test_conflicting_actions_rejected, "互斥动作被拒绝")
-    await tester.test(_test_stop_process_primitive_skips_own_group, "同组进程不按进程组处理")
-    await tester.test(_test_tui_source_takes_over_foreign_process, "界面数据源接管别的控制器启动的实例")
-    await tester.test(_test_subprocess_start_passes_adapter, "只启动指定适配器时 argv 带 --adapter")
-    await tester.test(_test_subprocess_restart_uses_single_cli_call, "重启仅调用单次 run --restart 且显式目录优先")
-    await tester.test(_test_pending_confirm_gate, "确认闸门的防抖与复位")
-    # 放大防抖窗口，使“连续触发同一操作”与“刷新后重新确认”不依赖 2 次调用之间的真实耗时。
+    await tester.test(_test_stop_refuses_without_record, "缺少进程记录时拒绝停止")
+    await tester.test(_test_conflicting_actions_rejected, "互斥操作选项被拒绝")
+    await tester.test(_test_stop_process_primitive_skips_own_group, "同组进程仅按进程号处理")
+    await tester.test(_test_tui_source_takes_over_foreign_process, "界面数据源可接管其他控制器启动的实例")
+    await tester.test(_test_subprocess_start_passes_adapter, "仅启动指定适配器时命令参数包含 --adapter")
+    await tester.test(
+        _test_subprocess_restart_uses_single_cli_call, "重启仅调用 1 次 run --restart 且明确指定的目录优先"
+    )
+    await tester.test(_test_pending_confirm_gate, "待确认检查的防抖与状态重置")
+    # 放大防抖间隔，使“连续触发同一操作”与“刷新后重新确认”不依赖 2 次调用之间的真实耗时。
     with mock.patch.object(compat.PendingConfirm, "debounce", 60.0):
-        await tester.test(_test_repeat_trigger_keeps_one_modal, "连发同一动作不叠模态，换动作重新弹")
-        await tester.test(_test_show_page_resets_confirmation, "切页作废待确认")
-        await tester.test(_test_refresh_invalidates_confirmation, "手动刷新作废待确认")
-        await tester.test(_test_poll_keeps_confirmation, "轮询不作废待确认")
-    # 用例中的 2 次按键几乎同时发生，缩短防抖窗口以避免每条确认均等待 0.4 秒。
+        await tester.test(_test_repeat_trigger_keeps_one_modal, "连续触发同一操作仅保留单层模态框，切换操作后重新弹出")
+        await tester.test(_test_show_page_resets_confirmation, "切换页面后重置待确认状态")
+        await tester.test(_test_refresh_invalidates_confirmation, "手动刷新后重置待确认状态")
+        await tester.test(_test_poll_keeps_confirmation, "周期轮询保留待确认状态")
+    # 用例中的 2 次按键几乎同时发生，缩短防抖间隔以避免每条确认均等待 0.4 秒。
     with mock.patch.object(compat.PendingConfirm, "debounce", 0.0):
-        await tester.test(_test_run_page_renders_cli_state, "运行页展示 CLI 记录并经模态确认才停止")
-        await tester.test(_test_four_paths_confirm_through_modal, "四条启停路径都先弹模态确认")
-        await tester.test(_test_adapter_start_collects_platform, "只启动指定适配器")
-        await tester.test(_test_foreground_only_prints_command, "前台运行只给命令不代为执行")
-        await tester.test(_test_low_frequency_bindings_stay_out_of_footer, "低频键位不进页脚")
+        await tester.test(_test_run_page_renders_cli_state, "运行页展示 CLI 记录并在模态框确认后停止实例")
+        await tester.test(_test_four_paths_confirm_through_modal, "4 条启动与停止路径均先弹出模态确认框")
+        await tester.test(_test_adapter_start_collects_platform, "仅启动指定适配器")
+        await tester.test(_test_foreground_only_prints_command, "前台运行仅显示命令供手动执行")
+        await tester.test(_test_low_frequency_bindings_stay_out_of_footer, "低频快捷键未显示在页脚中")
     return tester

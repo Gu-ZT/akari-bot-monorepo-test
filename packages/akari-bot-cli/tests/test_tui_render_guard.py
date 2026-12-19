@@ -3,7 +3,7 @@
 渲染保护在页面构造时统一包装 `_render*`、`_sync*`、`_set_*` 与 `_paint*`。
 页面卸载后触发的数据读取与轮询无可用控件，因此跳过并记录至 `RenderGuard`。
 
-页面运行时的 `NoMatches` 异常原样向上抛出，避免 worker 表面成功而页面滞留旧内容。
+页面运行时的 `NoMatches` 异常原样向上抛出，避免后台任务表面成功而页面滞留旧内容。
 用例使用真实 `TuiApp` 与模拟数据源，仅为页面类补充探测方法。
 """
 
@@ -299,16 +299,16 @@ async def test_tui_render_guard(tester: Tester):
     for name, method in PROBE_METHODS.items():
         setattr(ModulesPage, name, method)
     try:
-        await tester.test(_test_active_page_selector_error_raises, "活动页面选择不存在时抛 NoMatches")
-        await tester.test(_test_wrapped_renders_run_when_available, "页面可用时被包装的渲染照常执行")
-        await tester.test(_test_guard_wraps_only_render_entry_prefixes, "守卫只包装约定的方法前缀")
-        await tester.test(_test_exited_app_skips_and_counts, "应用退出后跳过渲染并记账")
-        await tester.test(_test_detached_page_skips_and_counts, "页面卸下后跳过渲染并记账")
-        await tester.test(_test_removing_or_stopped_page_skips_and_counts, "页面移除中与应用停止后跳过渲染并记账")
-        await tester.test(_test_race_no_matches_is_skipped, "卸载瞬间的 NoMatches 回退并记账")
-        await tester.test(_test_skip_logs_at_debug_level, "跳过时记一条 debug 日志")
+        await tester.test(_test_active_page_selector_error_raises, "活动页面查询不存在的选择器时抛出 NoMatches")
+        await tester.test(_test_wrapped_renders_run_when_available, "页面可用时被包装的渲染方法正常执行")
+        await tester.test(_test_guard_wraps_only_render_entry_prefixes, "渲染保护仅包装约定的方法前缀")
+        await tester.test(_test_exited_app_skips_and_counts, "应用退出后跳过渲染并记录次数")
+        await tester.test(_test_detached_page_skips_and_counts, "页面卸载后跳过渲染并记录次数")
+        await tester.test(_test_removing_or_stopped_page_skips_and_counts, "页面移除中与应用停止后跳过渲染并记录次数")
+        await tester.test(_test_race_no_matches_is_skipped, "卸载瞬间的 NoMatches 被跳过并记录次数")
+        await tester.test(_test_skip_logs_at_debug_level, "跳过渲染时记录 1 条 debug 日志")
         await tester.test(_test_diagnostics_are_read_only, "诊断属性只读")
-        await tester.test(_test_remounted_pages_keep_the_guard, "切实例重建的页面仍受守卫保护")
+        await tester.test(_test_remounted_pages_keep_the_guard, "切换实例重建的页面仍受渲染保护")
     finally:
         for name in PROBE_METHODS:
             delattr(ModulesPage, name)

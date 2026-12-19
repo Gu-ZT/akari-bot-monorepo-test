@@ -64,7 +64,7 @@
     {
       "eyebrow": "使用者",
       "title": "普通用户",
-      "description": "想要邀请小可加入群聊或是查阅命令的用法？请看这里。",
+      "description": "邀请小可加入群聊，或查阅各类命令的用法与说明。",
       "icon": "menu_book",
       "package": "builtin",
       "page": "help.md",
@@ -97,7 +97,7 @@
     {
       "eyebrow": "开发者",
       "title": "机器人开发者",
-      "description": "想要自己编写模块？想要自己搭建？想为项目做出贡献？请看这里。",
+      "description": "自行编写模块、部署实例或参与项目贡献的开发指引。",
       "icon": "code",
       "package": "core",
       "page": "module-development.md",
@@ -139,7 +139,7 @@
     {
       "tag": "内置",
       "title": "内置模块",
-      "description": "随核心分发的管理、解析与工具命令。",
+      "description": "随核心内置的管理、解析与工具命令。",
       "group": "builtin",
       "image": "/home/modules.webp"
     },
@@ -167,7 +167,7 @@
       "image": "/home/minecraft.webp"
     },
     {
-      "tag": "音游",
+      "tag": "音乐游戏",
       "title": "音游查询",
       "description": "maimai、CHUNITHM、Phigros 与 Cytoid 成绩。",
       "package": "module-maimai",
@@ -185,7 +185,7 @@
     "cards": [
       {
         "title": "参与贡献",
-        "description": "代码、文档和问题反馈都在 GitHub 上。想一起改点什么的话，先看看贡献指南，确认改动范围和测试要求。",
+        "description": "代码、文档与问题反馈均托管在 GitHub 上。计划提交改动前，请先阅读贡献指南，确认改动范围与测试要求。",
         "logo": "/home/github.svg",
         "icon": "code",
         "links": [
@@ -208,7 +208,7 @@
       },
       {
         "title": "参与翻译",
-        "description": "界面文案和文档翻译都放在 Weblate 上。想看看进度、帮忙审一条，或者直接参与翻译，都可以从这里进。",
+        "description": "界面文案与文档翻译均托管在 Weblate 上。可以在此查看翻译进度、审核译文或直接参与翻译。",
         "logo": "/home/weblate.svg",
         "links": [
           {

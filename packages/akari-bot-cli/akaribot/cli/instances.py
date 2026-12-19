@@ -27,7 +27,7 @@ STATE_RUNNING = "running"
 STATE_STOPPED = "stopped"
 STATES = (STATE_RUNNING, STATE_STOPPED)
 
-# 名称仅用于展示与命令行引用，因此限制在小写字母、数字、连字符与下划线。
+# 名称仅用于展示与命令行引用，因此仅允许小写字母、数字、连字符与下划线。
 NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 
 
@@ -83,7 +83,7 @@ def child_instances(root: Path, *, limit: int | None = 4) -> tuple[Path, ...]:
 def register_existing(root: Path) -> InstanceEntry | None:
     """添加目录对应的实例。已有记录或目录不是实例时返回 ``None``。
 
-    在实例目录中启动界面时会自动登记当前实例，打开后即可直接管理。
+    在实例目录中启动界面时会自动添加当前实例，打开后即可直接管理。
 
     :param root: 实例根目录。
     :return: 新写入的记录，跳过添加时为 ``None``。

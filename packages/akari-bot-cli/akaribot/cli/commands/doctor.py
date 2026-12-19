@@ -51,7 +51,7 @@ class Conflict:
     :param kind: ``port`` / ``credential`` / ``orphan`` / ``config``。
     :param level: ``error`` 会以非零退出码退出，``warning`` 仅输出警告提示。
     :param message: 面向用户的检查结论说明。
-    :param platform: 相关平台名称。跨平台时为多个平台。
+    :param platform: 相关平台名称。跨平台或配置解析错误时为空字符串。
     :param instances: 相关配置表名。
     :param detail: 结构化细节，供 ``--json`` 输出。
     :param render_key: 报告展示用的文案键。空字符串表示直接使用 ``message``。
@@ -302,7 +302,7 @@ def _print_report(
 ) -> None:
     console = Console()
     summary = _check_summary(scan, registry)
-    # 路径与消息中可能包含方括号（如 IPv6 地址或 TOML 表名），因此先通过 escape 转义再交由 rich 解析标记。
+    # 路径与消息中可能包含方括号（例如 IPv6 地址或 TOML 表名），因此先通过 escape 转义再交由 rich 解析标记。
     console.print(i18n.t("cli.doctor.report.instance_root", path=escape(str(instance.root))))
     console.print(i18n.t("cli.doctor.report.config_root", path=escape(str(config_root(instance)))))
     installed = i18n.t("cli.common.list_separator").join(summary["installed_adapters"])

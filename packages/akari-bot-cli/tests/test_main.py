@@ -1,6 +1,6 @@
 """CLI 根命令的入口行为测试。
 
-覆盖 3 项行为，包括 ``--version`` 输出版本号并以 0 退出、无参数调用输出帮助信息，以及打包产物缺少元数据时版本查询不抛出异常。
+覆盖版本查询、无参数调用帮助、打包缺少元数据时的版本回退、子命令派发、交互引导与按需导入等入口行为。
 用例通过 :class:`typer.testing.CliRunner` 在进程内直接调用根应用。
 """
 
@@ -459,21 +459,21 @@ async def test_cli_main(tester: Tester):
 
 
 async def _run_cli_main_cases(tester: Tester) -> None:
-    await tester.test(_test_version_stdout_only_version, "--version 只输出版本号并退出 0")
-    await tester.test(_test_version_matches_distribution_metadata, "版本号与分发 metadata 一致")
-    await tester.test(_test_bare_invocation_prints_help, "裸调用打印帮助且无 Missing command")
-    await tester.test(_test_version_and_help_first_wins, "--version 与 --help 同时给出时先出现的先生效")
-    await tester.test(_test_version_falls_back_when_metadata_missing, "冻结产物无 metadata 时回退包内常量")
-    await tester.test(_test_subcommand_still_dispatches, "子命令派发不受影响")
-    await tester.test(_test_test_command_forwards_workers_option, "test 命令透传 -j 与 --workers 参数")
-    await tester.test(_test_bare_invocation_enters_tui_on_terminal, "终端下裸调用进界面")
+    await tester.test(_test_version_stdout_only_version, "指定 --version 时仅输出版本号并以退出码 0 退出")
+    await tester.test(_test_version_matches_distribution_metadata, "版本号与包元数据一致")
+    await tester.test(_test_bare_invocation_prints_help, "无参数调用输出帮助且不包含 Missing command")
+    await tester.test(_test_version_and_help_first_wins, "同时指定 --version 与 --help 时以先出现的选项为准")
+    await tester.test(_test_version_falls_back_when_metadata_missing, "用 Nuitka 打包后缺少元数据时回退至包内常量")
+    await tester.test(_test_subcommand_still_dispatches, "子命令正常派发")
+    await tester.test(_test_test_command_forwards_workers_option, "test 命令原样传递 -j 与 --workers 参数")
+    await tester.test(_test_bare_invocation_enters_tui_on_terminal, "交互终端下无参数调用进入界面")
     await tester.test(_test_bare_invocation_guides_init_without_instance, "无实例时引导初始化")
-    await tester.test(_test_bare_invocation_aborts_when_init_declined, "拒绝初始化时不进界面")
+    await tester.test(_test_bare_invocation_aborts_when_init_declined, "拒绝初始化时直接退出并跳过界面启动")
     await tester.test(_test_init_is_callable_with_defaults, "init 参数均有默认值可直接调用")
-    await tester.test(_test_tui_entry_registers_active_instance, "进界面时自动添加所在实例")
-    await tester.test(_test_tui_entry_hands_the_note_to_the_ui, "自动添加的结论交给界面报出")
-    await tester.test(_test_tui_entry_adopts_the_only_child_instance, "唯一的下级实例被发现并切换")
-    await tester.test(_test_lazy_import_skips_heavy_modules, "主模块与适配存储延迟导入重型依赖")
+    await tester.test(_test_tui_entry_registers_active_instance, "进入界面时自动添加所在实例")
+    await tester.test(_test_tui_entry_hands_the_note_to_the_ui, "自动添加结果交由界面提示")
+    await tester.test(_test_tui_entry_adopts_the_only_child_instance, "自动发现并切换至唯一的下级实例")
+    await tester.test(_test_lazy_import_skips_heavy_modules, "主模块与适配器存储按需导入重型依赖")
     await tester.test(_test_i18n_builds_only_active_and_fallback_locales, "本地化快照仅构建当前语言与回退语言")
     await tester.test(_test_config_sync_many_batches_and_falls_back, "config_sync_many 支持多包单次同步与回退")
     await tester.test(_test_docs_facts_reads_all_lazy_commands, "文档命令采集可遍历全部延迟注册子命令")

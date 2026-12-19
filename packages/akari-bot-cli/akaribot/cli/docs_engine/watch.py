@@ -1,7 +1,7 @@
 """文档开发模式的文件监听。
 
 各个包的文档目录、主题目录与站点配置文件均由 watchdog 原生事件源监听变更。监听器将事件合并为防抖后的
-批次传递给调用方，使单次保存仅触发一轮重新生成。
+批次传递给调用方，使单次保存仅触发 1 轮重新生成。
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ class PathWatcher:
     """按目标路径收集文件变更并按批次返回。
 
     :param targets: 监听目标列表。
-    :param debounce: 最后一次变更后的静默等待秒数，超时后结束当前批次。
+    :param debounce: 最后一次变更后的防抖等待秒数，超时后结束当前批次。
     """
 
     def __init__(self, targets: Iterable[WatchTarget], *, debounce: float = DEFAULT_DEBOUNCE_SECONDS) -> None:

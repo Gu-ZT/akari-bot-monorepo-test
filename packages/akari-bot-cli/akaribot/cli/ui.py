@@ -41,7 +41,7 @@ InstancePathOption = Annotated[
 
 
 class FlatCommandGroup(TyperGroup):
-    """单命令子应用的分组，在位置参数之后仍解析选项，且 usage 中不出现 COMMAND。"""
+    """单命令子应用的分组，在位置参数之后仍解析选项，且 usage 中不出现 ``COMMAND``。"""
 
     allow_interspersed_args = True
     passthrough_extra_args = False

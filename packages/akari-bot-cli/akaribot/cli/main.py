@@ -58,14 +58,14 @@ def version_string() -> str:
     版本号以包 metadata 为唯一来源，``pyproject.toml`` 仅需维护一处。包内常量与 ``pyproject.toml``
     的一致性由 ``.agents/scripts/lint_versions.py`` 的 V5 规则校验。
 
-    用 Nuitka onefile 打包后，``.dist-info`` 可能未随产物保留，查询会抛出 PackageNotFoundError
+    用 Nuitka onefile 打包后，``.dist-info`` 可能未随产物保留，查询会抛出 ``PackageNotFoundError``
     或发生其他读取异常。此时统一回退至包内常量，仍无法获取时返回 ``unknown``。
 
     :return: 版本号字符串。
     """
     try:
         return metadata.version(DIST_NAME)
-    except Exception:  # noqa: BLE001 - 回退必须覆盖用 Nuitka 打包后的产物的全部 metadata 读取失败。
+    except Exception:  # noqa: BLE001 - 回退必须覆盖用 Nuitka 打包后产物的全部 metadata 读取失败。
         return __version__ or "unknown"
 
 
@@ -148,7 +148,7 @@ class _LazyTyperGroup(TyperGroup):
         return self._lazy_commands.get(cmd_name)
 
     def _ensure_localized_help(self) -> None:
-        # 延迟至渲染帮助时再解析文案，避免 --version 等路径在导入阶段加载底层 i18n 快照。
+        # 延迟至渲染帮助时再解析文案，避免 `--version` 等路径在导入阶段加载底层 i18n 快照。
         self.help = i18n.t(_ROOT_HELP_KEY)
         for param in self.params:
             help_key = _OPTION_HELP_KEYS.get(getattr(param, "name", "") or "")

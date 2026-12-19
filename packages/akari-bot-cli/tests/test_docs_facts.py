@@ -1,4 +1,4 @@
-"""``akaribot.cli.docs_engine.facts`` 的命令自省与失败回退测试。"""
+"""``akaribot.cli.docs_engine.facts`` 的命令采集与失败回退测试。"""
 
 from unittest.mock import patch
 
@@ -94,12 +94,12 @@ async def _test_cli_and_tui_fact_datasets():
 
 @func_case
 async def test_docs_facts(tester: Tester):
-    """cli.docs_engine.facts 命令自省测试"""
-    await tester.test(_test_collects_known_commands, "采集模块、文档与三级子命令")
+    """cli.docs_engine.facts 命令采集测试"""
+    await tester.test(_test_collects_known_commands, "采集模块、文档与 3 级子命令")
     await tester.test(_test_nested_and_toggle_options, "布尔正反开关与单命令用法")
     await tester.test(_test_module_add_options, "module add 的选项、用法与名称")
     await tester.test(_test_entry_shape, "参数与选项字段结构")
-    await tester.test(_test_failure_returns_empty, "自省失败时返回空映射")
+    await tester.test(_test_failure_returns_empty, "采集失败时返回空映射")
     await tester.test(_test_cli_groups_structure, "按顶层分组整理命令导航与子命令清单")
     await tester.test(_test_cli_and_tui_fact_datasets, "采集 CLI 环境变量、退出码与 TUI 静态清单")
     return tester
